@@ -67,10 +67,16 @@ The numbers are the parts, in the order the builder counts them:
 | `hold 4` | keeps the light and shade it is drawn with |
 | `mark 2 at 0`, `nomark 2` | a mark on part 0, or no mark |
 | `box 3`, `box 3 at AZ EL` | flat faces, the part turned to that side |
-| `bow 1`, `plain 1` | its edge is always a bow, or never |
 | `patch 2 at 7` | a small field on part 7, cut by that part's edge |
-| `strong 4` | a strong colour: it goes half way to its shade first |
-| `dull 0` | its light colour is that of another part: where it is drawn dark it comes only half way into the light |
+| `skin 7`, `skin 4 at X Y R` | read as an eye or a mouth, but a surface: the whole part, or only the colour at that place (teeth, claws) |
+| `up 2 at .6` | flat on top: it looks up more than its outline says |
+| `bend 1 at 0` | a tall part: the edge goes over it less bent (0: straight) |
+| `low 2` | its darkest tone lies as the edge does, not in a dome |
+| `same 4 at 7` | part 7 in another picture of the movement: the same shape and shade |
+| `free 5` | faces the way of its own drawing, not of the part whose place it takes |
+| `bare 7` | mostly hidden at rest: where the movement shows it, it has light of its own |
+| `grain 8` | its drawing stays readable: in the shade all of it goes one step darker |
+| `inside 2` | lies in a clear body: its shade is one step weaker |
 
 ## Another picture under the same number
 

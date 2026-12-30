@@ -2,40 +2,36 @@
  * engine/world/shade/soft.c -- one light rule for a whole Pokemon (docs/sprite-shading.md).
  *
  * Every place of the figure has one direction: that of a form blown up from the outline of its body, so that a body of
- * several parts is one round thing.  The light comes from a little in front at the least.  Where it comes from the
- * artist's side the game's own drawing is the answer; from there on the edge between light and shade moves over the
- * directions.  A figure's shade is told at rest and stays with its texels while it moves.
+ * several parts is one round thing.  Where the light comes from the artist's side the game's own drawing is the answer; from
+ * there on the edge between light and shade moves over the directions, and it bends with the body.  A figure's shade is told
+ * at rest and stays with its texels while it moves.  What the game draws anew for the movement (a turned head, an arm in its
+ * second position) has a shape of its own and faces the way of the part whose place it takes.
  */
 #include <math.h>
 #include <string.h>
 
 #include "soft.h"
 
-#define SCRAP 14.0
-#define YS .45
-#define ZS .3
-#define WHOLE .7
-#define BT .1
-#define BT2 .47 /* ... and on what is round */
-#define SIDE 1.4
-#define FAN .35
-#define BALLS .6
-#define BX .3
-#define BY .9
-#define BZ (-.45)
-#define BZ2 .2
-#define BWQ .55
-#define BWM .6
-#define EXT 7
-#define SH .012
-#define NEAR_ .93
 #define R_ 12.0
-#define T_ .05
+#define T_ .07      /* from so much light on a place is lit */
+#define TB .13      /* ... and so much more with the light behind */
+#define WHOLE .3    /* how round the figure is as a whole */
+#define SIDE .5     /* how far a small part goes with the side of the body that it stands on */
+#define BALLS .6
+#define EXT 7
 #define WA .75
 #define WB .38
-#define SX .35
 #define BOW .6
+#define LOWEST .55  /* a light lower than this shades like one at this height */
+#define FROM .72    /* so near to the artist's light its drawing begins to count, */
+#define WHOLLY .985 /* ... and here it does in full */
+#define BEND .62
+#define HALF_HIGH .2
+#define DULL .6
+#define SCRAP 8.0
+#define OWN_ .92
 #define MOST 64 /* forms */
+#define NMAT 32
 
 typedef double Vec[3];
 
@@ -48,24 +44,30 @@ struct Soft {
     int nt, nf, ox, oy;
     int *of;                 /* each texel's form, -1: none */
     double (*xy)[2];         /* ... its place in the resting figure */
-    u8 *see;                 /* ... whether it shows at rest */
+    u8 *see;                 /* ... whether it shows at rest, or has a drawing of its own that is as good */
     double *paint;           /* ... how far the drawing has it in the light */
+    int nr;
+    Ramp r[NMAT];            /* the recipe's colours, and those that a note adds */
+    double lum[16];
     int ni, *I, *at;         /* the texels with a form, and where a texel is among them */
-    Vec *N0, *N, *wh, *fN, *Nm;
-    double *fan, *e, *own, *hold, *fl, *un, *eu, *rd;
-    double a1[3], turnx;
+    Vec *N, *N3, *now, *wh, *push;
+    double *e, *bw;
+    u8 *sheet, *box, *low, *other;
+    int *part;               /* the drawing on the sheet that each belongs to; NULL: not looked at yet */
+    int pushed;
+    double L0[3], turnx;
     int nbody;
     Some body[MOST];
     int nmark, mark[MOST][2];
-    int nt_, *tt, *ttp;      /* the texels that show, in the picture's order, and their dots */
+    int shown, ntt, *tt, *ttp; /* the texels that show, in the picture's order, and their dots; then those of the other drawings */
     int (*nb)[8];
-    int *con, ncon, *isl, nisl, (*cov)[2], ncov;
-    u32 strong;              /* surfaces whose colour keeps its strength */
-    u32 dull;                /* ... and whose light colour is that of another part */
+    int *con, ncon, (*cov)[2], ncov, (*frag)[6], nfrag;
+    u32 dull;                /* surfaces that are drawn mostly dark: only half way into the light */
+    Some grain, inside;
     int *k, *w1, *w2, *g, *lab, *stack;
-    double *big;
+    u8 *keep, *flag;
     int grp[MOST];
-    u8 *b1, *b2, *b3, *b4, *b5;  /* pictures to work in */
+    u8 *b1, *b2, *b3, *b4, *b5, *b6, *b7;  /* pictures to work in */
     double *d1, *d2, *d3, *d4;   /* ... with a border of one */
 };
 
@@ -204,7 +206,7 @@ static void squares(const u8 *a, u8 *o, int w)
     }
 }
 
-static void filled(Soft *S, u8 *a)
+static void no_holes(Soft *S, u8 *a)
 {
     int p, n = 0;
     u8 *out = (u8 *)S->w1;
@@ -226,6 +228,28 @@ static void filled(Soft *S, u8 *a)
     for (p = 0; p < NFIG; p++) {
         a[p] = !out[p];
     }
+}
+
+/* No holes in it.  A line one or two dots wide that carries the number of a part (the outline of the ears on the head's number) is
+ * no part of its shape. */
+static void filled(Soft *S, u8 *a)
+{
+    u8 *in = S->b6, *w = S->b7;
+    int p, all = 0, of = 0, any = 0;
+    squares(a, w, 3);
+    for (p = 0; p < NFIG; p++) {
+        any |= w[p];
+        all += a[p];
+    }
+    wider(S, w, in, 1);
+    for (p = 0; p < NFIG; p++) {
+        in[p] &= a[p];
+        of += in[p];
+    }
+    if (any && of >= .5 * all) {
+        memcpy(a, in, NFIG);
+    }
+    no_holes(S, a);
 }
 
 static int dot_at(const Soft *S, int i)
@@ -279,7 +303,8 @@ static void soften(const double *a, double *o, double *t) /* a bell of width 1 *
     }
 }
 
-/* A skin over the outline, blown up: its height is the root of it, so that a tube is half a circle.  o: a direction for each dot. */
+/* A skin over the outline, blown up: its height is the root of it, so that a tube is half a circle.  o: a direction for
+ * each dot. */
 static void blown(Soft *S, const u8 *M, Vec *o)
 {
     double *u = S->d1, *r = S->d2, *q = S->d3, *w = S->d4, rr = 0, first;
@@ -349,16 +374,18 @@ typedef struct {
     double at[64];
 } Note;
 
-enum { BODY, ALONE, BALL, ROUND, SHEET, HOLD, MARK, NOMARK, BOX, BOWED, PATCH, STRONG, PLAIN, DULL, WORDS };
+enum { BODY, ALONE, BALL, ROUND, SHEET, HOLD, MARK, NOMARK, BOX, PATCH, SKIN, UP, BENT, LOW, SAME, FREE, BARE, GRAIN,
+       INSIDE, WORDS };
 
 typedef struct {
     int n[WORDS];
-    Note v[WORDS][24];
+    Note v[WORDS][16];
 } Notes;
 
 static void read_notes(const char *t, Notes *o)
 {
-    static const char *const word[WORDS] = { "body", "alone", "balls", "round", "sheet", "hold", "mark", "nomark", "box", "bow", "patch", "strong", "plain", "dull" };
+    static const char *const word[WORDS] = { "body", "alone", "balls", "round", "sheet", "hold", "mark", "nomark", "box", "patch",
+                                              "skin", "up", "bend", "low", "same", "free", "bare", "grain", "inside" };
     Note *now = NULL;
     int at = 0;
     memset(o->n, 0, sizeof o->n);
@@ -372,13 +399,13 @@ static void read_notes(const char *t, Notes *o)
             while (t[n] >= 'a' && t[n] <= 'z') {
                 n++;
             }
-            if (n == 2) { /* on, at */
+            if (n == 2 && *t != 'u') { /* on, at */
                 at = 1;
             } else {
                 now = NULL;
                 at = 0;
                 for (i = 0; i < WORDS; i++) {
-                    if (strlen(word[i]) == n && memcmp(word[i], t, n) == 0 && o->n[i] < 24) {
+                    if (strlen(word[i]) == n && memcmp(word[i], t, n) == 0 && o->n[i] < 16) {
                         now = &o->v[i][o->n[i]++];
                         memset(now, 0, sizeof *now);
                     }
@@ -386,7 +413,7 @@ static void read_notes(const char *t, Notes *o)
             }
             t += n;
         } else if (*t) {
-            double v = 0, f = 1;
+            double v = 0, f = 1; /* (the digits as a whole and then the point: rounded once) */
             const int neg = *t == '-';
             t += neg;
             for (; *t >= '0' && *t <= '9'; t++) {
@@ -394,10 +421,11 @@ static void read_notes(const char *t, Notes *o)
             }
             if (*t == '.') {
                 for (t++; *t >= '0' && *t <= '9'; t++) {
-                    v += (*t - '0') * (f /= 10);
+                    v = v * 10 + (*t - '0');
+                    f *= 10;
                 }
             }
-            v = neg ? -v : v;
+            v = (neg ? -v : v) / f;
             if (now != NULL && at && now->nat < 64) {
                 now->at[now->nat++] = v;
             } else if (now != NULL && !at) {
@@ -415,6 +443,11 @@ typedef struct {
     int cnt[MOST], nsheet, sheet[MOST][2];
     Notes N;
 } Say;
+
+static int surface(const Soft *S, int t)
+{
+    return S->M->role[t] == 0 && S->M->mat[t] >= 0;
+}
 
 static int root(const int *p, int x)
 {
@@ -674,32 +707,6 @@ static double roundness(const u8 *M, double *c, double *r)
     return either > 0 ? both / either : 0;
 }
 
-/* A part that is drawn as a disc by itself is round, whatever its body is. */
-static void discs(Soft *S, const Say *o)
-{
-    int f, i;
-    for (f = 0; f < S->nf; f++) {
-        Some h;
-        double c[2], r[2], d;
-        int thin = 0;
-        for (i = 0; i < o->nsheet; i++) {
-            thin |= o->sheet[i][0] == f;
-        }
-        if (thin || o->cnt[f] < 60) {
-            continue;
-        }
-        h.n = 1;
-        h.c[0] = f;
-        outline(S, &h, S->b1);
-        d = ramp(roundness(S->b1, c, r), .8, .9);
-        for (i = 0; i < S->ni; i++) {
-            if (S->of[S->I[i]] == f) {
-                S->rd[i] = d;
-            }
-        }
-    }
-}
-
 /* A beam, a pillar, a box: its faces are flat.  The front one and the one turned from the artist's light, as they are drawn, or
  * the side a face is told to turn to: degrees to the right, degrees up. */
 static void boxes(Soft *S, const Notes *o)
@@ -707,13 +714,11 @@ static void boxes(Soft *S, const Notes *o)
     int i, j, k;
     for (i = 0; i < S->ni; i++) {
         const int f = S->of[S->I[i]];
-        double *v = S->N0[i];
-        if (in_notes(o, BOWED, f) || in_notes(o, PLAIN, f)) {
-            S->rd[i] = in_notes(o, BOWED, f);
-        }
+        double *v = S->N[i];
         if (!in_notes(o, BOX, f)) {
             continue;
         }
+        S->box[i] = 1;
         if (S->paint[S->I[i]] > 0) {
             v[0] = S->turnx * .45;
             v[1] = .35;
@@ -735,7 +740,6 @@ static void boxes(Soft *S, const Notes *o)
         for (j = 0; j < 3; j++) {
             S->wh[i][j] = 0;
         }
-        S->rd[i] = 0;
     }
 }
 
@@ -744,14 +748,14 @@ static void one_body(Soft *S, const Say *o, const Some *u, int nu, int b, Vec *q
     const Some *f = &S->body[b];
     const Note *on = NULL;
     u8 *M = S->b1, *F0 = S->b2, *G = S->b3;
-    double c[2], r[2], either, ball;
+    double c[2], r[2], ball;
     int i, j, k, p, n = 0;
     outline(S, f, M);
     memcpy(F0, M, NFIG);
     for (i = 0; i < f->n; i++) {
         n += o->cnt[f->c[i]];
     }
-    for (k = 0; k < nu; k++) { /* a smaller part goes on under the larger one it touches: its joint is no rim, so no light starts there */
+    for (k = 0; k < nu; k++) { /* a smaller part goes on under the larger one it touches: its joint is no rim */
         int m = 0, same = 0, y, x;
         double t = 0;
         for (i = 0; i < u[k].n; i++) {
@@ -778,14 +782,11 @@ static void one_body(Soft *S, const Say *o, const Some *u, int nu, int b, Vec *q
         }
     }
     blown(S, M, q);
-    either = roundness(M, c, r);
-    ball = ramp(either, .7, .85); /* as round as its outline is a ball */
+    ball = ramp(roundness(M, c, r), .7, .85); /* as round as its outline is a ball */
     for (i = 0; i < S->ni; i++) {
         if (has(f, S->of[S->I[i]])) {
-            const double d = ramp(either, .5, .75);
             p = dot_at(S, S->I[i]);
             memcpy(S->N[i], q[p], sizeof(Vec));
-            S->rd[i] = d > S->rd[i] ? d : S->rd[i];
             if (ball > 0) {
                 double x = (p % FW - c[0]) / (r[0] * 1.06), y = (p / FW - c[1]) / (r[1] * 1.06);
                 Vec v;
@@ -908,6 +909,8 @@ static void sides(Soft *S, const Say *o)
             if (has(&u[a], S->of[S->I[i]])) {
                 S->N[i][0] += w * v[0];
                 S->N[i][1] += v[1] < 0 ? w * -.5 * v[1] : 0;
+                S->push[i][0] = rint(w * 100) / 100 * (rint(v[0] * 100) / 100);
+                S->push[i][1] = v[1] < 0 ? rint(w * 100) / 100 * -.5 * (rint(v[1] * 100) / 100) : 0;
                 unit(S->N[i]);
             }
         }
@@ -915,12 +918,12 @@ static void sides(Soft *S, const Say *o)
 }
 
 /* A thin sheet (a wing, a leaf) that hangs on another part: it bows along its length and falls off to its rims. */
-static void sheet_form(Soft *S, int h, int to, Vec *q)
+static void sheet_form(Soft *S, int h, int to)
 {
     Some one;
-    double lo[2], hi[2], c[2], root_[2] = { 0, 0 }, ax[2] = { 0, 0 }, pr[2], far = 1e18, len = 0, m[2] = { 0, 0 }, K[3] = { 0, 0, 0 },
-           *al = S->d1, *ac = S->d2, *mid = S->d3, *hw = S->d4, share;
-    int i, j, n = 0, *z = S->w2, *skin = S->w1;
+    double lo[2], hi[2], c[2], root_[2] = { 0, 0 }, ax[2] = { 0, 0 }, pr[2], far = 1e18, len = 0, *al = S->d1, *ac = S->d2,
+           *mid = S->d3, *hw = S->d4;
+    int i, j, n = 0, *z = S->w2;
     one.n = 1;
     one.c[0] = to;
     if (!reach(S, &one, 0, lo, hi)) {
@@ -934,9 +937,7 @@ static void sheet_form(Soft *S, int h, int to, Vec *q)
             const double x = S->xy[t][0] - c[0], y = S->xy[t][1] - c[1];
             z[n++] = i;
             if (S->M->role[t] == 0) {
-                m[0] += S->xy[t][0];
-                m[1] += S->xy[t][1];
-                skin[j++] = i;
+                j++;
                 if (x * x + y * y < far) {
                     far = x * x + y * y;
                     root_[0] = S->xy[t][0];
@@ -968,7 +969,7 @@ static void sheet_form(Soft *S, int h, int to, Vec *q)
         pr[1] = -pr[1];
     }
     {
-        double *ma = (double *)get(S, sizeof(double) * 2 * (size_t)n), *ha = ma + n, a, t, e[2][2], ev[2], s2[2] = { 1e9, 1e9 }, s3[2] = { -1e9, -1e9 };
+        double *ma = (double *)get(S, sizeof(double) * 2 * (size_t)n), *ha = ma + n;
         for (i = 0; i < n; i++) {
             const double *p = S->xy[S->I[z[i]]], x = p[0] - root_[0], y = p[1] - root_[1];
             al[i] = x * ax[0] + y * ax[1];
@@ -1003,44 +1004,11 @@ static void sheet_form(Soft *S, int h, int to, Vec *q)
             mid[i] = sm / c_;
             hw[i] = sh / c_;
         }
-        /* how broad it is for its length */
-        m[0] /= j;
-        m[1] /= j;
-        for (i = 0; i < j; i++) {
-            const double x = S->xy[S->I[skin[i]]][0] - m[0], y = S->xy[S->I[skin[i]]][1] - m[1];
-            K[0] += x * x;
-            K[1] += x * y;
-            K[2] += y * y;
-        }
-        a = (K[0] + K[2]) / 2;
-        t = sqrt((K[0] - K[2]) * (K[0] - K[2]) / 4 + K[1] * K[1]);
-        ev[0] = a + t;
-        if (fabs(K[1]) > 1e-12) {
-            e[0][0] = ev[0] - K[2];
-            e[0][1] = K[1];
-        } else {
-            e[0][0] = K[0] >= K[2];
-            e[0][1] = !(K[0] >= K[2]);
-        }
-        t = sqrt(e[0][0] * e[0][0] + e[0][1] * e[0][1]);
-        e[0][0] /= t;
-        e[0][1] /= t;
-        e[1][0] = -e[0][1];
-        e[1][1] = e[0][0];
-        for (i = 0; i < j; i++) {
-            const double x = S->xy[S->I[skin[i]]][0] - m[0], y = S->xy[S->I[skin[i]]][1] - m[1];
-            int k;
-            for (k = 0; k < 2; k++) {
-                const double v = x * e[k][0] + y * e[k][1];
-                s2[k] = v < s2[k] ? v : s2[k];
-                s3[k] = v > s3[k] ? v : s3[k];
-            }
-        }
-        share = ramp((s3[1] - s2[1]) / (s3[0] - s2[0]), .7, 1.);
     }
     for (i = 0; i < n; i++) {
         const int g = z[i];
-        const double *p = S->xy[S->I[g]], x = p[0] - root_[0], y = p[1] - root_[1], l = sqrt(x * x + y * y), u = l / len < 1 ? l / len : 1;
+        const double *p = S->xy[S->I[g]], x = p[0] - root_[0], y = p[1] - root_[1];
+                    const double l = sqrt(x * x + y * y), u = l / len < 1 ? l / len : 1;
         double v = (ac[i] - mid[i]) / hw[i], b[2], k;
         v = (v < -1 ? -1 : v > 1 ? 1 : v) + BOW * (1 - (2 * u - 1) * (2 * u - 1));
         k = l > 1e-6 ? l : 1e-6;
@@ -1050,45 +1018,8 @@ static void sheet_form(Soft *S, int h, int to, Vec *q)
         S->N[g][0] = b[0];
         S->N[g][1] = -b[1];
         S->N[g][2] = sqrt(k > .05 ? k : .05);
-        S->fan[g] = share;
-        S->un[g] = 2; /* (a sheet; what it is drawn like is told later) */
+        S->sheet[g] = 1;
     }
-    outline(S, &(Some){ 1, { h } }, S->b1);
-    blown(S, S->b1, q);
-    for (i = 0; i < S->ni; i++) {
-        if (S->of[S->I[i]] == h) {
-            memcpy(S->fN[i], q[dot_at(S, S->I[i])], sizeof(Vec));
-        }
-    }
-}
-
-static void whole(Soft *S, double a)
-{
-    int i, j;
-    for (i = 0; i < S->ni; i++) {
-        for (j = 0; j < 3; j++) {
-            S->N[i][j] = S->N0[i][j] + WHOLE * a * S->wh[i][j];
-        }
-        unit(S->N[i]);
-    }
-}
-
-/* ---- the light ---- */
-
-static double behind(const double *L)
-{
-    return ramp(-L[2], -.2, .72); /* 0 the sun at the side or in front, 1 behind */
-}
-
-/* Where the shading's light comes from: as in the game's drawings a little in front and to one side, turning with the sun and
- * never jumping. */
-static void turned(const Soft *S, const double *L, double bz, double *v)
-{
-    const double b = behind(L), f = ramp(L[2], .1, .9), ax = S->turnx * (BX * b + .3 * (1 - b)), x = 1 - fabs(L[0]) / .87;
-    v[0] = L[0] * .8 + ax * (x > 0 ? x : 0);
-    v[1] = BY * b + (1 - b) * (YS + (.6 - YS) * f);
-    v[2] = bz * b + (1 - b) * (ZS + (.74 - ZS) * f);
-    unit(v);
 }
 
 /* ---- the drawing ---- */
@@ -1109,7 +1040,7 @@ static void contact(Soft *S, const int *tx, const u8 *only)
     wider(S, d, rim, 2);
 #define ROLE(p) (tx[p] >= 0 ? M->role[tx[p]] : -1)
 #define MAT(p) (tx[p] >= 0 && M->role[tx[p]] == 0 ? M->mat[tx[p]] : -1)
-    for (v = 0; v < M->r->nr; v++) {
+    for (v = 0; v < S->nr; v++) {
         int any = 0;
         for (p = 0; p < NFIG; p++) {
             d[p] = MAT(p) == v && S->paint[tx[p]] <= 0;
@@ -1185,8 +1116,8 @@ static int nearest(const Soft *S, int t, const int *c, int n)
     return at;
 }
 
-/* Means over the neighbours of the same form, in two bells (1.6 and .9 wide) at once: in[c][] of width nc. */
-static void means(const Soft *S, const double *in, int nc, double *o16, double *o9)
+/* Means over the neighbours of the same form in the same drawing, in a bell 1.6 wide: in[c][] of width nc. */
+static void means(const Soft *S, const double *in, int nc, double *o)
 {
     enum { B = 4, GW = FW * 2 / B + 2, GH = FH * 2 / B + 2 };
     int *head = S->w1, *next = S->w2, i, j, k, x, y;
@@ -1205,10 +1136,7 @@ static void means(const Soft *S, const double *in, int nc, double *o16, double *
         const int cx = CX(i), cy = CY(i);
         const double *p = S->xy[S->I[i]];
         for (k = 0; k < nc; k++) {
-            o16[i * nc + k] = o9 != NULL ? 0 : 0;
-            if (o9 != NULL) {
-                o9[i * nc + k] = 0;
-            }
+            o[i * nc + k] = 0;
         }
         for (y = cy - 1; y <= cy + 1; y++) {
             for (x = cx - 1; x <= cx + 1; x++) {
@@ -1218,18 +1146,13 @@ static void means(const Soft *S, const double *in, int nc, double *o16, double *
                 for (j = head[y * GW + x]; j >= 0; j = next[j]) {
                     const double dx = S->xy[S->I[j]][0] - p[0], dy = S->xy[S->I[j]][1] - p[1], d = dx * dx + dy * dy;
                     double g;
-                    if (d > 3.6 * 3.6 || S->of[S->I[j]] != S->of[S->I[i]]) {
+                    if (d > 3.6 * 3.6 || S->of[S->I[j]] != S->of[S->I[i]]
+                        || (S->part != NULL && S->part[j] != S->part[i])) {
                         continue;
                     }
                     g = shade_exp(-.5 * d / (1.6 * 1.6));
                     for (k = 0; k < nc; k++) {
-                        o16[i * nc + k] += g * in[j * nc + k];
-                    }
-                    if (o9 != NULL) {
-                        g = shade_exp(-.5 * d / .81);
-                        for (k = 0; k < nc; k++) {
-                            o9[i * nc + k] += g * in[j * nc + k];
-                        }
+                        o[i * nc + k] += g * in[j * nc + k];
                     }
                 }
             }
@@ -1238,7 +1161,7 @@ static void means(const Soft *S, const double *in, int nc, double *o16, double *
 }
 
 /* A part that shows only in the movement (another picture of the head) takes the place of one that shows at rest: which one,
- * or -1.  It is as round as that one. */
+ * or -1. */
 static void stand_in(Soft *S, int *like)
 {
     const Maps *M = S->M;
@@ -1269,35 +1192,578 @@ static void stand_in(Soft *S, int *like)
             g = of[i] > of[g] ? i : g;
         }
         like[f] = g;
-        for (i = 0; i < n && S->of[c[i]] != g; i++) {
-        }
         for (all = 0; all < S->ni; all++) {
             if (S->of[S->I[all]] == f) {
-                S->rd[all] = S->rd[S->at[c[i]]];
                 S->see[S->I[all]] = 1; /* its own drawing is as good as what shows at rest */
             }
         }
     }
 }
 
-static void own_light(Soft *S)
+/* ---- the other drawings ---- */
+
+/* Pieces of the same value side by side on the sheet, corners count: each texel's number from 1, 0 where v is below 0. */
+static int sheet_pieces(Soft *S, const int *v, int *lab)
 {
-    const Maps *M = S->M;
-    double *in = (double *)get(S, sizeof(double) * 7 * (size_t)(S->ni + 1)), *w = in + 2 * S->ni, *v = w + 2 * S->ni, *q = v + 2 * S->ni,
-           *val = S->d1;
-    int *c = S->g, i, j, f, like[MOST];
-    stand_in(S, like);
+    int t, c = 0, x, y;
+    memset(lab, 0, sizeof(int) * (size_t)S->nt);
+    for (t = 0; t < S->nt; t++) {
+        int n = 0;
+        if (v[t] < 0 || lab[t]) {
+            continue;
+        }
+        lab[t] = ++c;
+        S->stack[n++] = t;
+        while (n) {
+            const int q = S->stack[--n];
+            for (y = -1; y <= 1; y++) {
+                for (x = -1; x <= 1; x++) {
+                    const int a = q / AW + y, b = q % AW + x, u = a * AW + b;
+                    if (a >= 0 && b >= 0 && b < AW && u < S->nt && !lab[u] && v[u] == v[t]) {
+                        lab[u] = c;
+                        S->stack[n++] = u;
+                    }
+                }
+            }
+        }
+    }
+    return c;
+}
+
+/* The part as a whole faces the way of the one it stands for, with a shape of its own: else a tail goes dark and lit while it
+ * wags.  v: the directions, idx: the n places of the part; to: the mean of the other one; only: which places tell (NULL: all). */
+static void face(Vec *v, const int *idx, int n, const double *to, const u8 *only)
+{
+    double d[3] = { 0, 0, 0 };
+    int i, j, turn, c = 0;
+    Vec was;
+    for (i = 0; i < n && only != NULL; i++) {
+        c += only[idx[i]];
+    }
+    only = c < 8 ? NULL : only;
+    c = only != NULL ? c : n;
+    for (turn = 0; turn < 8; turn++) {
+        double m[3] = { 0, 0, 0 };
+        for (i = 0; i < n; i++) {
+            for (j = 0; j < 3; j++) {
+                was[j] = v[idx[i]][j] + d[j];
+            }
+            unit(was);
+            for (j = 0; j < 3 && (only == NULL || only[idx[i]]); j++) {
+                m[j] += was[j];
+            }
+            if (turn == 7) {
+                memcpy(v[idx[i]], was, sizeof(Vec));
+            }
+        }
+        for (j = 0; j < 3; j++) {
+            d[j] += to[j] - m[j] / c;
+        }
+    }
+}
+
+/* the nearest of the n places c to the place i, both moved by their own offset */
+static int nearest_by(const Soft *S, int i, const double *mi, const int *c, int n, const double *mc)
+{
+    const double x = S->xy[S->I[i]][0] - mi[0], y = S->xy[S->I[i]][1] - mi[1];
+    double best = 1e18;
+    int k, at = c[0];
+    for (k = 0; k < n; k++) {
+        const double *p = S->xy[S->I[c[k]]], a = p[0] - mc[0] - x, b = p[1] - mc[1] - y, d = a * a + b * b;
+        if (d < best) {
+            best = d;
+            at = c[k];
+        }
+    }
+    return at;
+}
+
+static void middle(const Soft *S, const int *c, int n, double *m) /* ... of the box around some places */
+{
+    int k, j;
+    for (j = 0; j < 2; j++) {
+        double lo = 1e9, hi = -1e9;
+        for (k = 0; k < n; k++) {
+            const double v = S->xy[S->I[c[k]]][j];
+            lo = v < lo ? v : lo;
+            hi = v > hi ? v : hi;
+        }
+        m[j] = (lo + hi) / 2;
+    }
+}
+
+typedef struct {
+    const Notes *N;
+    Some *un, *now;          /* the bodies and the forms by themselves; as they are for one drawing */
+    int nun, nnow;
+    u8 *vis, named[MOST], there[MOST], shown[MOST];
+    int *z, *r, *a, *b, *at;
+    Vec *T, *q;
+} Other;
+
+/* The part f of the drawing `piece` gets a shape of its own from its outline there. */
+static void redraw(Soft *S, Other *o, int piece, const Some *f)
+{
+    double lo[2] = { 1e9, 1e9 }, hi[2] = { -1e9, -1e9 }, c[2], r[2], ball, mz[2], mr[2], az[2] = { 0, 0 }, ar[2] = { 0, 0 };
+    u8 *M = S->b1, in[MOST] = { 0 };
+    int i, j, k, nz = 0, nr = 0, n2 = 0;
+    for (i = 0; i < f->n; i++) {
+        if (o->named[f->c[i]]) {
+            return;
+        }
+    }
+    for (i = 0; i < S->ni; i++) {
+        const int g = S->of[S->I[i]];
+        if (!has(f, g)) {
+            continue;
+        }
+        if (S->part[i] == piece) {
+            o->z[nz++] = i;
+            in[g] = 1;
+            for (j = 0; j < 2; j++) {
+                const double v = rint(S->xy[S->I[i]][j]);
+                lo[j] = v < lo[j] ? v : lo[j];
+                hi[j] = v > hi[j] ? v : hi[j];
+            }
+        }
+        if (o->vis[i]) {
+            o->r[nr++] = i;
+        }
+    }
+    if (nz < 20 || nr < 20 || hi[0] - lo[0] + 6 > FW || hi[1] - lo[1] + 6 > FH) {
+        return;
+    }
+    memset(M, 0, NFIG);
+#define PUT(i) (((int)(rint(S->xy[S->I[i]][1]) - lo[1]) + 2) * FW + (int)(rint(S->xy[S->I[i]][0]) - lo[0]) + 2)
+    for (k = 0; k < nz; k++) {
+        M[PUT(o->z[k])] = 1;
+    }
+    filled(S, M);
+    blown(S, M, o->q);
+    ball = ramp(roundness(M, c, r), .7, .85);
+    for (k = 0; k < nz; k++) {
+        const int p = PUT(o->z[k]);
+        double *v = o->T[o->z[k]];
+        memcpy(v, o->q[p], sizeof(Vec));
+        if (ball > 0) {
+            double x = (p % FW - c[0]) / (r[0] * 1.06), y = (p / FW - c[1]) / (r[1] * 1.06);
+            Vec b;
+            drawn_in(&x, &y);
+            as_ball(x, y, b);
+            for (j = 0; j < 3; j++) {
+                v[j] = v[j] * (1 - ball) + b[j] * ball;
+            }
+        }
+        unit(v);
+    }
+    for (k = 0; k < nr; k++) {
+        n2 += in[S->of[S->I[o->r[k]]]];
+    }
+    for (k = 0, j = 0; k < nr && n2 >= 20; k++) {
+        if (in[S->of[S->I[o->r[k]]]]) {
+            o->r[j++] = o->r[k];
+        }
+    }
+    nr = n2 >= 20 ? n2 : nr;
+    middle(S, o->z, nz, mz);
+    middle(S, o->r, nr, mr);
+    for (i = 0; i < S->nf; i++) {
+        double to[3] = { 0, 0, 0 };
+        int na = 0, nb = 0;
+        if (!in[i] || in_notes(o->N, FREE, i)) {
+            continue;
+        }
+        for (k = 0; k < nz; k++) {
+            if (S->of[S->I[o->z[k]]] == i) {
+                o->a[na++] = o->z[k];
+            }
+        }
+        for (k = 0; k < nr; k++) {
+            if (S->of[S->I[o->r[k]]] == i) {
+                o->b[nb++] = o->r[k];
+            }
+        }
+        if (na < 12 || nb < 12) {
+            continue;
+        }
+        for (k = 0; k < na; k++) {
+            const double *v = S->N[nearest_by(S, o->a[k], mz, o->b, nb, mr)];
+            for (j = 0; j < 3; j++) {
+                to[j] += v[j];
+            }
+        }
+        for (j = 0; j < 3; j++) {
+            to[j] /= na;
+        }
+        face(o->T, o->a, na, to, NULL);
+    }
+    for (j = 0; j < 2; j++) {
+        for (k = 0; k < nz; k++) {
+            az[j] += S->xy[S->I[o->z[k]]][j];
+        }
+        for (k = 0; k < nr; k++) {
+            ar[j] += S->xy[S->I[o->r[k]]][j];
+        }
+        az[j] /= nz;
+        ar[j] /= nr;
+    }
+    for (k = 0; k < nz; k++) {
+        o->at[k] = nearest_by(S, o->z[k], az, o->r, nr, ar);
+    }
+    for (k = 0; k < nz; k++) {
+        const int i_ = o->z[k];
+        memcpy(S->N[i_], o->T[i_], sizeof(Vec));
+        memcpy(S->wh[i_], S->wh[o->at[k]], sizeof(Vec));
+        S->other[i_] = 1;
+    }
+}
+
+/* A part that is in this drawing only goes with the part it touches in the same colour. */
+static void join_up(Soft *S, Other *o, int piece, int f)
+{
+    int *by = S->g, i, k, x, y, n = 0, most = 0;
+    memset(by, 0, sizeof(int) * MOST);
+    for (k = 0; k < o->nnow && !(o->now[k].n == 1 && o->now[k].c[0] == f); k++) {
+    }
+    if (k == o->nnow) {
+        return;
+    }
     for (i = 0; i < S->ni; i++) {
         const int t = S->I[i];
-        const double s = S->see[t] && M->role[t] == 0;
-        in[2 * i] = S->own[i] * s;
-        in[2 * i + 1] = s;
+        if (S->part[i] != piece || S->of[t] != f || !surface(S, t)) {
+            continue;
+        }
+        for (y = -1; y <= 1; y++) {
+            for (x = -1; x <= 1; x++) {
+                const int u = t + y * AW + x;
+                if (u >= 0 && u < S->nt && S->at[u] >= 0 && S->part[S->at[u]] == piece && surface(S, u) && S->of[u] != f
+                    && S->M->mat[u] == S->M->mat[t] && o->shown[S->of[u]]) {
+                    by[S->of[u]]++;
+                    n++;
+                }
+            }
+        }
     }
-    means(S, in, 2, w, v);
-    for (i = 0; i < S->ni; i++) { /* the game's own shade, lone dots gone */
-        const double *a = S->un[i] == 2 ? v + 2 * i : w + 2 * i;
-        q[i] = a[0] / (a[1] > 1e-9 ? a[1] : 1e-9);
-        S->e[i] = w[2 * i + 1] > 0 ? q[i] - R_ * (dot(S->N[i], S->a1) - T_) : 0;
+    if (n < 8) {
+        return;
+    }
+    for (i = 1; i < S->nf; i++) {
+        most = by[i] > by[most] ? i : most;
+    }
+    for (; k + 1 < o->nnow; k++) {
+        o->now[k] = o->now[k + 1];
+    }
+    o->nnow--;
+    for (k = 0; k < o->nnow; k++) {
+        if (has(&o->now[k], most)) {
+            add(&o->now[k], f);
+        }
+    }
+}
+
+/* The game has second drawings of a head or a body for the movement.  They carry the numbers of the parts, lie elsewhere on the
+ * sheet and have a shape and a shade of their own. */
+static void drawings(Soft *S, const Say *say_, Vec *q)
+{
+    static const u8 k_words[] = { BALL, ROUND, BOX, SHEET, MARK, PATCH, HOLD };
+    Other *o = (Other *)get(S, sizeof *o);
+    int *v = S->g, *lab = (int *)get(S, sizeof(int) * (size_t)(S->nt + 1)), i, j, k, f, n;
+    o->N = &say_->N;
+    o->q = q;
+    o->un = (Some *)get(S, sizeof(Some) * 4 * MOST);
+    o->now = o->un + 2 * MOST;
+    o->vis = (u8 *)get(S, (size_t)S->ni + 1);
+    o->z = (int *)get(S, sizeof(int) * 5 * (size_t)(S->ni + 1));
+    o->r = o->z + S->ni + 1;
+    o->a = o->r + S->ni + 1;
+    o->b = o->a + S->ni + 1;
+    o->at = o->b + S->ni + 1;
+    o->T = (Vec *)get(S, sizeof(Vec) * (size_t)(S->ni + 1));
+    S->part = (int *)get(S, sizeof(int) * (size_t)(S->ni + 1));
+    for (i = 0; i < S->nt; i++) {
+        v[i] = S->of[i] >= 0 ? 0 : -1;
+    }
+    n = sheet_pieces(S, v, lab);
+    for (i = 0; i < NFIG; i++) {
+        if (S->M->tx[i] >= 0 && S->at[S->M->tx[i]] >= 0) {
+            o->vis[S->at[S->M->tx[i]]] = 1;
+        }
+    }
+    for (i = 0; i < S->ni; i++) {
+        S->part[i] = lab[S->I[i]];
+        o->there[S->of[S->I[i]]] = 1;
+        o->shown[S->of[S->I[i]]] |= o->vis[i];
+    }
+    for (f = 0; f < S->nf; f++) {
+        for (k = 0; k < (int)sizeof k_words; k++) {
+            o->named[f] |= (u8)in_notes(o->N, k_words[k], f);
+        }
+        for (k = 0; k < say_->nsheet; k++) {
+            o->named[f] |= say_->sheet[k][0] == f;
+        }
+    }
+    for (k = 0; k < S->nbody; k++) {
+        o->un[o->nun++] = S->body[k];
+    }
+    for (f = 0; f < S->nf; f++) {
+        int in = !o->there[f];
+        for (k = 0; k < S->nbody; k++) {
+            in |= has(&S->body[k], f);
+        }
+        if (!in) {
+            o->un[o->nun].n = 1;
+            o->un[o->nun++].c[0] = f;
+        }
+    }
+    for (f = 0; f < S->nf; f++) { /* "bare": what lies hidden at rest is as good as what shows of the part */
+        for (k = 1; k <= n && in_notes(o->N, BARE, f); k++) {
+            int any = 0;
+            for (i = 0; i < S->ni; i++) {
+                any |= S->part[i] == k && S->of[S->I[i]] == f && o->vis[i];
+            }
+            for (i = 0; i < S->ni && any; i++) {
+                if (S->part[i] == k && S->of[S->I[i]] == f) {
+                    o->vis[i] = 1;
+                }
+            }
+        }
+    }
+    for (k = 1; k <= n; k++) {
+        u8 here[MOST] = { 0 };
+        int any = 0;
+        for (i = 0; i < S->ni; i++) {
+            if (S->part[i] == k) {
+                any |= o->vis[i];
+                here[S->of[S->I[i]]] = 1;
+            }
+        }
+        if (any) {
+            continue;
+        }
+        memcpy(o->now, o->un, sizeof(Some) * (size_t)o->nun);
+        o->nnow = o->nun;
+        for (f = 0; f < S->nf; f++) {
+            if (here[f] && !o->shown[f] && !o->named[f]) {
+                join_up(S, o, k, f);
+            }
+        }
+        for (i = 0; i < o->nnow; i++) {
+            redraw(S, o, k, &o->now[i]);
+        }
+    }
+    /* a part with a number of its own in another drawing (an arm in its second position) faces the way of the part whose place it
+       takes */
+    for (f = 0; f < S->nf; f++) {
+        int nz = 0, ns = 0, nr = 0, count[NMAT] = { 0 };
+        double lo[2] = { 1e9, 1e9 }, hi[2] = { -1e9, -1e9 }, to[3] = { 0, 0, 0 }, w[3] = { 0, 0, 0 };
+        int out = !o->there[f] || o->shown[f] || o->named[f] || in_notes(o->N, FREE, f);
+        for (k = 0; k < o->nun; k++) {
+            out |= o->un[k].n > 1 && has(&o->un[k], f);
+        }
+        if (out) {
+            continue;
+        }
+        for (i = 0; i < S->ni; i++) {
+            const int t = S->I[i];
+            S->flag[i] = (u8)surface(S, t);
+            if (S->of[t] == f) {
+                o->z[nz++] = i;
+                if (S->flag[i]) {
+                    ns++;
+                    count[S->M->mat[t]]++;
+                    for (j = 0; j < 2; j++) {
+                        lo[j] = S->xy[t][j] < lo[j] ? S->xy[t][j] : lo[j];
+                        hi[j] = S->xy[t][j] > hi[j] ? S->xy[t][j] : hi[j];
+                    }
+                }
+            }
+        }
+        if (ns < 20) {
+            continue;
+        }
+        for (i = 0; i < S->ni; i++) { /* the dots of the same colours that lie in its place at rest */
+            const int t = S->I[i];
+            const double *p = S->xy[t];
+            if (o->vis[i] && S->flag[i] && count[S->M->mat[t]] > 0 && count[S->M->mat[t]] >= .15 * ns && p[0] >= lo[0] - 2
+                && p[0] <= hi[0] + 2 && p[1] >= lo[1] - 2 && p[1] <= hi[1] + 2) {
+                nr++;
+                for (j = 0; j < 3; j++) {
+                    to[j] += S->N[i][j];
+                    w[j] += S->wh[i][j];
+                }
+            }
+        }
+        if ((double)nr / ns > .5 && (double)nr / ns < 2) {
+            for (j = 0; j < 3; j++) {
+                to[j] /= nr;
+                w[j] /= nr;
+            }
+            face(S->N, o->z, nz, to, S->flag);
+            for (k = 0; k < nz; k++) {
+                memcpy(S->wh[o->z[k]], w, sizeof(Vec));
+            }
+        }
+    }
+    for (i = 0; i < S->ni; i++) {
+        if (S->other[i]) {
+            S->see[S->I[i]] = 1;
+        }
+    }
+}
+
+/* ---- the light ---- */
+
+static void turned(const double *L, double *v) /* a light that stands low shades like a higher one */
+{
+    v[0] = L[0];
+    v[1] = L[1] > LOWEST ? L[1] : LOWEST;
+    v[2] = L[2];
+    unit(v);
+}
+
+static double behind(const double *L)
+{
+    return ramp(-L[2], -.05, .72); /* 0 the light at the side or in front, 1 behind */
+}
+
+/* How near the light is to the artist's.  One in front that stands a little higher or lower is still the front light. */
+static double like_artists(const Soft *S, const double *L)
+{
+    const double lo = S->L0[1] - HALF_HIGH, hi = S->L0[1] + HALF_HIGH, a = sqrt(S->L0[0] * S->L0[0] + S->L0[2] * S->L0[2]);
+    double l[3], y, r;
+    turned(L, l);
+    y = l[1] < lo ? lo : l[1] > hi ? hi : l[1];
+    r = sqrt(1 - y * y) / a;
+    return l[0] * S->L0[0] * r + l[1] * y + l[2] * S->L0[2] * r;
+}
+
+static int front(const Soft *S, const double *L)
+{
+    return like_artists(S, L) > .995;
+}
+
+/* With the light exactly at the side the edge on a ball, seen by us, is a ruler's line: there the light stays a little in front
+ * and then goes quickly behind. */
+static double past_side(double z)
+{
+    const double a = .72, b = .35, c = .3, d = .6;
+    double q;
+    if (z >= a || z <= -d) {
+        return z;
+    }
+    if (z <= -c) {
+        return -d;
+    }
+    if (z >= -c * .4) {
+        return b + (z + c * .4) / (a + c * .4) * (a - b);
+    }
+    q = (z + c) / (c * .6);
+    return -d + (b + d) * (q * q * (3 - 2 * q));
+}
+
+/* The directions for one light.  A small part was turned to the side of the body it stands on: with the light behind it goes back
+ * to its own shape, else a nose or a foot lies in full light beside a dark body. */
+static const Vec *facing(Soft *S, const double *L)
+{
+    const double b = behind(L);
+    int i, j;
+    if (b <= 0 || !S->pushed) {
+        return (const Vec *)S->N3;
+    }
+    for (i = 0; i < S->ni; i++) {
+        for (j = 0; j < 3; j++) {
+            S->now[i][j] = S->N3[i][j] - b * S->push[i][j];
+        }
+        unit(S->now[i]);
+    }
+    return (const Vec *)S->now;
+}
+
+/* What the notes say of a part's facing, and the figure's roundness as a whole. */
+static void faces(Soft *S, const Notes *N, int *like)
+{
+    int *z = S->w1, *r = S->w2, i, j, k, m, w;
+    Vec *u = (Vec *)get(S, sizeof(Vec) * (size_t)(S->ni + 1));
+    for (i = 0; i < S->ni; i++) {
+        for (j = 0; j < 3; j++) {
+            S->N3[i][j] = S->N[i][j] + WHOLE * S->wh[i][j];
+        }
+        for (k = 0; k < N->n[UP]; k++) {
+            if (has(&N->v[UP][k].a, S->of[S->I[i]])) {
+                S->N3[i][1] += N->v[UP][k].at[0];
+            }
+        }
+        S->flag[i] = S->M->role[S->I[i]] == 0;
+    }
+    for (w = 0; w < N->n[SAME]; w++) { /* the same part in another drawing of the movement: same shape, same shade */
+        const Note *q = &N->v[SAME][w];
+        for (k = 0; k < q->a.n && q->nat; k++) {
+            double mz[2], mr[2], to[3] = { 0, 0, 0 };
+            int nz = 0, nr = 0, n = 0;
+            for (i = 0; i < S->ni; i++) {
+                const int f = S->of[S->I[i]];
+                memcpy(u[i], S->N3[i], sizeof(Vec));
+                unit(u[i]);
+                if (f == q->a.c[k]) {
+                    z[nz++] = i;
+                }
+                for (m = 0; m < q->nat; m++) {
+                    if (f == (int)q->at[m]) {
+                        r[nr++] = i;
+                        for (j = 0; j < 3 && S->flag[i]; j++) {
+                            to[j] += u[i][j];
+                        }
+                        n += S->flag[i];
+                        break;
+                    }
+                }
+            }
+            if (nz == 0 || n == 0) {
+                continue;
+            }
+            middle(S, z, nz, mz);
+            middle(S, r, nr, mr);
+            for (i = 0; i < nz; i++) {
+                memcpy(S->N3[z[i]], u[nearest_by(S, z[i], mz, r, nr, mr)], sizeof(Vec));
+            }
+            for (j = 0; j < 3; j++) {
+                to[j] /= n;
+            }
+            face(S->N3, z, nz, to, S->flag);
+            like[q->a.c[k]] = (int)q->at[0];
+        }
+    }
+    for (i = 0; i < S->ni; i++) {
+        double *p = S->push[i], a, b;
+        unit(S->N3[i]);
+        a = dot(S->N3[i], p);
+        b = a * a - dot(p, p) + 1;
+        a += sqrt(b > 0 ? b : 0);
+        for (j = 0; j < 3; j++) {
+            p[j] /= a > 1 ? a : 1;
+            S->pushed |= p[j] != 0;
+        }
+    }
+}
+
+/* How far the edge has to move, so that with the artist's light it lies where the game drew it. */
+static void own_light(Soft *S, const int *like)
+{
+    const Maps *M = S->M;
+    const double most = R_ * .35;
+    double *in = (double *)get(S, sizeof(double) * 4 * (size_t)(S->ni + 1)), *w = in + 2 * S->ni;
+    int *c = S->g, i, f, m;
+    for (i = 0; i < S->ni; i++) {
+        const int t = S->I[i];
+        in[2 * i + 1] = S->see[t] && M->role[t] == 0;
+        in[2 * i] = (S->paint[t] > 0 ? 1. : -1.) * in[2 * i + 1];
+    }
+    means(S, in, 2, w);
+    for (i = 0; i < S->ni; i++) {
+        double q = w[2 * i] / (w[2 * i + 1] > 1e-9 ? w[2 * i + 1] : 1e-9), b = R_ * (dot(S->N3[i], S->L0) - T_);
+        q = q < -1 ? -1 : q > 1 ? 1 : q;
+        b = b < -most ? -most : b > most ? most : b;
+        S->e[i] = w[2 * i + 1] > 0 ? q * R_ * .35 - b : 0;
     }
     for (f = 0; f < S->nf; f++) { /* what is covered at rest goes on from what shows of its part */
         int n = 0, from = f;
@@ -1315,113 +1781,31 @@ static void own_light(Soft *S)
             }
         }
     }
-    for (f = 0; f < S->nf; f++) {
-        int n = 0, non = 0, up = 0, thin = 0;
-        double m[3] = { 0, 0, 0 }, width = 0, two, a2[3], mid = 0, fl;
-        for (i = 0; i < S->ni; i++) {
-            if (S->of[S->I[i]] == f) {
-                thin |= S->un[i] == 2;
-                if (M->role[S->I[i]] == 0) {
-                    n++;
-                    for (j = 0; j < 3; j++) {
-                        m[j] += S->N[i][j];
-                    }
-                    if (w[2 * i + 1] > 0) {
-                        non++;
-                        up += q[i] > 0;
-                    }
-                }
+    for (m = 0; m < S->nr; m++) { /* a colour that the game drew mostly in its dark tone: light comes only half way there */
+        int n = 0, dark = 0;
+        for (i = 0; i < S->nt; i++) {
+            if (M->role[i] == 0 && M->mat[i] == m && S->see[i]) {
+                n++;
+                dark += S->paint[i] <= 0;
             }
         }
-        for (i = 0; i < S->ni; i++) {
-            if (S->of[S->I[i]] == f) {
-                S->un[i] = n > 8 && thin;
-            }
-        }
-        if (n <= 8) {
-            continue;
-        }
-        for (j = 0; j < 2; j++) {
-            int k = 0;
-            double lo;
-            for (i = 0; i < S->ni; i++) {
-                if (S->of[S->I[i]] == f && M->role[S->I[i]] == 0) {
-                    val[k++] = S->N[i][j];
-                }
-            }
-            lo = percent(val, k, 5);
-            lo = percent(val, k, 95) - lo;
-            width = lo > width ? lo : width;
-        }
-        two = non ? (double)up / non : 0;
-        fl = (thin ? 1 : 1 - ramp(width, .7, 1.)) * (.12 < two && two < .88);
-        a2[0] = S->a1[0] * SX;
-        a2[1] = S->a1[1];
-        a2[2] = S->a1[2];
-        for (i = 0; i < S->ni; i++) {
-            if (S->of[S->I[i]] == f) {
-                double x = 0;
-                S->fl[i] = fl;
-                for (j = 0; j < 3; j++) {
-                    S->Nm[i][j] = m[j] / n;
-                    x += (S->N[i][j] - m[j] / n) * a2[j];
-                }
-                S->eu[i] = S->e[i] + R_ * (dot(S->N[i], S->a1) - T_) - (R_ * 2 * x + 1.5);
-            }
-        }
-        if (thin && !(.12 < two && two < .88)) { /* drawn in one tone: it says lit or not, no more */
-            int k = 0;
-            for (i = 0; i < S->ni; i++) {
-                if (S->of[S->I[i]] == f && M->role[S->I[i]] == 0) {
-                    val[k++] = S->eu[i];
-                }
-            }
-            mid = percent(val, k, 50);
-            for (i = 0; i < S->ni; i++) {
-                if (S->of[S->I[i]] == f) {
-                    S->eu[i] = mid;
-                }
-            }
-        }
+        S->dull |= (u32)(S->r[m].s >= 0 && n >= 12 && (double)dark / n > DULL) << m;
     }
 }
 
-static int surface(const Soft *S, int t)
-{
-    return S->M->role[t] == 0 && S->M->mat[t] >= 0;
-}
-
-/* Few dots of a surface that show alone beside another part are never lighter than the game drew them, and what a movement uncovers
- * goes on in the tone of the nearest dot that shows. */
-static void still(Soft *S)
+/* What a movement uncovers goes on in the tone of the nearest dot that shows. */
+static void uncovered(Soft *S, const Notes *N)
 {
     const Maps *M = S->M;
-    int *g = S->g, *lab = S->lab, *size = S->w1, p, i, f, m, t, *c = S->w2;
+    int *c = S->w2, f, m, t;
     for (f = 0; f < S->nf; f++) {
-        for (m = 0; m < M->r->nr; m++) {
-            int any = 0, n, most = 0, seen = 0;
-            for (p = 0; p < NFIG; p++) {
-                t = M->tx[p];
-                g[p] = t >= 0 && surface(S, t) && S->of[t] == f && M->mat[t] == m;
-                any |= g[p];
-            }
-            if (any) {
-                n = pieces(S, g, 1, 1, lab);
-                memset(size, 0, sizeof(int) * (size_t)(n + 1));
-                for (p = 0; p < NFIG; p++) {
-                    size[lab[p]] += lab[p] != 0;
-                }
-                for (i = 1; i <= n; i++) {
-                    most = size[i] > most ? size[i] : most;
-                }
-                for (p = 0; p < NFIG && n > 1 && most >= 40; p++) {
-                    if (lab[p] && size[lab[p]] < 6 && S->paint[M->tx[p]] <= 0) {
-                        S->isl[S->nisl++] = M->tx[p];
-                    }
-                }
-            }
+        if (in_notes(N, BARE, f)) { /* (most of it lies hidden at rest: it takes its own light, not that of the rim that shows) */
+            continue;
+        }
+        for (m = 0; m < S->nr; m++) {
+            int seen = 0;
             for (t = 0; t < S->nt; t++) {
-                if (S->of[t] == f && surface(S, t) && M->mat[t] == m && S->see[t]) {
+                if (S->of[t] == f && surface(S, t) && M->mat[t] == m && S->see[t] && !S->other[S->at[t]]) {
                     c[seen++] = t;
                 }
             }
@@ -1435,14 +1819,144 @@ static void still(Soft *S)
     }
 }
 
-Soft *shade_soft_new(Maps *M, const char *notes)
+/* A scrap of one to three dots cut off by lines, or one that belongs to no part, has no light of its own: it goes with the five
+ * nearest dots of its part. */
+static void fragments(Soft *S)
+{
+    int *v = S->g, *lab = S->w1, *size = S->w2, t, f, n, i, j;
+    for (t = 0; t < S->nt; t++) {
+        v[t] = surface(S, t) ? (S->of[t] + 1) * NMAT + S->M->mat[t] : -1;
+    }
+    n = sheet_pieces(S, v, lab);
+    memset(size, 0, sizeof(int) * (size_t)(n + 1));
+    for (t = 0; t < S->nt; t++) {
+        size[lab[t]]++;
+    }
+    for (t = 0; t < S->nt; t++) {
+        S->flag[t] = v[t] < 0 ? 0 : size[lab[t]] <= 3 || v[t] < NMAT ? 1 : 2; /* 1 a scrap, 2 what it can go with */
+    }
+    for (t = n = 0; t < S->nt; t++) {
+        n += S->flag[t] == 1;
+    }
+    S->frag = (int(*)[6])get(S, sizeof *S->frag * (size_t)(n + 1));
+    for (f = -1; f < S->nf; f++) {
+        int own = 0;
+        for (t = 0; t < S->nt; t++) {
+            own += S->flag[t] == 2 && S->of[t] == f;
+        }
+        for (t = 0; t < S->nt; t++) {
+            int d5[5], *q = S->frag[S->nfrag] + 1, have = 0;
+            if (S->flag[t] != 1 || S->of[t] != f) {
+                continue;
+            }
+            for (i = 0; i < S->nt; i++) {
+                int a, x, y, d;
+                if (S->flag[i] != 2 || (own >= 5 && S->of[i] != f)) {
+                    continue;
+                }
+                x = i % AW - t % AW;
+                y = i / AW - t / AW;
+                d = x * x + y * y;
+                for (a = have < 5 ? have : 5; a > 0 && d < d5[a - 1]; a--) {
+                    if (a < 5) {
+                        d5[a] = d5[a - 1];
+                        q[a] = q[a - 1];
+                    }
+                }
+                if (a < 5) {
+                    d5[a] = d;
+                    q[a] = i;
+                }
+                have++;
+            }
+            if (have >= 5) {
+                S->frag[S->nfrag++][0] = t;
+            }
+        }
+    }
+    (void)j;
+}
+
+/* "skin 7": a part (a beak) that was read as a feature at rest and as a surface in the movement is a surface in all drawings.
+ * "skin 4 at 28 26 5": only the colour that lies at that place, within 5 dots of it (teeth, claws, a white band).  A colour that
+ * goes with no other gets one of its own: a little darker in the shade.  eye: 1 for the pictures of the eyes, that have no
+ * place. */
+static void skins(Soft *S, const Notes *o, const u8 *eye)
+{
+    static const double lit = .31;
+    Maps *M = S->M;
+    const u8 *a = M->side->atlas;
+    const int nr = S->nr;
+    int i, j, k, t, c;
+    for (i = 0; i < o->n[SKIN]; i++) {
+        for (t = 0; t < S->nt && !o->v[SKIN][i].nat; t++) {
+            if (M->role[t] != KEEP || S->of[t] < 0 || !has(&o->v[SKIN][i].a, S->of[t])) {
+                continue;
+            }
+            for (k = 0; k < nr; k++) {
+                if (a[t] == S->r[k].l || a[t] == S->r[k].s) {
+                    M->role[t] = 0;
+                    M->mat[t] = (int8_t)k;
+                    S->paint[t] = a[t] == S->r[k].l ? lit : -lit;
+                    break;
+                }
+            }
+        }
+    }
+    memset(S->flag, 0, (size_t)S->nt);
+    for (i = 0; i < o->n[SKIN]; i++) {
+        const Note *q = &o->v[SKIN][i];
+        for (j = 0; j + 2 < q->nat; j += 3) {
+            double best = 1e9;
+            int at = -1;
+            for (k = 0; k < 2; k++) {
+                for (t = 0; t < S->nt; t++) {
+                    const double x = (eye[t] ? 0 : S->xy[t][0]) - q->at[j], y = (eye[t] ? 0 : S->xy[t][1]) - q->at[j + 1];
+                    const double d = sqrt(x * x + y * y);
+                    if (M->role[t] != KEEP || S->of[t] < 0 || !has(&q->a, S->of[t])) {
+                        continue;
+                    }
+                    if (k == 0 && d < best) {
+                        best = d;
+                        at = t;
+                    }
+                    if (k == 1 && d <= q->at[j + 2] && a[t] == a[at]) {
+                        S->flag[t] = 1;
+                    }
+                }
+            }
+        }
+    }
+    for (c = 0; c < 16; c++) {
+        int to = -1;
+        for (t = 0; t < S->nt; t++) {
+            if (!S->flag[t] || a[t] != c) {
+                continue;
+            }
+            for (k = 0; k < nr && to < 0; k++) {
+                to = S->r[k].l == c || S->r[k].s == c ? k : to;
+            }
+            if (to < 0) {
+                to = S->nr++;
+                S->r[to].l = c;
+                S->r[to].s = S->r[to].ln = S->r[to].hi = S->r[to].deep = S->r[to].mid = -1;
+            }
+            M->role[t] = 0;
+            M->mat[t] = (int8_t)to;
+            S->paint[t] = to >= nr || S->r[to].l == c ? lit : -lit;
+        }
+    }
+}
+
+Soft *shade_soft_new(Maps *M, const char *notes, const double (*pal)[3])
 {
     Soft *S = (Soft *)shade_arena_get(&M->a, sizeof *S);
     Say *o;
     Some u[MOST];
     Vec *q;
     size_t n;
-    int i, j, k, nu, *seen;
+    int i, j, k, nu, *seen, *of, like[MOST];
+    u8 *eye;
     double lo[2], hi[2], L[3], *raw, *sm;
     memset(S, 0, sizeof *S);
     S->M = M;
@@ -1450,32 +1964,43 @@ Soft *shade_soft_new(Maps *M, const char *notes)
     S->nf = M->nform < MOST ? M->nform : MOST;
     S->ox = (int)M->offx;
     S->oy = (int)M->offy;
+    S->nr = M->r->nr;
+    memcpy(S->r, M->r->r, sizeof(Ramp) * (size_t)S->nr);
+    for (i = 0; i < 16; i++) {
+        for (j = 0; j < 3; j++) {
+            S->lum[i] += (int)(pal[i][j] * 255 + .5);
+        }
+    }
     n = (size_t)M->nt;
     S->of = (int *)get(S, n * sizeof(int));
     S->at = (int *)get(S, n * sizeof(int));
     S->I = (int *)get(S, n * sizeof(int));
     S->xy = (double(*)[2])get(S, n * sizeof *S->xy);
     S->paint = (double *)get(S, n * sizeof(double));
-    S->see = (u8 *)get(S, n);
+    S->see = (u8 *)get(S, n * 3);
+    S->keep = S->see + n;
+    S->flag = S->keep + n;
     S->k = (int *)get(S, n * sizeof(int));
     S->con = (int *)get(S, (2 * NFIG) * sizeof(int));
-    S->isl = (int *)get(S, NFIG * sizeof(int));
     S->cov = (int(*)[2])get(S, n * sizeof *S->cov);
     S->w1 = (int *)get(S, (NFIG + n) * sizeof(int));
     S->w2 = (int *)get(S, (NFIG + n) * sizeof(int));
     S->g = (int *)get(S, (NFIG + n) * sizeof(int));
     S->lab = (int *)get(S, NFIG * sizeof(int));
-    S->stack = (int *)get(S, NFIG * sizeof(int));
-    S->b1 = (u8 *)get(S, NFIG * 5);
+    S->stack = (int *)get(S, (NFIG + n) * sizeof(int));
+    S->b1 = (u8 *)get(S, NFIG * 7);
     S->b2 = S->b1 + NFIG;
     S->b3 = S->b2 + NFIG;
     S->b4 = S->b3 + NFIG;
     S->b5 = S->b4 + NFIG;
+    S->b6 = S->b5 + NFIG;
+    S->b7 = S->b6 + NFIG;
     S->d1 = (double *)get(S, sizeof(double) * 4 * W * H + sizeof(double) * n);
     S->d2 = S->d1 + W * H;
     S->d3 = S->d2 + W * H;
     S->d4 = S->d3 + W * H;
     raw = (double *)get(S, n * 3 * sizeof(double));
+    eye = (u8 *)get(S, n);
     for (i = 0; i < S->nt; i++) {
         S->of[i] = -1;
         S->at[i] = -1;
@@ -1494,34 +2019,35 @@ Soft *shade_soft_new(Maps *M, const char *notes)
             }
         }
     }
-    seen = S->g; /* the pictures of the eyes lie on their part: its shape goes on through them */
-    for (i = 0, k = 0; i < M->neye; i++) {
-        if (S->of[M->eye[i][0]] < 0) {
-            seen[k++] = i;
-        }
-    }
+    /* the pictures of the eyes lie on their part: its shape goes on through them */
+    seen = (int *)get(S, sizeof(int) * (size_t)(M->neye + 1));
+    of = (int *)get(S, sizeof(int) * (size_t)(M->neye + 1));
     {
-        int *of = (int *)get(S, sizeof(int) * (size_t)(k + 1));
-        double(*v)[4] = (double(*)[4])get(S, sizeof *v * (size_t)(k + 1));
-        for (i = 0; i < k; i++) {
-            const int t = M->eye[seen[i]][1];
-            of[i] = S->of[t];
-            v[i][0] = S->xy[t][0];
-            v[i][1] = S->xy[t][1];
-            v[i][2] = raw[3 * t];
-            v[i][3] = raw[3 * t + 1];
+        double(*v)[4] = (double(*)[4])get(S, sizeof *v * (size_t)(M->neye + 1));
+        for (i = 0, nu = 0; i < M->neye; i++) {
+            const int t = M->eye[i][1];
+            if (S->of[M->eye[i][0]] < 0) {
+                of[nu] = S->of[t];
+                v[nu][0] = S->xy[t][0];
+                v[nu][1] = S->xy[t][1];
+                v[nu][2] = raw[3 * t];
+                v[nu][3] = raw[3 * t + 1];
+                seen[nu++] = M->eye[i][0];
+            }
         }
-        for (i = 0; i < k; i++) {
-            const int t = M->eye[seen[i]][0];
+        for (i = 0; i < nu; i++) {
+            const int t = seen[i];
             S->of[t] = of[i];
             S->xy[t][0] = v[i][0];
             S->xy[t][1] = v[i][1];
             raw[3 * t] = v[i][2];
             raw[3 * t + 1] = v[i][3];
-            S->con[i] = t; /* (kept for a moment) */
+            eye[t] = 1;
         }
     }
-    nu = k;
+    o = (Say *)get(S, sizeof *o);
+    read_notes(notes, &o->N);
+    skins(S, &o->N, eye);
     for (i = 0; i < S->nt; i++) {
         if (S->of[i] >= 0) {
             S->at[i] = S->ni;
@@ -1530,18 +2056,16 @@ Soft *shade_soft_new(Maps *M, const char *notes)
     }
     n = (size_t)S->ni + 1;
     S->N = (Vec *)get(S, n * sizeof(Vec));
-    S->N0 = (Vec *)get(S, n * sizeof(Vec));
+    S->N3 = (Vec *)get(S, n * sizeof(Vec));
+    S->now = (Vec *)get(S, n * sizeof(Vec));
     S->wh = (Vec *)get(S, n * sizeof(Vec));
-    S->fN = (Vec *)get(S, n * sizeof(Vec));
-    S->Nm = (Vec *)get(S, n * sizeof(Vec));
-    S->fan = (double *)get(S, n * sizeof(double) * 8);
-    S->e = S->fan + n;
-    S->own = S->e + n;
-    S->hold = S->own + n;
-    S->fl = S->hold + n;
-    S->un = S->fl + n;
-    S->eu = S->un + n;
-    S->rd = S->eu + n;
+    S->push = (Vec *)get(S, n * sizeof(Vec));
+    S->e = (double *)get(S, n * sizeof(double) * 2);
+    S->bw = S->e + n;
+    S->sheet = (u8 *)get(S, n * 4);
+    S->box = S->sheet + n;
+    S->low = S->box + n;
+    S->other = S->low + n;
     sm = (double *)get(S, n * sizeof(Vec));
     for (i = 0; i < S->ni; i++) {
         const double *r = raw + 3 * S->I[i], l = sqrt(r[0] * r[0] + r[1] * r[1]), d = l > 1 ? 1 / l : 1, x = r[0] * d, y = r[1] * d,
@@ -1549,23 +2073,14 @@ Soft *shade_soft_new(Maps *M, const char *notes)
         sm[3 * i] = x;
         sm[3 * i + 1] = -y;
         sm[3 * i + 2] = sqrt(z > 0 ? z : 0);
-        S->own[i] = S->paint[S->I[i]] / SHADE_UNIT;
     }
-    means(S, sm, 3, (double *)S->N, NULL);
+    means(S, sm, 3, (double *)S->N);
     for (i = 0; i < S->ni; i++) {
         unit(S->N[i]);
-    }
-    o = (Say *)get(S, sizeof *o);
-    read_notes(notes, &o->N);
-    {
-        int *eye = (int *)get(S, sizeof(int) * (size_t)(nu + 1));
-        memcpy(eye, S->con, sizeof(int) * (size_t)nu);
-        seen = eye;
     }
     say(S, S->N, o);
     q = (Vec *)get(S, NFIG * sizeof(Vec));
     k = groups(S, o, 1, u);
-    discs(S, o);
     for (i = 0; i < S->nbody; i++) {
         one_body(S, o, u, k, i, q);
     }
@@ -1593,7 +2108,7 @@ Soft *shade_soft_new(Maps *M, const char *notes)
     }
     sides(S, o);
     for (i = 0; i < o->nsheet; i++) {
-        sheet_form(S, o->sheet[i][0], o->sheet[i][1], q);
+        sheet_form(S, o->sheet[i][0], o->sheet[i][1]);
     }
     /* the whole figure is round too: a shade runs on from one part to the next on the side away from the sun */
     if (reach(S, NULL, 1, lo, hi)) {
@@ -1604,37 +2119,23 @@ Soft *shade_soft_new(Maps *M, const char *notes)
                 v[j] = v[j] < -1 ? -1 : v[j] > 1 ? 1 : v[j];
             }
             l = 1 + ramp(sqrt(v[0] * v[0] + v[1] * v[1]), 1, 1.4);
-            if (S->un[i] != 2) {
+            if (!S->sheet[i]) {
                 S->wh[i][0] = v[0] / l;
                 S->wh[i][1] = -v[1] / l * .5;
             }
         }
     }
-    memcpy(S->N0, S->N, sizeof(Vec) * (size_t)S->ni);
-    for (i = 0; i < MAXR; i++) {
-        S->strong |= (u32)in_notes(&o->N, STRONG, i) << i;
-        S->dull |= (u32)in_notes(&o->N, DULL, i) << i;
-    }
     S->turnx = M->r->A[0] < 0 ? -1 : 1;
     boxes(S, &o->N);
-    whole(S, 1);
     for (i = 0; i < NFIG; i++) {
         if (M->tx[i] >= 0) {
             S->see[M->tx[i]] = 1;
         }
     }
-    shade_seen(1, L);
-    turned(S, L, BZ, S->a1);
-    own_light(S);
-    for (i = 0; i < S->ni; i++) {
-        S->hold[i] = in_notes(&o->N, HOLD, S->of[S->I[i]]);
-        if (in_notes(&o->N, BOX, S->of[S->I[i]])) {
-            S->fl[i] = S->e[i] = S->un[i] = S->fan[i] = 0;
-        }
-    }
-    S->tt = (int *)get(S, NFIG * sizeof(int));
+    stand_in(S, like);
+    S->tt = (int *)get(S, (NFIG + n) * sizeof(int));
     S->ttp = (int *)get(S, NFIG * sizeof(int));
-    S->nb = (int(*)[8])get(S, NFIG * sizeof *S->nb);
+    S->nb = (int(*)[8])get(S, (NFIG + n) * sizeof *S->nb);
     for (i = 0; i < NFIG; i++) {
         const int y = i / FW, x = i % FW;
         int a, b, c = 0;
@@ -1644,12 +2145,12 @@ Soft *shade_soft_new(Maps *M, const char *notes)
         for (a = -1; a <= 1; a++) {
             for (b = -1; b <= 1; b++) {
                 if (a || b) {
-                    S->nb[S->nt_][c++] = y > 0 && x > 0 && y < FH - 1 && x < FW - 1 ? M->tx[i + a * FW + b] : -1;
+                    S->nb[S->shown][c++] = y > 0 && x > 0 && y < FH - 1 && x < FW - 1 ? M->tx[i + a * FW + b] : -1;
                 }
             }
         }
-        S->ttp[S->nt_] = i;
-        S->tt[S->nt_++] = M->tx[i];
+        S->ttp[S->shown] = i;
+        S->tt[S->shown++] = M->tx[i];
     }
     contact(S, M->tx, NULL);
     { /* the other pictures of the eyes, laid where the open ones are */
@@ -1667,7 +2168,45 @@ Soft *shade_soft_new(Maps *M, const char *notes)
             contact(S, t, only);
         }
     }
-    still(S);
+    drawings(S, o, q);
+    S->ntt = S->shown;
+    for (i = 0; i < S->ni; i++) {
+        const int t = S->I[i];
+        int a, b, c = 0;
+        for (a = -1; a <= 1 && S->other[i]; a++) {
+            for (b = -1; b <= 1; b++) {
+                const int v = t / AW + a, h = t % AW + b, p = v * AW + h;
+                if (a || b) {
+                    S->nb[S->ntt][c++] = v >= 0 && h >= 0 && h < AW && p < S->nt && S->at[p] >= 0 && S->other[S->at[p]] ? p : -1;
+                }
+            }
+        }
+        if (c) {
+            S->tt[S->ntt++] = t;
+        }
+    }
+    for (i = 0; i < S->ni; i++) {
+        const int f = S->of[S->I[i]];
+        S->bw[i] = !S->sheet[i] && !S->box[i];
+        for (k = 0; k < o->N.n[BENT]; k++) { /* a tall part (a hat, a leg), on which the bent edge would stand upright */
+            S->bw[i] *= has(&o->N.v[BENT][k].a, f) ? o->N.v[BENT][k].at[0] : 1;
+        }
+        S->low[i] = S->box[i] || in_notes(&o->N, LOW, f);
+    }
+    shade_seen(1, L);
+    turned(L, S->L0);
+    faces(S, &o->N, like);
+    own_light(S, like);
+    uncovered(S, &o->N);
+    fragments(S);
+    for (i = 0; i < S->nf; i++) {
+        if (in_notes(&o->N, GRAIN, i)) {
+            add(&S->grain, i);
+        }
+        if (in_notes(&o->N, INSIDE, i)) {
+            add(&S->inside, i);
+        }
+    }
     for (i = 0; i < MOST; i++) {
         S->grp[i] = i;
     }
@@ -1679,93 +2218,117 @@ Soft *shade_soft_new(Maps *M, const char *notes)
     return S;
 }
 
-/* A scrap of a tone goes with what lies around it: first light against shade, then the two tones of the shade. */
-static void scraps(Soft *S, double near)
+/* A lone dot goes with its neighbours: light against shade. */
+static void lone(Soft *S)
 {
     const Maps *M = S->M;
-    int *g = S->g, *lab = S->lab, *size = S->w1, *k = S->k, *was = S->w2, i, j, p, two, turn, v, c, y, x;
-    double big[MOST] = { 0 };
-    u8 thin[MOST] = { 0 };
-    for (p = 0; p < NFIG; p++) {
-        const int t = M->tx[p];
-        g[p] = -1;
-        if (t >= 0) {
-            const int f = S->of[t] > 0 ? S->of[t] : 0;
-            big[S->grp[f]]++;
-            if (S->at[t] >= 0 && S->un[S->at[t]] > 0) {
-                thin[S->grp[f]] = 1;
-            }
-            if (k[t] >= 0 && S->of[t] >= 0) {
-                g[p] = k[t] * 64 + S->grp[f];
-            }
-        }
-        was[p] = g[p] >= 128;
-        g[p] -= was[p] ? 64 : 0;
-    }
-    for (two = 0; two < 2; two++) {
-        for (p = 0; p < NFIG && two; p++) {
-            g[p] += was[p] && g[p] >= 64 ? 64 : 0;
-        }
-        for (turn = 0; turn < 3; turn++) {
-            u8 *there = S->b1;
-            int done = 1;
-            memset(there, 0, 192);
-            for (p = 0; p < NFIG; p++) {
-                if (g[p] >= 0) {
-                    there[g[p]] = 1;
+    int *now = S->w1, i, j, turn;
+    for (turn = 0; turn < 2; turn++) {
+        for (i = 0; i < S->ntt; i++) {
+            const int t = S->tt[i], own = S->k[t];
+            int c[2] = { 0, 0 }, best;
+            now[i] = -1;
+            for (j = 0; j < 8 && own >= 0; j++) {
+                const int n = S->nb[i][j];
+                if (n >= 0 && S->k[n] >= 0 && M->mat[n] == M->mat[t]) {
+                    c[S->k[n] > 0]++;
                 }
             }
-            for (v = two ? 64 : 0; v < 192; v++) {
-                const int w = v % 64;
-                double lim = SCRAP < .1 * big[w] ? SCRAP : .1 * big[w];
-                if (!there[v]) {
+            best = c[1] > c[0];
+            if (own >= 0 && c[best] >= 5 && c[own > 0] <= 2) {
+                now[i] = best;
+            }
+        }
+        for (i = 0; i < S->ntt; i++) {
+            if (now[i] >= 0) {
+                S->k[S->tt[i]] = now[i];
+            }
+        }
+    }
+}
+
+/* A scrap of a tone goes with what lies around it: first light against shade, then the two tones of the shade. */
+static void scraps(Soft *S)
+{
+    int *g = S->g, *lab = S->lab, *size = S->w1, *out = S->w2, *k = S->k, i, j, p, two, turn, v, c, y, x;
+    for (two = 0; two < 2; two++) {
+        for (turn = 0; turn < 3; turn++) {
+            int count[3 * MOST] = { 0 }, all[MOST] = { 0 }, done = 1;
+            for (p = 0; p < NFIG; p++) {
+                g[p] = -1;
+            }
+            for (i = 0; i < S->shown; i++) {
+                const int t = S->tt[i];
+                if (k[t] >= 0 && S->of[t] >= 0) {
+                    v = (two ? k[t] : k[t] > 0) * MOST + S->grp[S->of[t]];
+                    g[S->ttp[i]] = v;
+                    count[v]++;
+                    all[v % MOST]++;
+                }
+            }
+            memcpy(out, g, sizeof(int) * NFIG);
+            for (v = two ? MOST : 0; v < 3 * MOST; v++) {
+                const int w = v % MOST;
+                double lim = .12 * all[w] < SCRAP ? .12 * all[w] : SCRAP;
+                if (!count[v]) {
                     continue;
                 }
-                lim = lim > 6 ? lim : 6;
-                lim = lim > SH * big[w] ? lim : SH * big[w];
-                lim = (thin[w] ? 6 : lim) * (1 - near);
-                c = pieces(S, g, v, 0, lab);
+                lim = lim > 3 ? lim : 3;
+                c = pieces(S, g, v, 1, lab);
+                if (c < 2 && count[v] >= lim) {
+                    continue;
+                }
                 memset(size, 0, sizeof(int) * (size_t)(c + 1));
                 for (p = 0; p < NFIG; p++) {
-                    size[lab[p]] += lab[p] != 0;
+                    size[lab[p]]++;
                 }
-                for (i = 1; i <= c; i++) {
-                    int count[192] = { 0 }, n = 0, best = 0;
-                    if (size[i] >= lim) {
+                for (p = 0; p < NFIG; p++) {
+                    int by[3] = { 0, 0, 0 }, n = 0, of[8], best = 0;
+                    i = lab[p];
+                    if (i == 0 || size[i] >= lim || size[i] < 0) {
                         continue;
                     }
-                    for (p = 0; p < NFIG; p++) {
-                        int by = 0;
-                        if (lab[p] == i || g[p] < 64 * two || g[p] % 64 != w) {
-                            continue;
+                    /* (its first dot in reading order: the whole piece lies within SCRAP dots of it) */
+                    {
+                        const int y0 = p / FW, x0 = p % FW, r = (int)SCRAP;
+                        for (j = 0; j < size[i]; j++) {
+                            of[j] = -1;
                         }
-                        for (y = -1; y <= 1 && !by; y++) {
-                            for (x = -1; x <= 1; x++) {
-                                const int a = p / FW + y, b = p % FW + x;
-                                if (a >= 0 && a < FH && b >= 0 && b < FW && lab[a * FW + b] == i) {
-                                    by = 1;
-                                    break;
+                        for (y = y0 > 0 ? y0 - 1 : 0; y < FH && y <= y0 + r; y++) {
+                            for (x = x0 > r ? x0 - r : 0; x < FW && x <= x0 + r; x++) {
+                                const int q = y * FW + x;
+                                int a, b, near = 0;
+                                if (lab[q] == i) {
+                                    of[n++] = q;
+                                    continue;
                                 }
+                                if (g[q] < MOST * two || g[q] % MOST != w) {
+                                    continue;
+                                }
+                                for (a = -1; a <= 1 && !near; a++) {
+                                    for (b = -1; b <= 1 && !near; b++) {
+                                        near = y + a >= 0 && y + a < FH && x + b >= 0 && x + b < FW && lab[q + a * FW + b] == i;
+                                    }
+                                }
+                                by[g[q] / MOST] += near;
                             }
                         }
-                        if (by) {
-                            count[g[p]]++;
-                            n++;
+                    }
+                    if (by[0] + by[1] + by[2] >= 2) {
+                        best = by[1] > by[0] ? 1 : 0;
+                        best = by[2] > by[best] ? 2 : best;
+                        for (j = 0; j < n; j++) {
+                            out[of[j]] = best * MOST + w;
                         }
+                        done = 0;
                     }
-                    if (two && n == 0 && v >= 128) {
-                        best = 64 + w;
-                    } else if (n >= (size[i] < 4 ? 1 : 3)) {
-                        for (j = 1; j < 192; j++) {
-                            best = count[j] > count[best] ? j : best;
-                        }
-                    } else {
-                        continue;
-                    }
-                    for (p = 0; p < NFIG; p++) {
-                        g[p] = lab[p] == i ? best : g[p];
-                    }
-                    done = 0;
+                    size[i] = -1;
+                }
+            }
+            for (i = 0; i < S->shown; i++) {
+                p = S->ttp[i];
+                if (out[p] >= 0 && out[p] != g[p]) {
+                    k[S->tt[i]] = out[p] / MOST;
                 }
             }
             if (done) {
@@ -1773,91 +2336,17 @@ static void scraps(Soft *S, double near)
             }
         }
     }
-    for (i = 0; i < S->nt_; i++) {
-        if (g[S->ttp[i]] >= 0) {
-            k[S->tt[i]] = g[S->ttp[i]] / 64;
-        }
-    }
 }
 
-/* The signed distance from the edge of the light, for each texel with a form. */
-static double field(const Soft *S, int i, const double *l, const double *lr, double b, double w0, double near)
+/* A mark goes with the part it lies on. */
+static void marks(Soft *S)
 {
-    const double *N = S->N[i], n1 = R_ * (dot(N, l) - T_), leaf = S->fan[i] * b, w = w0 > S->hold[i] ? w0 : S->hold[i], q = S->fl[i] * (1 - b);
-    double g = n1, e = S->e[i], move = R_ * (dot(N, l) - dot(N, S->a1)), F, D;
-    /* the edge on a round body is a bow, with the light at the side and behind too */
-    g = g * (1 - S->rd[i]) + S->rd[i] * R_ * (dot(N, lr) - T_ + (BT - BT2) * b + BWQ * (1 - w0) * (N[2] - BWM));
-    if (S->un[i] > 0) { /* a thin sheet: its own bend says where the edge lies, not how it stands; height says more on it than side */
-        const double d[3] = { N[0] - S->Nm[i][0], N[1] - S->Nm[i][1], N[2] - S->Nm[i][2] };
-        g = R_ * 2 * (d[0] * l[0] * SX + d[1] * l[1] + d[2] * l[2]) + 1.5;
-        e = S->eu[i];
-        move = R_ * (d[0] * (l[0] - S->a1[0]) * SX + d[1] * (l[1] - S->a1[1]) + d[2] * (l[2] - S->a1[2]));
-    }
-    /* a broad leaf with the sun behind: light along its upper rim */
-    g = g * (1 - leaf) + leaf * R_ * (dot(S->fN[i], l) - (FAN - .2 + BZ) * S->fN[i][2] + BT - .4);
-    F = g + w * e * (1 - b);
-    /* ... or the game's drawing, where that has both tones on it, moved a little */
-    move = move < -2.5 ? -2.5 : move > 2.5 ? 2.5 : move;
-    D = S->e[i] + R_ * (dot(N, S->a1) - T_) + move;
-    F = F * (1 - q) + D * q;
-    /* close to the artist's light the drawing itself comes in, dot by dot */
-    return F * (1 - near) + near * (S->see[S->I[i]] ? S->own[i] : F);
-}
-
-static int front(const Soft *S, const double *L)
-{
-    double l[3];
-    turned(S, L, BZ, l);
-    return behind(L) == 0 && dot(l, S->a1) > .995;
-}
-
-void shade_soft_steps(Soft *S, const double *L, int *k)
-{
-    const Maps *M = S->M;
-    const double b = behind(L), t1 = R_ * BT * b, t2 = -R_ * .05 * b - 12 * (1 - ramp(b, 0, 1));
-    double l[3], lr[3], near, w;
-    int i, j, turn, *now = S->w1;
-    turned(S, L, BZ, l);
-    turned(S, L, BZ2, lr);
-    near = b == 0 ? ramp(dot(l, S->a1), NEAR_, .995) : 0;
-    w = ramp(dot(l, S->a1), .86, .99);
-    whole(S, 1 - b);
-    for (i = 0; i < S->nt; i++) {
-        S->k[i] = -1;
-        if (S->at[i] >= 0 && surface(S, i)) {
-            const double F = field(S, S->at[i], l, lr, b, w, near);
-            S->k[i] = F > t1 ? 0 : F < t2 ? 2 : 1;
-        }
-    }
-    for (turn = 0; turn < 2; turn++) { /* a lone dot goes with its neighbours */
-        for (i = 0; i < S->nt_; i++) {
-            const int t = S->tt[i], own = S->k[t];
-            int c[3] = { 0, 0, 0 }, best = 0;
-            now[i] = own;
-            for (j = 0; j < 8; j++) {
-                const int n = S->nb[i][j];
-                if (n >= 0 && S->k[n] >= 0 && M->mat[n] == M->mat[t]) {
-                    c[S->k[n]]++;
-                }
-            }
-            best = c[1] > c[best] ? 1 : best;
-            best = c[2] > c[best] ? 2 : best;
-            if (own >= 0 && c[best] >= 5 + 3 * near && c[own] <= 2 - 2 * near) {
-                now[i] = best;
-            }
-        }
-        for (i = 0; i < S->nt_; i++) {
-            if (now[i] != S->k[S->tt[i]]) {
-                S->k[S->tt[i]] = now[i];
-            }
-        }
-    }
-    scraps(S, near);
-    for (i = 0; i < S->nmark; i++) { /* a mark goes with the part it lies on */
+    int i, j;
+    for (i = 0; i < S->nmark; i++) {
         int *q = S->w1, *h = S->w2, n = 0, m = 0, votes[3] = { 0, 0, 0 }, t;
         for (t = 0; t < S->nt; t++) {
             if (S->k[t] >= 0 && S->see[t]) {
-                if (S->of[t] == S->mark[i][1] && M->role[t] == 0) {
+                if (S->of[t] == S->mark[i][1] && S->M->role[t] == 0) {
                     q[n++] = t;
                 }
                 if (S->of[t] == S->mark[i][0]) {
@@ -1893,13 +2382,48 @@ void shade_soft_steps(Soft *S, const double *L, int *k)
             S->k[h[t]] = j;
         }
     }
-    for (i = 0; i < S->nisl; i++) {
-        S->k[S->isl[i]] = S->k[S->isl[i]] > 1 ? S->k[S->isl[i]] : 1;
+}
+
+void shade_soft_steps(Soft *S, const double *L, int *k)
+{
+    const Maps *M = S->M;
+    const Vec *N = facing(S, L);
+    const double b = behind(L), c = like_artists(S, L), x = ramp(c, FROM, WHOLLY);
+    const double w = x * x * (3 - 2 * x), own = ramp(c, .90, .996);
+    const int at_front = front(S, L);
+    double l[3], more;
+    int i, j;
+    turned(L, l);
+    more = past_side(l[2]) - l[2];
+    for (i = 0; i < S->nt; i++) {
+        S->k[i] = -1;
     }
+    memset(S->keep, 0, (size_t)S->nt);
+    for (i = 0; i < S->ni; i++) { /* where the edge lies, and where the darkest tone begins: on a line that bends with the body */
+        const int t = S->I[i], dark = S->paint[t] <= 0;
+        const double *n3 = S->N3[i], bent = .8 * n3[1] - .35 * n3[2], facing_ = dot(n3, l);
+        double F = R_ * (dot(N[i], l) - T_ - TB * b) + w * S->e[i] + R_ * (1 - w) * more * S->bw[i] * (N[i][2] - BEND);
+        int deep;
+        if (!surface(S, t)) {
+            continue;
+        }
+        F = F * (1 - own) + own * (S->see[t] ? dark ? -3 : 3 : F);
+        if (S->low[i]) {
+            deep = S->dull >> M->mat[t] & 1 ? n3[1] < -.1 : dark || n3[1] < -.5;
+        } else {
+            deep = S->dull >> M->mat[t] & 1 ? bent < -.52 : dark || bent < -.68;
+        }
+        S->k[t] = F > 0 ? 0 : deep && -facing_ > 1 - 1.9 * b ? 2 : 1;
+    }
+    if (!at_front) {
+        lone(S);
+        scraps(S);
+    }
+    marks(S);
     for (i = 0; i < S->ncov; i++) {
         S->k[S->cov[i][0]] = S->k[S->cov[i][1]];
     }
-    if (front(S, L)) {
+    if (at_front) {
         for (i = 0; i < S->nt; i++) {
             if (surface(S, i) && S->see[i]) {
                 S->k[i] = S->paint[i] > 0 ? 0 : 1;
@@ -1913,6 +2437,26 @@ void shade_soft_steps(Soft *S, const double *L, int *k)
             S->k[S->con[i]] = S->k[S->con[i]] > 1 ? S->k[S->con[i]] : 1;
         }
     }
+    for (i = 0; i < S->nfrag && c < OWN_; i++) {
+        int up = 0, two = 0;
+        for (j = 1; j < 6; j++) {
+            up += S->k[S->frag[i][j]] > 0;
+            two += S->k[S->frag[i][j]] == 2;
+        }
+        S->k[S->frag[i][0]] = up >= 3 ? two >= 3 ? 2 : 1 : 0;
+    }
+    /* a thing whose drawing must stay readable (a girder, a gear, a wing in two colours): lit it is the game's drawing, in the
+       shade the same drawing one step darker */
+    for (i = 0; i < S->nt && S->grain.n && !at_front; i++) {
+        if (S->k[i] >= 0 && S->of[i] >= 0 && has(&S->grain, S->of[i])) {
+            S->k[i] = (dot(N[S->at[i]], l) - T_ - TB * b <= 0) + (S->paint[i] <= 0);
+        }
+    }
+    /* the drawing's own shade gets the colder tone of the shade little by little, not all at once */
+    for (i = 0; i < S->ni; i++) {
+        const int t = S->I[i];
+        S->keep[t] = S->k[t] == 1 && S->paint[t] <= 0 && .5 - dot(S->N3[i], l) <= 2.2 * x - .6;
+    }
     if (k != S->k) {
         memcpy(k, S->k, sizeof(int) * (size_t)S->nt);
     }
@@ -1924,75 +2468,89 @@ void shade_soft_light(Soft *S, const double *L, u16 *pen)
 {
     static const u8 k_how[3] = { SHADE_LIT, SHADE_DARK, SHADE_DEEP };
     const Maps *M = S->M;
-    const Recipe *R = M->r;
     const u8 *a = M->side->atlas;
-    const int at_front = front(S, L);
+    const Ramp *shine = M->r->gmat >= 0 ? &S->r[M->r->gmat] : NULL;
+    u8 *seen = S->flag; /* what lies beside a shown texel: 1 more shade than light, 2 a place whose shade is the drawing's own */
     int i, j, m;
     memset(pen, 0, sizeof(u16) * SHADE_TEXELS);
     shade_soft_steps(S, L, S->k);
     for (i = 0; i < S->nt; i++) {
         const int v = a[i], k = S->k[i];
         pen[i] = PEN(v, v, 0, M->role[i] == GLOW ? SHADE_OF_ITS_OWN : 0);
-        if (surface(S, i)) {
-            const Ramp *r = &R->r[M->mat[i]];
-            const int lit = r->hi > 0 && v == r->hi ? r->hi : r->l, dark = r->s >= 0 ? r->s : r->l;
-            /* a colour the game drew without a shade of its own: a little darker in the shade, never at the front */
-            int how = r->s >= 0 ? k_how[k > 0 ? k : 0] : at_front ? SHADE_LIT : SHADE_LINE;
-            if (k > 0 && r->s >= 0 && !at_front && S->strong >> M->mat[i] & 1) { /* half way to its shade first */
-                how = k == 1 ? SHADE_HALF : SHADE_DARK;
-            }
-            pen[i] = k > 0 ? PEN(lit, dark, how, SHADE_IN_SHADE) : PEN(lit, lit, 0, 0);
-            if (k == 0 && v == r->s && S->dull >> M->mat[i] & 1) { /* where the game drew the dark one: half way into the light */
-                pen[i] = PEN(lit, dark, SHADE_HALF, 0);
+        if (surface(S, i) && !front(S, L)) {
+            const Ramp *r = &S->r[M->mat[i]];
+            const int own = v == r->l || v == r->s;
+            if (r->s >= 0 && (own || S->lum[v] > S->lum[r->s])) {
+                pen[i] = PEN(own ? r->l : v, r->s, k_how[k > 0 ? k : 0], k > 0 ? SHADE_IN_SHADE : 0);
+                if (k == 0 && v == r->s && S->dull >> M->mat[i] & 1) {
+                    pen[i] = PEN(r->l, r->s, SHADE_HALF, 0);
+                }
+            } else if (k > 0) { /* drawn with no shade of its own, or darker than that: a little darker */
+                pen[i] = PEN(v, v, SHADE_LINE, SHADE_IN_SHADE);
             }
         }
     }
-    for (i = 0; i < S->nt_; i++) {
+    if (front(S, L)) { /* the game's own picture, dot for dot */
+        return;
+    }
+    memset(seen, 0, (size_t)S->nt);
+    for (i = 0; i < S->ntt; i++) {
         const int t = S->tt[i], v = a[t], role = M->role[t];
-        int c[3], dark = 0, light = 0;
-        if (role != LINE && role != GROOVE && role != GLOSS) {
-            continue;
-        }
+        int dark = 0, light = 0, kept = 0;
         for (j = 0; j < 8; j++) {
             const int n = S->nb[i][j];
             dark += n >= 0 && S->k[n] > 0;
             light += n >= 0 && S->k[n] == 0;
+            kept |= n >= 0 && S->keep[n];
         }
-        if (role == GLOSS) {
-            if (R->gmat >= 0 && dark > light) { /* a spot that shines goes out in the shade */
-                const Ramp *r = &R->r[R->gmat];
-                pen[t] = PEN(r->l, r->s >= 0 ? r->s : r->l, SHADE_DARK, SHADE_IN_SHADE);
-            }
-            continue;
-        }
-        if (role == GROOVE && dark > light) { /* drawn creases: darker in the shade */
-            pen[t] = PEN(v, v, SHADE_LINE, SHADE_IN_SHADE);
-        }
-        for (m = 0; m < R->nr; m++) { /* dots of the outline in a surface's own colours go with that surface */
-            const Ramp *r = &R->r[m];
-            int b;
+        seen[t] = (u8)((dark > light) | kept << 1);
+        for (m = 0; m < S->nr && (role == LINE || role == GROOVE); m++) { /* the outline's dots in a surface's colours go with it */
+            const Ramp *r = &S->r[m];
+            int c[3] = { 0, 0, 0 }, b;
             if (r->s < 0 || (v != r->s && v != r->l)) {
                 continue;
             }
-            c[0] = c[1] = c[2] = 0;
             for (j = 0; j < 8; j++) {
                 const int n = S->nb[i][j];
                 if (n >= 0 && S->k[n] >= 0 && M->mat[n] == m) {
                     c[S->k[n]]++;
                 }
             }
-            if (c[0] + c[1] + c[2] == 0) {
-                continue;
-            }
-            b = c[1] > c[0] ? 1 : 0;
-            b = c[2] > c[b] ? 2 : b;
-            b = at_front ? v == r->s : b; /* sun in front: the outline too stays as the game drew it */
-            if (b > 0) {
-                pen[t] = PEN(r->l, r->s, k_how[b], SHADE_IN_SHADE);
-            } else {
-                const int line = r->ln >= 0 ? r->ln : v, deep = role == GROOVE && line == v && dark > light;
-                pen[t] = PEN(line, line, deep ? SHADE_LINE : 0, deep);
+            if (c[0] + c[1] + c[2] > 0) {
+                b = c[1] > c[0] ? 1 : 0;
+                b = c[2] > c[b] ? 2 : b;
+                pen[t] = PEN(v, b > 0 ? r->s : v, k_how[b], b > 0 ? SHADE_IN_SHADE : 0);
             }
         }
+    }
+    for (i = 0; i < S->nt; i++) {
+        const int v = a[i], role = M->role[i];
+        int how = pen[i] >> 8 & 15, li = pen[i] >> 12 & 3, to = pen[i] >> 4 & 15;
+        if (role == GROOVE && how == SHADE_DARK) { /* a line drawn in the shade's own tone would be lost there: one step darker */
+            for (m = 0; m < S->nr; m++) {
+                how = S->r[m].s >= 0 && S->r[m].s == v ? SHADE_DEEP : how;
+            }
+        }
+        if (S->keep[i] || ((role == LINE || role == GROOVE) && seen[i] & 2)) {
+            li = 0;
+        }
+        if (role == GROOVE && how == SHADE_LIT && seen[i] & 1) { /* drawn creases: darker in the shade */
+            how = SHADE_LINE;
+            li = SHADE_IN_SHADE;
+        }
+        if (role == GLOSS && seen[i] & 1) { /* a spot that shines goes out in the shade */
+            to = shine == NULL ? to : shine->s >= 0 ? shine->s : shine->l;
+            how = shine == NULL ? SHADE_LINE : SHADE_DARK;
+            li = SHADE_IN_SHADE;
+        }
+        if (S->inside.n && S->of[i] >= 0 && role != GLOSS && has(&S->inside, S->of[i])) { /* a body in a jelly: one step weaker */
+            if (how == SHADE_DARK) {
+                how = SHADE_HALF;
+                li = 0;
+            } else if (how == SHADE_DEEP) {
+                how = SHADE_DARK;
+            }
+        }
+        pen[i] = PEN(pen[i] & 15, to, how, li);
     }
 }

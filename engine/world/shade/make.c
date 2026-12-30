@@ -282,7 +282,13 @@ int shade_begin(Made *o, const ShadeWho *who, const ShadeFiles *files, const vol
     }
     o->m = shade_maps_new(&o->recipe, o->sheet, o->a);
     if (o->m != NULL && o->recipe.engine >= 7) {
-        o->soft = shade_soft_new(o->m, o->recipe.notes);
+        double pal[16][3];
+
+        memset(pal, 0, sizeof pal);
+        if (files->f[SHADE_PALETTE].p != NULL) {
+            shade_side_colours(files, pal, &o->a);
+        }
+        o->soft = shade_soft_new(o->m, o->recipe.notes, (const double (*)[3])pal);
     }
     return o->m == NULL ? SHADE_STOPPED : 0;
 }
