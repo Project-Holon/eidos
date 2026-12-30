@@ -165,6 +165,20 @@ static void bw_dma_run(uintptr_t src, uintptr_t dest, u32 ctrl)
         }
         return;
     }
+    if (dest < 0x10000u) {
+        /* The other way round: a copy or a fill to where no DMA reaches.  On the DS it writes nothing and the game goes
+         * on.  Black 2's list of films (ov323 PKWD_SELECTSCREEN_CreateTouchBar) loads an extended OBJ palette while no
+         * bank is set for one: GX_LoadOBJExtPltt then adds the palette's offset to a base of 0.  The album of the mystery
+         * gifts (ov197) makes the same call. */
+        static int said;
+
+        if (!said) {
+            said = 1;
+            fprintf(stderr, "mi_dma: a copy to address %08x, %u units: written nowhere, as on the DS\n", (unsigned)dest,
+                    (unsigned)count);
+        }
+        return;
+    }
     if (((bw_dma_lcdc_fold(dest) >> 24) == 0x06u) || ((bw_dma_lcdc_fold(src) >> 24) == 0x06u)) {
         /* VRAM: the banks are separate host blocks, and a copy can run
          * off the end of the one it starts in (Spin Trade's sub BG3
