@@ -241,6 +241,11 @@ const char *eidos_sui_mp_mode_owner(void);
 #define EIDOS_SUI_MP_ROW_START  3      /* the Mode view's Start, Join the world */
 #define EIDOS_SUI_MP_ROW_INFO   4      /* a line to read (the World view)   */
 int  eidos_sui_mp_rows(void);
+/* The screen's question while it is up (Leave in the lobby): its text, the
+ * line under it and its two answers, yes first.  The place of the answer
+ * chosen now (0 or 1), -1 with no question.  A touch of answer k is
+ * eidos_sui_request_touch(1, k). */
+int  eidos_sui_question(const char **ask, const char **help, const char *answer[2]);
 int  eidos_sui_mp_row(int i, char *label, int nl, char *value, int nv);
 void eidos_sui_mp_row_act(int i, int zone);
 /* A row's heading above it (an option's `heading`), what it does (its

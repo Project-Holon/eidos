@@ -66,6 +66,7 @@ typedef struct Target {
 
 static Target g_t[64];
 static int g_nt;
+static int g_ask;                       /* a question stands over the screen: only its answers can be chosen */
 static int g_focus;                     /* index into g_t                     */
 static int g_last_view = -9;
 /* The target the focus goes to as it is drawn (a list's next row, which
@@ -139,7 +140,7 @@ static int target(EidosUiCtx *c, int x, int y, int w, int h, int act, int arg, i
     int st, i = g_nt;
 
     r.x = x; r.y = y; r.w = w; r.h = h;
-    st = eidos_ui_hit(r);
+    st = g_ask ? 0 : eidos_ui_hit(r);
     (void)c;
     if (g_nt < (int)(sizeof g_t / sizeof g_t[0])) {
         g_t[g_nt].r = r;
@@ -1255,6 +1256,15 @@ static void lobby(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
                 ui_text(c, cx + 8 + (46 - ui_text_w(ui_tr("Copy"), UI_FONT_SMALL)) / 2,
                         cy + 30 + ui_text_y(16, UI_FONT_SMALL), ui_tr("Copy"), UI_WHITE, -1, UI_FONT_SMALL, 1);
             }
+            {
+                /* Leave, at the row's right end: the model asks first */
+                int bw = ui_text_w(ui_tr("Leave"), UI_FONT_SMALL) + 16, lx = cx + cwl - 8 - bw;
+
+                f = target(c, lx, cy + 30, bw, 16, EIDOS_SUI_MP_ACT_LEAVE, 0, 1, &hov);
+                ui_panel(c, lx, cy + 30, bw, 16, UI_CUT_TL | UI_CUT_BR, 3, lit(f) || hov ? UI_CYAN2 : UI_BODY,
+                         lit(f) || hov ? UI_CYAN : UI_EDGE, 255);
+                ui_text(c, lx + 8, cy + 30 + ui_text_y(16, UI_FONT_SMALL), ui_tr("Leave"), UI_WHITE, -1, UI_FONT_SMALL, 1);
+            }
             if (host) {
                 /* (the model's reason is a text, "" when the lobby is ready: never NULL) */
                 int ok = block == NULL || block[0] == '\0';
@@ -1286,6 +1296,42 @@ static void lobby(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
 /* The recipe                                                          */
 /* ------------------------------------------------------------------ */
 
+/* The screen's question over the window, in the style's own box.  The keys
+ * are the model's; the pointer and a finger choose an answer. */
+static void question(EidosUiCtx *c, int mx, int my, int mw, int mh)
+{
+    const char *ask, *help, *answer[2];
+    char text[200];
+    int cur = eidos_sui_question(&ask, &help, answer), w = mw - 80 < 300 ? mw - 80 : 300, h, x, y, i;
+
+    if (cur < 0) {
+        return;
+    }
+    snprintf(text, sizeof text, "%s\n%s", ask, help);
+    h = 14 + 15 * ui_wrap(text, w - 24, UI_FONT_LARGE, NULL, NULL) + 26;
+    x = mx + (mw - w) / 2;
+    y = my + (mh - h) / 2;
+    ui_fill(c, mx, my, mw, mh, UI_INK, 120);
+    ui_dialog(c, x, y, w, text, answer, 2, cur, UI_CYAN);
+    /* the two buttons ui_dialog draws: 56 wide, right aligned */
+    for (i = 0; i < 2; i++) {
+        EidosUiRect r;
+        int st;
+
+        r.x = x + w - 10 - 62 * (2 - i) + 6; r.y = y + h - 24; r.w = 56; r.h = 18;
+        st = eidos_ui_hit(r);
+        if (st & EIDOS_UI_HOVER) {
+            ui_fill(c, r.x, r.y, r.w, r.h, UI_CYAN2, 90);
+        }
+        if (st & EIDOS_UI_CLICK) {
+            eidos_sui_request_touch(1, i);
+        }
+    }
+    if (eidos_ui_right_click()) {
+        eidos_sui_request_touch(1, 1);
+    }
+}
+
 static int mp_match(void)
 {
     if (eidos_ui_name_entry_up()) {
@@ -1307,9 +1353,12 @@ static void mp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     static const char *const hints_hub[] = { "A", "Choose", "B", "Back" };
     static const u32 keys_hub[] = { BW_KEY_A, BW_KEY_B };
-    static const char *const hints_lobby[] = { "A", "Choose", "B", "Close" };
+    static const char *const hints_lobby[] = { "A", "Choose", "B", "Leave" };
+    static const char *const hints_game[] = { "A", "Choose", "B", "Close" };
     int cw = c->canvas->w, ch = c->canvas->h, v = eidos_sui_mp_view();
     int in_game = bw_mp_state() != BW_MP_OFF && bw_mp_state() != BW_MP_ENDED;
+    const int waits = bw_mp_state() == BW_MP_LOBBY;     /* the game has not begun: B leads back to the hub */
+    const char *ask, *help, *answer[2];
     int mw, mh, mx, my, key = in_game ? 100 : g_trainer ? 200 : v;
     char status[96], sub[96];
 
@@ -1317,6 +1366,7 @@ static void mp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     view->zoom = 1.0f;
     view->blur = 1;
     view->hide_2d = 1;
+    g_ask = eidos_sui_question(&ask, &help, answer) >= 0;
     if (key != g_last_view) {
         g_nt = 0;
         g_focus = 0;                    /* a new view: the focus on its first part */
@@ -1354,6 +1404,13 @@ static void mp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         snprintf(sub, sizeof sub, "%s", bw_mp_is_host() ? ui_tr("Hosting") : ui_tr("Co-op Adventure"));
         ui_header(c, mx + 4, my + 4, mw - 8, game != NULL && game[0] != '\0' ? game : ui_tr("CO-OP ADVENTURE"), sub,
                   NULL, UI_CYAN);
+        if (waits && !g_ask) {
+            /* B asks to leave, as the Leave button does.  The screen's own B closed it and left the player in the lobby. */
+            eidos_ui_take_keys(BW_KEY_B);
+            if (eidos_ui_keys_pressed() & BW_KEY_B) {
+                do_act(EIDOS_SUI_MP_ACT_LEAVE, 0);
+            }
+        }
         lobby(c, mx + 10, my + 32, mw - 20, mh - 40, in->frame);
     } else if (v == EIDOS_SUI_MP_HOST) {
         ui_header(c, mx + 4, my + 4, mw - 8, ui_tr("CO-OP ADVENTURE"), ui_tr("Host a game"), NULL, UI_CYAN);
@@ -1417,10 +1474,14 @@ static void mp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         /* in the trainer panel B is the panel's (Done); its hint only shows the key */
         static const u32 keys_trainer[] = { BW_KEY_A, 0 };
 
-        ui_hints(c, ch - ui_bar_h(c), cw, in_game ? hints_lobby : hints_hub, 2,
+        ui_hints(c, ch - ui_bar_h(c), cw, waits ? hints_lobby : in_game ? hints_game : hints_hub, 2,
                  !in_game && g_trainer ? keys_trainer : keys_hub);
     }
-    keys_step();
+    if (g_ask) {
+        question(c, mx, my, mw, mh);        /* the keys are the model's */
+    } else {
+        keys_step();
+    }
 }
 
 static const EidosUiRecipe recipe_multiplayer = {
