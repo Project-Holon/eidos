@@ -1455,6 +1455,18 @@ static void backdrop_use(EidosGl *g, unsigned n)
     }
 }
 
+/* The 64-bit host passes EIDOS_CONSOLE to the shared wasm module before
+ * instantiation. __SWITCH__ is not defined while that module is compiled. */
+static int switch_runtime(void)
+{
+    static int is_switch = -1;
+    if (is_switch < 0) {
+        const char *console = getenv("EIDOS_CONSOLE");
+        is_switch = console != NULL && strcmp(console, "Switch") == 0;
+    }
+    return is_switch;
+}
+
 static int backdrop_init(EidosGl *g)
 {
 #if defined(__vita__)
@@ -1462,7 +1474,10 @@ static int backdrop_init(EidosGl *g)
     (void)k_fsb;
     g_bd.es2 = 1;
 #else
-    g_bd.es2 = getenv("EIDOS_GL_BD_ES2") != NULL;
+    {
+        const char *v = getenv("EIDOS_GL_BD_ES2");
+        g_bd.es2 = switch_runtime() ? (v == NULL || v[0] != '0') : v != NULL;
+    }
 #endif
     if (g_bd.es2) {
         unsigned i;
@@ -1478,7 +1493,9 @@ static int backdrop_init(EidosGl *g)
         if (!ok) {
             /* (all of them or none: a frame is not drawn with a part of the rules) */
             backdrop_destroy(g);
-            return -1;
+            if (!switch_runtime()) return -1;
+            fprintf(stderr, "eidos: build8 lightweight backdrop shader failed; falling back to GL330\n");
+            goto build8_plain_backdrop;
         }
         for (i = 0; i < 4u; i++) {
             char nm[8];
@@ -1500,6 +1517,7 @@ static int backdrop_init(EidosGl *g)
         g_bd.sky.u_texsize = g->glGetUniformLocation(g_bd.sky.prog, "u_texsize");
         backdrop_use(g, 0u);
     } else {
+build8_plain_backdrop:
         g_bd.prog = g_bd.prog_plain = eidos_gl_compile_program(g, k_vsb, k_fsb);
         if (g_bd.prog == 0) {
             return -1;
@@ -1509,6 +1527,8 @@ static int backdrop_init(EidosGl *g)
     g->glGenVertexArrays(1, &g_bd.vao);
     g->glGenBuffers(1, &g_bd.vbo);
     g->glGenBuffers(1, &g_bd.ibo);
+    if (switch_runtime())
+        fprintf(stderr, "eidos: build9 platform=Switch backdrop-shader=%s\n", g_bd.es2 ? "ES2-lite" : "GL330");
     return 0;
 }
 
@@ -2312,7 +2332,9 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int what)
             }
             bd_send_1i(g, &sent, BD_SENT_BB, g_bd.u_bb, &sent.bb, step.billboard);
             bd_send_1i(g, &sent, BD_SENT_GRASS, g_bd.u_grass, &sent.grass, d->grass);
-            if (!(sent.have & BD_SENT_PIVOT) || memcmp(sent.pivot, d->pivot, sizeof sent.pivot) != 0) {
+            /* A non-billboard vertex never reads u_pivot. Avoid breaking otherwise
+             * compatible batches for the unused per-object position. */
+            if (step.billboard && (!(sent.have & BD_SENT_PIVOT) || memcmp(sent.pivot, d->pivot, sizeof sent.pivot) != 0)) {
                 bd_flush(&sent);
                 g->glUniform3fv(g_bd.u_pivot, 1, d->pivot);
                 memcpy(sent.pivot, d->pivot, sizeof sent.pivot);
@@ -4495,6 +4517,23 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
         return -1;
     }
     backdrop = s->backdrop.valid && g_bd.prog != 0 && !s->wbuffer;
+    /* Log the real internal target rather than the 720p output surface.
+     * No glFinish: the measurement must not stall the GPU. */
+    if (switch_runtime()) {
+        static unsigned long long last[2][3];
+        const unsigned mode = s->backdrop.valid != 0;
+        const unsigned target = fb == &g->fb[0] ? 0u : fb == &g->fb[1] ? 1u : 2u;
+        const unsigned long long now = bw_clock_ns();
+        if (last[mode][target] == 0 || now - last[mode][target] >= 5000000000ull) {
+            const BmapScene *sc = (const BmapScene *)s->backdrop.scene;
+            last[mode][target] = now;
+            fprintf(stderr, "eidos: build9 mode=%s target=%u size=%dx%d aa_request=%d aa_effective=%d samples=%d vertices=%u draws=%u shader=%s\n",
+                    mode ? "realmap" : "original/field", target, w, h,
+                    (s->disp3dcnt & 0x10u) != 0, wants_aa(s), g->integer_samples,
+                    sc ? (unsigned)sc->nv : 0u, sc ? (unsigned)sc->nd : 0u,
+                    g_bd.es2 ? "ES2-lite" : "GL330");
+        }
+    }
 #if defined(__vita__)
     /* An error an earlier call left is not this frame's (the check at the
      * end): vitaGL raises GL_INVALID_ENUM for each glPixelStorei parameter

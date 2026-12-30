@@ -56,16 +56,6 @@ const char *SDL_GetError(void)
     return sw2_error();
 }
 
-bool SDL_SetError(const char *fmt, ...)
-{
-    va_list ap;
-
-    va_start(ap, fmt);
-    vsnprintf(g_error, sizeof g_error, fmt, ap);
-    va_end(ap);
-    return false;
-}
-
 /* ------------------------------------------------------------------ */
 /* Init, platform, time, memory                                        */
 /* ------------------------------------------------------------------ */
