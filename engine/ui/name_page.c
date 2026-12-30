@@ -128,6 +128,8 @@ static int page_buttons(const NameState *s, UiNamePage *m)
 }
 
 static char g_ready[UI_NAME_READY][UI_NAME_READY_MAX];
+static int g_taken = -1;                /* the ready name taken last, lit for a moment */
+static u32 g_taken_at;
 
 static void page_ready(const NameState *s, UiNamePage *m)
 {
@@ -138,7 +140,8 @@ static void page_ready(const NameState *s, UiNamePage *m)
         m->ready[i].label = g_ready[i];
         m->ready[i].shown = 1;
         m->ready[i].off = g_ready[i][0] == '\0';
-        m->ready[i].lit = (ui_spot_hit(&m->ready[i].spot) & EIDOS_UI_HOVER) != 0;
+        m->ready[i].lit = (ui_spot_hit(&m->ready[i].spot) & EIDOS_UI_HOVER) != 0
+                          || (i == g_taken && bw_input_frame_number() - g_taken_at < 20u);
     }
 }
 
@@ -150,7 +153,7 @@ void namein_take_ready(const NameState *s, char word[][UI_NAME_READY_MAX], int n
 
     if (work != s->w) {
         work = s->w;
-        last = -1;
+        last = g_taken = -1;
     }
     if (take < 0 && (eidos_ui_keys_pressed() & BW_KEY_X)) {
         for (i = 1; i <= n && take < 0; i++) {
@@ -160,7 +163,8 @@ void namein_take_ready(const NameState *s, char word[][UI_NAME_READY_MAX], int n
         }
     }
     if (take >= 0 && take < n && word[take][0] != '\0' && namein_ready_spot(s, take, &x, &y)) {
-        last = take;
+        last = g_taken = take;
+        g_taken_at = bw_input_frame_number();
         eidos_ui_tap(x, y, 3);
     }
 }
