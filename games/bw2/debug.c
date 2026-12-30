@@ -53,7 +53,7 @@
  *     gear N                      sends the C-Gear a button's command (12 its help, 7 the Tag Log ...), which
  *                                 the button itself does not do while the radio is off
  *     award 0|1                   the diploma of the region's or of the National Pokedex
- *     demo K [SUB [HOUR]]         a 3D scene of the story (ov293), 1 to 26, by noon if no hour is given
+ *     demo K [SUB [HOUR [FRAME]]] a 3D scene of the story (ov293), 1 to 26, by noon if no hour is given, from its frame FRAME
  *     hall [1]                    the Hall of Fame record of the party (1: the list the save keeps)
  *     gear                        the player gets the C-Gear (to be seen from the next map on)
  *     open N [ARG]                program N of the field's menu programs
@@ -164,6 +164,7 @@ void *ov012_SCRIPT_SYS_GetEventScriptWork(void *event);
 int   ov012_SCRIPT_WORK_SetWorkValue(void *work, u32 id, int value);
 void *ov012_EVENT_SHORTCUT_MENU_CreateProcEvent(void *link, u16 id);
 int   ov012_EVENT_TRAINER_GetBattleType(int trainer);
+int   ov036_FIELD_EVENT_CHECK_CountAlivePartyMembers(void *gs);
 void *ov012_EVENT_BATTLE_CreateEncounterTask(void *gs, void *fm, u32 rule, u32 partner, u32 trainer,
                                              u32 trainer2, u32 options);
 void *ov012_EVENTDATA_SYSTEM_GetConnectData(const void *ed, unsigned i);
@@ -408,6 +409,12 @@ static void battle(const char *s)
         if (n == 1) {
             b = (unsigned)ov012_EVENT_TRAINER_GetBattleType((int)a);
         }
+        /* The members able to fight that the trainers' eyes ask for
+         * (ov036/event_trainer_eye.c). */
+        if (ov036_FIELD_EVENT_CHECK_CountAlivePartyMembers(gs) < (b == 0 ? 1 : b == 1 ? 2 : 3)) {
+            printf("live: battle: %s: too few members can fight\n", s);
+            return;
+        }
         ev = ov012_EVENT_BATTLE_CreateEncounterTask(gs, fm, b, 0, a, 0, 0);
         /* No script waits for the result, so the task handles a loss itself
          * (BattleTask.isScripted, ov012/event_battle.c). */
@@ -587,15 +594,16 @@ static void demo(const char *s)
 {
     struct { void *gs; u32 kind, frame; u8 sub, hour, minute, season_sex; u32 end_frame, phase; } *p;
     void *fm = quiet_field(), *gs = game_system();
-    unsigned kind = 0, sub = 0, hour = 12;
+    unsigned kind = 0, sub = 0, hour = 12, frame = 0;
 
-    if (fm == NULL || sscanf(s, "%u %u %u", &kind, &sub, &hour) < 1 || kind < 1 || kind > 26) {
+    if (fm == NULL || sscanf(s, "%u %u %u %u", &kind, &sub, &hour, &frame) < 1 || kind < 1 || kind > 26) {
         refuse("demo");
         return;
     }
     p = GFL_HEAP_Alloc(4, sizeof *p, 1, "live demo", 0);
     p->gs = gs;
     p->kind = kind;
+    p->frame = frame;
     p->sub = (u8)sub;
     p->hour = (u8)hour;
     p->season_sex = (u8)(MYSTATUS_GetSex(GAME_DATA_GetMyStatus(GAMESYSTEM_GetGameData(gs))) << 7);

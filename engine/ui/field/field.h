@@ -290,6 +290,7 @@ extern const EidosUiRecipe field_recipe_lower;
 
 /* lower_cards.c */
 int field_dowsing_card(EidosUiCtx *c, const EidosUiFrame *in, const u8 *work);
+int field_lower_own(EidosUiCtx *c, const FieldNow *f);
 int field_power_card(EidosUiCtx *c, const FieldNow *f);
 int field_power_want(void);     /* from the match: 1 when a theme draws the question as a page, on its own canvas */
 int field_union_card(EidosUiCtx *c, const EidosUiFrame *in, const FieldNow *f);

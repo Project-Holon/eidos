@@ -155,3 +155,4 @@ sdk/mod_slot.h
 sdk/mod_hooks.h
 sdk/mod_event.h
 sdk/cp.h
+stubs/reimpl_0204EA4C.c

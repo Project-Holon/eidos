@@ -994,6 +994,8 @@ void field_menu_tail(EidosUiCtx *c, const EidosUiFrame *in)
     }
 }
 
+static void page_fill(MenuFrame *mf);
+
 /* The game's menu is closing or opening an app: 1, and the page goes on. */
 static int page_leaving(MenuFrame *mf)
 {
@@ -1014,6 +1016,16 @@ static int page_leaving(MenuFrame *mf)
             g_page_press = in->frame;
         }
         g_menu_leaving = 1;
+        if (g_page.n == 0) {
+            /* B or a button right after an app closed: the page is new since
+             * then (page_run) and was only held, never filled */
+            MenuFrame now = *mf;
+
+            menu_slots(&now);
+            menu_labels(&now);
+            menu_icons(&now);
+            page_fill(&now);
+        }
         page_draw(mf->c, in);
         return 1;
     }

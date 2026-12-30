@@ -107,6 +107,7 @@ static const char *k_vs_es2 =
     "        vec3 zx = texel(zero, c);\n" \
     "        if (!same(zt, zx)) {\n" \
     "            float zw = min(max((zt.g - zx.g) / sent.g, 0.0), 1.0);\n" \
+    "            if (bmode > 0.5 && bmode < 1.5) { d = max(d - vec3(bfac, bfac, bfac), vec3(0.0, 0.0, 0.0)); }\n" \
     "            d = min(vec3(1.0, 1.0, 1.0), sharp(zero, at, dstsize) + zw * d);\n" \
     "        }\n" \
     "    }\n" \
@@ -198,7 +199,7 @@ static const char *k_fsw_es2 =
     "                    bool xflat = same(ex, texel(zero, eo)) && same(ex, texel(zero, ec));\n"
     "                    if (!same(et, ex) && (max(ex.r, max(ex.g, ex.b)) < 0.03 || xflat)) {\n"
     "                        float ew = min(max((et.g - ex.g) / sent.g, 0.0), 1.0);\n"
-    "                        res = ex + ew * P;\n"
+    "                        res = ex + ew * (bmode > 0.5 && bmode < 1.5 ? P - bfac * A : P);\n"
     "                    }\n"
     "                }\n"
     "            }\n"

@@ -1,4 +1,5 @@
 # Functions this game has its own of, in games/bw2/ui/: file, function, reason.
+engine/ui/field/lower.c	field_lower_own	the World Tournament's lower screen needs no showing: games/bw2/ui/tournament.c
 engine/ui/field/cgear.c	cgear_channel	the C-Gear of Black 2 has panels in place of tiles: games/bw2/ui/cgear.c
 engine/ui/field/cgear.c	cgear_tap	the C-Gear of Black 2 has panels in place of tiles: games/bw2/ui/cgear.c
 engine/ui/field/cgear.c	cgear_ui_tile	the C-Gear of Black 2 has panels in place of tiles: games/bw2/ui/cgear.c

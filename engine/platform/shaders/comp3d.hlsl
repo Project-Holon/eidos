@@ -66,6 +66,7 @@ float4 fs_main(VSOut i) : SV_Target0
         float3 X = zero.Load(int3(c, 0)).rgb;
         if (any(T != X)) {
             float w = clamp((T.g - X.g) / f.z, 0.0, 1.0);
+            if (m.x == 1) d = max(d - f.x, 0.0);
             d = min(float3(1.0, 1.0, 1.0), sharp(zero, s3, i.uv, texsize, dstsize) + w * d);
         }
     }

@@ -274,6 +274,7 @@ set(_bw2_settings
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_sprites.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/ui_box.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_yesno.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_hooks.c    # battle_yesno.c asks mod_hooks.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_fixed.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/ui_demo3d.c      # a scene over both screens, for ov/patch_ov293_demo3d_engine.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/port_reset.c
     ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_vm_control.c      # the script machines, with a mod's commands
     # what a mod's code reaches that reads nothing of the game
@@ -285,9 +286,9 @@ file(GLOB _bw2_themes CONFIGURE_DEPENDS ${_bw2}/themes/*.c ${_bw2}/themes/*/*.c)
 set(_bw2_window
     ${_bw2_set_sources} ${_bw2_themes}
     ${_bw2}/window.c ${_bw2}/window_off.c ${_bw2}/nomods.c ${_bw2}/mods.c ${_bw2}/norate.c ${_bw2}/settings_proc.c
-    ${_bw2}/world/sweep.c ${_bw2}/world/remade.c ${_bw2}/world/flight_wide.c
+    ${_bw2}/world/sweep.c ${_bw2}/world/remade.c ${_bw2}/world/flight_wide.c ${_bw2}/world/film_wide.c
     ${_bw2}/world/battle_views.c
-    ${_bw2_ui_sources} ${_bw2}/ui/recipes.c ${_bw2}/ui/cgear.c ${_bw2}/ui/unbound.c
+    ${_bw2_ui_sources} ${_bw2}/ui/recipes.c ${_bw2}/ui/cgear.c ${_bw2}/ui/tournament.c ${_bw2}/ui/unbound.c
     ${_bw2}/ui/text_places.c ${_e}/ui/keyboard_parts.c ${_bw2_settings}
     ${_e}/boot/render.c ${_e}/boot/capture.c ${_e}/boot/refresh.c ${_e}/boot/speed.c
     ${_e}/platform/platform.c ${_e}/platform/plat_embed.c ${_e}/platform/geometry.c
