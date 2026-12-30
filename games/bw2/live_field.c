@@ -73,8 +73,15 @@ static const int DX[4] = { 0, 0, -1, 1 }, DZ[4] = { -1, 1, 0, 0 };
 static const u32 KEY[4] = { BW_KEY_UP, BW_KEY_DOWN, BW_KEY_LEFT, BW_KEY_RIGHT };
 
 typedef struct { int cost, from; s32 y; u8 done, dir, grass; } Cell;
-static Cell g_cell[SIDE * SIDE];
-static int g_x0, g_z0;          /* the cell of g_cell[0] */
+
+/* The search's memory, 1.8 MB.  Only a played test walks, so it is taken at
+ * the first search and is no part of the program's image (docs/bw2.md). */
+static struct Search {
+    Cell cell[SIDE * SIDE];
+    int queue[SIDE * SIDE * 8];
+    char row[SIDE][SIDE + 1];   /* write_where's map */
+} *g_search;
+static int g_x0, g_z0;          /* the cell of cell[0] */
 
 static struct {
     int on, x, z, face;         /* the goal, and the way to press there */
@@ -105,7 +112,7 @@ static Cell *cell_at(int x, int z)
 {
     x -= g_x0;
     z -= g_z0;
-    return x < 0 || z < 0 || x >= SIDE || z >= SIDE ? NULL : &g_cell[z * SIDE + x];
+    return x < 0 || z < 0 || x >= SIDE || z >= SIDE ? NULL : &g_search->cell[z * SIDE + x];
 }
 
 /* 1: a script stands on the cell (so a way round it is taken). */
@@ -127,31 +134,38 @@ static int scripted(const struct EventData *e, int x, int z)
  * a way round it is taken) and the cell before it. */
 static void search(void *map)
 {
-    static int queue[SIDE * SIDE * 8];
     void *me = hero(map), *mapper = ov036_FIELDMAP_GetG3dMapper(map);
     const struct EventData *e = GAME_DATA_GetEventData(GAMESYSTEM_GetGameData(g_system));
     int head = 0, tail = 0, level, i;
     u32 stands_on = ov012_FLDMMDL_GetNowAttr(me);
     Vec pos;
-    Cell *c;
+    Cell *c, *cell;
+    int *queue;
 
-    memset(g_cell, 0, sizeof g_cell);
+    if (g_search == NULL && (g_search = (struct Search *)malloc(sizeof *g_search)) == NULL) {
+        printf("live: no memory for the way on the map (%u KB)\n", (unsigned)(sizeof *g_search / 1024u));
+        fflush(stdout);
+        exit(1);
+    }
+    cell = g_search->cell;
+    queue = g_search->queue;
+    memset(cell, 0, sizeof g_search->cell);
     ov012_FLDMMDL_GetPos(me, &pos);
     g_x0 = ov012_FLDMMDL_GetGridNowX(me) - SPAN;
     g_z0 = ov012_FLDMMDL_GetGridNowZ(me) - SPAN;
     for (i = 0; i < SIDE * SIDE; i++) {
-        g_cell[i].cost = 0x7FFFFFFF;
-        g_cell[i].from = -1;
-        g_cell[i].dir = NONE;
+        cell[i].cost = 0x7FFFFFFF;
+        cell[i].from = -1;
+        cell[i].dir = NONE;
     }
-    c = &g_cell[SPAN * SIDE + SPAN];
+    c = &cell[SPAN * SIDE + SPAN];
     c->cost = 0;
     c->y = pos.y;
     queue[tail++] = SPAN * SIDE + SPAN;
     for (level = 0; head < tail; level++) {
         int d, at = queue[head++], x = at % SIDE + g_x0, z = at / SIDE + g_z0;
 
-        c = &g_cell[at];
+        c = &cell[at];
         {   /* The test asks what the player stands on; put back below. */
             Vec here;
 
@@ -192,7 +206,7 @@ static void search(void *map)
                 continue;
             }
             cost = c->cost + ((terrain >= 4 && terrain <= 9) ? 6 : 1) + (scripted(e, nx, nz) ? 30 : 0);
-            if (cost >= n->cost || tail >= (int)(sizeof queue / sizeof queue[0])) {
+            if (cost >= n->cost || tail >= (int)(sizeof g_search->queue / sizeof queue[0])) {
                 continue;
             }
             y = c->y;
@@ -255,7 +269,7 @@ static int first_step(void)
     }
     while (c->from >= 0) {
         d = c->dir;
-        c = &g_cell[c->from];
+        c = &g_search->cell[c->from];
     }
     return d;
 }
@@ -363,7 +377,7 @@ static void write_where(void *map, const char *dir)
     FILE *f;
     void *me = hero(map), *m;
     struct EventData *e = GAME_DATA_GetEventData(GAMESYSTEM_GetGameData(g_system));
-    static char row[SIDE][SIDE + 1];
+    char (*row)[SIDE + 1];
     static const char ARROW[4] = { '^', 'v', '<', '>' };
     u32 iter = 0;
     int i, x, z, x1 = SIDE, x2 = 0, z1 = SIDE, z2 = 0;
@@ -378,9 +392,10 @@ static void write_where(void *map, const char *dir)
             GAMESYSTEM_IsEventActive(g_system), ov036_FIELDMAP_GetMoveKind(map),
             GFL_HEAP_GetTotalFreeSizeChecked(4));      /* (what a map change leaves behind) */
     search(map);
+    row = g_search->row;
     for (z = 0; z < SIDE; z++) {
         for (x = 0; x < SIDE; x++) {
-            Cell *c = &g_cell[z * SIDE + x];
+            Cell *c = &g_search->cell[z * SIDE + x];
 
             row[z][x] = c->cost == 0x7FFFFFFF ? '#' : c->grass ? 'w' : '.';
             if (row[z][x] != '#') {

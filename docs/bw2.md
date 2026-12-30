@@ -57,6 +57,11 @@ An overlay's object that its C uses by value is a copy of the port's
 (`tools/ovlink.py`). The copy ends at the next named address. The game tree's
 `layout/object_sizes.tsv` lists the objects that are longer than that.
 
+The 32-bit program has to end below the DS's memory at 0x02000000, the build
+says how much is left. Large working memory that only a tool or a test uses is
+therefore taken when it is first used, not kept as a static array
+(`live_field.c`, 1.8 MB).
+
 The game's own C is used wherever a 32-bit host can run it. Black's stand-ins
 for its heap, arena, scheduler and graphics state are left out.
 
