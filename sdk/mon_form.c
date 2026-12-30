@@ -125,6 +125,8 @@ extern u16 POKE_CRYPTO_Checksum(const u16 *data, u32 size) GAME_FN;
 extern u32 POKE_TOOL_CalcLevelFromExp(u16 species, u16 form, u32 exp) GAME_FN;
 extern u8 POKE_TOOL_CalcGender(u32 species, u16 form, u32 personality) GAME_FN;
 extern u32 POKE_TOOL_GetPersonalParam(u16 species, u16 form, u32 field) GAME_FN;
+extern u32 POKE_PERSONAL_GetFormDataId(u32 species, s32 form) GAME_FN;
+extern void POKE_TOOL_UpdateAbilityForSpecies(struct BoxPokemon *box, int newSpecies, int oldSpecies) GAME_FN;
 extern void MAIL_Copy(const struct Mail *src, struct Mail *dest) GAME_FN;
 
 /* sdk/dex_save.c: every dex extension of the save in force read (each
@@ -534,4 +536,32 @@ u32 bw_bpp_base_form(const void *bpp, u32 bits)
         }
     }
     return bits;
+}
+
+void bw_mon_form_ability(void *pp, u32 species, u32 form)
+{
+    u32 record;
+
+    if (form == 0 || POKE_PERSONAL_GetFormDataId == NULL || POKE_TOOL_UpdateAbilityForSpecies == NULL) {
+        return;
+    }
+    record = POKE_PERSONAL_GetFormDataId(species, (s32)form);
+    if (record != species && record >= BW_MON_GAME_RECORDS) {
+        /* (the party record begins with the box record, and the setters open and close it) */
+        POKE_TOOL_UpdateAbilityForSpecies((struct BoxPokemon *)pp, (int)species, (int)species);
+    }
+}
+
+/* The personality `personality` made shiny for the trainer `ot_id`.  The low byte (the gender) and bit 16 (the
+ * ability) stay.  A wild Pokemon in grass, on water or on a rod gets bit 31 from the ids and the lowest bit after
+ * the roll (FIELD_ENCOUNT_CreatePersonality), so bit 31 has that value here already: else that step undoes every
+ * second shiny. */
+u32 bw_mon_shiny_personality(u32 ot_id, u32 personality)
+{
+    const u32 ids = ((ot_id >> 16) ^ ot_id) & 0xFFFFu;
+    u32 low = personality & 0x7FFFu, high;
+
+    low |= (ids & 0x8000u) ^ (((low ^ ids) & 1u) << 15);
+    high = ((low ^ ids) & 0xFFFEu) | ((personality >> 16) & 1u);
+    return high << 16 | low;
 }

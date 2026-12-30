@@ -154,7 +154,7 @@ void party_draw_ev_page(EidosUiCtx *c, const SummaryView *s, int x, int y, int w
 
         ui_line(c, x + 6, fy, x + w - 7, fy, UI_EDGE, 255);
         snprintf(hdr, sizeof hdr, "TOT %u/510", (unsigned)total);
-        snprintf(val, sizeof val, "%s %u", ui_tr("Left"), (unsigned)rem);
+        snprintf(val, sizeof val, ui_trf("Left %u"), (unsigned)rem);
         ui_text(c, x + 8, fy + 3, hdr, clamped >= 510u ? UI_CYAN : UI_LIGHT, UI_EDGE, UI_FONT_SMALL, 1);
         ui_text(c, x + w - 8 - ui_text_w(val, UI_FONT_SMALL), fy + 3, val, UI_GREY, UI_EDGE, UI_FONT_SMALL, 1);
         ui_fill(c, x + 8, fy + 14, tw_bar, 5, UI_BODY, 255);

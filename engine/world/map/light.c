@@ -11,10 +11,37 @@ static float shade_dot(const float a[3], const float b[3])
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
+/* As the DS sums it, and the field shows it (engine/g3d/light.c, g3d_light_normal): five bits a colour, a product counted
+ * in parts of 32, not 31, and what is over a whole step left away.  A texture is then multiplied by that in six bits and
+ * one more, of 64 (mod6 in the renderers). */
+static void shade_ds(const Lights *l, const Mat *m, const float n[3], float out[3])
+{
+    int i, k;
+
+    for (k = 0; k < 3; k++) {
+        float sum = floorf(m->emission[k] * 31.0f + 0.5f);
+        int c5;
+
+        for (i = 0; i < 4; i++) {
+            const float d = -shade_dot(l->dir[i], n), c = floorf(l->col[i][k] * 31.0f + 0.5f);
+
+            if (((m->light_mask >> i) & 1u) != 0u) {
+                sum += c * (floorf(m->diffuse[k] * 31.0f + 0.5f) * (d > 0.0f ? d : 0.0f) + floorf(m->ambient[k] * 31.0f + 0.5f)) / 32.0f;
+            }
+        }
+        c5 = sum >= 31.0f ? 31 : (int)sum;
+        out[k] = c5 == 0 ? 0.0f : (float)((c5 * 255 / 31 >> 2) + 1) / 64.0f;
+    }
+}
+
 void bmap_shade(const Lights *l, const Mat *m, const float n[3], float out[3])
 {
     int i, k;
 
+    if (l->game) {
+        shade_ds(l, m, n, out);
+        return;
+    }
     for (k = 0; k < 3; k++) {
         out[k] = m->emission[k];
     }
@@ -117,6 +144,7 @@ int bmap_load_light_table(Ctx *c, const char *arc, unsigned member, int hour, in
             vnorm(c->lights.dir[i]);
             rgb555(rd16(r, 8u + (size_t)i * 2u), c->lights.col[i]);
         }
+        c->lights.game = 1;
     }
     blob_free(&t);
     return keys > 0u ? 0 : -1;

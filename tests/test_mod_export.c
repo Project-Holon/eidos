@@ -24,7 +24,7 @@
  * The service reaches the game's records through the game's own
  * accessors, which the port declares weak, so that a build without the
  * game still links.  This test supplies them: the party holds one
- * Pokemon, and the game knows the first 493 species.
+ * Pokemon, and the game knows the first 649 species.
  *
  * What this test does not cover: the boxes an import falls back to when
  * the party is full (the box accessors are the game's own), and the
@@ -70,8 +70,8 @@
 #define T_FIELD_SPECIES 0x05u
 #define T_FIELD_ITEM    0x06u
 
-/* The last species the game knows (Arceus). */
-#define T_LAST_SPECIES 493u
+/* The last species the game knows (Genesect). */
+#define T_LAST_SPECIES 649u
 
 /* ------------------------------------------------------------------ */
 /* The record                                                         */
@@ -352,6 +352,13 @@ int main(void)
     BW_CHECK_EQ("the import refuses it", (long)(rc < 0), 1);
     BW_CHECK_EQ("and the game is given nothing", g_added_times, 0);
     build_record(&g_record, 0x12345678u);
+
+    printf("the last species the game knows\n");
+    g_species = T_LAST_SPECIES;
+    written = bw_mod_mon_pack(buf, (u32)sizeof(buf), &g_record);
+    BW_REQUIRE("the form is written", written > 0);
+    rc = bw_mod_mon_import(buf, (u32)written, &out);
+    BW_CHECK_EQ("the import takes it", (long)(rc >= 0), 1);
 
     printf("a species the game does not know\n");
     g_species = T_LAST_SPECIES + 1u;

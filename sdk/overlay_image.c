@@ -438,6 +438,9 @@ static u32 ovl_apply_code_pointers(const BwOvlImage *o)
         if (ovl_own_entry(o, key) == NULL) {
             continue;           /* not one of the overlay's own functions */
         }
+        if (f->name != NULL) {
+            continue;           /* an event's slot (tools/ovlink.py, k_slot): it asks for the hook itself */
+        }
         w = ovl_word(img, r->where);
         if (w == NULL) {
             continue;

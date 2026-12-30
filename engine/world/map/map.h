@@ -229,6 +229,7 @@ typedef struct { Vtx *v; size_t n, cap; } TriList;
 typedef struct {
     float dir[4][3], col[4][3];
     u8 clear[3], fog[3];
+    int game;                           /* the lights are a table's of the game: the DS's own sum */
 } Lights;
 
 static inline void vnorm(float v[3])

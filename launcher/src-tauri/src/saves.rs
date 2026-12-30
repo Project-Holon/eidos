@@ -4,7 +4,8 @@
 //! holds the slot the game opens on. The Multiplayer screen's games are
 //! in `<saves>/games/` and are not the player's own saves. The launcher
 //! reads the files with morphe's save reader and writes only `slot.txt`,
-//! the way eidos's own title menu does.
+//! the way eidos's own title menu does. A Black 2 or White 2 save lies in
+//! the same places; src/sequel.rs reads it.
 
 use std::fs;
 use std::io;
@@ -13,6 +14,8 @@ use std::time::UNIX_EPOCH;
 
 use nds::save::{Game, Save};
 use serde::Serialize;
+
+use crate::sequel;
 
 /// The slots of the player's own that have a file, in order: slot 1 and
 /// each `slots/save<n>.sav`.
@@ -70,7 +73,7 @@ pub struct SaveView {
     pub place: String,
     /// When the file was last written, seconds since 1970.
     pub saved: u64,
-    /// "black" or "white".
+    /// The game that made it (`crate::game::Game::id`).
     pub game: &'static str,
     /// MyStatus language: 1 Japanese, 2 English, 3 French, 4 Italian,
     /// 5 German, 7 Spanish, 8 Korean.
@@ -105,7 +108,7 @@ fn modified(path: &Path) -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
-fn view(slot: u32, s: Save, saved: u64) -> SaveView {
+fn view(slot: u32, s: Save, game: &'static str, saved: u64) -> SaveView {
     SaveView {
         slot,
         current: false,
@@ -129,11 +132,7 @@ fn view(slot: u32, s: Save, saved: u64) -> SaveView {
         zone: s.zone,
         place: String::new(),
         saved,
-        game: if s.game == Some(Game::White) {
-            "white"
-        } else {
-            "black"
-        },
+        game,
         language: s.language,
     }
 }
@@ -154,6 +153,60 @@ pub fn mode_slots(saves: &Path) -> Vec<u32> {
         .collect()
 }
 
+/// A save of any of the games and the game that made it.
+fn read(bytes: &[u8]) -> Option<(Save, &'static str)> {
+    if let Some((save, game)) = sequel::read(bytes) {
+        return Some((save, game.id()));
+    }
+    let save = nds::save::read(bytes).ok()??;
+    let game = if save.game == Some(Game::White) { "white" } else { "black" };
+    Some((save, game))
+}
+
+/// Whether the folder has any save file, readable or not.
+pub fn any(saves: &Path) -> bool {
+    !slot_numbers(saves).is_empty()
+}
+
+/// Copies a save file into the first free slot; the slot. Only a save the
+/// profile's game loads: Black 2 and White 2 read each other's no more than
+/// Black reads theirs.
+pub fn import(saves: &Path, file: &Path, game: crate::game::Game) -> Result<u32, String> {
+    let bytes = fs::read(file).map_err(|e| format!("Could not read {}: {e}", file.display()))?;
+    let (_, made) = read(&bytes).ok_or("That file is not a save of a game eidos plays.")?;
+    let made = crate::game::Game::parse(made).unwrap_or(crate::game::Game::Black);
+    let fits = if game.sequel() { made == game } else { !made.sequel() };
+    if !fits {
+        return Err(format!("That is a save of Pokémon {}. This profile plays Pokémon {}.", made.name(), game.name()));
+    }
+    let taken = slot_numbers(saves);
+    let slot = (1u32..).find(|n| !taken.contains(n)).unwrap();
+    let to = slot_path(saves, slot);
+    if let Some(dir) = to.parent() {
+        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    // never over a file: the slot was free a moment ago
+    let mut out = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&to)
+        .map_err(|e| format!("Could not write {}: {e}", to.display()))?;
+    io::Write::write_all(&mut out, &bytes).map_err(|e| format!("Could not write {}: {e}", to.display()))?;
+    Ok(slot)
+}
+
+/// Copies the save of `slot` to `to`.
+pub fn export(saves: &Path, slot: u32, to: &Path) -> Result<(), String> {
+    let from = slot_path(saves, slot);
+    if !from.is_file() {
+        return Err(format!("Slot {slot} holds no save."));
+    }
+    if to.starts_with(saves) {
+        return Err("Choose a folder outside the profile's saves.".into());
+    }
+    fs::copy(&from, to).map(|_| ()).map_err(|e| format!("Could not write {}: {e}", to.display()))
+}
+
 /// Every slot that holds one of the player's own saves, in slot order. A
 /// file that is not a save the game would load (a new game left before its
 /// first save, a damaged file) is left out, as the title menu leaves it
@@ -166,8 +219,8 @@ pub fn list(saves: &Path) -> Vec<SaveView> {
         .filter_map(|n| {
             let path = slot_path(saves, n);
             let bytes = fs::read(&path).ok()?;
-            let save = nds::save::read(&bytes).ok()??;
-            Some(view(n, save, modified(&path)))
+            let (save, game) = read(&bytes)?;
+            Some(view(n, save, game, modified(&path)))
         })
         .collect();
     // The slot the game opens on: slot.txt's, or when that slot has no save
@@ -227,6 +280,36 @@ mod tests {
         assert_eq!(slot_in_file(&d), Some(1));
         assert!(set_current(&d, 1).is_err());
         assert!(set_current(&d, 9).is_err());
+    }
+
+    /// With EIDOS_SAVES a real folder: every save goes in and out unchanged.
+    #[test]
+    fn import_takes_a_free_slot_and_export_copies() {
+        use crate::game::Game;
+        let d = dir("import");
+        let bad = d.join("bad.sav");
+        fs::write(&bad, b"x").unwrap();
+        assert!(import(&d, &bad, Game::Black).is_err());
+        assert!(export(&d, 1, &d.join("out.sav")).is_err());
+        assert!(!any(&d));
+        let Some(real) = std::env::var_os("EIDOS_SAVES") else {
+            return;
+        };
+        let real = PathBuf::from(real);
+        let first = &list(&real)[0];
+        let from = slot_path(&real, first.slot);
+        let g = Game::parse(first.game).unwrap();
+        fs::write(slot_path(&d, 2), b"in the way").unwrap();
+        assert_eq!(import(&d, &from, g), Ok(1));
+        assert_eq!(import(&d, &from, g), Ok(3));
+        assert_eq!(fs::read(slot_path(&d, 2)).unwrap(), b"in the way");
+        assert_eq!(fs::read(slot_path(&d, 3)).unwrap(), fs::read(&from).unwrap());
+        assert!(import(&d, &from, if g.sequel() { Game::Black } else { Game::Black2 }).is_err());
+        let out = std::env::temp_dir().join(format!("eidos-launcher-out-{}.sav", std::process::id()));
+        export(&d, 3, &out).unwrap();
+        assert_eq!(fs::read(&out).unwrap(), fs::read(&from).unwrap());
+        fs::remove_file(out).unwrap();
+        assert!(export(&d, 3, &slot_path(&d, 1)).is_err());
     }
 
     #[test]

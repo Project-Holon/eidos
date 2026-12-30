@@ -28,6 +28,7 @@ typedef struct Rk {
 
     /* the picture (picture.c): columns left to right, rows top to bottom */
     int W, H, HH;               /* its size; HH: its rows with the faces under it */
+    int pat_h;                  /* the rows of the pictures in pat (H grows later for the part under water) */
     unsigned char *pic;         /* HH * W * 4 */
     unsigned npat;              /* the pictures of its pattern animation, H * W * 4 each (the first is `pic`) */
     unsigned char *pat[8];

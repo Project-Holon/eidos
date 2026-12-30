@@ -257,6 +257,7 @@ src/game/arm9/pm_voice.c	PM_VOICE_Stop	2abbb1107d8f
 src/game/arm9/poke_personal.c	POKE_PERSONAL_GetFormDataId	f5f9360df838
 src/game/arm9/poke_personal.c	POKE_PERSONAL_LoadData	b69a95caf714
 src/game/arm9/poke_personal.c	POKE_PERSONAL_LoadFormTable	c04027041635
+src/game/arm9/poke_personal.c	POKE_PERSONAL_LoadLevelUpMoves	29ca5c8f500a
 src/game/arm9/poke_tool.c	POKE_TOOL_ApplyNatureModifier	f4be72bf1b61
 src/game/arm9/poke_tool.c	POKE_TOOL_CalcParam	e5955cd7bccb
 src/game/arm9/poke_tool.c	POKE_TOOL_GetBoxParamIndex	2e397bed2658
@@ -272,6 +273,8 @@ src/game/arm9/pokegra.c	POKEGRA_CalcArcIndex	a5314e00c059
 src/game/arm9/pxi_fifo.c	PXI_InitFifo	acbd09a4a6d9
 src/game/arm9/pxi_fifo.c	PXIi_HandlerRecvFifoNotEmpty	4fe14d3206d5
 src/game/arm9/rc4s_arm4cw.c	CRYPTO_RC4Encrypt	851fd4a39343
+src/game/arm9/shinka_check.c	SHINKA_CHECK_GetRowParam	2589651bc6e5
+src/game/arm9/shinka_check.c	SHINKA_CHECK_LoadData	f35b699ad36f
 src/game/arm9/strbuf.c	STRBUF_GetEosChar	33e334074f70
 src/game/arm9/tcbl.c	TCBL_AddTask	77683693dd83
 src/game/arm9/tcbl.c	TCBL_BuildFreeList	119bd578d9e4
@@ -315,6 +318,7 @@ src/game/ov010/fldmmdl.c	FLDMMDL_InitPosition	c5ad8000a259
 src/game/ov010/fldmmdl.c	FLDMMDL_MoveTcbProc	f6643a6dc488
 src/game/ov010/fldmmdl.c	FLDMMDL_SysDeleteZoneChangeMmdl	b98c93cc8291
 src/game/ov010/scrcmd_proc.c	SCRCMD_PROC_CheckMonKnowsMove	e51e5b5879eb
+src/game/ov010/scrcmd_proc.c	SCRCMD_PROC_CreateMonFromSpec	f3025fa73900
 src/game/ov010/script_sys.c	SCRIPT_SYS_LoadScriptFile	39810b94170e
 src/game/ov013/vct_audio.c	countLeadingZeros	cf58e4ec01e8
 src/game/ov019/union_oneself.c	UNION_ONESELF_CheckEntryParties	f55d9d881a23
@@ -328,9 +332,11 @@ src/game/ov021/event_trainer_eye.c	EVENT_TRAINER_EYE_Check	0538affd7e7c
 src/game/ov021/field_3dbg.c	FIELD_3DBG_CalcQuadGeometry	4ec4ecdbf14c
 src/game/ov021/field_camera.c	FIELD_CAMERA_ReloadSetting	b8dd98fcf7da
 src/game/ov021/field_encount.c	FIELD_ENCOUNT_ApplyLeadAbility	59fded10fb3a
+src/game/ov021/field_encount.c	FIELD_ENCOUNT_InitWildPokemon	fdd55d10fbc5
 src/game/ov021/field_encount.c	FIELD_ENCOUNT_LoadSlots	35454f562561
 src/game/ov021/field_encount.c	FIELD_ENCOUNT_PickSlotByType	065b77fda1e1
 src/game/ov021/field_encount.c	FIELD_ENCOUNT_RollSlotMon	26ddf4d06c7f
+src/game/ov021/field_encount.c	FIELD_ENCOUNT_StartScriptedWild	4983a650e9b7
 src/game/ov021/field_event_check.c	FIELDMAP_GetHeapSizeForMapType	0d66e422c553
 src/game/ov021/field_event_check.c	FIELD_EVENT_CHECK_FindPartyMemberWithMove	8f85bfe514ca
 src/game/ov021/field_event_check.c	FIELD_EVENT_CHECK_GetEggCycleDecrement	efdd18c83191
