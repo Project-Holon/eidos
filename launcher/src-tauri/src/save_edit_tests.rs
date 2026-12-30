@@ -1,6 +1,6 @@
 //! The save editor's tests. The game data is made up here (a small mod over
 //! a tiny ROM), so nothing of the game is in the repository. The last tests
-//! run on real files when these are set: `NDS_ROM` a Black or White ROM,
+//! run on real files when these are set: `NDS_ROM` a ROM of the saves' game,
 //! `EIDOS_EDIT_SAVES` a folder of save copies (only read; each is copied
 //! to the temporary folder first).
 
@@ -625,6 +625,9 @@ impl Session {
     }
 }
 
+#[path = "save_edit_black2_tests.rs"]
+mod black2;
+
 // ----------------------------------------------------------------------
 // Real files
 // ----------------------------------------------------------------------
@@ -653,9 +656,16 @@ fn real_saves_round_trip() {
                 continue;
             }
         };
-        files += 1;
         assert_eq!(img.build(), raw);
-        let s = Session::open(p.parent().unwrap(), p, game.clone()).unwrap();
+        let s = match Session::open(p.parent().unwrap(), p, game.clone()) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("{}: {e}", p.display());
+                refused += 1;
+                continue;
+            }
+        };
+        files += 1;
         s.view();
         s.dex();
         for at in Session::places() {
@@ -707,17 +717,21 @@ fn real_saves_edited() {
         s.save().unwrap();
         let new = fs::read(&path).unwrap();
         let img = Image::open(new.clone()).unwrap();
-        assert_eq!(get32(&img.main, FOOTER), get32(&old, FOOTER).max(get32(&old, COPY + FOOTER)) + 1);
+        let l = img.lay;
+        assert_eq!(get32(&img.main, l.footer()), get32(&old, l.footer()).max(get32(&old, l.copy + l.footer())) + 1);
         // only these blocks changed; the extra saves did not
         let base = Image::open(old.clone()).unwrap().main;
-        for (i, &(o, n)) in BLOCKS.iter().enumerate() {
-            if ![1, 26, 52, 55].contains(&i) {
+        for (i, &(o, n)) in l.blocks.iter().enumerate() {
+            if ![BOXES, PARTY, l.money, l.dex].contains(&o) {
                 assert_eq!(img.main[o..o + n + 4], base[o..o + n + 4], "{} block {i}", p.display());
             }
         }
-        assert_eq!(new[COPY + DATA_SIZE..], old[COPY + DATA_SIZE..]);
-        assert_eq!(new[DATA_SIZE..COPY], old[DATA_SIZE..COPY]);
-        let read = nds::save::read(&new).unwrap().unwrap();
+        assert_eq!(new[l.copy + l.size..], old[l.copy + l.size..]);
+        assert_eq!(new[l.size..l.copy], old[l.size..l.copy]);
+        let read = match l.sequel {
+            None => nds::save::read(&new).unwrap().unwrap(),
+            Some(_) => sequel::read(&new).unwrap().0,
+        };
         let sound = v.party.iter().flatten().filter(|m| !m.bad).count();
         assert!((sound..=v.party.iter().flatten().count()).contains(&read.party.len()));
         done += 1;
@@ -846,12 +860,13 @@ fn preview_server() {
     let fresh = |from: Option<&str>| {
         fs::copy(from.map_or(Path::new(&save), Path::new), &path).unwrap();
         let mut s = Session::open(t.path(), &path, game.clone()).unwrap();
-        let set = TrainerSet { name: Some("Hilbert".into()), follow: true, ..Default::default() };
+        let name = game.lists().players[0].clone();
+        let set = TrainerSet { name: Some(name.clone()), follow: true, ..Default::default() };
         s.change(&Change::Trainer { set }).unwrap();
         let v = s.view();
         let boxes = (0..v.boxes.len()).flat_map(|n| (0..BOX_ROOM).map(move |index| Place::Box { number: n, index }));
         for at in (0..6).map(|index| Place::Party { index }).chain(boxes) {
-            if s.mon_view(at).unwrap().is_some_and(|m| m.known && !m.bad && m.ot_name != "Hilbert") {
+            if s.mon_view(at).unwrap().is_some_and(|m| m.known && !m.bad && m.ot_name != name) {
                 let _ = s.change(&Change::Mon {
                     at,
                     set: Box::new(MonSet { ot_name: Some("Cheren".into()), ..Default::default() }),

@@ -37,7 +37,7 @@ use nds::save::{crc16_ccitt, IMAGE_SIZE};
 use serde::{Deserialize, Serialize};
 
 use crate::game::{Game, GAMES};
-use crate::gamedata::{GameData, Stats};
+use crate::gamedata::{GameData, Stats, DNA_SPLICERS};
 use crate::save_layout::{Layout, BLACK, BLACK2};
 use crate::sequel;
 
@@ -69,6 +69,14 @@ const NICKNAME_MAX: usize = 10;
 const EV_TOTAL: u32 = 510;
 const SHEDINJA: u16 = 292;
 const SPINDA: u16 = 327;
+const RESHIRAM: u16 = 643;
+const ZEKROM: u16 = 644;
+const KYUREM: u16 = 646;
+/// Kyurem's own moves: as itself, White and Black (plist_demo.c).
+const KYUREM_MOVES: [[u16; 3]; 2] = [[184, 558, 559], [549, 554, 553]];
+/// The DNA Splicers among the Y Button's shortcuts, in the order of
+/// `DNA_SPLICERS`.
+const SPLICER_SHORTCUTS: [u8; 2] = [7, 8];
 /// The Mail items (file_util.c, IsMailItem).
 const MAIL: std::ops::RangeInclusive<u16> = 137..=148;
 /// "Day-Care Couple", the place an Egg of the Day Care comes from.
@@ -371,6 +379,15 @@ fn text(units: &[u16]) -> String {
     String::from_utf16_lossy(units)
 }
 
+/// Who a form of Kyurem is fused with.
+fn partner(form: u8) -> Option<u16> {
+    match form {
+        1 => Some(RESHIRAM),
+        2 => Some(ZEKROM),
+        _ => None,
+    }
+}
+
 pub fn shiny(pv: u32, ot: u32) -> bool {
     (pv >> 16 ^ pv & 0xFFFF ^ ot >> 16 ^ ot & 0xFFFF) < 8
 }
@@ -535,6 +552,10 @@ pub enum Place {
     Box { number: usize, index: usize },
     Battle { index: usize },
     Daycare { index: usize },
+    /// The Pokemon fused with Kyurem (Black 2 and White 2). The page does
+    /// not name it; the changes that reach every Pokemon do.
+    #[serde(skip)]
+    Fused,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -818,6 +839,7 @@ pub struct DexSet {
 const POCKETS: [(usize, usize); 5] = [(0, 0x136), (0x7D8, 0x30), (0x624, 0x6D), (0x898, 0x40), (0x4D8, 0x53)];
 const TM_POCKET: usize = 2;
 const BERRY_POCKET: usize = 3;
+const KEY_POCKET: usize = 4;
 
 pub struct Session {
     saves: PathBuf,
@@ -1000,6 +1022,7 @@ impl Session {
             }
             Place::Battle { index } if index < PARTY_ROOM => (self.lay().battle_box + index * BOX_MON, BOX_MON),
             Place::Daycare { index } if index < 2 => (self.daycare(index) + 4, PARTY_MON),
+            Place::Fused => (self.lay().sequel.as_ref().ok_or_else(none)?.fused, PARTY_MON),
             _ => return Err(none()),
         };
         Ok(o..o + n)
@@ -1018,6 +1041,10 @@ impl Session {
         }
         let mut mon = Mon::read(&self.m()[r]);
         if mon.empty() {
+            return Ok(None);
+        }
+        // the game leaves the one that came back here until the next fusion
+        if p == Place::Fused && self.fused_kyurem().and_then(|k| partner(k.1)) != Some(mon.species()) {
             return Ok(None);
         }
         if !mon.bad {
@@ -1157,7 +1184,12 @@ impl Session {
         })
     }
 
+    /// Every place, the Boxes the game does not show yet among them.
     fn places() -> impl Iterator<Item = Place> {
+        Self::shown_places().chain([Place::Fused])
+    }
+
+    fn shown_places() -> impl Iterator<Item = Place> {
         let party = (0..PARTY_ROOM).map(|index| Place::Party { index });
         let boxes = (0..BOX_COUNT).flat_map(|number| (0..BOX_ROOM).map(move |index| Place::Box { number, index }));
         let battle = (0..PARTY_ROOM).map(|index| Place::Battle { index });
@@ -1409,6 +1441,7 @@ impl Session {
             if !g.is_species(species) {
                 return Err("That Pokémon is not in this game.".into());
             }
+            self.check_fused(&m)?;
             let level = self.level_of(&m);
             let was_shiny = m.shiny();
             put16(&mut m.data, A, species);
@@ -1432,6 +1465,9 @@ impl Session {
         if let Some(form) = set.form.filter(|&f| f != m.form()) {
             if form >= g.form_count(m.species()) {
                 return Err("This Pokémon does not have that form.".into());
+            }
+            if m.species() == KYUREM && self.lay().sequel.is_some() {
+                self.fuse(at, &mut m, form)?;
             }
             self.set_form(&mut m, form);
             self.update_ability(&mut m);
@@ -1608,6 +1644,96 @@ impl Session {
             self.recalc(&mut m);
         }
         self.put(at, &m)
+    }
+
+    // -- Kyurem (Black 2 and White 2) ----------------------------------
+
+    /// The Kyurem that is fused, and its form. The save has room for one.
+    fn fused_kyurem(&self) -> Option<(Place, u8)> {
+        self.lay().sequel.as_ref()?;
+        Self::shown_places().find_map(|p| {
+            let m = self.mon(p).ok()??;
+            (!m.bad && m.species() == KYUREM && partner(m.form()).is_some()).then_some((p, m.form()))
+        })
+    }
+
+    /// Kyurem holds another Pokemon, which would be lost with it.
+    fn check_fused(&self, m: &Mon) -> R<()> {
+        let holds = m.species() == KYUREM && partner(m.form()).is_some() && self.mon(Place::Fused)?.is_some();
+        if holds {
+            return Err("This Kyurem is fused. Change its form first.".into());
+        }
+        Ok(())
+    }
+
+    /// Fuses the Kyurem at `at` or separates it, as the DNA Splicers do
+    /// (plist_demo.c, PLIST_DEMO_FuseMon and PLIST_DEMO_SeparateMon). Its
+    /// partner comes out of a Box and goes back into one: the party keeps
+    /// its order.
+    fn fuse(&mut self, at: Place, m: &mut Mon, form: u8) -> R<()> {
+        let boxes = |s: &Session| {
+            let number = 0..s.boxes();
+            number.flat_map(|number| (0..BOX_ROOM).map(move |index| Place::Box { number, index })).collect::<Vec<_>>()
+        };
+        let (old, new) = (partner(m.form()), partner(form));
+        if old.is_some() {
+            if let Some(mut other) = self.mon(Place::Fused)? {
+                let free = boxes(self).into_iter().find(|&p| self.mon(p).is_ok_and(|m| m.is_none()));
+                self.box_part(&mut other)?;
+                self.put(free.ok_or("The Boxes are full.")?, &other)?;
+            }
+        }
+        if let Some(species) = new {
+            if self.fused_kyurem().is_some_and(|k| k.0 != at) {
+                return Err("Another Kyurem is already fused.".into());
+            }
+            let fits = |p: &Place| {
+                self.mon(*p).ok().flatten().is_some_and(|x| !x.bad && !x.egg() && x.species() == species)
+            };
+            let from = boxes(self).into_iter().find(fits);
+            let from = from.ok_or_else(|| format!("Put {} in a Box first.", self.data.species_name(species)))?;
+            let mut other = self.mon(from)?.ok_or("No Pokémon in this slot.")?;
+            self.give_tail(&mut other);
+            self.put(Place::Fused, &other)?;
+            self.take_out(from)?;
+        }
+        let kind = |p: Option<u16>| p.map_or(0, |s| if s == RESHIRAM { 1 } else { 2 });
+        for i in 0..4 {
+            let (id, pp, ups) = m.mv(i);
+            if let Some(row) = KYUREM_MOVES.iter().find(|r| r[kind(old)] == id) {
+                let id = row[kind(new)];
+                m.set_mv(i, (id, pp.min(self.data.max_pp(id, ups)), ups));
+            }
+        }
+        if old.is_some() != new.is_some() {
+            self.switch_splicers(new.is_some())?;
+        }
+        Ok(())
+    }
+
+    /// The DNA Splicers that fuse and those that separate take each other's
+    /// place in the Bag and among the shortcuts
+    /// (MYITEM_SAVEDATA_SwitchDnaSplicers, SHORTCUT_SAVE_SwitchDnaSplicers).
+    fn switch_splicers(&mut self, fused: bool) -> R<()> {
+        let Some(own) = &self.lay().sequel else { return Ok(()) };
+        let (from, to) = (usize::from(!fused), usize::from(fused));
+        let (o, n) = POCKETS[KEY_POCKET];
+        let slots = BAG + o..BAG + o + n * 4;
+        if self.pocket(KEY_POCKET).iter().any(|r| r.0 == DNA_SPLICERS[to]) {
+            self.set_item(DNA_SPLICERS[from], 0)?;
+        }
+        let m = &mut self.image.main;
+        for slot in m[slots].chunks_exact_mut(4).filter(|s| get16(s, 0) == DNA_SPLICERS[from]) {
+            put16(slot, 0, DNA_SPLICERS[to]);
+        }
+        let bit = |i: usize| (own.free_space + (DNA_SPLICERS[i] >> 3) as usize, DNA_SPLICERS[i] & 7);
+        let kept = m[bit(from).0] >> bit(from).1 & 1;
+        let (byte, at) = bit(to);
+        m[byte] = m[byte] & !(1 << at) | kept << at;
+        for id in m[own.shortcuts..own.shortcuts + 34].iter_mut().filter(|id| **id == SPLICER_SHORTCUTS[from]) {
+            *id = SPLICER_SHORTCUTS[to];
+        }
+        Ok(())
     }
 
     fn change_move(&self, m: &mut Mon, set: &MoveSet) -> R<()> {
@@ -2380,8 +2506,9 @@ impl Session {
                 self.place(*at, m)
             }
             Change::Remove { at } => {
-                self.mon(*at)?.ok_or("No Pokémon in this slot.")?;
+                let m = self.mon(*at)?.ok_or("No Pokémon in this slot.")?;
                 self.check_last(*at)?;
+                self.check_fused(&m)?;
                 self.take_out(*at)
             }
             Change::Move { from, to } => {
@@ -2392,7 +2519,11 @@ impl Session {
                 }
                 self.move_mon(*from, *to)
             }
-            Change::Item { item, count } => self.set_item(*item, *count),
+            Change::Item { item, count } => {
+                // one item to the player, whichever of the two the Bag holds
+                let fused = self.lay().sequel.is_some() && *item == DNA_SPLICERS[0] && self.fused_kyurem().is_some();
+                self.set_item(if fused { DNA_SPLICERS[1] } else { *item }, *count)
+            }
             Change::Dex { species, set } => self.change_dex(*species, set),
             Change::DexAll { caught } => {
                 for s in self.data.lists().species {
