@@ -50,6 +50,9 @@ typedef struct SdlGpu {
     SDL_Window *window;
     SDL_GPUDevice *dev;
     char driver[32];
+    int lost;                   /* the device is gone: nothing more goes into SDL (sg_cmd)  */
+    SDL_GPUTransferBuffer *tell;    /* tells whether the device is still there (sg_cmd)      */
+    int vsync;                  /* what set_vsync asked for last                            */
     SDL_GPUTextureFormat ds_format;
 
     /* the presenter */
@@ -130,6 +133,14 @@ typedef struct SdlGpu {
 } SdlGpu;
 
 /* plat_sdlgpu.c */
+SDL_GPUCommandBuffer *sg_cmd(SdlGpu *s);
+void sg_push_vs(SdlGpu *s, SDL_GPUCommandBuffer *cmd, const void *data, Uint32 size);
+void sg_push_fs(SdlGpu *s, SDL_GPUCommandBuffer *cmd, const void *data, Uint32 size);
+void sg_blit(SdlGpu *s, SDL_GPUCommandBuffer *cmd, const SDL_GPUBlitInfo *info);
+void sg_draw(SdlGpu *s, SDL_GPURenderPass *pass, Uint32 count, Uint32 first);
+void sg_draw_indexed(SdlGpu *s, SDL_GPURenderPass *pass, Uint32 count, Uint32 first);
+void sg_submit(SdlGpu *s, SDL_GPUCommandBuffer *cmd);
+SDL_GPUFence *sg_submit_fence(SdlGpu *s, SDL_GPUCommandBuffer *cmd);
 SDL_GPUTexture *sg_texture(SdlGpu *s, SDL_GPUTextureFormat f, int w, int h, int levels, int target);
 void sg_ensure_target(SdlGpu *s, SDL_GPUTexture **tex, int *tw, int *th, int w, int h);
 void sg_pic_set(SdlGpu *s, SgPic *p, const unsigned char *rgba, int w, int h);

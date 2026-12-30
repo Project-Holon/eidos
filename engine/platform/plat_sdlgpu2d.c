@@ -246,9 +246,9 @@ static void pass(SdlGpu *s, SDL_GPUCommandBuffer *cmd, const SDL_GPUTextureSampl
     rp = SDL_BeginGPURenderPass(cmd, &ct, 1, NULL);
     SDL_BindGPUGraphicsPipeline(rp, t->pipe);
     SDL_BindGPUFragmentSamplers(rp, 0, tb, 6);
-    SDL_PushGPUVertexUniformData(cmd, 0, full, sizeof full);
-    SDL_PushGPUFragmentUniformData(cmd, 0, v, sizeof(int) * U_COUNT);
-    SDL_DrawGPUPrimitives(rp, 4, 1, 0, 0);
+    sg_push_vs(s, cmd, full, sizeof full);
+    sg_push_fs(s, cmd, v, sizeof(int) * U_COUNT);
+    sg_draw(s, rp, 4, 0);
     SDL_EndGPURenderPass(rp);
 }
 
@@ -399,7 +399,7 @@ int sg2d_compose(SdlGpu *s, const G2dGpuFrame *f, unsigned char *readback, int t
     }
     SDL_UnmapGPUTransferBuffer(s->dev, t->stage);
 
-    cmd = SDL_AcquireGPUCommandBuffer(s->dev);
+    cmd = sg_cmd(s);
     if (cmd == NULL) {
         return -1;
     }
@@ -468,7 +468,7 @@ int sg2d_compose(SdlGpu *s, const G2dGpuFrame *f, unsigned char *readback, int t
         }
         download(cmd, first, db);
         if (!shown) {
-            fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+            fence = sg_submit_fence(s, cmd);
             if (fence == NULL) {
                 SDL_ReleaseGPUTransferBuffer(s->dev, db);
                 return -1;
@@ -485,7 +485,7 @@ int sg2d_compose(SdlGpu *s, const G2dGpuFrame *f, unsigned char *readback, int t
         }
         /* a shown screen and a readback together: the plain readback path
          * is the only caller of either, so keep it simple and wait */
-        fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+        fence = sg_submit_fence(s, cmd);
         if (fence != NULL) {
             SDL_WaitForGPUFences(s->dev, true, &fence, 1);
             SDL_ReleaseGPUFence(s->dev, fence);
@@ -496,13 +496,13 @@ int sg2d_compose(SdlGpu *s, const G2dGpuFrame *f, unsigned char *readback, int t
             }
         }
         SDL_ReleaseGPUTransferBuffer(s->dev, db);
-        cmd = SDL_AcquireGPUCommandBuffer(s->dev);
+        cmd = sg_cmd(s);
         if (cmd == NULL) {
             return -1;
         }
     }
     if (!shown) {
-        SDL_SubmitGPUCommandBuffer(cmd);
+        sg_submit(s, cmd);
         return 0;
     }
 
@@ -515,7 +515,7 @@ int sg2d_compose(SdlGpu *s, const G2dGpuFrame *f, unsigned char *readback, int t
         ow = ow > 4096 ? 4096 : ow;
         oh = oh > 4096 ? 4096 : oh;
         if (sg_pic_target(s, &s->screen[to_screen], ow, oh) != 0) {
-            SDL_SubmitGPUCommandBuffer(cmd);
+            sg_submit(s, cmd);
             return -1;
         }
         pass(s, cmd, tb, v, 2, s->screen[to_screen].tex, ow, oh);
@@ -562,10 +562,10 @@ int sg2d_compose(SdlGpu *s, const G2dGpuFrame *f, unsigned char *readback, int t
         }
     }
     if (t->dl[to_screen] != NULL && !f->unread) {
-        t->dl_fence[to_screen] = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+        t->dl_fence[to_screen] = sg_submit_fence(s, cmd);
         t->dl_full[to_screen] = t->dl_fence[to_screen] != NULL;
     } else {
-        SDL_SubmitGPUCommandBuffer(cmd);
+        sg_submit(s, cmd);
     }
     return 0;
 }

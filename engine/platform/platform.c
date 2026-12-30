@@ -33,6 +33,7 @@
 #include "prof.h"
 #include "settings.h"
 #include "ui.h"
+#include "ui_lang.h"
 
 #define MAX_PADS 8
 
@@ -90,6 +91,7 @@ struct EidosPlatform {
     int win_x, win_y;               /* windowed position, kept across fullscreen */
     SDL_DisplayID full_on;          /* the display exclusive fullscreen took, 0: none */
     int presented;                  /* a frame has been drawn at least once  */
+    int resend;                     /* the GPU was made again: both screens go up (gpu_recover) */
     int arr_w, arr_h;               /* the arrangement's size last seen      */
     SDL_ThreadID owner;             /* the thread that made the window and GL context */
     int pend_display, pend_layout;  /* a change asked for from another thread  */
@@ -3100,6 +3102,28 @@ int eidos_platform_frame_scale(const EidosPlatform *p)
     return p == NULL ? 1 : (p->tex_n[0] > p->tex_n[1] ? p->tex_n[0] : p->tex_n[1]);
 }
 
+/* The graphics device lost to a driver reset is made again before the next frame, and what is sent only when it
+ * changes is sent once more.  When it cannot be made: a message, and the game stops as when its window is closed. */
+static void gpu_recover(EidosPlatform *p)
+{
+    int rc;
+
+    if (p->gl == NULL || p->quit || (rc = eidos_gpu_recover(p->gl)) == 0) {
+        return;
+    }
+    if (rc > 0) {
+        p->resend = 1;
+        p->ui_gen_ok = p->ui_ov_ok = p->panel_gen_ok = 0;
+        return;
+    }
+    p->quit = 1;
+    fprintf(stderr, "eidos: the graphics device was lost and could not be made again: the game stops\n");
+    if ((SDL_GetWindowFlags(p->window) & SDL_WINDOW_HIDDEN) == 0) {
+        eidos_gpu_sdl_message(p->window, ui_tr("The graphics driver was reset and the game cannot go on. "
+                                               "Your save file is untouched. Start the game again."));
+    }
+}
+
 void eidos_platform_present_n(EidosPlatform *p, const u8 *top,
                               const u8 *bottom, int n)
 {
@@ -3150,7 +3174,7 @@ void eidos_platform_present_nn(EidosPlatform *p, const u8 *top, int n_top,
         bytes = (size_t)SCREEN_W * (size_t)nn[i] * SCREEN_H * (size_t)nn[i] * 4u;
         if (src[i] != NULL) {
             memcpy(p->shadow[i], src[i], bytes);
-        } else if (p->gl != NULL && p->gpu2d_frame[i] == NULL && p->presented) {
+        } else if (p->gl != NULL && p->gpu2d_frame[i] == NULL && p->presented && !p->resend) {
             continue;               /* not made this frame: nothing shows it */
         }
         if (p->gl != NULL) {
@@ -3186,7 +3210,9 @@ void eidos_platform_present_nn(EidosPlatform *p, const u8 *top, int n_top,
     }
 
     p->presented = 1;
+    p->resend = 0;
     render(p);
+    gpu_recover(p);
 }
 
 int eidos_platform_gpu3d(const EidosPlatform *p)

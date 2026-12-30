@@ -858,3 +858,19 @@ void w2c_env_SDL_BlitGPUTexture(struct w2c_env *e, u32 cmd, u32 info)
     bi.cycle = w->cycle != 0;
     SDL_BlitGPUTexture((SDL_GPUCommandBuffer *)H(cmd), &bi);
 }
+
+/* A message box over the game's window (the native renderer could not start again after a driver reset). */
+u32 w2c_env_SDL_ShowSimpleMessageBox(struct w2c_env *e, u32 flags, u32 title, u32 text, u32 window)
+{
+    (void)e;
+#ifdef __SWITCH__
+    (void)flags;
+    (void)title;
+    (void)text;
+    (void)window;
+    return 0;       /* no native renderer there */
+#else
+    return SDL_ShowSimpleMessageBox((SDL_MessageBoxFlags)flags, (const char *)M(title, 1), (const char *)M(text, 1),
+                                    (SDL_Window *)H(window));
+#endif
+}
