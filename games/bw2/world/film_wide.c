@@ -36,9 +36,11 @@ enum {
     HOW_GRID,       /* the same as cards, each drawn as a grid: further than the numbers of the DS reach */
     HOW_LONG,       /* a card whose picture is the same all along s: its two ends go out, s times as far */
     HOW_FAR,        /* a beam along z: its far end goes s times as far */
-    HOW_MIRROR,     /* a card whose picture ends hard at one side (the larger s): it goes on there, mirrored each time, s pictures in all */
+    HOW_MIRROR,     /* a card whose picture ends hard at one side, the larger s (or the smaller one, s below 0): it goes on there,
+                       mirrored each time, |s| pictures in all */
     HOW_HAZE,       /* as wide: its picture turns round each time it comes again below, and it lies over the clouds */
     HOW_ENDS,       /* a bent beam: it goes straight on beyond its first end (s) and its last (t), as many of its last steps */
+    HOW_BOLTS,      /* the same, and its picture goes on with it */
     HOW_NONE,       /* it does not show: another piece covers its place too */
     HOW_MORE        /* one or two parts of our own are added */
 };
@@ -47,7 +49,7 @@ enum {
 typedef struct {
     u8 shape, how;
     float s, t;
-    const struct Part *more[2];
+    const struct Part *more[3];
 } Piece;
 
 typedef struct { s16 x, y, z, s, t; u16 colour; } Corner;       /* s and t in 1/16 texels */
@@ -73,11 +75,13 @@ typedef struct {
 #define WIDE_MORE(shape, s, part) { shape, HOW_WIDE, s, 1, { &part, NULL } }
 #define LONG_MORE(shape, s, part, other) { shape, HOW_LONG, s, 1, { &part, &other } }
 #define FAR_END(shape, s) { shape, HOW_FAR, s, 1, { NULL, NULL } }
+#define BOLTS(shape, first, last) { shape, HOW_BOLTS, first, last, { NULL, NULL } }
 #define ENDS(shape, first, last) { shape, HOW_ENDS, first, last, { NULL, NULL } }
 #define HAZE(shape, s, t) { shape, HOW_HAZE, s, t, { NULL, NULL } }
 #define NONE(shape) { shape, HOW_NONE, 1, 1, { NULL, NULL } }
 #define MIRROR(shape, s) { shape, HOW_MIRROR, s, 1, { NULL, NULL } }
 #define MORE(shape, part) { shape, HOW_MORE, 1, 1, { &part, NULL } }
+#define MORE_3(shape, part, other, third) { shape, HOW_MORE, 1, 1, { &part, &other, &third } }
 #define MORE_2(shape, part, other) { shape, HOW_MORE, 1, 1, { &part, &other } }
 
 static const Film k_films[] = {
@@ -378,12 +382,15 @@ static u32 widen(const u8 *dl, u32 size, const Plane *planes, int cards, const i
 /* The corners of a list with their texture places; how many. */
 #define MOST_CORNERS 64
 
-typedef struct { int p[3], uv[2]; } Place;
+typedef struct {
+    int p[3], uv[2];
+    u32 colour[2];              /* the command that colours it (a colour, a normal) and its word, 0 when the material does */
+} Place;
 
 static int corners(const u8 *dl, u32 size, Place *out)
 {
     int p[3] = { 0, 0, 0 }, uv[2] = { 0, 0 }, n = 0, k;
-    u32 at = 0;
+    u32 at = 0, colour[2] = { 0u, 0u };
 
     while (at + 4u <= size) {
         const u32 cmds = rd32(dl + at);
@@ -399,11 +406,15 @@ static int corners(const u8 *dl, u32 size, Place *out)
             if (c == 0x22u) {
                 uv[0] = lo16(rd32(dl + at));
                 uv[1] = hi16(rd32(dl + at));
+            } else if (c == 0x20u || c == 0x21u) {
+                colour[0] = c;
+                colour[1] = rd32(dl + at);
             } else if (is_vertex(c)) {
                 vertex(c, dl + at, p);
                 if (n == MOST_CORNERS) {
                     return 0;
                 }
+                memcpy(out[n].colour, colour, sizeof colour);
                 memcpy(out[n].p, p, sizeof p);
                 memcpy(out[n++].uv, uv, sizeof uv);
             }
@@ -583,6 +594,11 @@ static u32 ends(const u8 *dl, u32 size, const Piece *piece, u8 *out)
 
             far.c[k / 3].p[k % 3] = step(from + go * (from - next[i].c[k / 3].p[k % 3]));
         }
+        for (k = 0; k < 4 && piece->how == HOW_BOLTS; k++) {
+            const int from = end[i].c[k / 2].uv[k % 2];
+
+            far.c[k / 2].uv[k % 2] = step(from + go * (from - next[i].c[k / 2].uv[k % 2]));
+        }
         wr32(out + made, 0x40u);
         wr32(out + made + 4u, 3u);
         made += 8u;
@@ -601,25 +617,11 @@ static u32 ends(const u8 *dl, u32 size, const Piece *piece, u8 *out)
 static u32 grid(const u8 *dl, u32 size, const Plane *planes, int cards, double s, double t, const int *period, u8 *out)
 {
     Place c[MOST_CORNERS];
-    u32 n = 0, colour = 0x7FFFu, colour_is = 0x20u, at;
+    u32 n = 0;
     int scale = 1, card, k, i, j, a, b;
 
     if (corners(dl, size, c) != 4 * cards) {
         return 0;
-    }
-    for (at = 0; at + 8u <= size; at += 4u) {                   /* the first command word that begins with a colour */
-        const u32 v = rd32(dl + at) & 0xFFu;
-
-        if (v == 0x20u || v == 0x21u) {
-            colour_is = v;
-            colour = rd32(dl + at + 4u);
-            break;
-        }
-        if (v == 0x40u && (rd32(dl + at) >> 8 & 0xFEu) == 0x20u) {
-            colour_is = rd32(dl + at) >> 8 & 0xFFu;
-            colour = rd32(dl + at + 8u);
-            break;
-        }
     }
     for (card = 0; card < cards; card++) {
         const Plane *q = &planes[card];
@@ -636,11 +638,9 @@ static u32 grid(const u8 *dl, u32 size, const Plane *planes, int cards, double s
     wr32(out + n + 4u, (u32)scale << 12);
     wr32(out + n + 8u, (u32)scale << 12);
     wr32(out + n + 12u, (u32)scale << 12);
-    wr32(out + n + 16u, colour_is);
-    wr32(out + n + 20u, colour);
-    wr32(out + n + 24u, 0x40u);
-    wr32(out + n + 28u, 1u);
-    n += 32u;
+    wr32(out + n + 16u, 0x40u);
+    wr32(out + n + 20u, 1u);
+    n += 24u;
     for (card = 0; card < cards; card++) {
         const Plane *q = &planes[card];
         const double half[2] = { q->half[0] * s, q->half[1] * t };
@@ -666,6 +666,11 @@ static u32 grid(const u8 *dl, u32 size, const Plane *planes, int cards, double s
                     }
                     for (k = 0; k < 3; k++) {
                         to[k] = step((q->at[k] + q->way[k][0] * (uv[0] - q->mid[0]) + q->way[k][1] * (uv[1] - q->mid[1])) / scale);
+                    }
+                    if (c[4 * card + i].colour[0] != 0u) {
+                        wr32(out + n, c[4 * card + i].colour[0]);
+                        wr32(out + n + 4u, c[4 * card + i].colour[1]);
+                        n += 8u;
                     }
                     wr32(out + n, 0x2322u);
                     wr32(out + n + 4u, ((u32)step(uv[0] - less[0]) & 0xFFFFu) | (u32)step(uv[1] - less[1]) << 16);
@@ -781,7 +786,8 @@ static u8 *film_model(const Film *f, const u8 *file, u32 size, u32 *made)
             }
             reach(&q[k], p, period);
             if (p->how == HOW_MIRROR) {
-                const double low = q[k].mid[0] - q[k].half[0], mid = (low + p->s * period[0] / 2.0) / 2.0;
+                const double low = p->s > 0.0f ? q[k].mid[0] - q[k].half[0] : (1.0 + p->s) * period[0] / 2.0;
+                const double high = p->s > 0.0f ? p->s * period[0] / 2.0 : q[k].mid[0] + q[k].half[0], mid = (low + high) / 2.0;
                 int x;
 
                 for (x = 0; x < 3; x++) {
@@ -795,13 +801,14 @@ static u8 *film_model(const Film *f, const u8 *file, u32 size, u32 *made)
             w = 0;
         } else if (p->how == HOW_MORE) {
             memcpy(add + more, file + dl, n);
-            w = n + part_list(p->more[0], add + more + n);
-            w += p->more[1] != NULL ? part_list(p->more[1], add + more + w) : 0u;
+            for (w = n, k = 0; k < 3 && p->more[k] != NULL; k++) {
+                w += part_list(p->more[k], add + more + w);
+            }
         } else if (p->how == HOW_LONG || p->how == HOW_FAR) {
             w = lengthen(file + dl, n, p, add + more);
         } else if (p->how == HOW_NONE) {
             w = 4u;                                             /* commands that do nothing: `add` holds zeros */
-        } else if (p->how == HOW_ENDS) {
+        } else if (p->how == HOW_ENDS || p->how == HOW_BOLTS) {
             w = ends(file + dl, n, p, add + more);
         } else if (p->how == HOW_GRID || p->how == HOW_MIRROR) {
             w = grid(file + dl, n, q, cards, p->how == HOW_GRID ? p->s : 1.0, p->how == HOW_GRID ? p->t : 1.0, period, add + more);
