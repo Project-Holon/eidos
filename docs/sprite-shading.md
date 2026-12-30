@@ -19,8 +19,8 @@ engine/g3d/hw3d.c        asks for each 256 x 128 picture it decodes
 
 ## Making a sheet
 
-There is a recipe for 537 sheets: the Pokémon of Unova (494 and up) from the
-front and from behind, 80 of them once more for Black 2, those that Black 2 has
+There is a recipe for 538 sheets: the Pokémon of Unova (494 and up) from the
+front and from behind, 81 of them once more for Black 2, those that Black 2 has
 added, and the trainers of a/0/7/2 and a/0/7/3. A recipe is
 text (`recipes.txt`, `people.txt`). A Pokémon's says which colours belong
 together as light and shade, and which places are kept as they are drawn. A
@@ -40,7 +40,8 @@ same bytes.
 `soft.c` has one rule for all of them (engine 7 in the recipes). It works on the
 resting picture:
 
-- With the light in front, the picture is the game's own, dot for dot.
+- With the light in front, the picture is the game's own, dot for dot. Only parts
+  with the note `front` are not: the game drew them dark although they look at us.
 - The drawing says how the body is rounded. Its outline gives the roundness, and
   its own light and shade say where the artist's light stood. Parts that touch
   without a line between them are one body and share one edge.
@@ -77,6 +78,8 @@ The numbers are the parts, in the order the builder counts them:
 | `bare 7` | mostly hidden at rest: where the movement shows it, it has light of its own |
 | `grain 8` | its drawing stays readable: in the shade all of it goes one step darker |
 | `inside 2` | lies in a clear body: its shade is one step weaker |
+| `front 1 2` | drawn dark although it looks at us: the light in front falls on it as its shape says |
+| `pale 5 at 0` | drawn all in a dark tone: in the light it takes the light tone of part 0's colour |
 
 ## Another picture under the same number
 
@@ -94,11 +97,10 @@ The other forms of a Pokémon (block 650 of a/0/0/4 and up) have other numbers i
 Black 2 than in Black. There the sums alone say which recipe is theirs.
 
 A sprite can have a recipe for each game. The second one is a second line for the
-same number in `recipes.txt` and in `sums.txt`. 80 sprites that Black 2 has drawn
-again have one: 71 with the places and notes of Black's line, because the drawing
-is nearly the same, the others with their own. Where the places held but the parts
-of the movement had other numbers (500 from behind, 502, 604, 606, 638), the line has
-no forms and no notes. A shiny one or a player in their
+same number in `recipes.txt` and in `sums.txt`. 92 sprites that Black 2 has drawn
+again have one: 64 with the places and notes of Black's line, because the drawing
+is nearly the same, the others with their own. Where the parts of the movement
+have other numbers than in Black, the line has notes of its own or none. A shiny one or a player in their
 own look changes none of the sums, their colours are put in later.
 
 ## When the sheets are made

@@ -126,6 +126,15 @@ Key and the staff roll are this game's own (`ui/sets/menus/ending_own.c`). The
 roll is one column for both screens: its text runs up behind the DS's hinge too,
 and the pictures stand where the game puts them.
 
+The 3D scenes of the story (overlay 293, 26 of them) fill the picture. A scene
+the DS shows over both its screens (6 to 9, 13, 16 to 22) is one picture with
+the camera's whole view. Where a wide picture would look past the end of a
+model, `world/film_wide.c` makes the model wider before the scene reads it: the
+table `film_wide.inc` says which shape goes on and how, `film_parts.inc` has
+the parts of our own, `film_hidden.inc` what a wide picture must not see. The
+Royal Unova's cruise (1) has a map on the lower screen: here it is a small map
+in the upper right corner (`ui/sets/menus/cruise.c`).
+
 ### What mods add
 
 A mod's files, settings, species, forms, items and moves work as in Black. The

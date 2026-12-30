@@ -5,4 +5,3 @@ engine/ui/menus/trainer_picture.c	#define PIC_PALETTE 6	#define PIC_PALETTE 8	th
 engine/ui/menus/cgear_help.c	#define HELP_BANK    21	#define HELP_BANK    (24 | 0x4000)     /* OWN_BANK */	gCgHelp: CG_HELP_MSG_ARCHIVE
 engine/ui/menus/cgear_help.c	#define HELP_PAGES   12	#define HELP_PAGES   15	CG_HELP_LAST_PAGE + 1
 engine/ui/menus/cgear_help.c	#define HELP_TOPICS  0             /* 1: several pages have one title, and a title names its topic in quotes */	#define HELP_TOPICS  1	seven topics
-engine/ui/menus/demo3d.c	    return (int)rd32(cur, 0x04) == 203;	    return (int)rd32(cur, 0x04) == 203 && app_work(203) != NULL && rdp(app_work(203), 0x18) != NULL && rd32(rdp(app_work(203), 0x18), 0x10) == 0u;	Demo3dWork.model, Demo3dEngineCtx.animeOn: a scene over both screens keeps them for now

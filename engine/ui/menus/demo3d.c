@@ -34,9 +34,15 @@ static int demo3d_match(void)
     return (int)rd32(cur, 0x04) == 203;
 }
 
-static void demo3d_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+/* What another game shows over a scene, of the lower screen
+ * (games/bw2/ui/sets/menus/cruise.c). */
+void demo3d_own(EidosUiCtx *c)
 {
     (void)c;
+}
+
+static void demo3d_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+{
     (void)in;
     if (bw_ui_demo3d_mark != NULL) {
         bw_ui_demo3d_mark();
@@ -47,6 +53,7 @@ static void demo3d_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         view->follow_3d = 1;
         view->hide_2d = 1;
     }
+    demo3d_own(c);
 }
 
 const EidosUiRecipe menu_recipe_demo3d = {

@@ -81,12 +81,6 @@ void eidos_field_area_swaps(BmapFieldMatrix *m)
 #endif
 }
 
-/* The film scenes of Black drawn wider (sdk/ui_demo3d.c): none on show. */
-int bw_ui_demo3d_own(void);
-int bw_ui_demo3d_own(void) { return 0; }
-void bw_ui_demo3d_model(u8 *mdl);
-void bw_ui_demo3d_model(u8 *mdl) { (void)mdl; }
-
 /* N's close-up (sdk/closeup.c, map/closeup.c) and the sea of clouds under
  * Black's Pokemon League (sdk/field_clouds.c): scenes of that game. */
 int bmap_closeup_make(int which) { (void)which; return -1; }
