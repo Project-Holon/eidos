@@ -46,6 +46,7 @@
 #include "bmap_npc.h"
 #include "bmap_place.h"
 #include "bmap_spots.h"
+#include "bmap_views.h"
 #include "g2d.h"
 #include "hw3d.h"
 #include "kit.h"
@@ -787,14 +788,27 @@ static void scene_drop(BmapScene *s, int *have)
     }
 }
 
-/* The spot and the build centre for the row and the test player. */
-static void current_spec(BmapPlaceSpec *sp)
+/* the measured views ask the map which side of the waterline a place is on */
+static int water_at(const void *map, float x, float z, float y)
 {
-    bmap_spots_spec(cur(), A.tx, A.tz, deg_to_facing((float)A.tf), sp);
-    sp->doubles = A.doubles;
+    return bmap_water_at((const BmapScene *)map, x, z, y);
 }
 
 static int row_height(const BmapSpot *r, float *y);
+
+/* The spot and the build centre for the row and the test player. */
+static void current_spec(BmapPlaceSpec *sp)
+{
+    float y = 0.0f;
+
+    bmap_spots_spec(cur(), A.tx, A.tz, deg_to_facing((float)A.tf), sp);
+    sp->doubles = A.doubles;
+    if (A.doubles == 0) {               /* (as the game does: sdk/battle_view.c, job_spec) */
+        const int has = A.have_base && row_height(cur(), &y);
+
+        (void)bmap_views_apply(cur(), A.tx, has, y, A.tz, deg_to_facing((float)A.tf), A.have_base ? water_at : NULL, &A.base, sp);
+    }
+}
 
 /* The lift of the zone's gimmick the test player stands on at the row's height (a trainer's row: the trainer's
  * storey), and that height: 0 for none.  The base scene shows that lift there (bmap_set_rider). */

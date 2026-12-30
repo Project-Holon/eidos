@@ -17,6 +17,7 @@ camera.
 | `engine/world/map/wfbc.c` (Black City, White Forest) | Their buildings and trees are not in their maps: the game stamps 8x8-tile blocks chosen from the save into them (ov021 `field_wfbc.c`, `land_data_patch.c`). `bmap_wfbc_grid` chooses the blocks the same way (the residents, the player's id) and the build stamps them, buildings and walk tiles. A battle takes the save's; the spot editor shows the place full. |
 | `engine/world/place/` | Moves the scene into battle space: the spot under the own Pokemon, the angle, one fixed scale. It can search near a start point for a clear spot. |
 | `engine/world/bmap_spots.c` | The spot table: one row for each place a battle can start, and how its battle is placed. |
+| `engine/world/bmap_views.c` | The measured views: ready placements for the areas nobody placed by hand (see Measured views). |
 | `engine/platform/plat_gl3d.c` | Draws the scene behind the game's polygons. |
 | `tools/spot-editor/eidos_spots.c` | The spot editor, a program of its own (not built by default, not packaged). |
 | `tools/battle_spots.py` | Builds the spot table from the game's data and merges the editor's file back into the source. |
@@ -106,6 +107,46 @@ player stands). A row checked with this search alone has the mode `auto-near`
 (`BmapSpot.auto_near`). A row marked checked from now on is saved as
 `auto-sight` and keeps this search with the second look. Older programs read
 both as `auto`.
+
+### Measured views
+
+`engine/world/battle_views.tsv` holds ready views for rows on Auto. Each was
+found beforehand by a wider search than a battle has time for and measured
+with the battle's own drawing: how much of each Pokemon is covered, whether
+both stand level, whether the map ends in the picture. A saved view shows
+the same picture wherever the player stands, so the tiles near it share it.
+
+A view with nothing wrong is not replaced.
+`engine/world/battle_views_use.tsv` lists the starts that take one: there
+the place from the near search was measured the same way and has a fault (a
+Pokemon is covered, something is at the lens, the ground is not level or not
+the player's floor, the map's edge shows, or it is more than 4.5 tiles away).
+A few starts whose view was picked by eye are listed too. At every other
+start, measured or not, the search decides as before. The list's
+columns are row, tile x of the first tile, tile z, and one hex digit for each
+tile from west to east with a bit for each facing (1 north, 2 west, 4 south,
+8 east).
+
+`bmap_views_apply` runs after the row is chosen, for a single battle on a
+row that is on Auto and not checked. It looks only at views of that row
+within 4 tiles of the player on the player's floor (8.5 map units) and on their side of the waterline
+(a surfing player gets no view on land, a walking one none on water), and
+takes the lowest sum of the way to it, the turn from the player's facing and
+the view's own cost. The tile a view was found for takes that view
+(if it is on the list above). A view
+marked as alone serves only that tile. With no fitting view the near search
+above runs as before. Rows placed by hand, checked rows, double, triple and
+rotation battles never use these views.
+
+Columns: row, height of the ground, x, z, angle in degrees, distance between
+the two Pokemon, cost, x and z of the start it was found for (-1: none),
+alone. On water the height is the walk grid's, as the player's own is, not
+the drawn water's (Route 18: -16, drawn at -27). After a change to either file:
+
+    python tools/battle_spots.py views
+
+`BMAP_PLACE_LOG=1` prints the number of the view a battle took, -1 for none.
+In the measuring tool `BMAP_NO_MEASURED=1` turns the views off.
 
 ### The second look
 

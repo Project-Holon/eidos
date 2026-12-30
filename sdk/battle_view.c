@@ -48,6 +48,7 @@
 #include "bweather.h"
 #include "bmap_place.h"
 #include "bmap_spots.h"
+#include "bmap_views.h"
 #include "dsmem.h"
 #include "game_addr.h"
 #include "hw3d.h"
@@ -174,6 +175,7 @@ typedef struct BvJob {
     int lesson;                     /* the catching lesson (competitor 4) */
     int trainer_id;                 /* the opponent's trainer number, 0 unknown */
     BmapPlaceSpec spec;
+    int row;                        /* the spot table's row, -1: none */
     int rc;
     volatile int done;
     BwThread *thread;
@@ -1134,9 +1136,16 @@ static void heap_note(const char *what)
 #endif
 }
 
+/* The measured views ask the map which side of the waterline a place is on. */
+static int water_at(const void *map, float x, float z, float y)
+{
+    return bmap_water_at((const BmapScene *)map, x, z, y);
+}
+
 static void job_main(void *arg)
 {
     BvJob *j = (BvJob *)arg;
+    BmapPlaceSpec spec = j->spec;       /* (j->spec stays as it was asked for: job_same) */
     BvBase *b;
     BvPlaced *p;
     clock_t t_job = clock();       /* research: how long the battle waits for its map */
@@ -1211,7 +1220,14 @@ static void job_main(void *arg)
     bmap_take(&p->s, &b->s);
     p->base = b;
     p->gen = ++g_placed_n;
-    bmap_place_spec(&p->s, &j->spec);
+    if (j->reach == 0 && j->doubles == 0) {     /* (the views were measured with two Pokemon) */
+        const int m = bmap_views_apply(bmap_spots_get(j->row), j->px, j->has_py, j->py, j->pz, j->facing, water_at, &b->s, &spec);
+
+        if (getenv("BMAP_PLACE_LOG") != NULL) {
+            fprintf(stderr, "bmap: measured view %d of %d\n", m, bmap_views_count());
+        }
+    }
+    bmap_place_spec(&p->s, &spec);
     if (p->s.grass_lost) {
         /* The place has tall grass and the memory for it was not there (a console): the map without it is bare
          * ground with the grass tiles' marks, not the place.  No map then, and the battle keeps the game's own
@@ -2388,6 +2404,7 @@ static void job_spec(BvJob *j)
     }
     bmap_spots_spec(bmap_spots_get(row), j->px, j->pz, j->facing, &j->spec);
     j->spec.doubles = j->doubles;
+    j->row = row;                       /* (the measured views: job_main, once the map can say what is water) */
     if (getenv("BMAP_PLACE_LOG") != NULL) {
         const BmapSpot *r = bmap_spots_get(row);
 
