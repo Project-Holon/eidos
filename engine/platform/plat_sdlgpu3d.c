@@ -103,7 +103,7 @@ typedef struct BdVertexUniforms {
 } BdVertexUniforms;
 
 typedef struct BdFragmentUniforms {
-    float eye[4];
+    float eye[4];       /* the last: how steep a face must be for the camera's clearance (BMAP_STEEP) */
     float fog[4];
     float fogc[4];
     int flags[4];       /* textured, front pass, Pokemon count */
@@ -872,6 +872,7 @@ static void bd_draw(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pas
     memcpy(vu.r, v.r, sizeof vu.r);
     memcpy(vu.eye, bk->eye, 3 * sizeof(float));
     memcpy(fu.eye, bk->eye, 3 * sizeof(float));
+    fu.eye[3] = BMAP_STEEP((const BmapScene *)bk->scene);
     fu.flags[1] = v.front;
     fu.flags[2] = (int)(bk->n_poke > G3D_BACKDROP_SPRITES ? G3D_BACKDROP_SPRITES : bk->n_poke);
     fu.flags[3] = (int)(bk->n_clear > 32u ? 32u : bk->n_clear);

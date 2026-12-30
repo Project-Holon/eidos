@@ -264,6 +264,12 @@ typedef struct BmapScene {
     unsigned prep_nd0, prep_ntri;
 } BmapScene;
 
+/* The camera's clearance (sdk/battle_view.c, camera_clearance) leaves out the upright faces near the camera that stand
+ * between it and the battle: a face counts as upright when the height of its normal is under this.  Outdoors a
+ * hillside (0.25 to 0.7) stays: what lies under the ground showed through it as a dark wedge.  In rooms and caves the
+ * sloped faces are pillars and rocks, and go. */
+#define BMAP_STEEP(s) ((s)->outdoors ? 0.25f : 0.7f)
+
 /* A sphere around each draw of a placed scene, into out[nd][4]: its middle (x, y, z; a billboard's pivot, so it
  * holds the triangles whichever way they turn) and its radius, battle units; the radius 1e30 for a draw with no
  * vertex (never left out).  The renderers leave out a draw whose sphere is off the screen.  (In the header: the

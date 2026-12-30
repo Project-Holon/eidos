@@ -163,7 +163,8 @@ FSOut fs_main(VSOut i)
         between = between || abs(dot(nf, normalize(feye.xyz - i.wpos))) < 0.35 * ln;
         bool top = ln > 1e-9 && abs(nf.y) / ln >= 0.7 && i.wpos.y > mid.y + 1.5
                    && abs(dot(nf, normalize(feye.xyz - i.wpos))) < 0.35 * ln;
-        if ((between && ln > 1e-9 && abs(nf.y) / ln < 0.7) || top) {
+        // (feye.w: outdoors a hillside stays, BMAP_STEEP)
+        if ((between && ln > 1e-9 && abs(nf.y) / ln < feye.w) || top) {
             for (int q = 0; q < flags.w; q++) {
                 if (clr[q].w > 0.0 && length(i.wpos - clr[q].xyz) < clr[q].w) discard;
             }

@@ -746,6 +746,7 @@ static const char *k_fsb =
     "uniform int u_only;\n"
     "uniform vec4 u_clr[32];\n"
     "uniform int u_nclr;\n"
+    "uniform float u_steep;\n"
     "uniform vec4 u_sky;\n"
     "uniform vec3 u_skyu;\n"
     "uniform vec3 u_skyv;\n"
@@ -895,7 +896,8 @@ static const char *k_fsb =
     "        between = between || abs(dot(nf, normalize(u_eye - v_pos))) < 0.35 * ln;\n"
     "        bool top = ln > 1e-9 && abs(nf.y) / ln >= 0.7 && v_pos.y > mid.y + 1.5\n"
     "                   && abs(dot(nf, normalize(u_eye - v_pos))) < 0.35 * ln;\n"
-    "        if ((between && ln > 1e-9 && abs(nf.y) / ln < 0.7) || top) {\n"
+    "        /* (u_steep: outdoors a hillside stays, BMAP_STEEP) */\n"
+    "        if ((between && ln > 1e-9 && abs(nf.y) / ln < u_steep) || top) {\n"
     "            for (int i = 0; i < u_nclr; i++) {\n"
     "                if (u_clr[i].w > 0.0 && length(v_pos - u_clr[i].xyz) < u_clr[i].w) { discard; }\n"
     "            }\n"
@@ -1017,7 +1019,7 @@ typedef struct Gl3dBackdrop {
     GLint u_fog2;
     GLint u_r[4], u_pivot, u_bb, u_eye, u_foc, u_fog, u_fogc, u_tex, u_texture, u_alpha, u_cut, u_cut_hi;
     GLint u_leaf, u_only, u_tint;
-    GLint u_front, u_poke, u_npoke, u_grass, u_uv0, u_uv1, u_clr, u_nclr, u_sky, u_skyu, u_skyv;
+    GLint u_front, u_poke, u_npoke, u_grass, u_uv0, u_uv1, u_clr, u_nclr, u_steep, u_sky, u_skyu, u_skyv;
     /* es2 (see k_bd_nclr): `prog` and the locations above are those of the program in use (backdrop_use) */
     int es2;
     GLint u_mid;                /* the clearance programs' u_mid */
@@ -1376,6 +1378,7 @@ static void backdrop_locs(EidosGl *g)
     g_bd.u_npoke = g->glGetUniformLocation(g_bd.prog, "u_npoke");
     g_bd.u_clr = g->glGetUniformLocation(g_bd.prog, "u_clr");
     g_bd.u_nclr = g->glGetUniformLocation(g_bd.prog, "u_nclr");
+    g_bd.u_steep = g->glGetUniformLocation(g_bd.prog, "u_steep");
     g_bd.u_grass = g->glGetUniformLocation(g_bd.prog, "u_grass");
     g_bd.u_leaf = g->glGetUniformLocation(g_bd.prog, "u_leaf");
     g_bd.u_only = g->glGetUniformLocation(g_bd.prog, "u_only");
@@ -2117,6 +2120,7 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int what)
         g->glUniform4f(g_bd.u_r[i], v.r[i][0], v.r[i][1], v.r[i][2], v.r[i][3]);
     }
     g->glUniform3fv(g_bd.u_eye, 1, b->eye);
+    g->glUniform1f(g_bd.u_steep, BMAP_STEEP((const BmapScene *)b->scene));
     BD_SWITCH(g, g_bd.u_nclr, (GLint)(b->n_clear > G3D_BACKDROP_CLEAR ? G3D_BACKDROP_CLEAR : b->n_clear));
     if (g_bd.es2) {
         if (g_bd.n_clr > 0u) {
