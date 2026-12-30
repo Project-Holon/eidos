@@ -41,11 +41,16 @@ elseif(NOT EIDOS_BW2_VERSION STREQUAL "black2")
     message(FATAL_ERROR "EIDOS_BW2_VERSION is black2 or white2, not ${EIDOS_BW2_VERSION}")
 endif()
 get_filename_component(ALETHEIA_ROOT "${ALETHEIA_ROOT}" ABSOLUTE)
-foreach(_d ${ALETHEIA_ROOT}/src/game ${ALETHEIA_ROOT}/layout ${EIDOS_BLACK_ROOT}/src/game ${BW_DATA_ROOT}/a)
+foreach(_d ${ALETHEIA_ROOT}/src/game ${ALETHEIA_ROOT}/layout ${EIDOS_BLACK_ROOT}/src/game)
     if(NOT IS_DIRECTORY "${_d}")
         message(FATAL_ERROR "EIDOS_GAME=bw2: no folder ${_d}")
     endif()
 endforeach()
+# A release is built on a machine with no ROM (docs/release.md): the build
+# then compares and reads nothing of it.  Any other build has the data.
+if(NOT EIDOS_RELEASE AND NOT IS_DIRECTORY "${BW_DATA_ROOT}/a")
+    message(FATAL_ERROR "EIDOS_GAME=bw2: no folder ${BW_DATA_ROOT}/a")
+endif()
 file(TO_CMAKE_PATH "${BW_DATA_ROOT}" BW_DATA_ROOT_ABS)
 get_filename_component(_bw2_extract "${BW_DATA_ROOT_ABS}" DIRECTORY)
 
@@ -62,7 +67,12 @@ set(ENV{EIDOS_SOURCE_TREE} game)
 
 # --- compiler settings: CMakeLists.txt's for the 32-bit Windows build --------
 
-add_compile_options(-Wall -Wextra -fsigned-char -ftrivial-auto-var-init=zero -mno-align-double)
+add_compile_options(-Wall -Wextra -fsigned-char -ftrivial-auto-var-init=zero)
+if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
+    include(${_bw2}/wasm.cmake)     # the module of the 64-bit programs
+else()
+    add_compile_options(-mno-align-double)
+endif()
 if(WIN32)
     add_compile_options(-mno-ms-bitfields -fno-unwind-tables -fno-asynchronous-unwind-tables)
 endif()
@@ -138,18 +148,26 @@ target_include_directories(eidos PUBLIC
 target_compile_definitions(eidos PUBLIC
     EIDOS_HEAP_MATCHED=1 EIDOS_TCBL_MATCHED=1 EIDOS_NATIVE_CARD_STATE=1)
 target_compile_definitions(eidos PRIVATE BW_ARM7_SND_DRIVER=1 EIDOS_GAME_SAVE_H="${_bw2}/save_layout.h")
-set(THREADS_PREFER_PTHREAD_FLAG ON)
-find_package(Threads REQUIRED)
-target_link_libraries(eidos PUBLIC Threads::Threads)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")   # (its threads are the host's: sdk/wasm_host.h)
+    set(THREADS_PREFER_PTHREAD_FLAG ON)
+    find_package(Threads REQUIRED)
+    target_link_libraries(eidos PUBLIC Threads::Threads)
+endif()
 # (the renderer and the sound at -O2 in every build type; the sound's sums
 # in SSE, as tests/test_audio.c needs them)
 set_property(SOURCE ${_bw2_engine} APPEND PROPERTY COMPILE_OPTIONS -O2)
-set_property(SOURCE ${_bw2_audio} APPEND PROPERTY COMPILE_OPTIONS -O2 -msse2 -mfpmath=sse)
-set_property(SOURCE ${_bw2_port}/sdk/mem_fast.c APPEND PROPERTY COMPILE_OPTIONS
-    -O2 -fno-builtin -fno-tree-loop-distribute-patterns)
+set_property(SOURCE ${_bw2_audio} APPEND PROPERTY COMPILE_OPTIONS -O2)
+set_property(SOURCE ${_bw2_port}/sdk/mem_fast.c APPEND PROPERTY COMPILE_OPTIONS -O2 -fno-builtin)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")
+    set_property(SOURCE ${_bw2_audio} APPEND PROPERTY COMPILE_OPTIONS -msse2 -mfpmath=sse)
+    set_property(SOURCE ${_bw2_port}/sdk/mem_fast.c APPEND PROPERTY COMPILE_OPTIONS -fno-tree-loop-distribute-patterns)
+endif()
 # (the files that hand structs to Win32 and the C library)
 file(GLOB _bw2_native ${_bw2_port}/sdk/plat_*.c)
-set_property(SOURCE ${_bw2_native} APPEND PROPERTY COMPILE_OPTIONS -malign-double)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")   # (there: bw2_wasm_layout, at the end)
+    set_property(SOURCE ${_bw2_native} APPEND PROPERTY COMPILE_OPTIONS -malign-double)
+endif()
+set(_bw2_native_layout ${_bw2_native})
 
 set(BW_BUILD_SOURCE_LIST ${CMAKE_BINARY_DIR}/eidos_sources.txt)
 file(GENERATE OUTPUT ${BW_BUILD_SOURCE_LIST}
@@ -182,8 +200,8 @@ file(WRITE ${CMAKE_BINARY_DIR}/none.txt "# none\n")
 set(_bw2_ov ${CMAKE_BINARY_DIR}/ov)
 execute_process(
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/patchport.py
-            --black-root ${EIDOS_BLACK_ROOT} --black-extract ${EIDOS_BLACK_EXTRACT}
-            --root ${ALETHEIA_ROOT} --extract ${_bw2_extract}
+            --black-root ${EIDOS_BLACK_ROOT} "--black-extract=${EIDOS_BLACK_EXTRACT}"
+            --root ${ALETHEIA_ROOT} "--extract=${_bw2_extract}"
             --names ${_bw2}/ui/names.tsv --list ${_bw2}/ov/black.tsv
             ${_bw2_own} --out-dir ${_bw2_ov}
     RESULT_VARIABLE _rc)
@@ -199,7 +217,10 @@ list(APPEND EIDOS_OVLINK_PLATFORM_ARGS
     --exclusions ${EIDOS_ARMDATA_EXCLUSIONS})
 # A function that ends without a value gives the DS caller what r0 holds and
 # the host's garbage: the build says which.
-list(REMOVE_ITEM EIDOS_OVL_MATCHED_OPTIONS -Wno-return-type)
+# (GCC's build does; for Clang the option also covers what it calls an error.)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")
+    list(REMOVE_ITEM EIDOS_OVL_MATCHED_OPTIONS -Wno-return-type)
+endif()
 set(EIDOS_OVL_ARM9_IMAGE ${_bw2_extract}/arm9_dec.bin)
 
 # The interface: the pages of ui/pages.txt with this game's names, offsets,
@@ -210,6 +231,9 @@ message(STATUS "EIDOS_GAME=bw2: the interface's sources (tools/uibind.py)")
 set(_bw2_uibind ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/uibind.py
     --black-root ${EIDOS_BLACK_ROOT} --root ${ALETHEIA_ROOT} --tables ${_bw2}/ui
     --out-dir ${_bw2_ui} --cc ${CMAKE_C_COMPILER})
+if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
+    list(APPEND _bw2_uibind --wasm)
+endif()
 execute_process(COMMAND ${_bw2_uibind} RESULT_VARIABLE _rc)
 if(NOT _rc EQUAL 0)
     message(FATAL_ERROR "tools/uibind.py failed (${_rc})")
@@ -373,6 +397,8 @@ foreach(_src ${_game} ${_bw2_boot_port} ${_asm})
     list(APPEND _wrappers ${_wrap})
     if(_is_game)
         list(APPEND _game_wrappers ${_wrap})
+    else()
+        list(APPEND _port_wrappers ${_wrap})
     endif()
 endforeach()
 add_custom_target(eidos_boot_copies DEPENDS ${_copies})
@@ -439,10 +465,16 @@ target_compile_options(eidos_window PRIVATE -O2)
 # (as in CMakeLists.txt: the files that hand structs to SDL and Win32)
 file(GLOB _bw2_native ${_e}/platform/*.c ${_e}/platform/settings_ui/*.c ${CMAKE_CURRENT_SOURCE_DIR}/install/*.c
      ${CMAKE_CURRENT_SOURCE_DIR}/sdk/plat_crew.c)
-set_property(SOURCE ${_bw2_native} APPEND PROPERTY COMPILE_OPTIONS -malign-double)
+list(APPEND _bw2_native_layout ${_bw2_native} ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_wasm.c)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")
+    set_property(SOURCE ${_bw2_native} APPEND PROPERTY COMPILE_OPTIONS -malign-double)
+endif()
 set(EIDOS_WASM_LIB eidos_window)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/wasm_runtime.cmake)
-target_link_libraries(eidos_window PUBLIC eidos eidos_sdl3 opengl32 shell32 ole32 comdlg32)
+target_link_libraries(eidos_window PUBLIC eidos eidos_sdl3)
+if(WIN32)
+    target_link_libraries(eidos_window PUBLIC opengl32 shell32 ole32 comdlg32)
+endif()
 
 add_executable(eidos_bw2 ${CMAKE_CURRENT_SOURCE_DIR}/sdk/game_options.c ${_bw2}/boot.c ${_bw2}/live.c ${_bw2}/live_field.c ${_bw2}/debug.c ${_bw2}/readlog.c $<TARGET_OBJECTS:eidos_boot_game>)
 target_link_libraries(eidos_bw2 PRIVATE eidos_window eidos)
@@ -455,9 +487,14 @@ target_include_directories(eidos_bw2 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/install
 # and the game's text streams go through the instant text setting)
 # The game's interface styles and the setter of a roamer's record are asked
 # for by weak names, which bring no file out of a library.
+if(WIN32)       # (a C name has an underscore before it in a 32-bit Windows object)
+    set(_u _)
+else()
+    set(_u)
+endif()
 target_link_options(eidos_bw2 PRIVATE
-    "-Wl,-u,_eidos_ui_game_themes"
-    "-Wl,-u,_bw2_roamer_set"
+    "-Wl,-u,${_u}eidos_ui_game_themes"
+    "-Wl,-u,${_u}bw2_roamer_set"
     "-Wl,--wrap=G3D_SYSTEM_DrawObject"              # the battle on the real map (sdk/battle_view.c)
     "-Wl,--wrap=G3D_SYSTEM_DrawObjectCulling"
     "-Wl,--wrap=G3D_CAMERA_Reset"
@@ -512,3 +549,9 @@ if(WIN32)
 endif()
 # (Black's patches name the port's headers, sdk/)
 target_include_directories(boot_ovl PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${_bw2}/ov)
+if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
+    bw2_wasm_layout("${_bw2_native_layout}" ${BW_SDK_SOURCES} ${_bw2_engine} ${_bw2_audio} ${_bw2_window}
+        ${CMAKE_CURRENT_SOURCE_DIR}/sdk/game_options.c
+        ${_bw2}/boot.c ${_bw2}/live.c ${_bw2}/live_field.c ${_bw2}/debug.c ${_bw2}/readlog.c ${_port_wrappers})
+    bw2_wasm_module(eidos_bw2)
+endif()
