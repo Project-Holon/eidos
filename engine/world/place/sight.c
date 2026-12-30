@@ -63,7 +63,6 @@ typedef struct {
     float eye0[3], at0[3];                  /* the game's own camera */
     float eye[3], at[3], mid[3], ball;      /* the place's camera, the battle's middle, the clearance's radius */
     float steep;                            /* ... and which faces it takes (BMAP_STEEP) */
-    float steep;                            /* ... and which faces it takes (BMAP_STEEP) */
     /* the lines of sight, to each Pokemon's figure and (at MONS) to the picture's points */
     float p[MONS + 1][POINTS][3];
     unsigned char hid[MONS + 1][POINTS];    /* 1: by a tree or an object that may be left out, 2: by the ground */
@@ -674,7 +673,6 @@ static void set_cams(BmapSight *g)
         }
         m->ball = 0.5f * near;
         m->steep = BMAP_STEEP(g->s);
-        m->steep = BMAP_STEEP(g->s);
         screen_points(g, m, at[0]);
         for (i = 0; i < g->nmon; i++) {
             set_sides(g, m, i);
@@ -727,8 +725,6 @@ static int left_out(const Cam *m, const float p[3], const float n[3], int tag, f
         const int edge = fabsf(ne) < 0.35f * ln * far;
 
         return far < m->ball && ln > 0.0f
-               && (fabsf(n[1]) < 0.7f * ln ? fabsf(n[1]) < m->steep * ln && (ne * dot(n, q) < 0.0f || edge)
-                                           : edge && p[1] > m->mid[1] + 1.5f);
                && (fabsf(n[1]) < 0.7f * ln ? fabsf(n[1]) < m->steep * ln && (ne * dot(n, q) < 0.0f || edge)
                                            : edge && p[1] > m->mid[1] + 1.5f);
     }

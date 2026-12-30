@@ -30,7 +30,6 @@
 #include "bmap_place.h"
 #include "bmap_spots.h"
 #include "bmap_views.h"
-#include "bmap_views.h"
 
 #define W 320
 #define H 180
@@ -47,13 +46,6 @@
 static float g_depth[W * H];
 static unsigned char g_rgb[W * H * 3];
 static int g_paint;
-static float g_back[W * H];               /* (BMAP_VIEWS_THROUGH: the nearest back of the ground, a side that is not drawn) */
-static int g_through;
-static float g_stood[6][3];             /* where the Pokemon of the last measured placement stand */
-static int g_nstood;
-static float g_steep = 0.7f;            /* BMAP_STEEP of the scene that is drawn */
-static float g_through_far = 1e30f;     /* the back of the ground counts up to this far from the camera */
-static int g_step = 1;                  /* a picture of every g_step-th pixel, each way */
 static float g_back[W * H];               /* (BMAP_VIEWS_THROUGH: the nearest back of the ground, a side that is not drawn) */
 static int g_through;
 static float g_stood[6][3];             /* where the Pokemon of the last measured placement stand */
@@ -171,8 +163,6 @@ static int drawn(const View *v, const float p[3], const float n[3], int tag, flo
         if (far < v->ball && ln > 0.0f) {
             if (fabsf(n[1]) < 0.7f * ln ? fabsf(n[1]) < g_steep * ln && (ne * dot(n, m) < 0.0f || edge)
                                         : edge && p[1] > v->mid[1] + 1.5f) {
-            if (fabsf(n[1]) < 0.7f * ln ? fabsf(n[1]) < g_steep * ln && (ne * dot(n, m) < 0.0f || edge)
-                                        : edge && p[1] > v->mid[1] + 1.5f) {
                 return 0;
             }
         }
@@ -206,8 +196,6 @@ static void triangle(const View *v, const BmapScene *s, const BmapDraw *d, const
     float d00, d01, d11, den;
     int i, k, m = 0, x, y, has_du = 0, back = 0;
     float nearest = g_through && !d->billboard ? 0.05f : NEAR, *depth = g_depth;
-    int i, k, m = 0, x, y, has_du = 0, back = 0;
-    float nearest = g_through && !d->billboard ? 0.05f : NEAR, *depth = g_depth;
 
     for (k = 0; k < 3; k++) {
         a[k] = w[1][k] - w[0][k];
@@ -217,12 +205,6 @@ static void triangle(const View *v, const BmapScene *s, const BmapDraw *d, const
     cross(a, b, n);
     plane = dot(n, e);                  /* above 0: the eye before the face */
     if (dot(n, n) < 1e-12f || (d->cull == 1 && plane < 0.0f) || (d->cull == 2 && plane > 0.0f)) {
-        back = g_through && !d->billboard && (d->cull == 1 ? n[1] : -n[1]) > 0.25f * sqrtf(dot(n, n));
-        if (!back) {
-            return;
-        }
-        nearest = 0.05f;
-        depth = g_back;
         back = g_through && !d->billboard && (d->cull == 1 ? n[1] : -n[1]) > 0.25f * sqrtf(dot(n, n));
         if (!back) {
             return;
@@ -240,19 +222,11 @@ static void triangle(const View *v, const BmapScene *s, const BmapDraw *d, const
     if ((cam[0][2] < nearest && cam[1][2] < nearest && cam[2][2] < nearest) || (cam[0][0] > side * cam[0][2] && cam[1][0] > side * cam[1][2] && cam[2][0] > side * cam[2][2])
         || (cam[0][0] < -side * cam[0][2] && cam[1][0] < -side * cam[1][2] && cam[2][0] < -side * cam[2][2])
         || (cam[0][2] > FAR && cam[1][2] > FAR && cam[2][2] > FAR && !g_paint && !g_through)) {
-    if ((cam[0][2] < nearest && cam[1][2] < nearest && cam[2][2] < nearest) || (cam[0][0] > side * cam[0][2] && cam[1][0] > side * cam[1][2] && cam[2][0] > side * cam[2][2])
-        || (cam[0][0] < -side * cam[0][2] && cam[1][0] < -side * cam[1][2] && cam[2][0] < -side * cam[2][2])
-        || (cam[0][2] > FAR && cam[1][2] > FAR && cam[2][2] > FAR && !g_paint && !g_through)) {
         return;                         /* (out of the picture; far behind the foe) */
     }
     for (i = 0; i < 3; i++) {
         const float *p = cam[i], *q = cam[(i + 1) % 3];
 
-        if (p[2] >= nearest) {
-            memcpy(poly[m++], p, sizeof poly[0]);
-        }
-        if ((p[2] >= nearest) != (q[2] >= nearest)) {
-            const float g = (nearest - p[2]) / (q[2] - p[2]);
         if (p[2] >= nearest) {
             memcpy(poly[m++], p, sizeof poly[0]);
         }
@@ -301,8 +275,6 @@ static void triangle(const View *v, const BmapScene *s, const BmapDraw *d, const
     }
     for (y = ((int)y0 + g_step - 1) / g_step * g_step; (float)y <= y1; y += g_step) {
         for (x = ((int)x0 + g_step - 1) / g_step * g_step; (float)x <= x1; x += g_step) {
-    for (y = ((int)y0 + g_step - 1) / g_step * g_step; (float)y <= y1; y += g_step) {
-        for (x = ((int)x0 + g_step - 1) / g_step * g_step; (float)x <= x1; x += g_step) {
             const float cx = ((float)x + 0.5f - 0.5f * (float)W) / fy, cy = (0.5f * (float)H - (float)y - 0.5f) / fy;
             float ray[3], z, p[3], r[3], d20, d21, u1, u2, down, st, tt;
             int px = 0;
@@ -315,7 +287,6 @@ static void triangle(const View *v, const BmapScene *s, const BmapDraw *d, const
                 continue;
             }
             z = -plane / down;          /* (along the camera's way: ray has 1 of it) */
-            if (z < nearest || z >= depth[y * W + x]) {
             if (z < nearest || z >= depth[y * W + x]) {
                 continue;
             }
@@ -332,26 +303,6 @@ static void triangle(const View *v, const BmapScene *s, const BmapDraw *d, const
             }
             st = c[0].u + u1 * (c[1].u - c[0].u) + u2 * (c[2].u - c[0].u);
             tt = c[0].v + u1 * (c[1].v - c[0].v) + u2 * (c[2].v - c[0].v);
-            if (back) {
-                if (z < g_through_far && (t == NULL || !clear_pixel(t, st, tt, &px))) {
-                    depth[y * W + x] = z;
-                }
-                continue;
-            }
-            if (t != NULL && clear_pixel(t, st, tt, &px)) {
-                continue;
-            }
-            if (!drawn(v, p, n, c[0].a, st, du, has_du)) {
-                if (g_through && c[0].a == 0 && fabsf(n[1]) > 0.25f * sqrtf(dot(n, n)) && z < g_back[y * W + x]) {
-                    g_back[y * W + x] = z;  /* a hillside the clearance leaves out: a hole in it */
-                }
-                continue;
-            }
-            if (z < NEAR) {             /* the camera's near plane cuts it away: a hole in the ground */
-                g_back[y * W + x] = z < g_back[y * W + x] ? z : g_back[y * W + x];
-                continue;
-            }
-            depth[y * W + x] = z;
             if (back) {
                 if (z < g_through_far && (t == NULL || !clear_pixel(t, st, tt, &px))) {
                     depth[y * W + x] = z;
@@ -392,7 +343,6 @@ static void near_ones(const BmapScene *s)
 {
     unsigned i, j;
     const int all = getenv("BMAP_VIEWS_DIR") != NULL || getenv("BMAP_VIEWS_THROUGH") != NULL;
-    const int all = getenv("BMAP_VIEWS_DIR") != NULL || getenv("BMAP_VIEWS_THROUGH") != NULL;
     int q;
 
     g_nnear = 0;
@@ -423,10 +373,6 @@ static void draw_map(const View *v, const BmapScene *s)
     unsigned t;
     int k, q;
 
-    g_steep = getenv("BMAP_VIEWS_HILLS_OUT") != NULL ? 0.7f : BMAP_STEEP(s);
-    for (k = 0; k < W * H; k++) {
-        g_depth[k] = 1e30f;
-        g_back[k] = 1e30f;
     g_steep = getenv("BMAP_VIEWS_HILLS_OUT") != NULL ? 0.7f : BMAP_STEEP(s);
     for (k = 0; k < W * H; k++) {
         g_depth[k] = 1e30f;
@@ -694,8 +640,6 @@ static int measure(const BmapScene *s, int rule, float h[5][6], const char *name
         v.mid[2] += at[i][2] / (float)n;
         memcpy(g_stood[i], at[i], sizeof g_stood[0]);
         g_nstood = i + 1;
-        memcpy(g_stood[i], at[i], sizeof g_stood[0]);
-        g_nstood = i + 1;
     }
     near_ones(s);
     load_share();
@@ -757,156 +701,6 @@ static int measure(const BmapScene *s, int rule, float h[5][6], const char *name
         }
     }
     return n;
-}
-
-/* The idle moves' cameras inside a hill: the largest share of the picture that looks through the back of the ground
- * (a face that looks up, seen from under it, nearer than what is drawn and at most BMAP_VIEWS_THROUGH from the
- * camera: the far side of a roof or a tree's crown shows to nobody), through a face the near plane cuts away, or at
- * nothing where the camera looks down, or through a slope that the camera's clearance leaves out; its frame, and the
- * mean.  Every 24th frame is looked at, and every fourth one round those that look through. */
-#define THROUGH_STEP 24
-#define THROUGH_FINE 4
-
-/* The last picture's visible fault: its empty share, and the cut edges as a share of its width.  A back is not drawn, so a camera
- * inside a rock shows the room as if the rock were not there: no fault.  A cut edge is where a slope's drawn side ends in the
- * air at its own back, with something farther away behind. */
-static float g_cut, g_empty;
-
-static int cut_edge(int k, int j)
-{
-    return !(g_back[j] < g_depth[j] - 0.05f) && g_depth[j] < 1e20f && fabsf(g_depth[j] - g_back[k]) < 0.5f + 0.08f * g_back[k] &&
-           g_depth[k] > 1.25f * g_depth[j] + 1.0f;
-}
-
-static float through_at(const BmapScene *s, View *v, const BcamFrame *fr)
-{
-    float eye[3], target[3];
-    int k, seen = 0, empty = 0, edge = 0;
-    const float fy = 0.5f * (float)H / (FOV_SIN / FOV_COS);
-    float near = 1e30f;
-
-    memcpy(eye, fr->eye, sizeof eye);
-    memcpy(target, fr->target, sizeof target);
-    bmap_battle_camera(eye, target, s);
-    look(v, eye, target);
-    memset(v->mid, 0, sizeof v->mid);
-    for (k = 0; k < g_nstood; k++) {
-        const float q[3] = { g_stood[k][0] - eye[0], g_stood[k][1] - eye[1], g_stood[k][2] - eye[2] };
-
-        near = sqrtf(dot(q, q)) < near ? sqrtf(dot(q, q)) : near;
-        v->mid[0] += g_stood[k][0] / (float)g_nstood;
-        v->mid[1] += g_stood[k][1] / (float)g_nstood;
-        v->mid[2] += g_stood[k][2] / (float)g_nstood;
-    }
-    v->ball = g_nstood > 0 ? 0.5f * near : 0.0f;
-    draw_map(v, s);
-    for (k = 0; k < W * H; k++) {
-        const float down = v->f[1] + (0.5f * (float)H - (float)(k / W) - 0.5f) / fy * v->u[1];
-
-        if (k / W % g_step != 0 || k % W % g_step != 0) {
-            continue;
-        }
-        if (g_back[k] < g_depth[k] - 0.05f || (g_depth[k] > 1e20f && down < -0.12f)) {
-            seen++;
-            if (!(g_back[k] < g_depth[k] - 0.05f)) {
-                empty++;
-            } else {
-                edge += (k % W >= g_step && cut_edge(k, k - g_step)) || (k % W + g_step < W && cut_edge(k, k + g_step)) ||
-                        (k / W >= g_step && cut_edge(k, k - g_step * W)) || (k / W + g_step < H && cut_edge(k, k + g_step * W));
-            }
-            g_rgb[k * 3] = 255;
-            g_rgb[k * 3 + 1] = (unsigned char)(g_rgb[k * 3 + 1] / 2);
-            g_rgb[k * 3 + 2] = (unsigned char)(g_rgb[k * 3 + 2] / 2);
-        }
-    }
-    g_empty = (float)(empty * g_step * g_step) / (float)(W * H);
-    g_cut = g_empty + (float)(edge * g_step) / (float)W;
-    return (float)(seen * g_step * g_step) / (float)(W * H);
-}
-
-static float g_cut_mean, g_cut_most, g_empty_mean;
-static int g_cut_frame;
-
-static float through(const BmapScene *s, const char *name, int *frame, float *mean)
-{
-    static BcamFrame *fr;
-    static int nf = -1;
-    const char *dir = getenv("BMAP_VIEWS_DIR");
-    float most = 0.0f, before = 0.0f, now;
-    View v;
-    int i, k, n = 0;
-
-    g_step = 4;
-    if (getenv("BMAP_VIEWS_THROUGH") != NULL && atof(getenv("BMAP_VIEWS_THROUGH")) > 1.0) {
-        g_through_far = (float)atof(getenv("BMAP_VIEWS_THROUGH"));
-    }
-    if (nf < 0 && bcam_sim_run(BCAM_IDLE, -1, 0, 1, &fr, &nf) != 0) {
-        nf = 0;
-    }
-    *frame = g_cut_frame = -1;
-    *mean = g_cut_mean = g_empty_mean = g_cut_most = 0.0f;
-    memset(&v, 0, sizeof v);
-    v.n_out = bmap_place_trees(s, v.out, OUT_MAX);
-    g_through = 1;
-    g_box[0] = g_box[1] = 0;
-    g_box[2] = W;
-    g_box[3] = H;
-    for (i = 0; i < nf; i += THROUGH_STEP, n++, before = now) {
-        now = through_at(s, &v, &fr[i]);
-        *mean += now;
-        g_cut_mean += g_cut;
-        g_empty_mean += g_empty;
-        if (g_cut > g_cut_most) {
-            g_cut_most = g_cut;
-            g_cut_frame = i;
-        }
-        if (now > most) {
-            most = now;
-            *frame = i;
-        }
-        if ((now <= 0.0f && before <= 0.0f) || getenv("BMAP_VIEWS_COARSE") != NULL) {
-            continue;
-        }
-        for (k = i - THROUGH_STEP + THROUGH_FINE; k < i; k += THROUGH_FINE) {
-            const float one = k > 0 ? through_at(s, &v, &fr[k]) : 0.0f;
-
-            if (one > most) {
-                most = one;
-                *frame = k;
-            }
-            if (k > 0 && g_cut > g_cut_most) {
-                g_cut_most = g_cut;
-                g_cut_frame = k;
-            }
-        }
-    }
-    *mean /= n > 0 ? (float)n : 1.0f;
-    g_cut_mean /= n > 0 ? (float)n : 1.0f;
-    g_empty_mean /= n > 0 ? (float)n : 1.0f;
-    g_step = 1;
-    g_paint = dir != NULL;
-    if (dir != NULL && getenv("BMAP_VIEWS_FILM") != NULL) {     /* every so many frames as a picture */
-        const int every = atoi(getenv("BMAP_VIEWS_FILM"));
-
-        for (i = 0; every > 0 && i < nf; i += every) {
-            char one[140];
-
-            through_at(s, &v, &fr[i]);
-            snprintf(one, sizeof one, "%s_f%05d", name, i);
-            write_ppm(dir, one);
-        }
-    }
-    if (g_cut_frame >= 0) {
-        (void)through_at(s, &v, &fr[g_cut_frame]);
-    }
-    if (dir != NULL && g_cut_frame >= 0) {
-        char one[140];
-
-        snprintf(one, sizeof one, "%s_through", name);
-        write_ppm(dir, one);
-    }
-    g_through = g_paint = 0;
-    return most;
 }
 
 /* The idle moves' cameras inside a hill: the largest share of the picture that looks through the back of the ground
@@ -1131,12 +925,6 @@ static int water_at(const void *map, float x, float z, float y)
     return bmap_water_at((const BmapScene *)map, x, z, y);
 }
 
-/* the measured views ask the map which side of the waterline a place is on */
-static int water_at(const void *map, float x, float z, float y)
-{
-    return bmap_water_at((const BmapScene *)map, x, z, y);
-}
-
 static int g_fixed;                      /* the place as given, no search ("at") */
 
 static void one_place(unsigned zone, float x, float z, float deg, int trainer, int mode, int season, int hour)
@@ -1158,11 +946,6 @@ static void one_place(unsigned zone, float x, float z, float deg, int trainer, i
     row = row_of(zone, trainer, x, z, facing_of(deg));
     r = bmap_spots_get(row);
     bmap_spots_spec(r, x, z, facing_of(deg), &sp);
-    if (!g_fixed && mode == 0 && getenv("BMAP_NO_MEASURED") == NULL) {     /* as the game does (sdk/battle_view.c, job_spec) */
-        const int has = bmap_tile_height(&g_base, x, z, &y);
-
-        (void)bmap_views_apply(r, x, has, y, z, facing_of(deg), water_at, &g_base, &sp);
-    }
     if (!g_fixed && mode == 0 && getenv("BMAP_NO_MEASURED") == NULL) {     /* as the game does (sdk/battle_view.c, job_spec) */
         const int has = bmap_tile_height(&g_base, x, z, &y);
 
@@ -1212,13 +995,6 @@ static void one_place(unsigned zone, float x, float z, float deg, int trainer, i
         for (i = 0; i < n; i++) {
             printf(" %.0f", 100.0 * (double)h[k][i]);
         }
-    }
-    if (getenv("BMAP_VIEWS_THROUGH") != NULL) {
-        int at_frame;
-        float mean;
-        const float most = through(&placed, name, &at_frame, &mean);
-
-        printf(" through %.4f %d %.4f cut %.4f %d %.4f empty %.4f", (double)most, at_frame, (double)mean, (double)g_cut_most, g_cut_frame, (double)g_cut_mean, (double)g_empty_mean);
     }
     if (getenv("BMAP_VIEWS_THROUGH") != NULL) {
         int at_frame;
