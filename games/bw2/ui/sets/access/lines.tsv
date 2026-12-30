@@ -1,0 +1,30 @@
+# Single lines that differ: file, Black's line, this game's, reason.
+engine/access/apps_rare.c	#define ROLL_BANK  177	#define ROLL_BANK  (369 | 0x4000)    /* OWN_BANK */	the roll holds this game's own numbers
+engine/access/apps_map.c	#define BANK_MAP    185         /* 0 "Fly to where?", the descriptions       */	#define BANK_MAP    (0x179 | 0x4000)    /* OWN_BANK: the numbers come from this game's own table */	as the page (sets/map)
+engine/access/apps_rare.c	#define HELP_BANK  21	#define HELP_BANK  (24 | 0x4000)     /* OWN_BANK */	gCgHelp: CG_HELP_MSG_ARCHIVE
+engine/access/apps_rare.c	#define HELP_PAGES 12	#define HELP_PAGES 15	CG_HELP_LAST_PAGE + 1
+engine/access/menus_summary.c	snprintf(v, sizeof v, "%s", ui_game_line(2, (int)PLACE_NAME_GetBank(place), PLACE_NAME_GetIndex(place)));	snprintf(v, sizeof v, "%s", ui_game_line(2, (int)PLACE_NAME_GetBank(place) | 0x4000, PLACE_NAME_GetIndex(place)));	OWN_BANK: the game's own answer
+engine/access/apps_dex.c	#define AREA_PLACES 61	#define AREA_PLACES 0x55	TOWNMAP_GRH_PLACE_COUNT
+engine/access/offsets.h	#define GAUGE_SLOT_SIZE  0x80u	#define GAUGE_SLOT_SIZE  0x84u	sizeof BtlvGaugeSlot
+engine/access/menus_bag.c	#define POCKETS    5	#define POCKETS    6	Free Space
+engine/access/menus_bag.c	static const int k_room[POCKETS] = { 310, 48, 109, 64, 83 };	static const int k_room[POCKETS] = { 310, 48, 109, 64, 83, 614 };	Free Space
+engine/access/menus_bag.c	return registered_id(w, 10u + (u32)pocket);	return registered_id(w, 12u + (u32)pocket);	the sort buttons of six pockets
+engine/access/menus_bag.c	static const u8 k_msg[11] = { 0, 6, 16, 1, 2, 18, 3, 5, 8, 87, 0 };	static const u8 k_msg[13] = { 0, 6, 16, 1, 2, 18, 3, 5, 145, 146, 8, 87, 0 };	sActionMsgIds of ov142
+engine/access/menus_bag.c	if (n == 0 || n > 4 || at >= n || (from == B_ACTIONS && at == g_action && !g_b.fresh)) {	if (n == 0 || n > 5 || at >= n || (from == B_ACTIONS && at == g_action && !g_b.fresh)) {	five actions here
+engine/access/menus_bag.c	acc_part(&l, "%s", ui_game_line(2, 3, id < 11 ? k_msg[id] : 0));	acc_part(&l, "%s", ui_game_line(2, 0x4006, id < 13 ? k_msg[id] : 0));	the numbers above are of this game's bank 6 (own_text.h)
+engine/access/menus_x.c	static const u8 k_msg[7] = { 7, 2, 1, 3, 4, 5, 6 };	static const u8 k_msg[9] = { 7, 2, 1, 3, 4, 5, 6, 9, 10 };	gFieldMenuMsgIds
+engine/access/menus_x.c	(void)ui_bank_text(2, 34, k_msg[id], out, cap, 0, NULL);	(void)ui_bank_text(2, 0x4000 | 38, k_msg[id], out, cap, 0, NULL);	the numbers above are of this game's bank
+engine/access/menus_x.c	if (rd32(it, 0) != 0 && b >= 1 && b <= 6) {	if (rd32(it, 0) != 0 && ((b >= 1 && b <= 6) || b == 8)) {	the buttons of this menu
+engine/access/menus_shop.c	extern u32  MYITEM_SAVEDATA_GetItemQuantity(void *bag, u32 item, u32 heap) SH_WEAK;	extern u16  MYITEM_SAVEDATA_GetItemCountByID(void *bag, u16 item, u16 heap) SH_WEAK; int shop_state(int state); int acc_shop_shards(const u8 *t); u32 acc_shop_shards_had(const u8 *t); void acc_shop_shards_text(const u8 *t, u32 n, char *out, int cap); int acc_shop_moves(const u8 *t);	the name and types here, and the move tutors: access/shop_words.c, shop/shop.c
+engine/access/menus_shop.c	return MISC_GetMoney != NULL ? MISC_GetMoney(rdp(t, T_MONEY)) : 0;	return acc_shop_shards(t) ? acc_shop_shards_had(t) : MISC_GetMoney != NULL ? MISC_GetMoney(rdp(t, T_MONEY)) : 0;	a move tutor takes shards
+engine/access/menus_shop.c	1 of 2: if (rd8(t, T_USESBP) != 0) {	if (rd8(t, T_USESBP) == 1u) {	SHOP_CURRENCY_BATTLE_POINTS
+engine/access/menus_shop.c	2 of 2: if (rd8(t, T_USESBP) != 0) {	if (acc_shop_shards(t)) { acc_shop_shards_text(t, price, out, cap); } else if (rd8(t, T_USESBP) != 0) {	a move tutor takes shards
+engine/access/menus_shop.c	const u32 move = FILE_UTIL_GetMachineMove != NULL ? FILE_UTIL_GetMachineMove((u16)id) : 0;	const int taught = acc_shop_moves(t); const u32 move = taught ? id : FILE_UTIL_GetMachineMove != NULL ? FILE_UTIL_GetMachineMove((u16)id) : 0;	the list of a move tutor holds moves
+engine/access/menus_shop.c	acc_part(l, "%s", ui_item_full_name(id, text, (int)sizeof text));	acc_part(l, "%s", taught ? menu_move_name(id) : ui_item_full_name(id, text, (int)sizeof text));	the list of a move tutor holds moves
+engine/access/menus_shop.c	if (MYITEM_SAVEDATA_GetItemQuantity != NULL && rdp(t, T_BAG) != NULL) {	if (!taught && MYITEM_SAVEDATA_GetItemCountByID != NULL && rdp(t, T_BAG) != NULL) {	the name here
+engine/access/menus_shop.c	acc_part(l, ui_trf("%d in the Bag"), (int)MYITEM_SAVEDATA_GetItemQuantity(rdp(t, T_BAG), id, rd16(t, T_HEAP)));	acc_part(l, ui_trf("%d in the Bag"), (int)MYITEM_SAVEDATA_GetItemCountByID(rdp(t, T_BAG), (u16)id, rd16(t, T_HEAP)));	the name here
+engine/access/menus_shop.c	acc_part(l, "%s", ui_item_desc(id));	acc_part(l, "%s", taught ? menu_move_text(id) : ui_item_desc(id));	the list of a move tutor holds moves
+engine/access/menus_shop.c	state = (int)rd8(t, T_SHOPSTATE);	state = shop_state((int)rd8(t, T_SHOPSTATE));	two more states, of the move tutors
+engine/access/menus_shop.c	if (t == NULL || rd8(t, T_SHOPSTATE) == S_MESSAGE || rd8(t, T_SHOPSTATE) == S_YESNO) {	if (t == NULL || shop_state((int)rd8(t, T_SHOPSTATE)) == S_MESSAGE || rd8(t, T_SHOPSTATE) == S_YESNO) {	two more states, of the move tutors
+engine/access/menus_shop.c	if (at < 0 || count > 40) {	if (at < 0 || count > 45) {	SHOP_ITEM_COUNT
+engine/access/menus_shop.c	if (at >= 0 && at < (int)rd16(t, T_COUNT) && at < 40) {	if (at >= 0 && at < (int)rd16(t, T_COUNT) && at < 45) {	SHOP_ITEM_COUNT

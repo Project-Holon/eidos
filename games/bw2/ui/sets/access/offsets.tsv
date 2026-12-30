@@ -1,0 +1,5 @@
+# Offsets of members this game has under other names or sizes.
+engine/access/apps_show.c	IS_INFO	=	0x4C	IntrudeSubdispWork.infoWin (ov033/intrude_subdisp_types.h)
+engine/access/menus_bag.c	W_ACTIONS	ov142/itemmenu.c	ItemMenuWork	menuActionTable	five actions, u32 each
+engine/access/menus_shop.c	T_USESBP	ov036/scrcmd_shop.c	ShopTask	shop.currency	0 money, 1 Battle Points, 2 shards
+engine/access/menus_shop.c	T_QTY	ov036/scrcmd_shop.c	ShopTask	shop.quantity	1 to 99, s16 here
