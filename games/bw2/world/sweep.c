@@ -25,11 +25,12 @@
  *   step     the two grounds' difference (battle units)
  *   moved    tiles from the player's place, and the turn in degrees
  *   rule     0 single, 1 double, 2 triple, 3 rotation; how far the foe stands back;
- *            the place taken: x, z, angle
+ *            the place taken: x, z, angle; how much of the ground your side and the foes stand on is
+ *            missing (%: an open stairwell, a hole, a drop; water counts as ground)
  *
  * BMAP_SPOT_TRY=LIST: the lines of LIST instead of the whole table, each a row's index and a place tried for it as if
  * it were set by hand: INDEX X Z ANGLE [FOE_DZ] (map units, degrees), one line and one picture each, in that order.
- * The picture is a third wider then and the own Pokemon's box larger: a big one with a long tail has to stand free.
+ * The picture is a third wider then and the boxes are larger: a big Pokemon with a long tail has to stand free.
  */
 
 #include <math.h>
@@ -93,7 +94,7 @@ static float covered(const StillCam *c, float x, float y, float z, float wide, f
             /* (the feet stand in the ground's own picture: its lowest sixth is not counted) */
             if (py < y1 - (y1 - y0) / 6 || (g_try && g_z[at] < o[2] - 2.5f)) {
                 n++;
-                hid += g_z[at] < o[2] - 0.5f;
+                hid += g_z[at] < o[2] - (g_try ? 0.05f : 0.5f);     /* (tried: a tail cut by a wall beside it counts) */
             }
             if (px == x0 || px == x1 - 1 || py == y0 || py == y1 - 1) {
                 memcpy(&g_rgb[3 * at], col, 3);
@@ -101,6 +102,44 @@ static float covered(const StillCam *c, float x, float y, float z, float wide, f
         }
     }
     return n > 0 ? 100.0f * (float)hid / (float)n : 0.0f;
+}
+
+#define FOOTING 1.1f                             /* the feet's half width, battle units */
+#define FOOTING_STEP 0.6f                       /* a floor this much higher or lower still carries them */
+
+/* How much (%) of the ground round the feet at (x, y, z) is missing: of nine points, those with no level face of the
+ * placed scene near that height. */
+static float no_floor(const BmapScene *s, float x, float y, float z)
+{
+    unsigned char on[9] = { 0 };
+    unsigned i, d;
+    int k, n = 0;
+
+    for (d = 0; d < s->nd; d++) {
+        for (i = s->d[d].first; i + 2 < s->d[d].first + s->d[d].count; i += 3) {
+            const BmapVertex *v = &s->v[i];
+            const float ax = v[1].x - v[0].x, ay = v[1].y - v[0].y, az = v[1].z - v[0].z;
+            const float bx = v[2].x - v[0].x, by = v[2].y - v[0].y, bz = v[2].z - v[0].z;
+            const float nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+
+            if (fabsf(ny) < 0.9f * sqrtf(nx * nx + ny * ny + nz * nz) || fabsf(ny) < 1e-6f || s->d[d].far) {
+                continue;
+            }
+            for (k = 0; k < 9; k++) {
+                const float px = x + (float)(k % 3 - 1) * FOOTING - v[0].x, pz = z + (float)(k / 3 - 1) * FOOTING - v[0].z;
+                const float u = (bx * pz - bz * px) / ny, w = (az * px - ax * pz) / ny;
+
+                if (!on[k] && u >= -0.001f && w >= -0.001f && u + w <= 1.001f
+                    && fabsf(v[0].y + u * ay + w * by - y) <= FOOTING_STEP) {
+                    on[k] = 1;
+                }
+            }
+        }
+    }
+    for (k = 0; k < 9; k++) {
+        n += !on[k];
+    }
+    return 100.0f * (float)n / 9.0f;
 }
 
 /* The tile's class under the battle point (x, z) of the placed scene. */
@@ -119,7 +158,7 @@ static void one(const BmapSpot *r, unsigned i, FILE *out, FILE *pic)
     const StillPic to = { W, H, g_z, g_rgb, g_hit };
     StillCam c;
     StillOut out_of;
-    float eye[3], at[3], y, part[2] = { 0.0f, 0.0f }, dx, dz, turn;
+    float eye[3], at[3], y, part[2] = { 0.0f, 0.0f }, open[2] = { 0.0f, 0.0f }, dx, dz, turn;
     unsigned gap = 0, lens = 0, k;
     int rc, wall = 0, rule = i < MAX_SPOTS ? g_rule[i] : 0, m;
     clock_t t0 = clock();
@@ -161,6 +200,9 @@ static void one(const BmapSpot *r, unsigned i, FILE *out, FILE *pic)
         g_rgb[3 * k] = g_rgb[3 * k + 2] = 255;
         g_rgb[3 * k + 1] = 0;
     }
+    for (k = 0; g_try && k < s->nd; k++) {          /* (a railing's picture has soft edges only: it covers too) */
+        s->d[k].translucent = s->d[k].translucent && (s->d[k].alpha < 28u || s->d[k].far);
+    }
     still_draw(s, &c, &to, &out_of, 0);
     for (k = 0; k < W * H; k++) {
         gap += !g_hit[k];
@@ -170,19 +212,23 @@ static void one(const BmapSpot *r, unsigned i, FILE *out, FILE *pic)
         const int foe = m >= k_bmap_nslots[rule] / 2;
         const float x = k_bmap_slots[rule][m][0], z = k_bmap_slots[rule][m][1] - (foe ? s->foe_dz : 0.0f);
         const float hid = covered(&c, x, GROUND + (foe ? s->foe_dy : 0.0f), z,
-                                  g_try && !foe ? 5.6f : 3.6f, g_try && !foe ? 5.0f : 3.6f, foe ? red : blue);
+                                  !g_try ? 3.6f : foe ? 4.6f : 5.6f, !g_try ? 3.6f : foe ? 4.2f : 5.0f, foe ? red : blue);
+
+        const float miss = no_floor(s, x, GROUND + (foe ? s->foe_dy : 0.0f), z);
 
         part[foe] = hid > part[foe] ? hid : part[foe];
+        open[foe] = miss > open[foe] ? miss : open[foe];
         wall |= tile_at(s, x, z) == BMAP_TILE_BLOCKED ? 1 << foe : 0;
     }
     dx = (s->place_x - r->px) / 16.0f;
     dz = (s->place_z - r->pz) / 16.0f;
     turn = fmodf(s->place_a * 57.29578f - (float)r->pf + 900.0f, 360.0f) - 180.0f;
-    fprintf(out, "\t0\t%.0f\t%.1f\t%.0f\t%.0f\t%.1f\t%d\t%.2f\t%.1f\t%.0f\t%d\t%.1f\t%.0f %.0f %.0f\n",
+    fprintf(out, "\t0\t%.0f\t%.1f\t%.0f\t%.0f\t%.1f\t%d\t%.2f\t%.1f\t%.0f\t%d\t%.1f\t%.0f %.0f %.0f\t%.0f\t%.0f\n",
             1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC, 100.0 * gap / (W * H), (double)part[0], (double)part[1],
             100.0 * lens / (W * H), wall, (double)((s->place_g[1] - s->place_g[0]) * s->place_k),
             (double)sqrtf(dx * dx + dz * dz), (double)turn, rule, (double)s->foe_dz,
-            (double)s->place_x, (double)s->place_z, (double)fmodf(s->place_a * 57.29578f + 720.0f, 360.0f));
+            (double)s->place_x, (double)s->place_z, (double)fmodf(s->place_a * 57.29578f + 720.0f, 360.0f),
+            (double)open[0], (double)open[1]);
     fwrite(g_rgb, 1, sizeof g_rgb, pic);
     bmap_free(s);
     bmap_free(base);
@@ -207,17 +253,19 @@ static void sweep_main(void *arg)
 
         g_try = in != NULL;
         while (in != NULL && fgets(l, sizeof l, in) != NULL) {
-            float x, z, a, dz = 0.0f;
+            float x, z, a, dz;
             const BmapSpot *row;
             BmapSpot t;
+            int n;
 
-            if (sscanf(l, "%u %f %f %f %f", &i, &x, &z, &a, &dz) >= 4 && (row = bmap_spots_get((int)i)) != NULL) {
+            n = sscanf(l, "%u %f %f %f %f", &i, &x, &z, &a, &dz);
+            if (n >= 4 && (row = bmap_spots_get((int)i)) != NULL) {
                 t = *row;
                 t.mode = BMAP_SPOT_FIXED;
                 t.sx = x;
                 t.sz = z;
                 t.angle = a;
-                t.foe_dz = dz;
+                t.foe_dz = n >= 5 ? dz : row->foe_dz;       /* (as the battle there has it) */
                 one(&t, i, out, pic);
                 fflush(out);
                 fflush(pic);
