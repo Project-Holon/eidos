@@ -1,0 +1,3 @@
+# Single lines that differ: file, Black's line, this game's, reason.
+engine/ui/name.h	int  namein_ready(const NameState *s, char word[][UI_NAME_READY_MAX]) __attribute__((weak));	int  namein_ready(const NameState *s, char word[][UI_NAME_READY_MAX]);	ready_names.c has it: a weak name would not bring it out of the library
+engine/ui/name.h	int  namein_ready_spot(const NameState *s, int i, int *x, int *y) __attribute__((weak));	int  namein_ready_spot(const NameState *s, int i, int *x, int *y);	the same
