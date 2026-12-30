@@ -139,6 +139,16 @@ engine/access/world_rail.c	rd16(d, at + 2u	=	RailManager and the rail files, as 
 engine/access/world_rail.c	rd32(d, at + 4u + 4u * (i + w * l->along)	=	RailManager and the rail files, as in Black (field_rail.c)
 engine/access/world_rail.c	closed[0x24]	=	RailManager and the rail files, as in Black (field_rail.c)
 engine/access/world_rail.c	start.y + 0xA000	=	RailManager and the rail files, as in Black (field_rail.c)
+engine/access/world_story.c	rd16(p, 0	=	the event file's records, as in Black
+engine/access/world_story.c	rd16(p, 2	=	the event file's records, as in Black
+engine/access/world_story.c	rd16(p, 4	=	the event file's records, as in Black
+engine/access/world_story.c	rd16(p, 8	=	the event file's records, as in Black
+engine/access/world_story.c	rds16(p, 10	=	the event file's records, as in Black
+engine/access/world_story.c	rds16(p, s->line >= 0 ? 12 : 10	=	the event file's records, as in Black
+engine/access/world_story.c	rds16(p, s->line >= 0 ? 14 : 12	=	the event file's records, as in Black
+engine/access/world_story.c	rds16(p, s->line >= 0 ? 16 : 14	=	the event file's records, as in Black
+engine/access/world_story.c	rds16(p, s->line >= 0 ? 18 : 16	=	the event file's records, as in Black
+engine/access/world_story.c	rds16(p, 18	=	the event file's records, as in Black
 engine/access/world_things.c	rds32(wt_me, MM_POS + 4u	=	Mmdl, BgEventData and gZoneAreaTable, as in Black
 engine/access/world_things.c	rds16(m, MM_NOWX + 4u	=	Mmdl, BgEventData and gZoneAreaTable, as in Black
 engine/access/world_things.c	rds32(m, MM_POS + 4u	=	Mmdl, BgEventData and gZoneAreaTable, as in Black

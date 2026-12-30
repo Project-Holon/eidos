@@ -63,6 +63,7 @@ engine/access/world_moves.c
 engine/access/world_names.c
 engine/access/world_places.c
 engine/access/world_rail.c
+engine/access/world_story.c
 engine/access/world_things.c
 engine/access/world_ways.c
 engine/access/world_wild.c

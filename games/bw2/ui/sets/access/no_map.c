@@ -1,17 +1,25 @@
 /*
  * games/bw2/ui/sets/access/no_map.c -- the parts of the spoken map that know one
- * game's story and Gyms: Black's world_gimmick.c (the Gyms' machines),
- * world_lead.c (the way to a Leader) and world_story.c (where a story event
- * waits) hold Black's zones and are not in pages.txt; world_others.c is
- * multiplayer's.  Here each says "there is none", so a machine is a plain wall
- * or floor.  world_cast.c is cast.c here.
+ * game's Gyms: Black's world_gimmick.c (their machines) and world_lead.c (the
+ * way to a Leader) hold Black's zones and are not in pages.txt; world_others.c
+ * is multiplayer's.  Here each says "there is none", so a machine is a plain
+ * wall or floor.  world_cast.c is cast.c here, and world_story.c has a table of
+ * this game's (own/world_story_rows.inc).
  */
 #include <stddef.h>
 
 #include "world_int.h"
 
+extern u16 *ZONEDATA_GetEventWorkAddress(void *eventWork, u32 workId) __attribute__((weak));
+
 /* world_gimmick.c */
-int wg_event_work(u32 id) { (void)id; return 0; }
+int wg_event_work(u32 id)
+{
+    void *ev = wz_event_work();
+    const u16 *at = ev != NULL && ZONEDATA_GetEventWorkAddress != NULL ? ZONEDATA_GetEventWorkAddress(ev, id) : NULL;
+
+    return at != NULL ? (int)*at : 0;
+}
 u32 wg_words(int id, int n, int bytes) { (void)id; (void)n; (void)bytes; return 0; }
 int wg_word(int id, int i) { (void)id; (void)i; return 0; }
 void wg_was_read(int zone, unsigned script) { (void)zone; (void)script; }
@@ -41,11 +49,6 @@ u32 acc_world_lead_state(void) { return 0; }
 int acc_world_leads_out(const AccThing *t) { (void)t; return 0; }
 int acc_world_lead(const AccSearch *reach, int end, AccLead *out) { (void)reach; (void)end; (void)out; return 0; }
 int acc_world_ride_at(void) { return -1; }
-
-/* world_story.c */
-int st_places(int zone, StPlace *out, int cap) { (void)zone; (void)out; (void)cap; return 0; }
-int st_waits(int zone, unsigned script, int leader) { (void)zone; (void)script; (void)leader; return 0; }
-u32 st_sum(int zone) { (void)zone; return 0; }
 
 /* world_others.c */
 int wo_is_avatar(u32 object_id) { (void)object_id; return 0; }
