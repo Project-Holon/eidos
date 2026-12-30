@@ -446,6 +446,7 @@ target_link_libraries(eidos_window PUBLIC eidos eidos_sdl3 opengl32 shell32 ole3
 
 add_executable(eidos_bw2 ${CMAKE_CURRENT_SOURCE_DIR}/sdk/game_options.c ${_bw2}/boot.c ${_bw2}/live.c ${_bw2}/live_field.c ${_bw2}/debug.c ${_bw2}/readlog.c $<TARGET_OBJECTS:eidos_boot_game>)
 target_link_libraries(eidos_bw2 PRIVATE eidos_window eidos)
+include(${_bw2}/access.cmake)    # the speech
 if(WIN32)       # (as in CMakeLists.txt: the icon, and UTF-8 names for the files)
     enable_language(RC)
     target_sources(eidos_bw2 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/assets/eidos.rc)
