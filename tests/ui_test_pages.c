@@ -8,7 +8,6 @@
 #include <stdlib.h>
 
 #include "fine.h"
-#include "name.h"
 #include "theme.h"
 #include "theme_pages.h"
 #include "pages/cgear.h"
@@ -138,11 +137,3 @@ const char *ui_item_full_name(u32 id, char *out, int cap)
     return out;
 }
 #endif
-
-void namein_take_ready(const NameState *s, char word[][UI_NAME_READY_MAX], int n, int take)
-{
-    (void)s;
-    (void)word;
-    (void)n;
-    (void)take;                     /* no ready names without the name page */
-}
