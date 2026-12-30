@@ -43,6 +43,7 @@ int bw2_window_open(const Bw2WindowConfig *cfg)
     }
     eidos_settings_load();
     option("--layout", cfg->layout);
+    option("--speech", cfg->speech);
     if (cfg->scale > 0) {
         snprintf(scale, sizeof scale, "%d", cfg->scale);
         option("--resolution", scale);

@@ -457,6 +457,8 @@ extern int g_party_one_screen;
 const u8 *party_ribbon_table(void);
 
 /* summary_page.c */
+/* The tab that is open on the style's own page (UI_SUM_*), or -1 where another page is drawn; *apart: UiSummaryPage's. */
+int  party_summary_tab(const SummaryView *s, int *apart);
 void party_summary_page(EidosUiCtx *c, const SummaryView *s, const EidosUiFrame *in, u32 edge);
 
 /* pages.c */

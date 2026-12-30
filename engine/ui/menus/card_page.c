@@ -510,7 +510,7 @@ int card_page(EidosUiCtx *c, const EidosUiFrame *in, const CardInfo *ci, int bac
     }
     badges = card_badges_can() && m.face == UI_CARD_FRONT ? m.hints.n : -1;
     if (badges >= 0) {
-        ui_page_hint(&m.hints, "SELECT", "Badges");
+        ui_page_hint(&m.hints, "SELECT", ui_tr("Badges"));
     }
     m.hints.hint[m.hints.n].key = "B";
     m.hints.hint[m.hints.n++].what = ui_tr("Back");

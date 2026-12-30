@@ -89,7 +89,8 @@ int cgear_ui_tile(int i, const char **name, int *state);
 int cgear_ui_press(int i);
 /* What a player goes through with the arrows (engine/ui/field/cgear_page.c):
  * the menu with the player's board, or the page of its colours. */
-enum { CGEAR_UI_NONE, CGEAR_UI_MENU, CGEAR_UI_COLORS };
+enum { CGEAR_UI_NONE, CGEAR_UI_MENU, CGEAR_UI_COLORS,
+       CGEAR_UI_ROWS };        /* Black 2 and White 2: row `cur` of `n`, its choice `col` of `row` (0: none to say) */
 typedef struct CgearUiNow {
     int kind;               /* CGEAR_UI_*                                   */
     int cur, n;             /* the menu's entry                             */
