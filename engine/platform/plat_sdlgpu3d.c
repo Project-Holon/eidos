@@ -1864,7 +1864,7 @@ static int pic_draw(SdlGpu *s, const G3dSnapshot *snap, int w, int h)
     SDL_DownloadFromGPUTexture(cp, &from, &to);
     SDL_EndGPUCopyPass(cp);
     g_pic.fence = sg_submit_fence(s, cmd);
-    g_pic.drawn = 1;
+    g_pic.drawn = g_pic.fence != NULL;
     return g_pic.fence != NULL ? 1 : SG_FAIL();
 }
 
