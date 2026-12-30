@@ -273,9 +273,7 @@ static void page_input(UiSettingsPage *m, int asking)
         return;
     }
     if (hint >= 0) {
-        if (strcmp(m->hints.hint[hint].key, "L R") == 0) {
-            eidos_sui_request_tab((m->tab + 1) % m->n_tab);
-        } else if (strcmp(m->hints.hint[hint].key, "Left Right") == 0) {
+        if (strcmp(m->hints.hint[hint].key, "Left Right") == 0) {
             const UiSettingsRow *r = &m->row[m->cur];
 
             if (r->n > 0) {

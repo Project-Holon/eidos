@@ -252,6 +252,14 @@ void ui_page_hint(UiPageHints *h, const char *key, const char *what)
     }
 }
 
+int ui_page_hint_side(const UiPageHint *h)
+{
+    const EidosUiRect b = ui_spot_box(&h->spot);
+    int x, y;
+
+    return eidos_ui_mouse_pos(&x, &y) && x < b.x + b.w / 2 ? -1 : 1;
+}
+
 int ui_page_hints_input(const UiPageHints *h)
 {
     static const struct { const char *name; u32 key; } keys[] = {
@@ -265,6 +273,9 @@ int ui_page_hints_input(const UiPageHints *h)
         if (strcmp(h->hint[i].key, keys[k].name) == 0) {
             eidos_ui_hint_press(keys[k].key);
         }
+    }
+    if (i >= 0 && strcmp(h->hint[i].key, "L R") == 0) {
+        eidos_ui_hint_press(ui_page_hint_side(&h->hint[i]) < 0 ? BW_KEY_L : BW_KEY_R);
     }
     return i;
 }

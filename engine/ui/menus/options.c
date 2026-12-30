@@ -397,7 +397,7 @@ static void options_page_run(EidosUiCtx *c, const EidosUiFrame *in, void *work, 
         }
     }
     if (hint == 2) {
-        eidos_ui_opt_page_request = (page + 1) % PAGE_COUNT;
+        eidos_ui_opt_page_request = (page + PAGE_COUNT + ui_page_hint_side(&m.hints.hint[2])) % PAGE_COUNT;
     }
     if (hint == 0 || (ui_spot_hit(&m.confirm_spot) & EIDOS_UI_CLICK)) {
         tap(148, 180);

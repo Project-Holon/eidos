@@ -2068,6 +2068,17 @@ foreach(t test_affine test_sheet_pages test_bg_affine test_window test_frame tes
     add_test(NAME ${t} COMMAND ${t})
 endforeach()
 
+# A tap on a page's key hint: the test includes engine/ui/theme_pages.c with stand-ins for the pointer and the pressed key.
+add_executable(test_page_hints ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_page_hints.c)
+target_include_directories(test_page_hints PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform)
+if(NOT MSVC AND NOT APPLE)
+    target_link_libraries(test_page_hints PRIVATE m)
+endif()
+add_test(NAME test_page_hints COMMAND test_page_hints)
+
 if(CMAKE_SIZEOF_VOID_P EQUAL 8)
     foreach(t test_arena_native test_dma_native test_heap_records_native test_wire_address test_globals_native)
         add_executable(${t} ${CMAKE_CURRENT_SOURCE_DIR}/tests/${t}.c)

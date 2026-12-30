@@ -644,9 +644,9 @@ int cgear_page_custom(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if ((k & BW_KEY_A) || hint == 0) {
         kind = (g_board.cell[m->cur_col][m->cur_row].kind + 1) % UI_CGEAR_KINDS;
     }
-    if ((k & BW_KEY_R) || hint == 1) {
+    if ((k & BW_KEY_R) || (hint == 1 && ui_page_hint_side(&m->hints.hint[1]) > 0)) {
         steps = 1;
-    } else if (k & BW_KEY_L) {
+    } else if ((k & BW_KEY_L) || hint == 1) {
         steps = UI_CGEAR_SHAPES - 1;
     }
     if (steps > 0) {

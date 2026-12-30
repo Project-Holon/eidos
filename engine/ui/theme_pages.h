@@ -61,7 +61,7 @@ typedef struct UiPageIn {
 typedef struct UiPageHint {
     const char *key, *what;
     int off;                    /* it does nothing now                         */
-    UiSpot spot;                /* out: touch, the hint is a button            */
+    UiSpot spot;                /* out: a click or a tap on it is its key      */
 } UiPageHint;
 
 /* The bar of key hints at the foot, on every page that takes a key.  The
@@ -660,7 +660,9 @@ void ui_page_hint(UiPageHints *h, const char *key, const char *what);
  * at the bar's right end.  The controller's button does its work here. */
 #define UI_HINT_RIGHT (-2)
 int ui_page_hints_tapped(const UiPageHints *h);
-/* The same, and the tapped hint does what its key does. */
+/* Which key of a hint that names two ("L R") the tap means: -1 its left half, 1 its right half. */
+int ui_page_hint_side(const UiPageHint *h);
+/* The same, and the tapped hint does what its key does; "L R" is L on its left half and R on its right. */
 int ui_page_hints_input(const UiPageHints *h);
 /* The theme draws the way from page to page itself: the frame's crossfade is
  * not laid over this frame. */

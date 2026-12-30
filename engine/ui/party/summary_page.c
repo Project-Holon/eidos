@@ -607,7 +607,7 @@ void party_summary_page(EidosUiCtx *c, const SummaryView *s, const EidosUiFrame 
                 at = i;
             }
         }
-        if (hint >= 0 && (strcmp(m->hints.hint[hint].key, "L R") == 0 || strcmp(m->hints.hint[hint].key, "Left Right") == 0)) {
+        if (hint >= 0 && strcmp(m->hints.hint[hint].key, "Left Right") == 0) {
             step = 1;
         }
         if (step != 0) {
