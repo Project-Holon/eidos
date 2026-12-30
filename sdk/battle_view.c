@@ -1301,6 +1301,8 @@ extern void *GAME_DATA_GetMapMatrix(const void *gd) WEAK;
 extern void *ov021_FIELDMAP_GetG3dMapper(void *fieldMap) WEAK;
 extern unsigned eidos_map_edges_outside(unsigned matrix, int *cx, int *cz, unsigned *block, unsigned max) WEAK;
 
+extern void eidos_field_area_swaps(BmapFieldMatrix *m) WEAK;    /* fills nswap and swap (Black 2, White 2) */
+
 static BmapFieldMatrix g_fmap;         /* the last field frame's maps */
 static int g_fmap_ok;
 static uint32_t g_fmap_frame = 0xFFFFFFFFu;
@@ -1337,6 +1339,10 @@ static void note_field_maps(uintptr_t gd, uintptr_t fm, unsigned zone)
     }
     g_fmap.w = w;
     g_fmap.h = h;
+    g_fmap.nswap = 0;
+    if (eidos_field_area_swaps != NULL) {
+        eidos_field_area_swaps(&g_fmap);
+    }
     for (i = 0; i < n; i++) {
         g_fmap.grid[i] = rd32(grid, 4u * i);
     }
