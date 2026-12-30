@@ -1489,7 +1489,7 @@ static const UiLangRow k_ui_lang[] = {
     { 0xC7267A5Au, "purple block with writing", { "bloc violet avec une inscription", "lila Block mit Schrift", "blocco viola con una scritta", "bloque morado con escritura" }, 1 },
     { 0xC7441A0Fu, "step", { "pas", "Schritt", "passo", "paso" }, 1 },
     { 0xC747EDB2u, "boulder", { "rocher", "Felsbrocken", "masso", "roca" }, 1 },
-    { 0xC749A5E6u, "Power", { "Pouvoir", "St\303\244rke", "Potenza", "Potencia" } },
+    { 0xC749A5E6u, "Power", { "Puissance", "St\303\244rke", "Potenza", "Potencia" } },
     { 0xC793D437u, "Title screen", { "\303\211cran titre", "Titelbildschirm", "Schermo del titolo", "Pantalla del t\303\255tulo" } },
     { 0xC7B3D356u, "Quit", { "Quitter", "Beenden", "Esci", "Salir" } },
     { 0xC7D6296Fu, "ACC %d", { "PR\303\211 %d", "GEN %d", "PRE %d", "PRE %d" } },
