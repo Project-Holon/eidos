@@ -106,10 +106,18 @@ static void ff_step(BootRun *run)
         want = 1u;
         limit_ns = 16666667ull;
     } else if (ff < EIDOS_FAST_FORWARD_MAX && (ff & 1) == 0) {
-        want = run->ff_alt ? (u32)(ff + 1) : (u32)(ff - 1);
-        limit_ns = want > (u32)ff
-            ? (16666667ull * (u64)want) / (u64)ff + 2000000ull
-            : 16666667ull;
+        const double hz = run->plat != NULL ? eidos_platform_refresh_hz(run->plat) : 0.0;
+        if (ff == 2 && hz >= 85.0) {
+            /* 85+ Hz displays (90/120+ Hz): present every 2x tick (8.36 ms) so
+             * every refresh gets a fresh frame without 2-refresh judder or parity flicker. */
+            want = 1u;
+            limit_ns = 16666667ull;
+        } else {
+            want = run->ff_alt ? (u32)(ff + 1) : (u32)(ff - 1);
+            limit_ns = want > (u32)ff
+                ? (16666667ull * (u64)want) / (u64)ff + 2000000ull
+                : 16666667ull;
+        }
     } else {
         want = (u32)ff;
         limit_ns = 16666667ull;

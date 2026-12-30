@@ -139,8 +139,22 @@ u8 *g2d_decompress(const u8 *data, u32 size, u32 *out_size)
                 return NULL;
             }
             base = len - disp;
-            for (i = 0; i < match_len && len < dec_size; i++) {
-                out[len++] = out[base + i];
+            {
+                u32 copy_len = match_len;
+                if (len + copy_len > dec_size) {
+                    copy_len = dec_size - len;
+                }
+                if (disp == 1u) {
+                    memset(out + len, out[base], copy_len);
+                    len += copy_len;
+                } else if (disp >= copy_len) {
+                    memcpy(out + len, out + base, copy_len);
+                    len += copy_len;
+                } else {
+                    for (i = 0; i < copy_len; i++) {
+                        out[len++] = out[base + i];
+                    }
+                }
             }
         }
     }

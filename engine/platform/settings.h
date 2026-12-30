@@ -181,6 +181,13 @@ enum {
     EIDOS_OPT_DISCORD,              /* the status in Discord: 0 off, 1 on (the
                                        default), 2 on, with the player's name
                                        (engine/boot/discord.c)             */
+    EIDOS_OPT_REMASTER_SPRITES,     /* 0 off, 1 on (the default): HD
+                                       remastered battle sprites with normal
+                                       maps and V5 cel-shading
+                                       (engine/platform/plat_esr.c)        */
+    EIDOS_OPT_REMASTER_LIGHT,       /* V5 sprite lighting preset: 0 auto
+                                       (follows time of day), 1 day,
+                                       2 sunset, 3 night, 4 fixed          */
     /* The game's own five options (the Game tab of the settings opened from
      * inside the game).  They are the save's, not settings.ini's: the model
      * holds no value for them, eidos_settings_get and _set go to the save's
@@ -211,6 +218,13 @@ int eidos_settings_option_is_game(int id);
 #define EIDOS_SHADOWS_SOFT     0
 #define EIDOS_SHADOWS_SHARP    1
 #define EIDOS_SHADOWS_ORIGINAL 2
+
+/* EIDOS_OPT_REMASTER_LIGHT */
+#define EIDOS_REMASTER_LIGHT_AUTO   0
+#define EIDOS_REMASTER_LIGHT_DAY    1
+#define EIDOS_REMASTER_LIGHT_SUNSET 2
+#define EIDOS_REMASTER_LIGHT_NIGHT  3
+#define EIDOS_REMASTER_LIGHT_FIXED  4
 
 #define EIDOS_OPTKIND_CHOICE 0   /* value indexes `choices`; all of them shown */
 #define EIDOS_OPTKIND_INT    1   /* value in [min, max], adjusted by `step`    */

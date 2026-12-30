@@ -51,6 +51,7 @@ static const char *const k_outlines[] = { "off", "thin" };
 static const char *const k_frame_rates[] = { "original", "display" };
 static const char *const k_shadows[] = { "soft", "sharp", "original" };
 static const char *const k_intensities[] = { "light", "dark" };
+static const char *const k_remaster_light[] = { "auto", "day", "sunset", "night", "fixed" };
 static const char *const k_ui_themes[] = { "kosmos", "plasma", "harmonia" };
 static const char *const k_renderers[] = { "opengl", "native" };
 static const char *const k_transitions[] = { "original", "fast", "seamless" };
@@ -158,6 +159,10 @@ static const EidosOption k_options[EIDOS_OPT_COUNT] = {
       1, k_offon, "", 0, NULL },
     { "Extras", "discord_status", "Discord status", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
       1, k_discord, "", 0, NULL },
+    { "Extras", "remaster_sprites", "Remastered sprites", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      1, k_offon, "", 0, NULL },
+    { "Extras", "remaster_light", "Sprite lighting", EIDOS_OPTKIND_CHOICE, 0, 4, 1,
+      0, k_remaster_light, "", 0, NULL },
     /* the game's own (the save's): the defaults are CONFIG_Init's */
     { "Game", "text_speed", "Text speed", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
       1, k_game_speeds, "", 0, NULL },
@@ -185,6 +190,11 @@ _Static_assert(EIDOS_OPT_TRANSITIONS == 16, "sdk/field_fade.c's OPT_TRANSITIONS"
 _Static_assert(EIDOS_OPT_SHADOWS == 27 && EIDOS_SHADOWS_SHARP == 1 && EIDOS_SHADOWS_ORIGINAL == 2,
                "sdk/field_sun.c's OPT_SHADOWS and its values");
 _Static_assert(EIDOS_OPT_SHADOW_INTENSITY == 28, "sdk/field_sun.c's OPT_INTENSITY");
+#ifdef EIDOS_PS4
+_Static_assert(EIDOS_OPT_REMASTER_LIGHT == 41, "sdk/field_sun.c's OPT_REMASTER_LIGHT");
+#else
+_Static_assert(EIDOS_OPT_REMASTER_LIGHT == 39, "sdk/field_sun.c's OPT_REMASTER_LIGHT");
+#endif
 /* stubs/ov/patch_ov068_option_menu.c (the game's Options screen) names its options by number too */
 _Static_assert(EIDOS_OPT_DISPLAY_MODE == 0 && EIDOS_OPT_DISPLAY_PIXEL_SCALE == 1 && EIDOS_OPT_DISPLAY_RESOLUTION == 2
                && EIDOS_OPT_LAYOUT_ARRANGEMENT == 6 && EIDOS_OPT_LAYOUT_SWAP == 7 && EIDOS_OPT_SOUND_VOLUME == 9

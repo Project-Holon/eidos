@@ -36,13 +36,15 @@ static void stick_start(const EidosUiFrame *in, int wx, int wy)
 }
 
 /* The held stick at canvas pixel (x, y): its keys, and the picture. */
-static void stick_go(EidosUiCtx *c, int x, int y, int run)
+static void stick_go(EidosUiCtx *c, int x, int y, int run, int edge_run)
 {
     const int k = c->canvas->k, ax = g_field_stick.ax / k, ay = g_field_stick.ay / k;
     int dx = x - ax, dy = y - ay, adx, ady, kx, ky;
     const double dist = sqrt((double)dx * dx + (double)dy * dy);
 
-    run |= dist >= STICK_R;
+    if (edge_run) {
+        run |= dist >= STICK_R;
+    }
     if (dist >= STICK_DEAD) {
         g_field_stick.moved = 1;
         adx = dx < 0 ? -dx : dx;
@@ -86,12 +88,12 @@ static void stick_mouse(EidosUiCtx *c, const EidosUiFrame *in, int top, int bloc
         g_field_stick.on = 0;
         return;
     }
-    stick_go(c, x, y, 0);
+    stick_go(c, x, y, 0, 1);
 }
 
-/* Fingers: the left half is the stick (pull to walk, further to run), the
- * right half is A for a tap and B while it is held, both at once with two
- * fingers.  A tap on the left half that does not move is A too. */
+/* Fingers: the left half is strictly dedicated to the analog walking stick,
+ * and the right half is strictly dedicated to touch buttons (tap = A, hold = B),
+ * both usable simultaneously and independently with two fingers. */
 static void stick_touch(EidosUiCtx *c, const EidosUiFrame *in, int top, int blocked)
 {
     static int was_down;
@@ -111,6 +113,7 @@ static void stick_touch(EidosUiCtx *c, const EidosUiFrame *in, int top, int bloc
     start = x >= 0 && y > top && (pressed || (down && !was_down)) && !on_card(x, y) && !blocked;
     was_down = down;
 
+    /* Right half: touch buttons only (tap = A, hold = B). */
     if (start && x >= half) {
         g_act = 1;
         g_act_ns = now;
@@ -126,6 +129,7 @@ static void stick_touch(EidosUiCtx *c, const EidosUiFrame *in, int top, int bloc
         }
     }
 
+    /* Left half: analog stick only (never fires A/B on tap). */
     if (finger && !g_walk_f && !blocked && wax / k < half && way / k > top && !on_card(wax / k, way / k)) {
         stick_start(in, wax, way);
         g_left_ns = now;
@@ -137,13 +141,10 @@ static void stick_touch(EidosUiCtx *c, const EidosUiFrame *in, int top, int bloc
     }
     walk = g_field_stick.on && (g_walk_f ? finger : down);
     if (!walk) {
-        if (g_field_stick.on && !blocked && !g_field_stick.moved && now - g_left_ns < TAP_NS) {
-            eidos_ui_press(BW_KEY_A, 4);
-        }
         g_field_stick.on = g_walk_f = 0;
     } else if (!blocked) {
         /* (in a talk the stick waits, and goes on after it if the finger is still there) */
-        stick_go(c, g_walk_f ? wx / k : x, g_walk_f ? wy / k : y, b);
+        stick_go(c, g_walk_f ? wx / k : x, g_walk_f ? wy / k : y, b, 0);
     }
     if (b) {
         eidos_ui_press(BW_KEY_B, 2);

@@ -63,6 +63,7 @@
 #include "settings.h"
 #include "plat_g3d.h"
 #include "plat_sun.h"
+#include "plat_esr.h"
 #include "prof.h"
 #include "../world/sunk/sunk.h"
 #if defined(__vita__)
@@ -158,30 +159,35 @@ static const char *k_vs3 =
     "}\n" \
     /* how much of a whole shadow falls there */ \
     "float sun_shadow(vec3 at, float slope, float most) {\n" \
-    "    float n = 0.0, off = 0.0, dark = 0.0;\n" \
-    "    for (int i = 0; i < 16; i++) {\n" \
-    "        float h = sun_over(at, (vec2(float(i & 3), float(i >> 2)) - 1.5) * most / 1.5, slope);\n" \
+    "    if (most <= 0.0) {\n" \
+    "        float h = sun_over(at, vec2(0.0), slope);\n" \
+    "        return h > 0.0 ? mix(1.0, u_faint.x, clamp(h / u_faint.y, 0.0, 1.0)) : 0.0;\n" \
+    "    }\n" \
+    "    float n = 0.0, off = 0.0;\n" \
+    "    for (int i = 0; i < 9; i++) {\n" \
+    "        float h = sun_over(at, vec2(float(i % 3) - 1.0, float(i / 3) - 1.0) * most, slope);\n" \
     "        if (h > 0.0) { n += 1.0; off += h; }\n" \
     "    }\n" \
-    "    if (n > 0.0) {\n" \
-    "        off /= n;\n" \
-    "        float wide = min(u_edge.x + u_edge.y * off, most);\n" \
-    "        for (int i = 0; i < 25; i++) {\n" \
-    "            float h = sun_over(at, (vec2(float(i % 5), float(i / 5)) - 2.0) * wide / 2.0, slope);\n" \
-    "            dark += h > 0.0 ? 0.04 : 0.0;\n" \
-    "        }\n" \
-    "        dark *= mix(1.0, u_faint.x, clamp(off / u_faint.y, 0.0, 1.0));\n" \
+    "    if (n <= 0.0) { return 0.0; }\n" \
+    "    off /= n;\n" \
+    "    float fade = mix(1.0, u_faint.x, clamp(off / u_faint.y, 0.0, 1.0));\n" \
+    "    if (n >= 8.9) { return fade; }\n" \
+    "    float wide = min(u_edge.x + u_edge.y * off, most);\n" \
+    "    float dark = 0.0;\n" \
+    "    for (int i = 0; i < 9; i++) {\n" \
+    "        float h = sun_over(at, (vec2(float(i % 3), float(i / 3)) - 1.0) * wide, slope);\n" \
+    "        dark += h > 0.0 ? (1.0 / 9.0) : 0.0;\n" \
     "    }\n" \
-    "    return dark;\n" \
+    "    return dark * fade;\n" \
     "}\n" \
-    /* ... on the ground about a battle sprite's feet, half a tile each way: what lies at an edge is half in it */ \
+    /* ... on the ground about a battle sprite's feet, half a tile each way: 3x3 over +-8 units (64% fewer fetches than 5x5) */ \
     "float sun_stood() {\n" \
     "    float n = 0.0, off = 0.0;\n" \
-    "    for (int i = 0; i < 25; i++) {\n" \
-    "        float h = sun_over(v_sun.xyz + s_mapx * (float(i % 5) - 2.0) * 4.0 + s_mapz * (float(i / 5) - 2.0) * 4.0, vec2(0.0), 0.0);\n" \
+    "    for (int i = 0; i < 9; i++) {\n" \
+    "        float h = sun_over(v_sun.xyz + s_mapx * (float(i % 3) - 1.0) * 8.0 + s_mapz * (float(i / 3) - 1.0) * 8.0, vec2(0.0), 0.0);\n" \
     "        if (h > 0.0) { n += 1.0; off += h; }\n" \
     "    }\n" \
-    "    return n * 0.04 * mix(1.0, u_faint.x, clamp(off / max(n, 1.0) / u_faint.y, 0.0, 1.0));\n" \
+    "    return n * (1.0 / 9.0) * mix(1.0, u_faint.x, clamp(off / max(n, 1.0) / u_faint.y, 0.0, 1.0));\n" \
     "}\n" \
     "float sun_dark() {\n" \
     "    vec2 e = min(v_sun.xy, 1.0 - v_sun.xy);\n" \
@@ -247,6 +253,20 @@ static const char *k_fs3 =
     "uniform vec2 u_capoff;\n"
     "uniform vec4 u_capmap;\n"
     "uniform float u_capsx;\n"
+    "#ifdef ESR\n"
+    "uniform int u_esr_on;\n"
+    "uniform sampler2D u_esr_alb;\n"
+    "uniform sampler2D u_esr_nrm;\n"
+    "uniform sampler2D u_esr_spill;\n"
+    "uniform vec3 u_esr_lcal;\n"
+    "uniform vec3 u_esr_ldyn;\n"
+    "uniform vec4 u_esr_params;\n"    /* w_match, ao_weight, dir_light_str, bloom_gain */
+    "uniform vec3 u_esr_light;\n"
+    "uniform vec3 u_esr_shadow;\n"
+    "uniform vec3 u_esr_deep;\n"
+    "uniform vec4 u_esr_rim;\n"       /* rgb, rim_str */
+    "uniform vec3 u_esr_key;\n"
+    "#endif\n"
     "#ifdef SUN\n"
     "in vec4 v_sun;\n"
     "in vec2 v_map;\n"
@@ -310,6 +330,10 @@ static const char *k_fs3 =
     "}\n"
     "#endif\n"
     "void main() {\n"
+    "#ifdef ESR\n"
+    "    vec2 esr_dsdx = dFdx(v_st);\n"
+    "    vec2 esr_dsdy = dFdy(v_st);\n"
+    "#endif\n"
     "#ifdef SUNK\n"
     "    float own_z = u_zover > 0.0 ? 0.0 : over_sunk(vec2(dFdx(gl_FragCoord.z), dFdy(gl_FragCoord.z)));\n"
     /* from this pixel to the middle of its texel, on the screen (before any discard: a derivative is undefined after one):
@@ -348,6 +372,103 @@ static const char *k_fs3 =
     "            int x = wrapc(int(floor(st.x / 16.0)), u_texsize.x, u_wrap.x, u_wrap.z);\n"
     "            int y = wrapc(int(floor(st.y / 16.0)), u_texsize.y, u_wrap.y, u_wrap.w);\n"
     "            tc = ivec4(texelFetch(u_texture, ivec2(x, y), 0) * 255.0 + 0.5);\n"
+    "#ifdef ESR\n"
+    "            if (u_esr_on > 0 && tc.a > 0) {\n"
+    "                ivec2 xy = ivec2(x, y);\n"
+    "                vec3 e_alb = u_esr_on == 2 ? vec3(tc.rgb) / 255.0 : texelFetch(u_esr_alb, xy, 0).rgb;\n"
+    "                vec4 e_nrm = texelFetch(u_esr_nrm, xy, 0);\n"
+    "                int mat_id = int(uint(e_nrm.a * 255.0 + 0.5) & 7u);\n"
+    "                float nx0 = e_nrm.r * 2.0 - 1.0;\n"
+    "                float ny0 = e_nrm.g * 2.0 - 1.0;\n"
+    "                float nz = sqrt(max(0.0, 1.0 - nx0 * nx0 - ny0 * ny0));\n"
+    "                float det = esr_dsdx.x * esr_dsdy.y - esr_dsdy.x * esr_dsdx.y;\n"
+    "                float nx = nx0, ny = ny0;\n"
+    "                if (abs(det) > 1e-6) {\n"
+    "                    vec2 bx = vec2(esr_dsdy.y, -esr_dsdx.y) / det;\n"
+    "                    vec2 by = vec2(esr_dsdy.x, -esr_dsdx.x) / det;\n"
+    "                    float lbx = length(bx), lby = length(by);\n"
+    "                    if (lbx > 1e-6 && lby > 1e-6) {\n"
+    "                        vec2 nr = nx0 * (bx / lbx) + ny0 * (by / lby);\n"
+    "                        nx = nr.x; ny = nr.y;\n"
+    "                    }\n"
+    "                }\n"
+    "                float ao = e_nrm.b;\n"
+    "                float wm = u_esr_params.x;\n"
+    "                float ao_w = u_esr_params.y;\n"
+    "                float dir_str = u_esr_params.z;\n"
+    "                float bl_gain = u_esr_params.w;\n"
+    "                vec3 l_col = u_esr_light;\n"
+    "                vec3 s_col = u_esr_shadow;\n"
+    "                vec3 ds_col = u_esr_deep;\n"
+    "                vec3 out_c = e_alb;\n"
+    "                if (mat_id == 6) {\n"
+    "                    out_c = e_alb * (0.74 + 0.26 * s_col);\n"
+    "                } else if (mat_id == 5) {\n"
+    "                    out_c = min(e_alb * 1.05, vec3(1.0));\n"
+    "                } else if (mat_id == 4) {\n"
+    "                    float lid = 0.91 + 0.09 * smoothstep(-0.25, 0.45, ny);\n"
+    "                    out_c = e_alb * lid * (0.80 + 0.20 * l_col);\n"
+    "                } else {\n"
+    "                    const vec3 LUMA = vec3(0.299, 0.587, 0.114);\n"
+    "                    vec3 l_hyb = wm * u_esr_lcal + (1.0 - wm) * u_esr_ldyn;\n"
+    "                    vec3 e = normalize(l_hyb);\n"
+    "                    bool is_hard = (mat_id == 2 || mat_id == 3);\n"
+    "                    float off = mat_id == 2 ? 0.025 : (mat_id == 3 ? 0.010 : 0.0);\n"
+    "                    float t_mid = 0.20 + 0.56 * clamp(e.z, 0.15, 0.98) + off;\n"
+    "                    float t_deep = max(0.04, t_mid - 0.26);\n"
+    "                    float t_catch = min(0.93, t_mid + 0.20);\n"
+    "                    float sh = dot(vec3(nx, ny, nz), l_hyb) * ((1.0 - ao_w) + ao_w * ao);\n"
+    "                    float luma = dot(e_alb, LUMA);\n"
+    "                    float dark_t = 1.0 - smoothstep(0.06, 0.38, luma);\n"
+    "                    float hi_w = smoothstep(0.76, 0.96, luma);\n"
+    "                    if (sh < t_mid) {\n"
+    "                        bool is_deep = (sh < t_deep);\n"
+    "                        vec3 base_sc = is_deep ? ds_col : s_col;\n"
+    "                        float sc_luma = max(0.001, dot(base_sc, LUMA));\n"
+    "                        float warm_y = smoothstep(0.08, 0.35, e_alb.r - e_alb.b) * smoothstep(0.28, 0.65, e_alb.g);\n"
+    "                        vec3 s_neu = sc_luma * vec3(1.04, 0.96, 0.92);\n"
+    "                        vec3 s_safe = mix(base_sc, s_neu, warm_y * 0.60);\n"
+    "                        float s_min = is_deep ? (0.45 + 0.30 * dark_t) : (0.58 + 0.28 * dark_t);\n"
+    "                        float sl = max(dot(s_safe, LUMA), 1e-4);\n"
+    "                        vec3 s_eff = s_safe * max(1.0, s_min / sl);\n"
+    "                        float sat_k = is_deep ? (mat_id == 1 ? 1.04 : (mat_id == 2 ? 1.025 : 1.00))\n"
+    "                                              : (mat_id == 1 ? 1.035 : (mat_id == 2 ? 1.02 : 1.00));\n"
+    "                        out_c = clamp(vec3(luma) + (e_alb - vec3(luma)) * sat_k, 0.0, 1.0) * s_eff * (1.0 - 0.06 * hi_w);\n"
+    "                    } else {\n"
+    "                        float l_luma = max(0.001, dot(l_col, LUMA));\n"
+    "                        float l_dark_boost = max(1.0, (0.80 + 0.16 * dark_t) / l_luma);\n"
+    "                        float l_scale = 1.0 + (l_dark_boost - 1.0) * dark_t * (is_hard ? 0.85 : 0.45);\n"
+    "                        vec3 l_col_eff = mix(l_col * l_scale, 0.65 * l_col + 0.35 * vec3(l_luma), hi_w * 0.35);\n"
+    "                        out_c = e_alb * l_col_eff * (1.0 - 0.06 * hi_w);\n"
+    "                        if (sh >= t_catch) {\n"
+    "                            float catch_amt = is_hard ? (0.0285 + 0.021 * dark_t + 0.011 * hi_w) : (0.013 * hi_w);\n"
+    "                            out_c += catch_amt * l_col_eff;\n"
+    "                        }\n"
+    "                    }\n"
+    "                    if (dir_str > 0.001) {\n"
+    "                        float lxy = length(u_esr_ldyn.xy);\n"
+    "                        vec2 ld2 = lxy > 0.08 ? u_esr_ldyn.xy / lxy : u_esr_ldyn.xy;\n"
+    "                        float dir_xy = max(0.0, nx * ld2.x + ny * ld2.y);\n"
+    "                        float graze = smoothstep(0.03, 0.24, 1.0 - max(0.0, nz));\n"
+    "                        float ridge_rim = graze * dir_xy * (is_hard ? 1.30 : (1.05 * sqrt(dir_xy)));\n"
+    "                        float rim_mask = smoothstep(0.12, 0.50, ridge_rim * smoothstep(0.38, 0.82, ao));\n"
+    "                        float mat_rim = is_hard ? (1.25 + 0.35 * dark_t) : 0.55;\n"
+    "                        out_c += u_esr_key * (rim_mask * dir_str * 0.78 * mat_rim) * (0.76 + 0.24 * e_alb);\n"
+    "                    }\n"
+    "                    float y_cur = dot(out_c, LUMA);\n"
+    "                    if (y_cur > 1e-4) {\n"
+    "                        float y_min = luma * (0.41 + 0.30 * dark_t);\n"
+    "                        float y_max = min(1.0, luma * (1.12 - 0.18 * hi_w) + (is_hard ? 0.05 : 0.02));\n"
+    "                        out_c *= clamp(y_cur, y_min, y_max) / y_cur;\n"
+    "                    }\n"
+    "                }\n"
+    "                if (bl_gain > 0.001) {\n"
+    "                    vec4 sp = texelFetch(u_esr_spill, xy, 0);\n"
+    "                    out_c = clamp(out_c + sp.rgb * (bl_gain * sp.a), 0.0, 1.0);\n"
+    "                }\n"
+    "                tc.rgb = ivec3(clamp(out_c, 0.0, 1.0) * 255.0 + 0.5);\n"
+    "            }\n"
+    "#endif\n"
     "#ifdef SUNK\n"
     "            if (u_slope > 0.0 && x < 256 && y < 128) {\n"
     "                int k = (y >> 3) * 32 + (x >> 3), n = (k >> 2) & 3;\n"
@@ -368,7 +489,11 @@ static const char *k_fs3 =
     "    col = min(col + hl, ivec3(255));\n"
     "#ifdef SUN\n"
     "    float dark = sun_dark();\n"
+    "#ifdef ESR\n"
+    "    vec3 sunlit = u_esr_on > 0 ? vec3(1.0) : mix(vec3(1.0), u_lit.rgb, sun_w() * (1.0 - dark));\n"
+    "#else\n"
     "    vec3 sunlit = mix(vec3(1.0), u_lit.rgb, sun_w() * (1.0 - dark));\n"
+    "#endif\n"
     "    if (sun_mark(4) && a5 < 31) { a5 = int(float(a5) * u_painted + 0.5); }\n"
     "    col = min(ivec3(vec3(col) * sunlit * mix(vec3(1.0), u_shade.rgb, u_shade.a * dark) + 0.5), ivec3(255));\n"
     "#endif\n"
@@ -822,14 +947,31 @@ static const char *k_fsb =
     "            at += s_mapx * d.x + s_mapz * d.y;\n"
     "        }\n"
     "    }\n"
-    "    int r = wide > 0.0 ? 2 : 0;\n"
-    "    for (int y = -r; y <= r; y++) {\n"
-    "        for (int x = -r; x <= r; x++) {\n"
-    "            float h = sun_over(at, vec2(float(x), float(y)) * wide / 2.0, slope) * u_way.y;\n"
-    "            if (h > 0.0 && h < 24.0) { dark += 1.0; }\n"
-    "        }\n"
+    "    if (wide <= 0.0) {\n"
+    "        float h = sun_over(at, vec2(0.0), slope) * u_way.y;\n"
+    "        return (h > 0.0 && h < 24.0) ? 1.0 : 0.0;\n"
     "    }\n"
-    "    return dark / float((2 * r + 1) * (2 * r + 1));\n"
+    "    float h0 = sun_over(at, vec2(0.0), slope) * u_way.y;\n"
+    "    float h1 = sun_over(at, vec2(-wide, -wide), slope) * u_way.y;\n"
+    "    float h2 = sun_over(at, vec2( wide, -wide), slope) * u_way.y;\n"
+    "    float h3 = sun_over(at, vec2(-wide,  wide), slope) * u_way.y;\n"
+    "    float h4 = sun_over(at, vec2( wide,  wide), slope) * u_way.y;\n"
+    "    dark = ((h0 > 0.0 && h0 < 24.0) ? 1.0 : 0.0)\n"
+    "         + ((h1 > 0.0 && h1 < 24.0) ? 1.0 : 0.0)\n"
+    "         + ((h2 > 0.0 && h2 < 24.0) ? 1.0 : 0.0)\n"
+    "         + ((h3 > 0.0 && h3 < 24.0) ? 1.0 : 0.0)\n"
+    "         + ((h4 > 0.0 && h4 < 24.0) ? 1.0 : 0.0);\n"
+    "    if (dark <= 0.0) { return 0.0; }\n"
+    "    if (dark >= 4.9) { return 1.0; }\n"
+    "    float h5 = sun_over(at, vec2(-wide, 0.0), slope) * u_way.y;\n"
+    "    float h6 = sun_over(at, vec2( wide, 0.0), slope) * u_way.y;\n"
+    "    float h7 = sun_over(at, vec2(0.0, -wide), slope) * u_way.y;\n"
+    "    float h8 = sun_over(at, vec2(0.0,  wide), slope) * u_way.y;\n"
+    "    dark += ((h5 > 0.0 && h5 < 24.0) ? 1.0 : 0.0)\n"
+    "          + ((h6 > 0.0 && h6 < 24.0) ? 1.0 : 0.0)\n"
+    "          + ((h7 > 0.0 && h7 < 24.0) ? 1.0 : 0.0)\n"
+    "          + ((h8 > 0.0 && h8 < 24.0) ? 1.0 : 0.0);\n"
+    "    return dark * (1.0 / 9.0);\n"
     "}\n"
     /* the thrown ball's: the texel of its picture on the way to the light, and for a soft one those around it */
     "float sun_ball() {\n"
@@ -838,12 +980,12 @@ static const char *k_fsb =
     "    vec2 p = floor(vec2(dot(u_ballst[0], vec3(v_sun.xy, 1.0)), dot(u_ballst[1], vec3(v_sun.xy, 1.0)))) + 0.5;\n"
     "    float wide = u_ballhow.z > 0.0 ? min(u_ballhow.z + u_edge.y * off, 1.0) * u_ballhow.w : 0.0;\n"
     "    if (any(lessThan(p, u_ballends.xy - wide)) || any(greaterThan(p, u_ballends.zw + wide))) { return 0.0; }\n"
-    "    int r = wide > 0.0 ? 3 : 0;\n"
+    "    int r = wide > 0.0 ? 2 : 0;\n"
     "    float dark = 0.0, sum = 0.0;\n"
     "    for (int y = -r; y <= r; y++) {\n"
     "        for (int x = -r; x <= r; x++) {\n"
-    "            vec2 d = vec2(float(x), float(y)), q = floor(p + d * wide / 3.0);\n"
-    "            float w = 1.0 - length(d) / 4.5;\n"
+    "            vec2 d = vec2(float(x), float(y)), q = floor(p + d * wide / 2.0);\n"
+    "            float w = 1.0 - length(d) / 3.0;\n"
     "            sum += w;\n"
     "            if (all(greaterThanEqual(q, u_ballends.xy)) && all(lessThan(q, u_ballends.zw))\n"
     "                && texelFetch(u_ball, ivec2(q), 0).a >= 0.5) { dark += w; }\n"
@@ -955,7 +1097,7 @@ static const char *k_fsb =
     "    sun_place();\n"
     "    float dark = sun_dark();\n"
     /* (one light: a Pokemon's shadow is as dark as a house's, and no darker where the two meet) */
-    "    if (s_box == 0 && sun_w() > 0.0) {\n"
+    "    if (s_box == 0 && sun_w() > 0.0 && dark < 0.999) {\n"
     "        s_own = true;\n"
     "        dark = max(dark, max(sun_laid(), sun_ball()) * sun_w());\n"
     "    }\n"
@@ -2371,7 +2513,19 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int what)
     X(u_mapx, "u_mapx") \
     X(u_mapz, "u_mapz") \
     X(u_faint, "u_faint") \
-    X(u_painted, "u_painted")
+    X(u_painted, "u_painted") \
+    X(u_esr_on, "u_esr_on") \
+    X(u_esr_alb, "u_esr_alb") \
+    X(u_esr_nrm, "u_esr_nrm") \
+    X(u_esr_spill, "u_esr_spill") \
+    X(u_esr_lcal, "u_esr_lcal") \
+    X(u_esr_ldyn, "u_esr_ldyn") \
+    X(u_esr_params, "u_esr_params") \
+    X(u_esr_light, "u_esr_light") \
+    X(u_esr_shadow, "u_esr_shadow") \
+    X(u_esr_deep, "u_esr_deep") \
+    X(u_esr_rim, "u_esr_rim") \
+    X(u_esr_key, "u_esr_key")
 
 typedef struct P3dProgram {
     GLuint prog;
@@ -2382,8 +2536,12 @@ typedef struct P3dProgram {
 } P3dProgram;
 
 /* 0 and 1; 2 and 3: the same two with the shadows of the sun or the moon, for the frames that have them;
- * 4 and 5: without and with those shadows, for a battle with a sprite under the surface it stands on (SUNK, sunk.h). */
+ * 4 and 5: without and with those shadows, for a battle with a sprite under the surface it stands on (SUNK, sunk.h).
+ * g_p3_esr[0..5]: separate #define ESR variants so base battle/field polygons suffer zero register pressure. */
 static P3dProgram g_p3[6];
+static P3dProgram g_p3_esr[6];
+static int g_p3_idx;
+static int g_p3_is_esr;
 static const P3dProgram *g_p3_on = &g_p3[0];
 
 static void p3d_take(EidosGl *g, P3dProgram *p, GLuint prog)
@@ -2411,15 +2569,20 @@ static void p3d_take(EidosGl *g, P3dProgram *p, GLuint prog)
 
 /* The program for a frame; own_depth: none of its polygons needs the write; sun: it has the sun's shadows; sunk: a sprite
  * is under the surface it stands on. */
-static void p3d_use(EidosGl *g, int own_depth, int sun, int sunk)
+static void p3d_bind_prog(EidosGl *g, const P3dProgram *p)
 {
-    const P3dProgram *p = sunk ? &g_p3[sun ? 5 : 4] : &g_p3[(sun ? 2 : 0) + (own_depth && g_p3[sun ? 3 : 1].prog != 0 ? 1 : 0)];
-
     g_p3_on = p;
     g->p3d = p->prog;
 #define P3D_FIELD(field, name) g->field = p->field;
     P3D_UNIFORMS(P3D_FIELD)
 #undef P3D_FIELD
+}
+
+static void p3d_use(EidosGl *g, int own_depth, int sun, int sunk)
+{
+    g_p3_idx = sunk ? (sun ? 5 : 4) : ((sun ? 2 : 0) + (own_depth && g_p3[sun ? 3 : 1].prog != 0 ? 1 : 0));
+    g_p3_is_esr = 0;
+    p3d_bind_prog(g, &g_p3[g_p3_idx]);
 }
 
 #if !defined(__vita__)
@@ -2658,6 +2821,12 @@ static int sun_init(EidosGl *g)
     g_sun.prog = eidos_gl_compile_program(g, k_vsun, k_fsun);
     p3d_take(g, &g_p3[5], eidos_gl_compile_program(g, p3d_source(k_vs3, "#define SUN 1\n", 0),
                                                    p3d_source(k_fs3, "#define SUN 1\n#define SUNK 1\n", 1)));
+    p3d_take(g, &g_p3_esr[2], eidos_gl_compile_program(g, p3d_source(k_vs3, "#define SUN 1\n", 0),
+                                                       p3d_source(k_fs3, "#define SUN 1\n#define ESR 1\n", 1)));
+    p3d_take(g, &g_p3_esr[3], eidos_gl_compile_program(g, p3d_source(k_vs3, "#define SUN 1\n", 0),
+                                                       p3d_source(k_fs3, "#define SUN 1\n#define OWN_DEPTH_ONLY 1\n#define ESR 1\n", 1)));
+    p3d_take(g, &g_p3_esr[5], eidos_gl_compile_program(g, p3d_source(k_vs3, "#define SUN 1\n", 0),
+                                                       p3d_source(k_fs3, "#define SUN 1\n#define SUNK 1\n#define ESR 1\n", 1)));
     if (g_p3[2].prog == 0 || g_sun.prog == 0) {
         return 0;
     }
@@ -3134,6 +3303,9 @@ int eidos_gl3d_init(EidosGl *g)
     p3d_take(g, &g_p3[0], eidos_gl_compile_program(g, k_vs3, k_fs3));
     p3d_take(g, &g_p3[1], eidos_gl_compile_program(g, k_vs3, p3d_source(k_fs3, "#define OWN_DEPTH_ONLY 1\n", 1)));
     p3d_take(g, &g_p3[4], eidos_gl_compile_program(g, k_vs3, p3d_source(k_fs3, "#define SUNK 1\n", 1)));
+    p3d_take(g, &g_p3_esr[0], eidos_gl_compile_program(g, k_vs3, p3d_source(k_fs3, "#define ESR 1\n", 1)));
+    p3d_take(g, &g_p3_esr[1], eidos_gl_compile_program(g, k_vs3, p3d_source(k_fs3, "#define OWN_DEPTH_ONLY 1\n#define ESR 1\n", 1)));
+    p3d_take(g, &g_p3_esr[4], eidos_gl_compile_program(g, k_vs3, p3d_source(k_fs3, "#define SUNK 1\n#define ESR 1\n", 1)));
     g_fx.prog = eidos_gl_compile_program(g, k_vsfx, k_fsfx);
     if (g_fx.prog != 0) {
         g_fx.texture = g->glGetUniformLocation(g_fx.prog, "u_texture");
@@ -3165,6 +3337,9 @@ int eidos_gl3d_init(EidosGl *g)
     }
     g->pedge = 0;
     g->pfog = 0;
+#if !defined(__vita__)
+    esr_set_evict_cb(NULL, NULL);
+#endif
     g->glGenFramebuffers(1, &g->fb[0].fbo);
     g->glGenFramebuffers(1, &g->fb[1].fbo);
     g->glGenFramebuffers(1, &g->fb[2].fbo);
@@ -3279,6 +3454,22 @@ int eidos_gl3d_init(EidosGl *g)
 #endif
 }
 
+#if !defined(__vita__)
+typedef struct EsrTexMeta {
+    EsrPack *pack;
+    u32 gen;
+    int shiny;
+} EsrTexMeta;
+static EsrTexMeta *g_esr_meta;
+static unsigned g_esr_meta_cap;
+static int g_esr_frame_on;
+static int g_esr_last_enabled = -1;
+static int g_esr_prog_synced;
+static int g_esr_frame_range, g_esr_frame_sun, g_esr_frame_wvert, g_esr_frame_backdrop;
+static float g_esr_frame_toon[96];
+static EsrLightUniforms g_esr_frame_light;
+#endif
+
 void eidos_gl3d_destroy(EidosGl *g)
 {
     unsigned i;
@@ -3325,8 +3516,12 @@ void eidos_gl3d_destroy(EidosGl *g)
             if (g_p3[k].prog != 0) {
                 g->glDeleteProgram(g_p3[k].prog);
             }
+            if (g_p3_esr[k].prog != 0) {
+                g->glDeleteProgram(g_p3_esr[k].prog);
+            }
         }
         memset(g_p3, 0, sizeof g_p3);
+        memset(g_p3_esr, 0, sizeof g_p3_esr);
         g->p3d = 0;
     }
     if (g->pedge != 0) {
@@ -3339,6 +3534,10 @@ void eidos_gl3d_destroy(EidosGl *g)
 #if !defined(__vita__)
     sun_free(g);
     sunk_effects_free(g);
+    esr_shutdown();
+    free(g_esr_meta);
+    g_esr_meta = NULL;
+    g_esr_meta_cap = 0;
 #endif
     g3d_hw_gpu_features(0u);
     for (i = 0; i < g->n_gtex; i++) {
@@ -3620,6 +3819,57 @@ static int msaa_target(EidosGl *g, GlFb *f, int w, int h)
     return 1;
 }
 
+/* ------------------------------------------------------------------ */
+/* MasterUnima V5 remastered sprite GL binding (plat_esr.h)            */
+/* ------------------------------------------------------------------ */
+#if !defined(__vita__)
+static void esr_gl_evict(EsrPack *p, void *ctx)
+{
+    EidosGl *g = (EidosGl *)ctx;
+    unsigned k;
+
+    (void)g;
+    if (p->gl_ready) {
+        if (p->gl_alb != 0) { GLuint t = (GLuint)p->gl_alb; glDeleteTextures(1, &t); }
+        if (p->gl_nrm != 0) { GLuint t = (GLuint)p->gl_nrm; glDeleteTextures(1, &t); }
+        if (p->gl_spill != 0) { GLuint t = (GLuint)p->gl_spill; glDeleteTextures(1, &t); }
+        p->gl_alb = p->gl_nrm = p->gl_spill = 0;
+        p->gl_ready = 0;
+    }
+    for (k = 0; k < g_esr_meta_cap; k++) {
+        if (g_esr_meta[k].pack == p) {
+            g_esr_meta[k].pack = NULL;
+            g_esr_meta[k].shiny = 0;
+        }
+    }
+}
+
+static GLuint esr_upload_tex(const u8 *rgba)
+{
+    GLuint t = 0;
+    glGenTextures(1, &t);
+    glBindTexture(GL_TEXTURE_2D, t);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)ESR_ATLAS_W,
+                 (GLsizei)ESR_ATLAS_H, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    return t;
+}
+
+static void esr_ensure_gl(EsrPack *p)
+{
+    if (p->gl_ready || !p->loaded || p->albedo == NULL || p->nrm_ao == NULL) {
+        return;
+    }
+    p->gl_alb = (unsigned)esr_upload_tex(p->albedo);
+    p->gl_nrm = (unsigned)esr_upload_tex(p->nrm_ao);
+    p->gl_spill = p->has_spill && p->spill != NULL ? (unsigned)esr_upload_tex(p->spill) : 0u;
+    p->gl_ready = 1;
+}
+#endif
+
 /* Render the snapshot at w x h into the framebuffer; the colour texture is
  * then eidos_gl_3d_texture(g).  Returns 0, or -1 if the GPU path cannot
  * draw this frame. */
@@ -3627,6 +3877,8 @@ static int msaa_target(EidosGl *g, GlFb *f, int w, int h)
  * sent again.  -1: not sent yet in this pass. */
 typedef struct RunSent {
     GLint mode, toon, a5, front, back, tex3, tw, th, wrap, id, cap;
+    GLint esr_on;       /* u_esr_on (-1: not sent) */
+    const EsrPack *esr_pack;
     GLint stencil;      /* the stencil function: 0 always, else the reference of "not equal" */
     float zo;           /* u_zover (-1: not sent) */
     float zref;
@@ -3639,6 +3891,8 @@ static void run_sent_reset(RunSent *st)
 {
     st->mode = st->toon = st->a5 = st->front = st->back = st->tex3 = st->tw = st->th = st->wrap = st->id = -1;
     st->cap = -1;
+    st->esr_on = -1;
+    st->esr_pack = NULL;
     st->stencil = -1;
     st->cmask = -1;
     st->zo = -1.0f;
@@ -3864,12 +4118,95 @@ static void sunk_cells(EidosGl *g, const unsigned char *cell)
     g->glUniform4fv(g_p3_on->u_deep, SUNK_CELLS / 16, v);
 }
 
+static void p3d_sync_shared(EidosGl *g, const G3dSnapshot *s, int is_esr)
+{
+    g->glUniform1i(g->u_range, g_esr_frame_range);
+    if (g_esr_frame_sun) {
+        g->glActiveTexture(GL_TEXTURE6);
+        glBindTexture(GL_TEXTURE_2D, g_sun.battle ? g_sun.near_.map : g_sun.map);
+        g->glUniform1i(g->u_sunmap, 6);
+        g->glUniform4fv(g->u_shade, 1, g_sun.frame.shade);
+        g->glUniform4fv(g->u_lit, 1, g_sun.frame.lit);
+        g->glUniform4fv(g->u_unit, 1, g_sun.frame.unit);
+        g->glUniform4fv(g->u_edge, 1, g_sun.frame.edge);
+        g->glUniform3fv(g->u_mapx, 1, g_sun.frame.map[0]);
+        g->glUniform3fv(g->u_mapz, 1, g_sun.frame.map[1]);
+        g->glUniform2f(g->u_faint, g_sun.frame.faint[0], g_sun.frame.faint[1]);
+        g->glUniform1f(g->u_painted, g_sun.frame.painted);
+    }
+    g->glUniform3fv(g->u_toontab, 32, g_esr_frame_toon);
+    g->glUniform1i(g->u_texture, 0);
+    if (g->u_cap >= 0 && g->wide_ok && g->wide_serial == s->cap_serial) {
+        g->glActiveTexture(GL_TEXTURE7);
+        glBindTexture(GL_TEXTURE_2D, g->wide_tex);
+        g->glUniform1i(g->u_captex, 7);
+        g->glUniform4fv(g->u_capmap, 1, g->wide_map);
+        g->glUniform1f(g->u_capsx, (GLfloat)s->cap_sx / 4096.0f);
+    }
+    g->glActiveTexture(GL_TEXTURE0);
+    g->glUniform1i(g->u_alpharef, (GLint)s->alpha_ref);
+    g->glUniform1i(g->u_highlight, (GLint)s->highlight);
+    g->glUniform1i(g->u_wbuf, g_esr_frame_wvert ? 0 : (GLint)s->wbuffer);
+    g->glUniform1i(g->u_pass, 0);
+    if (g_esr_frame_backdrop && g_p3_on->u_over >= 0) {
+        sunk_over(g);
+    }
+    if (is_esr && g->u_esr_on >= 0) {
+        g->glUniform1i(g->u_esr_alb, 3);
+        g->glUniform1i(g->u_esr_nrm, 4);
+        g->glUniform1i(g->u_esr_spill, 5);
+        g->glUniform1i(g->u_esr_on, 0);
+        g->glUniform3fv(g->u_esr_ldyn, 1, g_esr_frame_light.l_dyn);
+        g->glUniform3fv(g->u_esr_light, 1, g_esr_frame_light.light);
+        g->glUniform3fv(g->u_esr_shadow, 1, g_esr_frame_light.shadow);
+        g->glUniform3fv(g->u_esr_deep, 1, g_esr_frame_light.deep);
+        g->glUniform4f(g->u_esr_rim, g_esr_frame_light.rim[0], g_esr_frame_light.rim[1],
+                       g_esr_frame_light.rim[2], g_esr_frame_light.rim_str);
+        g->glUniform3fv(g->u_esr_key, 1, g_esr_frame_light.key);
+    }
+}
+
+static void p3d_switch_esr(EidosGl *g, const G3dSnapshot *s, int want_esr, RunSent *st)
+{
+    if (want_esr == g_p3_is_esr) {
+        return;
+    }
+    if (want_esr && g_p3_esr[g_p3_idx].prog == 0) {
+        return;
+    }
+    g_p3_is_esr = want_esr;
+    p3d_bind_prog(g, want_esr ? &g_p3_esr[g_p3_idx] : &g_p3[g_p3_idx]);
+    g->glUseProgram(g->p3d);
+    if (want_esr && !g_esr_prog_synced) {
+        p3d_sync_shared(g, s, 1);
+        g_esr_prog_synced = 1;
+    }
+    run_sent_reset(st);
+}
+
 static void draw_run(EidosGl *g, const G3dSnapshot *s, const GpuRun *d,
                      unsigned first, unsigned verts, int *prev_depth_eq,
                      int *prev_mask, s32 *bound_tex, RunSent *st)
 {
     GLint xid = (GLint)(0x40 | d->id);
     GLint uid = (GLint)(0x80 | (d->fog ? 0x40 : 0) | d->id);
+#if !defined(__vita__)
+    EsrPack *run_ep = NULL;
+    int run_e_mode = 0;
+
+    if (g_esr_frame_on && d->textured && (unsigned)d->slot < g_esr_meta_cap) {
+        const G3dSnapTex *t = &s->tex[d->slot];
+        int capon = t->cap && g->wide_ok && g->wide_serial == s->cap_serial;
+        if (!capon) {
+            EsrTexMeta *m = &g_esr_meta[d->slot];
+            if (m->pack != NULL && m->pack->loaded && m->pack->gl_ready && m->gen == m->pack->generation) {
+                run_ep = m->pack;
+                run_e_mode = m->shiny ? 2 : 1;
+            }
+        }
+    }
+    p3d_switch_esr(g, s, run_e_mode > 0, st);
+#endif
 
     if (d->deq != *prev_depth_eq) {
         glDepthFunc(d->deq ? GL_LEQUAL : GL_LESS);
@@ -3967,6 +4304,32 @@ static void draw_run(EidosGl *g, const G3dSnapshot *s, const GpuRun *d,
             if (capon) {
                 g->glUniform2f(g->u_capoff, (GLfloat)t->cap_x, (GLfloat)t->cap_y);
             }
+#if !defined(__vita__)
+            if (g->u_esr_on >= 0) {
+                if (st->esr_on != run_e_mode || st->esr_pack != run_ep) {
+                    g->glUniform1i(g->u_esr_on, run_e_mode);
+                    st->esr_on = run_e_mode;
+                    st->esr_pack = run_ep;
+                    if (run_e_mode > 0 && run_ep != NULL) {
+                        float bl_gain = run_ep->has_spill ? (run_ep->bloom_strength * ESR_DEFAULT_BLOOM_SCALE * g_esr_frame_light.bloom_mult) : 0.0f;
+                        g->glActiveTexture(GL_TEXTURE3);
+                        glBindTexture(GL_TEXTURE_2D, (GLuint)run_ep->gl_alb);
+                        g->glActiveTexture(GL_TEXTURE4);
+                        glBindTexture(GL_TEXTURE_2D, (GLuint)run_ep->gl_nrm);
+                        if (bl_gain > 0.001f && run_ep->gl_spill != 0u) {
+                            g->glActiveTexture(GL_TEXTURE5);
+                            glBindTexture(GL_TEXTURE_2D, (GLuint)run_ep->gl_spill);
+                        }
+                        g->glActiveTexture(GL_TEXTURE0);
+                        g->glUniform3fv(g->u_esr_lcal, 1, run_ep->l_cal);
+                        g->glUniform4f(g->u_esr_params, g_esr_frame_light.w_match,
+                                       g_esr_frame_light.ao_weight,
+                                       g_esr_frame_light.dir_light_str,
+                                       bl_gain);
+                    }
+                }
+            }
+#endif
         }
         /* (the Vita's shader takes the two as floats, plat_gl3d_es2.h) */
         if (st->tw != tw || st->th != th) {
@@ -3991,6 +4354,13 @@ static void draw_run(EidosGl *g, const G3dSnapshot *s, const GpuRun *d,
     } else {
         RUN_UNIFORM(tex3, g->u_tex3, 0);
         RUN_UNIFORM(cap, g->u_cap, 0);
+#if !defined(__vita__)
+        if (g->u_esr_on >= 0 && st->esr_on != 0) {
+            g->glUniform1i(g->u_esr_on, 0);
+            st->esr_on = 0;
+            st->esr_pack = NULL;
+        }
+#endif
     }
 #if defined(__vita__)
     (void)uid;              /* no polygon ID target */
@@ -4447,9 +4817,25 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
                 return -1;
             }
             g->gtex_key = k;
+#if !defined(__vita__)
+            {
+                EsrTexMeta *em = (EsrTexMeta *)realloc(g_esr_meta, (size_t)c * sizeof(*em));
+                if (em == NULL) {
+                    return -1;
+                }
+                memset(em + g_esr_meta_cap, 0, (size_t)(c - g_esr_meta_cap) * sizeof(*em));
+                g_esr_meta = em;
+                g_esr_meta_cap = c;
+            }
+#endif
             g->cap_gtex = c;
         }
         g->gtex_key[g->n_gtex] = 0;
+#if !defined(__vita__)
+        g_esr_meta[g->n_gtex].pack = NULL;
+        g_esr_meta[g->n_gtex].gen = 0;
+        g_esr_meta[g->n_gtex].shiny = 0;
+#endif
         glGenTextures(1, &g->gtex[g->n_gtex]);
         glBindTexture(GL_TEXTURE_2D, g->gtex[g->n_gtex]);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
@@ -4469,6 +4855,31 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
      * (the window's size and the DS size), and most textures stay from one
      * frame to the next.  Re-specifying a texture the GPU is still drawing
      * from can make the driver wait for that draw. */
+#if !defined(__vita__)
+    {
+        const int esr_en = eidos_settings_get(EIDOS_OPT_REMASTER_SPRITES) != 0;
+        if (esr_en && g_esr_last_enabled == 0) {
+            /* Re-run ESR hash lookup for already-uploaded 256x128 textures without re-uploading vanilla pixels */
+            for (i = 0; i < s->n_tex && i < g_esr_meta_cap; i++) {
+                if (g_esr_meta[i].pack == NULL && s->tex[i].w == ESR_ATLAS_W && s->tex[i].h == ESR_ATLAS_H
+                    && s->tex[i].rgba != NULL && !s->tex[i].cap) {
+                    int shiny = 0;
+                    EsrPack *ep;
+                    esr_set_evict_cb(esr_gl_evict, g);
+                    ep = esr_lookup(esr_hash_alpha_256x128(s->tex[i].rgba), s->tex[i].rgba, &shiny);
+                    if (ep != NULL) {
+                        esr_ensure_gl(ep);
+                        g_esr_meta[i].pack = ep;
+                        g_esr_meta[i].gen = ep->generation;
+                        g_esr_meta[i].shiny = shiny;
+                    }
+                }
+            }
+        }
+        g_esr_last_enabled = esr_en;
+        g_esr_frame_on = esr_en;
+    }
+#endif
     if (!g->tex_serial_valid || g->tex_serial != s->serial) {
         for (i = 0; i < s->n_tex; i++) {
             unsigned at;
@@ -4482,6 +4893,13 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
                 g->gtex_key[i] = g->gtex_key[at];
                 g->gtex[at] = name;
                 g->gtex_key[at] = key;
+#if !defined(__vita__)
+                {
+                    EsrTexMeta tmp = g_esr_meta[i];
+                    g_esr_meta[i] = g_esr_meta[at];
+                    g_esr_meta[at] = tmp;
+                }
+#endif
             }
         }
         for (i = 0; i < s->n_tex; i++) {
@@ -4501,6 +4919,23 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)s->tex[i].w,
                          (GLsizei)s->tex[i].h, 0, GL_RGBA, GL_UNSIGNED_BYTE,
                          s->tex[i].rgba);
+            g_esr_meta[i].pack = NULL;
+            g_esr_meta[i].gen = 0;
+            g_esr_meta[i].shiny = 0;
+            if (g_esr_frame_on && s->tex[i].w == ESR_ATLAS_W && s->tex[i].h == ESR_ATLAS_H
+                && s->tex[i].rgba != NULL && !s->tex[i].cap) {
+                int shiny = 0;
+                EsrPack *ep;
+                esr_set_evict_cb(esr_gl_evict, g);
+                ep = esr_lookup(esr_hash_alpha_256x128(s->tex[i].rgba), s->tex[i].rgba, &shiny);
+                if (ep != NULL) {
+                    esr_ensure_gl(ep);
+                    glBindTexture(GL_TEXTURE_2D, g->gtex[i]);
+                    g_esr_meta[i].pack = ep;
+                    g_esr_meta[i].gen = ep->generation;
+                    g_esr_meta[i].shiny = shiny;
+                }
+            }
 #endif
         }
         g->tex_serial = s->serial;
@@ -4750,25 +5185,28 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
         p3d_use(g, gpu_own_depth(s, backdrop), sun, backdrop && sunk_frame()->n_line > 0);
         g->glUseProgram(g->p3d);
 #if !defined(__vita__)
-        g->glUniform1i(g->u_range, range);
-        if (sun) {
-            g->glActiveTexture(GL_TEXTURE6);
-            glBindTexture(GL_TEXTURE_2D, g_sun.battle ? g_sun.near_.map : g_sun.map);
-            g->glUniform1i(g->u_sunmap, 6);
-            g->glUniform4fv(g->u_shade, 1, g_sun.frame.shade);
-            g->glUniform4fv(g->u_lit, 1, g_sun.frame.lit);
-            g->glUniform4fv(g->u_unit, 1, g_sun.frame.unit);
-            g->glUniform4fv(g->u_edge, 1, g_sun.frame.edge);
-            g->glUniform3fv(g->u_mapx, 1, g_sun.frame.map[0]);
-            g->glUniform3fv(g->u_mapz, 1, g_sun.frame.map[1]);
-            g->glUniform2f(g->u_faint, g_sun.frame.faint[0], g_sun.frame.faint[1]);
-            g->glUniform1f(g->u_painted, g_sun.frame.painted);
+        g_esr_prog_synced = 0;
+        g_esr_frame_range = range;
+        g_esr_frame_sun = sun;
+        g_esr_frame_wvert = wvert;
+        g_esr_frame_backdrop = backdrop;
+        for (i = 0; i < 96u; i++) {
+            g_esr_frame_toon[i] = (float)s->toon[i];
         }
-#endif
+        if (g_esr_frame_on) {
+            int pid = esr_resolve_preset(eidos_settings_get(EIDOS_OPT_REMASTER_LIGHT), &s->sun);
+            esr_preset_params(pid, &g_esr_frame_light);
+        }
+        p3d_sync_shared(g, s, 0);
         glEnable(GL_DEPTH_TEST);
-        /* The stencil holds 0x40 | the polygon ID of the translucent pixel
-         * last drawn (0: none, or an opaque pixel since): the hardware does
-         * not draw a translucent pixel over one of the same ID. */
+        glEnable(GL_STENCIL_TEST);
+        glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+        glEnable(GL_BLEND);
+        g->glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE,
+                               GL_ONE_MINUS_SRC_ALPHA);
+#else
+        g->glUniform1i(g->u_range, range);
+        glEnable(GL_DEPTH_TEST);
         glEnable(GL_STENCIL_TEST);
         glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
         glEnable(GL_BLEND);
@@ -4792,10 +5230,8 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
         GL_SWITCH(g, g->u_alpharef, s->alpha_ref);
         GL_SWITCH(g, g->u_highlight, s->highlight);
         GL_SWITCH(g, g->u_wbuf, wvert ? 0 : s->wbuffer);
-        /* (said, not left to its start value: 0 in OpenGL, but whatever the
-         * uniform buffer held on the Vita, where every pixel was discarded) */
         GL_SWITCH(g, g->u_pass, 0);
-
+#endif
         {
             GpuRuns runs;
             RunSent sent;

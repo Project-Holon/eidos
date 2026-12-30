@@ -37,11 +37,11 @@
 
 #include "host.h"
 
-#if defined(__aarch64__) && (defined(__ANDROID__) || (defined(__APPLE__) && TARGET_OS_IPHONE) \
-                             || defined(__SWITCH__))
+#if defined(__aarch64__) && (defined(__ANDROID__) || defined(__linux__) \
+                             || defined(__APPLE__) || defined(__SWITCH__))
 #define HOST_FIBER_ASM 1
 #endif
-#if defined(__PS4__)
+#if defined(__x86_64__) && (defined(__linux__) || defined(__PS4__))
 #define HOST_FIBER_ASM 1
 #endif
 
@@ -60,9 +60,11 @@
 typedef void *NativeFiber;
 #elif defined(HOST_FIBER_ASM)
 #include <time.h>
+#include <unistd.h>
 typedef struct { void *sp; void *stack; } *NativeFiber;
 #else
 #include <time.h>
+#include <unistd.h>
 #include <ucontext.h>
 typedef struct { ucontext_t uc; void *stack; } *NativeFiber;
 #if defined(__APPLE__)
@@ -133,7 +135,7 @@ static void native_free(NativeFiber f) { DeleteFiber(f); }
 void host_ctx_swap(void **save, void *load);
 void host_ctx_entry(void);
 
-#if defined(__PS4__)
+#if defined(__x86_64__)
 __asm__(".text\n"
         ".p2align 4\n"
         ".globl host_ctx_swap\n"
@@ -256,7 +258,7 @@ static NativeFiber native_create(int id)
     }
     frame = (void **)((((uintptr_t)f->stack + NATIVE_STACK) & ~(uintptr_t)15) - 160u);
     memset(frame, 0, 160);
-#if defined(__PS4__)
+#if defined(__x86_64__)
     /* 160 bytes under the stack's top; the swap's return leaves the pointer
      * at a multiple of 16, as before a call. */
     ((uint32_t *)frame)[0] = 0x1F80u;           /* mxcsr */
@@ -541,6 +543,12 @@ u32 w2c_eidos_cpu_count(struct w2c_eidos *e)
 
         GetSystemInfo(&si);
         return si.dwNumberOfProcessors > 0 ? si.dwNumberOfProcessors : 1u;
+    }
+#elif defined(_SC_NPROCESSORS_ONLN)
+    {
+        long n = sysconf(_SC_NPROCESSORS_ONLN);
+
+        return n > 0 ? (u32)n : 1u;
     }
 #else
     return 1u;

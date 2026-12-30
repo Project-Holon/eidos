@@ -643,17 +643,25 @@ int eidos_gl2d_compose(EidosGl *g, const G2dGpuFrame *f, unsigned char *readback
             glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
             g->glActiveTexture(GL_TEXTURE7);
             glBindTexture(GL_TEXTURE_2D, g->behind_tex);
-            glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 0, 0, 256, 192, 0);
+            if (g->behind_w != 256 || g->behind_h != 192) {
+                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 256, 192, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+                g->behind_w = 256;
+                g->behind_h = 192;
+            }
+            glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, 256, 192);
             g->glActiveTexture(GL_TEXTURE0);
-            g->behind_w = 256;
-            g->behind_h = 192;
             g->has_zero = 0;
             if ((f->blend.second & 1u) != 0u) {
                 g->glUniform1i(s->u_g3m, 4);
                 glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
                 g->glActiveTexture(GL_TEXTURE7);
                 glBindTexture(GL_TEXTURE_2D, g->zero_tex);
-                glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 0, 0, 256, 192, 0);
+                if (g->zero_w != 256 || g->zero_h != 192) {
+                    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 256, 192, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+                    g->zero_w = 256;
+                    g->zero_h = 192;
+                }
+                glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, 256, 192);
                 g->glActiveTexture(GL_TEXTURE0);
                 g->has_zero = 1;
             }
