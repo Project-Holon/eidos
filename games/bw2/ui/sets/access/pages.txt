@@ -49,3 +49,7 @@ engine/access/port_wizard.c
 engine/access/season.c
 engine/access/speech.c
 engine/access/words.c
+# the headers with offsets of the game
+engine/access/offsets.h
+engine/access/battle_acc.h
+engine/access/menus_parts.h
