@@ -13,6 +13,7 @@
 /* The native renderer (plat_sdlgpu.c): not built, OpenGL draws. */
 EidosGpu *eidos_gpu_create_sdl(SDL_Window *window, const char *driver) { (void)window; (void)driver; return NULL; }
 const char *eidos_gpu_sdl_driver(const EidosGpu *g) { (void)g; return ""; }
+void eidos_gpu_sdl_message(SDL_Window *window, const char *text) { (void)window; (void)text; }
 
 /* The mods' panel beside the screens: none. */
 u32 bw_mod_panel_shown_used(void) { return 0; }
