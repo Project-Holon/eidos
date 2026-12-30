@@ -23,6 +23,8 @@ typedef struct UiNameKey {
  * UI_NAME_SPACE: there the cursor is never on it. */
 enum { UI_NAME_BACK, UI_NAME_SHIFT, UI_NAME_SPACE, UI_NAME_DELETE, UI_NAME_OK, UI_NAME_BUTTONS };
 
+#define UI_NAME_READY 3         /* names that are ready to be taken: a text to the people one passes by */
+
 typedef struct UiNamePage {
     UiPageIn in;
     UiPageTop top;              /* title: "NICKNAME", "YOUR NAME"              */
@@ -48,6 +50,8 @@ typedef struct UiNamePage {
     u32 cur_age;
     int hot;                    /* the key under the pointer, or -1            */
     UiPageButton button[UI_NAME_BUTTONS];
+    int n_ready;                /* how many ready names there are: 0 on most   */
+    UiPageButton ready[UI_NAME_READY];  /* their words; off: empty; lit: the pointer is on it */
     int shift;                  /* Shift is on                                 */
     int done;                   /* the name is taken: no keys, `question` is the game's last message, A goes on */
     UiPageHints hints;

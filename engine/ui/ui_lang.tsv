@@ -1071,15 +1071,49 @@ Pokémon %s is not installed. Select your Pokémon %s ROM (.nds).	Pokémon %s n'
 Left %u	Reste %u	Frei: %u	Restano %u	Quedan %u
 Choose the shadows	Choisissez les ombres	Wähle die Schatten	Scegli le ombre	Elige las sombras
 You can change this later in Settings, under Display.	Modifiable plus tard dans Réglages, sous Affichage.	Später in Einstellungen unter Anzeige änderbar.	Puoi cambiarlo più tardi in Impostazioni, sotto Schermo.	Puedes cambiarlo más tarde en Ajustes, en Pantalla.
+# Words the pages of Black 2 and White 2 draw, and words that are both drawn and said.
+ by fishing	 en pêchant	 beim Angeln	 pescando	 pescando
+ in grass or caves	 dans l'herbe ou les grottes	 im Gras oder in Höhlen	 nell'erba o nelle grotte	 en la hierba o en cuevas
+ on water	 sur l'eau	 auf dem Wasser	 sull'acqua	 en el agua
+%d place	%d lieu	%d Ort	%d luogo	%d lugar
+%d places	%d lieux	%d Orte	%d luoghi	%d lugares
+%s, %d of %d found	%s, %d sur %d trouvés	%s, %d von %d gefunden	%s, %d di %d trovati	%s, %d de %d encontrados
+%s, in reach	%s, accessible	%s, erreichbar	%s, raggiungibile	%s, al alcance
+%s, not in reach yet	%s, pas encore accessible	%s, noch nicht erreichbar	%s, non ancora raggiungibile	%s, aún no al alcance
+Bag	Sac	Beutel	Borsa	Mochila
+Next Pokémon	Pokémon suivant	Nächstes Pokémon	Pokémon successivo	Pokémon siguiente
+On land	Sur la terre ferme	An Land	Sulla terraferma	En tierra
+Symbols	Symboles	Symbole	Simboli	Símbolos
+Tall grass	Hautes herbes	Hohes Gras	Erba alta	Hierba alta
+You can customize them to your liking.	Personnalise-le comme tu veux.	Gestalte ihn ganz nach Wunsch.	Personalizzalo come preferisci.	Crea un diseño que te guste.
+One dark frame must stay.	Un cercle éteint doit rester.	Ein dunkler Ring muss bleiben.	Deve restare una cornice spenta.	Debe quedar una celda apagada.
+Draw	Tracer	Zeichnen	Traccia	Trazar
+Tool	Outil	Werkzeug	Strumento	Útil
+Animate	Animer	Animieren	Anima	Animar
+Sign	Signer	Unterschreiben	Firma	Firmar
+Physical	Physique	Physisch	Fisico	Físico
+Special	Spéciale	Spezial	Speciale	Especial
+Status move	Statut	Status	Di stato	Estado
+EV	EV	EV	EV	EV
+IV	IV	IV	IV	IV
+Ball	Ball	Ball	Ball	Ball
+IMPORT	IMPORTER	IMPORTIEREN	IMPORTA	IMPORTAR
+EXPORT	EXPORTER	EXPORTIEREN	ESPORTA	EXPORTAR
+Lv.%d	N.%d	Lv.%d	Lv.%d	Nv.%d
+NEXT LV	N. SUIVANT	NÄCHSTER LV	LV. SUCC.	SIG. NIVEL
+%d Pokémon	%d Pokémon	%d Pokémon	%d Pokémon	%d Pokémon
+Box %d/%d	Boîte %d/%d	Box %d/%d	Box %d/%d	Caja %d/%d
+Price	Prix	Preis	Prezzo	Precio
+No.	N°	Nr.	N.	N.º
+No.%03d	N°%03d	Nr.%03d	N.%03d	N.º%03d
+PWR %d	PUI %d	STÄ %d	POT %d	POT %d
+BATTLE BOX	BOÎTE DE COMBAT	KAMPFBOX	BOX LOTTA	CAJA DE COMBATE
 # [spoken] From here on: words only the speech says (engine/access/,
 # docs/accessibility.md): names of things on the map, conditions, places in a
 # list, help.  With speech off ui_tr does not know them, so a label that is
 # drawn in English and happens to be one of them stays as it was.  Translated
 # by machine: a native reader's corrections are welcome.
- by fishing	 en pêchant	 beim Angeln	 pescando	 pescando
- in grass or caves	 dans l'herbe ou les grottes	 im Gras oder in Höhlen	 nell'erba o nelle grotte	 en la hierba o en cuevas
  On a mod, %s and %s: earlier or later in the load order.	 Sur un mod, %s et %s: plus tôt ou plus tard dans l'ordre de chargement.	 Auf einer Mod, %s und %s: früher oder später in der Ladereihenfolge.	 Su una mod, %s e %s: prima o dopo nell'ordine di caricamento.	 En un mod, %s y %s: antes o después en el orden de carga.
- on water	 sur l'eau	 auf dem Wasser	 sull'acqua	 en el agua
  or %s	 ou %s	 oder %s	 o %s	 o %s
 %d characters typed	%d caractères saisis	%d Zeichen eingegeben	%d caratteri inseriti	%d caracteres escritos
 %d feet %d inches	%d pieds %d pouces	%d Fuß %d Zoll	%d piedi %d pollici	%d pies %d pulgadas
@@ -1095,8 +1129,6 @@ You can change this later in Settings, under Display.	Modifiable plus tard dans 
 %d of %d PP	%d PP sur %d	%d von %d AP	%d PP su %d	%d PP de %d
 %d of 30 Pokemon	%d Pokémon sur 30	%d von 30 Pokémon	%d Pokémon su 30	%d Pokémon de 30
 %d of 8 badges	%d badges sur 8	%d von 8 Orden	%d medaglie su 8	%d medallas de 8
-%d place	%d lieu	%d Ort	%d luogo	%d lugar
-%d places	%d lieux	%d Orte	%d luoghi	%d lugares
 %d PP	%d PP	%d AP	%d PP	%d PP
 %d to %d	de %d à %d	%d bis %d	da %d a %d	de %d a %d
 %d typed	%d saisis	%d eingegeben	%d inseriti	%d escritos
@@ -1122,11 +1154,8 @@ You can change this later in Settings, under Display.	Modifiable plus tard dans 
 %s pocket	poche %s	Tasche %s	tasca %s	bolsillo %s
 %s tab	onglet %s	Reiter %s	scheda %s	pestaña %s
 %s type	type %s	Typ %s	tipo %s	tipo %s
-%s, %d of %d found	%s, %d sur %d trouvés	%s, %d von %d gefunden	%s, %d di %d trovati	%s, %d de %d encontrados
 %s, %s, %d of %d PP	%s, %s, %d PP sur %d	%s, %s, %d von %d AP	%s, %s, %d PP su %d	%s, %s, %d PP de %d
-%s, in reach	%s, accessible	%s, erreichbar	%s, raggiungibile	%s, al alcance
 %s, inside	%s, intérieur	%s, innen	%s, interno	%s, interior
-%s, not in reach yet	%s, pas encore accessible	%s, noch nicht erreichbar	%s, non ancora raggiungibile	%s, aún no al alcance
 %s, outside	%s, extérieur	%s, außen	%s, esterno	%s, exterior
 %s, then %s	%s, puis %s	%s, dann %s	%s, poi %s	%s y luego %s
 A bite!	Ça mord !	Ein Biss!	Ha abboccato!	¡Ha picado!
@@ -1158,7 +1187,6 @@ Back to the title screen? Unsaved progress is lost. Do that again for yes.	Retou
 backquote	accent grave	Gravis	accento grave	acento grave
 backslash	barre oblique inverse	Rückstrich	barra rovesciata	barra invertida
 badly poisoned	gravement empoisonné	schwer vergiftet	iperavvelenato	gravemente envenenado
-Bag	Sac	Beutel	Borsa	Mochila
 baker	boulanger	Bäcker	fornaio	panadero
 ball %d of 3	Ball %d sur 3	Ball %d von 3	Ball %d di 3	Ball %d de 3
 banner	bannière	Banner	striscione	estandarte
@@ -1378,7 +1406,6 @@ News board. N reads it.	Panneau d'informations. N le lit.	Anzeigetafel. N liest 
 News board: %s.	Panneau d'informations: %s.	Nachrichtentafel: %s.	Tabellone delle notizie: %s.	Panel de noticias: %s.
 Next box	Boîte suivante	Nächste Box	Box successivo	Caja siguiente
 Next page	Page suivante	Nächste Seite	Pagina successiva	Página siguiente
-Next Pokémon	Pokémon suivant	Nächstes Pokémon	Pokémon successivo	Pokémon siguiente
 no arms and no legs	ni bras ni jambes	weder Arme noch Beine	né braccia né gambe	sin brazos ni piernas
 no badges	aucun badge	keine Orden	nessuna medaglia	sin medallas
 No directions in this place	Pas de guidage dans ce lieu	Keine Wegbeschreibung an diesem Ort	Nessuna indicazione in questo luogo	Sin indicaciones en este lugar
@@ -1410,7 +1437,6 @@ old man	vieil homme	alter Mann	anziano	anciano
 old woman	vieille dame	alte Frau	anziana	anciana
 on	activé	an	attivato	activado
 On ice	Sur la glace	Auf Eis	Sul ghiaccio	Sobre hielo
-On land	Sur la terre ferme	An Land	Sulla terraferma	En tierra
 on the gamepad hold %s and press %s	à la manette, maintenez %s et appuyez sur %s	auf dem Gamepad %s halten und %s drücken	sul gamepad tieni premuto %s e premi %s	en el mando mantén %s y pulsa %s
 On the gamepad, hold %s and press %s for its commands.	À la manette, maintenez %s et appuyez sur %s pour ses commandes.	Auf dem Gamepad %s halten und %s drücken für seine Befehle.	Sul gamepad, tieni premuto %s e premi %s per i suoi comandi.	En el mando, mantén %s y pulsa %s para sus comandos.
 On the map: J and L, previous and next thing. Shift J and Shift L, the kind of thing. K, directions to it, K again to stop. Shift K, walk there, any key stops it. P, where you are.	Sur la carte: J et L, élément précédent et suivant. Maj J et Maj L, le genre d'élément. K, le chemin pour y aller, encore K pour arrêter. Maj K, y marcher, une touche quelconque arrête. P, où vous êtes.	Auf der Karte: J und L, voriges und nächstes Ding. Umschalt J und Umschalt L, die Art. K, der Weg dorthin, noch einmal K zum Beenden. Umschalt K, dorthin laufen, jede Taste hält an. P, wo du bist.	Sulla mappa: J e L, elemento precedente e successivo. Maiusc J e Maiusc L, il tipo. K, la strada per arrivarci, di nuovo K per smettere. Maiusc K, vai lì a piedi, un tasto qualsiasi ferma. P, dove sei.	En el mapa: J y L, elemento anterior y siguiente. Mayús J y Mayús L, el tipo. K, el camino hasta él, otra vez K para parar. Mayús K, caminar hasta allí, cualquier tecla lo para. P, dónde estás.
@@ -1541,11 +1567,9 @@ sun	soleil	Sonne	sole	sol
 swimmer	nageur	Schwimmer	nuotatore	nadador
 switch with %s	échanger avec %s	mit %s tauschen	scambia con %s	cambiar por %s
 Switched	Échangés	Getauscht	Scambiati	Intercambiados
-Symbols	Symboles	Symbole	Simboli	Símbolos
 T: the last line again. Period and Comma: what the screen shows, a line at a time. F7: command keys on or off.	T: la dernière phrase encore une fois. Point et virgule: ce que montre l'écran, ligne par ligne. F7: activer ou désactiver les touches de commande.	T: die letzte Zeile noch einmal. Punkt und Komma: was der Bildschirm zeigt, Zeile für Zeile. F7: Befehlstasten an oder aus.	T: di nuovo l'ultima riga. Punto e virgola: ciò che mostra lo schermo, una riga alla volta. F7: attiva o disattiva i tasti di comando.	T: la última línea otra vez. Punto y coma: lo que muestra la pantalla, línea a línea. F7: activar o desactivar las teclas de comando.
 Speech off. Turn it on again on this row, or in the launcher.	Synthèse vocale désactivée. Réactivez-la sur cette ligne ou dans le lanceur.	Sprachausgabe aus. In dieser Zeile oder im Launcher schaltest du sie wieder ein.	Sintesi vocale disattivata. Riattivala in questa riga o nel launcher.	Voz desactivada. Actívala de nuevo en esta línea o en el lanzador.
 taken	pris	belegt	occupato	ocupado
-Tall grass	Hautes herbes	Hohes Gras	Erba alta	Hierba alta
 tall grass	hautes herbes	hohes Gras	erba alta	hierba alta
 television	télévision	Fernseher	televisore	televisión
 tentacles	des tentacules	Tentakel	tentacoli	tentáculos
@@ -1905,13 +1929,4 @@ It is dark	Il fait sombre	Es ist dunkel	È buio	Está oscuro
 Filter on	Filtre actif	Filter an	Filtro attivo	Filtro activado
 Filter off	Filtre inactif	Filter aus	Filtro disattivato	Filtro desactivado
 not in the filter	pas dans le filtre	nicht im Filter	non nel filtro	fuera del filtro
-You can customize them to your liking.	Personnalise-le comme tu veux.	Gestalte ihn ganz nach Wunsch.	Personalizzalo come preferisci.	Crea un diseño que te guste.
-One dark frame must stay.	Un cercle éteint doit rester.	Ein dunkler Ring muss bleiben.	Deve restare una cornice spenta.	Debe quedar una celda apagada.
 plain	sans couleur	farblos	senza colore	sin color
-Draw	Tracer	Zeichnen	Traccia	Trazar
-Tool	Outil	Werkzeug	Strumento	Útil
-Animate	Animer	Animieren	Anima	Animar
-Sign	Signer	Unterschreiben	Firma	Firmar
-Physical	Physique	Physisch	Fisico	Físico
-Special	Spéciale	Spezial	Speciale	Especial
-Status move	Statut	Status	Di stato	Estado

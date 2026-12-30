@@ -195,7 +195,7 @@ static void draw_who(const Page *p, int facts)
     if (q->species == 0) {
         return;
     }
-    snprintf(t, sizeof t, "No.%03d", q->number);
+    snprintf(t, sizeof t, ui_trf("No.%03d"), q->number);
     ac_text(c, p->left, 36.0f, t, YELLOW, p->light, UI_FONT_LARGE, 3);
     ac_text(c, p->left, size == 6 ? 48.0f : 52.0f, name, AC_WHITE, p->light, UI_FONT_LARGE, size);
     if (!facts || q->state == 0) {

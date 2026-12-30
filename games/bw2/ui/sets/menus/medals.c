@@ -674,18 +674,18 @@ static void medals_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     snprintf(favorite, sizeof favorite, "%s", medal_line(BANK_RALLY, 2));
     m->favorite_label = favorite;
     if (state == ST_MANUAL || state == ST_FAVORITE) {
-        ui_page_hint(&m->hints, "A", "Next");
+        ui_page_hint(&m->hints, "A", ui_tr("Next"));
     } else if (g_menu) {
-        ui_page_hint(&m->hints, "A", "Choose");
-        ui_page_hint(&m->hints, "Up Down", "Move");
-        ui_page_hint(&m->hints, "B", "Back");
+        ui_page_hint(&m->hints, "A", ui_tr("Choose"));
+        ui_page_hint(&m->hints, "Up Down", ui_tr("Move"));
+        ui_page_hint(&m->hints, "B", ui_tr("Back"));
     } else {
         if (g_list_n > 0) {
-            ui_page_hint(&m->hints, "A", "Favorite");
+            ui_page_hint(&m->hints, "A", ui_tr("Favorite"));
         }
-        ui_page_hint(&m->hints, "START", "Display");
-        ui_page_hint(&m->hints, "B", "Back");
-        ui_page_hint(&m->hints, "X", "Close");
+        ui_page_hint(&m->hints, "START", ui_tr("Display"));
+        ui_page_hint(&m->hints, "B", ui_tr("Back"));
+        ui_page_hint(&m->hints, "X", ui_tr("Close"));
     }
     m->hints.right = "";
     m->hints.right_button = 0;

@@ -328,26 +328,33 @@ int bw_setup_remember(const char *extract_dir, const char *rom)
 /* The two games                                                       */
 /* ------------------------------------------------------------------ */
 
+/* `name` is `title`, with small letters or capitals and with or without the blank: "black 2", "Black2" */
+static int same_title(const char *name, const char *title)
+{
+    for (;; name++, title++) {
+        while (*name == ' ') {
+            name++;
+        }
+        while (*title == ' ') {
+            title++;
+        }
+        if ((*name | (*name >= 'A' && *name <= 'Z' ? 0x20 : 0)) != (*title | (*title >= 'A' && *title <= 'Z' ? 0x20 : 0))) {
+            return 0;
+        }
+        if (*name == '\0') {
+            return 1;
+        }
+    }
+}
+
 BwGame bw_setup_game_named(const char *name)
 {
-    static const char *const names[2] = { "black", "white" };
-    int g, i;
+    /* the words of the settings file for the pair's first and second game, whatever the pair is */
+    static const char *const words[2] = { "black", "white" };
+    int g;
 
-    if (name == NULL) {
-        return BW_GAME_UNKNOWN;
-    }
-    for (g = 0; g < 2; g++) {
-        for (i = 0; names[g][i] != '\0'; i++) {
-            char ch = name[i];
-
-            if (ch >= 'A' && ch <= 'Z') {
-                ch = (char)(ch - 'A' + 'a');
-            }
-            if (ch != names[g][i]) {
-                break;
-            }
-        }
-        if (names[g][i] == '\0' && name[i] == '\0') {
+    for (g = 0; name != NULL && g < 2; g++) {
+        if (same_title(name, words[g]) || same_title(name, bw_family.title[g])) {
             return g == 0 ? BW_GAME_BLACK : BW_GAME_WHITE;
         }
     }
@@ -753,17 +760,22 @@ int bw_setup_parse_arg(BwSetupRequest *req, int argc, char **argv, int *i)
 
 const char *bw_setup_usage(void)
 {
-    return "  --data-root PATH   the game data (an extraction folder, or its data\n"
+    static char text[1024];
+    const int both = bw_family.plays[0] && bw_family.plays[1];
+
+    snprintf(text, sizeof text,
+           "  --data-root PATH   the game data (an extraction folder, or its data\n"
            "                     folder); default: the saved one, else the\n"
            "                     platform's (see docs/installer.md)\n"
-           "  --game NAME        the game to start: black or white; without it the\n"
-           "                     one played last\n"
+           "  --game NAME        the game to start: %s%s\n"
            "  --rom PATH         (or --rom=PATH) make the game data from this ROM,\n"
            "                     no window; each game has its own data, neither\n"
            "                     replaces the other\n"
            "  --no-window        never open the setup window; say what is missing\n"
            "  --reset-data       delete the game data eidos made, then exit\n"
-           "  --move-data PATH   move the game data to PATH, then exit\n";
+           "  --move-data PATH   move the game data to PATH, then exit\n",
+           bw_family.wanted, both ? "; without it the\n                     one played last" : ", the only one of this program");
+    return text;
 }
 
 int bw_setup_resolve(const BwSetupRequest *req, BwSetupResolved *out)
