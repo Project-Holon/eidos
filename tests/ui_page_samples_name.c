@@ -10,7 +10,7 @@
 #include "ui_page_samples.h"
 
 /* own: what is named, and what the cursor is on */
-enum { TEPIG, PLAYER, GIRL, BOX, RIVAL, LOWER, OTHERS, QWERTY, SHIFTED, PORT, FULL, DONE, NOTHING, ON_TAB, ON_BUTTON, ON_EMPTY, REFUSED, WIDE, GERMAN };
+enum { TEPIG, PLAYER, GIRL, BOX, RIVAL, LOWER, OTHERS, QWERTY, SHIFTED, PORT, FULL, DONE, NOTHING, ON_TAB, ON_BUTTON, ON_EMPTY, REFUSED, WIDE, GERMAN, READY, READY_QWERTY };
 
 static UiNamePage g_m;
 
@@ -69,6 +69,7 @@ int sample_name(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cu
     static const char *const tab[2][4] = { { "UPPER", "lower", "Others", "qwerty" }, { "GROSS", "klein", "Sonstige", "qwerty" } };
     static const char *const button[2][UI_NAME_BUTTONS] = { { "BACK", "Shift", "SPACE", "DELETE", "OK" }, { "ZUR\xC3\x9C" "CK", "Umschalt", "LEERZEICHEN", "L\xC3\x96SCHEN", "OK" } };
     static const char *const key[5] = { "A", "B", "START", "SELECT", "Arrows" }, *const what[5] = { "Type", "Delete", "OK", "Page", "Move" };
+    static const char *const ready[UI_NAME_READY] = { "Hello!", "Thanks!", "MWMWMWMW" };
     UiNamePage *m = &g_m;
     int i, n = 0;
 
@@ -78,6 +79,9 @@ int sample_name(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cu
     memset(m, 0, sizeof *m);
     m->in = *in;
     m->top.title = own == TEPIG || own >= LOWER ? "NICKNAME" : own == BOX ? "BOX NAME" : own == RIVAL ? "NAME" : "YOUR NAME";
+    m->top.clock = "20:55";
+    m->top.colon = 1;
+    m->top.right = "";
     m->mon.name = "";
     m->mon.gender = 2;
     m->mon.status = UI_NO_VALUE;
@@ -132,6 +136,21 @@ int sample_name(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cu
     case NOTHING:
         who(m, 635, "Hydreigon", 1);
         m->question = "Hydreigon's nickname?";
+        break;
+    case READY: case READY_QWERTY:
+        m->kind = UI_NAME_WORDS;
+        m->top.title = "NAME";
+        m->question = "What's your message to passersby?";
+        m->max = 8;
+        m->tab = own == READY ? 0 : 3;
+        word(m, "Hel");
+        m->n_ready = UI_NAME_READY;
+        for (i = 0; i < m->n_ready; i++) {
+            m->ready[i].label = ready[i];
+            m->ready[i].shown = 1;
+            m->ready[i].lit = i == cur % 4;
+            m->ready[i].off = ready[i][0] == '\0';
+        }
         break;
     case REFUSED:
         who(m, 498, "Tepig", 0);
@@ -195,6 +214,9 @@ int sample_name(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cu
         if (m->button[i].shown) {
             n = sample_spot(s, n, "button", i, &m->button[i].spot);
         }
+    }
+    for (i = 0; i < m->n_ready; i++) {
+        n = sample_spot(s, n, "ready", i, &m->ready[i].spot);
     }
     return sample_hints(s, n, &m->hints);
 }

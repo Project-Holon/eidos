@@ -31,6 +31,15 @@ int  namein_ours(const NameState *s);                   /* it was opened for a t
 int  namein_back(const NameState *s, int on_first);
 void namein_leave(const NameState *s);
 
+/* The ready names a game may offer beside its keys (Black 2 and White 2, games/bw2/ui/sets/input/ready_names.c):
+ * how many there are, 0 without them, and where the game's own button for one is on the lower screen. */
+#define UI_NAME_READY_MAX 40
+int  namein_ready(const NameState *s, char word[][UI_NAME_READY_MAX]) __attribute__((weak));
+int  namein_ready_spot(const NameState *s, int i, int *x, int *y) __attribute__((weak));
+
+/* Takes ready name `take`, or with -1 the next one when X is pressed (name_page.c). */
+void namein_take_ready(const NameState *s, char word[][UI_NAME_READY_MAX], int n, int take);
+
 /* name_page.c */
 void name_page(EidosUiCtx *c, const EidosUiFrame *in, const NameState *s);
 
