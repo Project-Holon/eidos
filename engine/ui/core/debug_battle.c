@@ -209,7 +209,8 @@ void ui_debug_battle(void)
             p++;
         }
         a2 = (unsigned)strtoul(p, (char **)&p, 10);
-        ev = ov021_FIELD_ENCOUNT_StartScriptedWild(enc, (u16)a1, (u8)a2, 0);
+        /* the form as a map script gives it (docs/game-tables.md, WildBattle) */
+        ev = ov021_FIELD_ENCOUNT_StartScriptedWild(enc, (u16)a1, (u8)a2, wform < 32u ? wform << 9 : 0u);
         fade_back = ev != NULL;
         if (ev != NULL && ui_getenv("EIDOS_DEBUG_FOE_MOVES") != NULL && GAME_EVENT_GetWork != NULL
             && POKEPARTY_GetMember != NULL && POKE_TOOL_SetMoveSlot != NULL) {

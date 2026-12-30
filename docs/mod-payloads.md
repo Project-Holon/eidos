@@ -228,7 +228,8 @@ the zone left from the field context and the season from the game data, and
 it resets and refills the context. `map.warp` carries the zone the warp
 starts in and the zone it leads to out of the map change's own work, and the
 arrival cell for a direct position; a warp to a rail position has no cell.
-`player.step` carries the zone from the map, the cell from the player's own
+`player.step` fires every frame the player has control, not once a step. It
+carries the zone from the map, the cell from the player's own
 position, the facing from the step's input and the mode from the same, and
 it feeds the position and the facing into the field context.
 `trainer.spotted` carries the trainer that sees the player, the distance to
@@ -453,8 +454,8 @@ rolled inside the creation call as well. The shiny flag reads 0 on the
 creation row, where the roll is the caller's, and is the caller's own request
 on the row that rolls the personality. `mon.receive` names the Pokemon
 that was received, where it came from and whether it went to a box because
-the party was full; a Pokemon that went into a box has no slot, because the
-free slot inside that box is not named by the call, and a Pokemon given
+the party was full; a gift that went into a box has no slot, because the
+free slot inside that box is not named by the call (a catch has it), and a Pokemon given
 while the party was full has no record left to read, so its shiny flag reads
 0 and the species and the level come from the script's own creation request.
 An in-game trade's species reads 0, because the trade record is the
