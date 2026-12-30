@@ -12,5 +12,7 @@ engine/ui/menus/mail.c
 engine/ui/menus/hall.c
 engine/ui/menus/diploma.c
 engine/ui/menus/wireless.c
+# a trade with a person of the game (the scene is ov194's)
+engine/ui/menus/trade.c
 # the end of the story
 engine/ui/menus/ending.c

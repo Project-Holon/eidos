@@ -35,7 +35,7 @@ static const EidosUiRecipe *const k_menus[] = { &rally_recipe, &menu_recipe_catc
                                                  &menu_recipe_card, &menu_recipe_relearn, &habitat_recipe,
                                                  &medals_recipe, &menu_recipe_cghelp, &menu_recipe_mail, &menu_recipe_hall, &menu_recipe_diploma,
                                                  &menu_recipe_wireless, &menu_recipe_online, &menu_recipe_manual,
-                                                 &menu_recipe_ending };
+                                                 &menu_recipe_ending, &menu_recipe_trade };
 static const u32 k_menu_count = sizeof k_menus / sizeof k_menus[0];
 
 const EidosUiRecipeGroup eidos_ui_groups[] = {
