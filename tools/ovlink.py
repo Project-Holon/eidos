@@ -2829,6 +2829,31 @@ class Link:
 
     # -- trampolines ---------------------------------------------------------
 
+    def direct_name(self, name):
+        """The definition an overlay's call to `name` binds to without a
+        trampoline, or None.
+
+        A trampoline forwards its arguments, and it cannot forward `...`, a
+        float or a struct by value that is not one word: signature() reads
+        no prototype for such a function, and the trampoline could only
+        stop the game (ov168's popup message calls ov167's
+        BTL_MSG_FormatArgs(dest, msgId, argCount, ...) in a Pokestar film's
+        battle).  When exactly one compiled overlay defines a function of
+        this name at the address, the call means that function, so the
+        calling unit names it and the C compiler passes the arguments."""
+        addr = self.tramps[name]
+        found = []
+        for c in self.al.windows(addr):
+            st = self.state.get(c)
+            if st is None or st.at.get(addr) != name:
+                continue
+            _n, sig = self.target_signature(st, addr)
+            if sig is not None or name not in st.defs \
+                    or st.defs[name].scan.heads.get(name) is None:
+                return None
+            found.append(self.own_code(st, addr))
+        return found[0] if len(found) == 1 else None
+
     def target_signature(self, st, addr, dname=None):
         n = st.at.get(addr)
         if n is None and dname in st.defs:
@@ -2911,6 +2936,14 @@ def write_overlay_header(link, st, path):
         lines += ["", "/* Trampolines whose plain name is the host C library's (HOST_NAMES). */"]
         for n in hosted:
             lines.append("#define %s %s" % (n, tramp_symbol(n)))
+    direct = [(n, link.direct_name(n)) for n in sorted(link.tramps)
+              if ov.id in link.tramp_users.get(n, ()) and st.renames.get(n, n) == n]
+    direct = [(n, sym) for n, sym in direct if sym is not None]
+    if direct:
+        lines += ["", "/* Functions of another overlay whose arguments a trampoline cannot",
+                  " * forward: the call names the definition (Link.direct_name). */"]
+        for n, sym in direct:
+            lines += ["#undef %s" % n, "#define %s %s" % (n, sym)]
     binds =[n for n in sorted(st.data) if st.data[n]["bind"] != "OBJECT"
              and n not in st.renames]
     if binds:
