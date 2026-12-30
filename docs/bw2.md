@@ -252,7 +252,14 @@ the setup window of Black (`engine/platform/wizard.c`) asks for the ROM, and
 the pair a program is for (codes, names, known dumps, the languages it plays),
 Black's in `install/family.c`, this game's in `games/bw2/family.c`. All fourteen
 known dumps of Black 2 and White 2 are recognised. A program plays one version,
-in English, and refuses the others by name.
+in English, French, German, Italian and Spanish, and refuses the other version
+and the Japanese and Korean cartridges by name.
+
+The program is built with the English layout. `sdk/langmap.c` lays the ARM9 and
+the overlays of another cartridge out as the English ones, by the address maps
+of the game's source tree (`layout/langmap/`, written by epigonoi's
+`tools/langmap.py`; `tools/langmap_c.py` makes the table). `EIDOS_BW2_MAPS`
+names another tree with the maps.
 
 The data lies in `bw2/` in the eidos folder, beside Black's and never mixed with
 it. Saves and settings are in `profiles/Black 2` (or `White 2`) in the user

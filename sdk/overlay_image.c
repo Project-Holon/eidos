@@ -207,8 +207,9 @@ static int unknown_layout(void)
 
     (void)bw_lang_language();                   /* (reads the cartridge's code when nothing has yet) */
     code = bw_lang_gamecode();
-    return !bw_lang_active() && code[0] == 'I' && code[1] == 'R' && (code[2] == 'A' || code[2] == 'B')
-           && memcmp(code, "IRBO", 4) != 0;
+    return !bw_lang_active() && code[0] == 'I' && code[1] == 'R'
+           && (code[2] == BW_LANG_SECOND || code[2] == BW_LANG_BASE_CODE[2])
+           && memcmp(code, BW_LANG_BASE_CODE, 4) != 0;
 }
 
 u8 *bw_ovl_file_copy(u32 id, u32 *size)
@@ -229,7 +230,7 @@ u8 *bw_ovl_file_copy(u32 id, u32 *size)
     if (other) {
         if ((said[id / 8u] & (1u << (id % 8u))) == 0u) {
             said[id / 8u] |= (u8)(1u << (id % 8u));
-            fprintf(stderr, "eidos: overlay %lu of cartridge %s cannot be laid out as English Black's: its tables are not read\n",
+            fprintf(stderr, "eidos: overlay %lu of cartridge %s cannot be laid out as " BW_LANG_BASE_NAME "'s: its tables are not read\n",
                     (unsigned long)id, bw_lang_gamecode());
         }
     } else if (g_files[id].bytes != NULL && (out = (u8 *)malloc(g_files[id].size)) != NULL) {

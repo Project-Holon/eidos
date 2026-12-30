@@ -18,7 +18,6 @@
 
 #include "armdata.h"
 #include "dsmem.h"
-#include "langmap.h"
 #include "mod_slot.h"
 #include "os.h"
 #include "port.h"
@@ -31,71 +30,6 @@ void bw_game_globals_register(void)
 {
     bw_data_reset_load();
     bw_data_reset_bind();
-}
-
-/* ---- the cartridge: Black 2 or White 2, USA ----------------------------------------- */
-
-/* What the source asks (its version.h): the game of the pair and the
- * language.  Both are fixed until the port reads other cartridges. */
-#ifdef EIDOS_BW2_WHITE2
-int g_pm_version = 2;
-#else
-int g_pm_version = 1;
-#endif
-int g_pm_language = 2;
-
-void bw_lang_init(void)
-{
-}
-
-int bw_lang_active(void)
-{
-    return 0;
-}
-
-int bw_lang_same_address(u32 english, u32 word)
-{
-    return english == word;
-}
-
-int bw_lang_to_english(u32 word, int region, u32 *out)
-{
-    (void)word;
-    (void)region;
-    (void)out;
-    return 0;
-}
-
-void *bw_lang_target_ptr(u32 word, int region)
-{
-    (void)word;
-    (void)region;
-    return NULL;
-}
-
-void bw_lang_overlay_loaded(u32 id)
-{
-    (void)id;
-}
-
-u8 *bw_lang_relayout_arm9(const u8 *image, u32 image_size, u32 *size)
-{
-    (void)image;
-    (void)image_size;
-    (void)size;
-    return NULL;
-}
-
-u8 *bw_lang_relayout_overlay(u32 id, u32 eng_base, u32 eng_size, const u8 *file,
-                             u32 file_size, u32 *size)
-{
-    (void)id;
-    (void)eng_base;
-    (void)eng_size;
-    (void)file;
-    (void)file_size;
-    (void)size;
-    return NULL;
 }
 
 /* ---- the port's answers to the game -------------------------------------- */

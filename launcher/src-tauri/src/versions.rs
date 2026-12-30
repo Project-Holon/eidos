@@ -90,6 +90,34 @@ pub fn find_program(dir: &Path, game: Game) -> Option<PathBuf> {
     subs.iter().find_map(|d| in_dir(d))
 }
 
+/// The first released version whose AppImage has the programs of Black 2 and
+/// White 2 in it.
+#[cfg(any(unix, test))]
+const FIRST_SEQUELS: &str = "0.3.1";
+
+/// The names beside version `id`'s AppImage that start it as another program:
+/// its start script (tools/package_release.py, APPRUN) takes the one it was
+/// started as.
+#[cfg(any(unix, test))]
+fn image_links(id: &str) -> Vec<&'static str> {
+    if compare(id, FIRST_SEQUELS) == Ordering::Less {
+        return Vec::new();
+    }
+    GAMES.into_iter().filter(|g| g.sequel()).map(|g| g.programs()[0]).collect()
+}
+
+/// Makes those links to `image`, in its own folder.
+#[cfg(unix)]
+pub fn link_sequels(image: &Path, id: &str) -> io::Result<()> {
+    let (Some(dir), Some(name)) = (image.parent(), image.file_name()) else {
+        return Ok(());
+    };
+    for link in image_links(id) {
+        std::os::unix::fs::symlink(name, dir.join(link))?;
+    }
+    Ok(())
+}
+
 /// Installed version ids, newest first.
 pub fn installed(layout: &Layout) -> Vec<String> {
     let Ok(rd) = fs::read_dir(layout.versions()) else {
@@ -288,6 +316,12 @@ mod tests {
         assert_eq!(e, "eidos 0.3.0 does not play Pokémon Black 2.");
         assert!(resolve_game(&l, None, LATEST, Game::White2).is_err());
         assert!(resolve_game(&l, None, "0.3.0", Game::White).unwrap().exe.ends_with("eidos.exe"));
+    }
+
+    #[test]
+    fn an_image_with_the_sequels_gets_their_names() {
+        assert_eq!(image_links("0.3.1"), ["eidos_black2", "eidos_white2"]);
+        assert!(image_links("0.3.0").is_empty());
     }
 
     #[test]

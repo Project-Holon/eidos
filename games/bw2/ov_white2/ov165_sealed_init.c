@@ -14,5 +14,5 @@ void func_021A49D0(void) {}
 
 FOLDED_ENTRY void *func_021A3368(void *(*done)(void *arg0, void *arg1), void *arg0, void *arg1)
 {
-    FOLDED_WORDS(bw2_check_overlay165);
+    FOLDED_WORDS(bw2_check_overlay165, done, arg0, arg1);
 }

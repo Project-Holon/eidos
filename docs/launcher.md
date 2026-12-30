@@ -62,8 +62,8 @@ ROM and are kept in the eidos folder:
 and White share the program `eidos`. Black 2 and White 2 have programs of
 their own in the same version folder, `eidos_black2` and `eidos_white2`; a
 version without them says it does not include the game. They keep their game
-data in a folder of their own (`<data folder>/extract-<game code>`), play in
-English only, and have no invite links or mods list yet.
+data in a folder of their own (`<data folder>/extract-<game code>`) and
+have no invite links or mods list yet.
 
 ## Save editor
 

@@ -13,6 +13,10 @@ python3 tools/build64.py --build-dir build64 --aletheia-root ../aletheia ...   #
 python3 android/build.py --module build64/module/eidos_boot.wasm
 ```
 
+Black 2 and White 2 are apps of their own: build the module with
+`tools/build64.py --game black2` and pass `--game black2` and
+`build64/module/eidos_bw2.wasm` to `android/build.py` (the same with `white2`).
+
 Needs the Android SDK with an NDK (r27 or later: `sdkmanager "ndk;27.3.13750724"`),
 a JDK 17 or later (Android Studio's own is found), CMake and Ninja. The APK
 is in `android/app/build/outputs/apk/debug/`. Only arm64-v8a is built.

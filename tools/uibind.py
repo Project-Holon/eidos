@@ -246,6 +246,11 @@ class Binder:
         t = args.tables
         self.b, self.o = Game(args.black_root), Game(args.root)
         self.cc = args.cc
+        # The game's layout of a struct, asked of the build's own compiler: GCC's two flags, and for the module
+        # of the 64-bit programs the header every source of it has (sdk/wasm_layout.h).
+        self.abi = ["-mno-ms-bitfields", "-mno-align-double"]
+        if args.wasm:
+            self.abi = ["-include", os.path.join(PORT, "sdk", "wasm_layout.h"), "-ferror-limit=0"]
         self.names = {r[0]: r[1] for r in table_rows(t, "names.tsv", 3, 1)}
         self.calls = {r[0]: r[1] for r in table_rows(t, "calls.tsv", 3, 1)}
         self.bare = {(r[0], self.squeeze(r[1])): r[2] for r in table_rows(t, "bare.tsv", 4, 2)}
@@ -386,8 +391,7 @@ class Binder:
                         f.write('#line 1 "ROW%d"\nconst unsigned uib_%d[] = { offsetof(%s, %s) + 1, '
                                 'sizeof(((%s *)0)->%s), %s + 1 };\n' % (i, i, s, m, s, m, self.KIND % (s, m)))
                 run = subprocess.run(
-                    [self.cc, "-S", "-o", "-", "-std=gnu11", "-w", "-fsigned-char", "-mno-ms-bitfields",
-                     "-mno-align-double", "-DBW_GAME_TYPE_LIMIT=1", "-I" + os.path.dirname(source),
+                    [self.cc, "-S", "-o", "-", "-std=gnu11", "-w", "-fsigned-char"] + self.abi + ["-DBW_GAME_TYPE_LIMIT=1", "-I" + os.path.dirname(source),
                      "-I" + os.path.join(PORT, "sdk"), "-I" + os.path.join(game.root, "src", "game", "arm9"), path],
                     capture_output=True, text=True, errors="replace")
                 if run.returncode == 0:
@@ -402,8 +406,8 @@ class Binder:
                     out[i] = why
                 todo = [i for i in todo if i not in bad]
         found = {}
-        for m in re.finditer(r"^_uib_(\d+):\n((?:\s+\.(?:long|space)\s+\d+\n)+)", run.stdout, re.M):
-            found[int(m.group(1))] = [int(x) for x in re.findall(r"\.long\s+(\d+)", m.group(2))]
+        for m in re.finditer(r"^_?uib_(\d+):\n((?:\s+\.(?:long|int32|space)\s+\d+.*\n)+)", run.stdout, re.M):
+            found[int(m.group(1))] = [int(x) for x in re.findall(r"\.(?:long|int32)\s+(\d+)", m.group(2))]
         for i in todo:
             v = found.get(i)
             out[i] = (v[0] - 1, v[1], v[2] - 1) if v and len(v) == 3 else "the compiler gave no number"
@@ -535,8 +539,7 @@ class Binder:
                 check.append('_Static_assert(offsetof(%s, %s) == offsetof(%s, %s), "%s");' % (name, a, row[1], b, a))
             body = '#include <stddef.h>\n#include "game_numbers.h"\n#include "%s"\n%s\n%s\n' % (
                 source, self.with_types(text, found, name), "\n".join(check))
-            run = subprocess.run([self.cc, "-fsyntax-only", "-xc", "-std=gnu11", "-w", "-mno-ms-bitfields",
-                                  "-mno-align-double", "-DBW_GAME_TYPE_LIMIT=1", "-I" + os.path.dirname(source),
+            run = subprocess.run([self.cc, "-fsyntax-only", "-xc", "-std=gnu11", "-w"] + self.abi + ["-DBW_GAME_TYPE_LIMIT=1", "-I" + os.path.dirname(source),
                                   "-I" + os.path.join(PORT, "games", "bw2"), "-I" + os.path.join(PORT, "sdk"),
                                   "-I" + os.path.join(self.o.root, "src", "game", "arm9"), "-"],
                                  input=body, capture_output=True, text=True, errors="replace")
@@ -867,6 +870,7 @@ def main():
     ap.add_argument("--tables", required=True)
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--cc", required=True)
+    ap.add_argument("--wasm", action="store_true", help="--cc is wasi-sdk's clang (the 64-bit programs' module)")
     ap.add_argument("--scan", nargs="*")
     args = ap.parse_args()
 

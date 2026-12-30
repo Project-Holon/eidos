@@ -17,7 +17,7 @@
       title: "ROMs",
       body: `**Which games work?** Pokémon Black, White, Black 2 and White 2 as .nds files dumped from your own cartridge. Settings shows whether a file is a known good dump.
 
-**Which languages?** English, French, German, Italian and Spanish for Black and White. English for Black 2 and White 2.
+**Which languages?** English, French, German, Italian and Spanish.
 
 **Modified?** The file is not a known dump: a ROM hack, a translation or an unlisted revision. It starts, but parts of it may not work.
 

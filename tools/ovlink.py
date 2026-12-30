@@ -699,6 +699,11 @@ class Scan:
     def is_code(self, name):
         sym = self.symbols.get(name)
         if sym is not None:
+            # (the ITCM's code, which a file declares as an object: only its
+            # address is meant, CONST_LIMIT)
+            if sym[0] is not None and sym[0] < CONST_LIMIT and name in self.declared \
+                    and name not in self.prototyped and name not in self.block_protos:
+                return False
             return sym[1] != "data"
         if name in self.prototyped or name in self.func_defs or name in self.block_protos:
             return True
