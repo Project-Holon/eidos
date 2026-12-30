@@ -10,7 +10,8 @@ OUT=$(cd "$2" && pwd)
 HERE=$(cd "$(dirname "$0")" && pwd)
 T=$OO_PS4_TOOLCHAIN/bin/linux
 MODULES=$OO_PS4_TOOLCHAIN/src/modules
-# (the elf's name says the game: each has a title of its own on the console)
+# (the elf's name says the game: each has a title of its own on the console.
+# Black 2's and White 2's ids and names are placeholders, nothing was published with them)
 case $(basename "$ELF" .elf) in
     eidos_black2) ID=EIDP00006; TITLE="Eidos Black 2"; FILE=Eidos-Black2-PS4 ;;
     eidos_white2) ID=EIDP00007; TITLE="Eidos White 2"; FILE=Eidos-White2-PS4 ;;
