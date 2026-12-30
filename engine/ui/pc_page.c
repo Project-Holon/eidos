@@ -262,6 +262,13 @@ int pc_page_step(const UiPcPage *m, int at, u32 key)
             return at + 1;
         }
     }
+    if (at >= UI_PC_PARTY && at < UI_PC_PARTY + 6 && (key == BW_KEY_LEFT || key == BW_KEY_RIGHT)) {
+        /* along the party first: the box's lowest row can be nearer than its next place */
+        to = nearest(m, at, key, UI_PC_PARTY, UI_PC_PARTY + 6);
+        if (to != at) {
+            return to;
+        }
+    }
     if (at >= UI_PC_AT_BOX && (key == BW_KEY_LEFT || key == BW_KEY_RIGHT)) {
         to = at + (key == BW_KEY_LEFT ? -1 : 1);
         if (to >= UI_PC_AT_BOX && to < UI_PC_AT_BOX + m->n_box) {
