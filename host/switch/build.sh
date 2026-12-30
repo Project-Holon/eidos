@@ -106,8 +106,9 @@ $DKA-gcc -specs=$NX/switch.specs $ARCH -Wl,--gc-sections -Wl,-Map,$OUT/eidos.map
     -o $OUT/eidos.elf $OUT/game/*.o $OUT/host/*.o \
     $OUT/libSDL2_s2.a $TARGET_LIB -L$PORT/lib $LIBS -L$NX/lib -lnx -lstdc++ -lm 2> $OUT/link.log \
     || { grep -o "undefined reference to .*" $OUT/link.log | sort | uniq -c | sort -rn | head -40; exit 1; }
-# the Homebrew Menu's version: EIDOS_VERSION (releases), else the project's (CMakeLists.txt)
-VERSION=${EIDOS_VERSION:-$(sed -n 's/^project(eidos VERSION \([0-9.]*\).*/\1/p' "$ROOT/CMakeLists.txt")}
+# the Homebrew Menu's version: EIDOS_VERSION (releases), else the project's
+# (CMakeLists.txt) marked as a development build
+VERSION=${EIDOS_VERSION:-$(sed -n 's/^project(eidos VERSION \([0-9.]*\).*/\1/p' "$ROOT/CMakeLists.txt")-dev}
 $DEVKITPRO/tools/bin/nacptool --create "eidos" "Project Holon" "$VERSION" $OUT/eidos.nacp
 $DEVKITPRO/tools/bin/elf2nro $OUT/eidos.elf $OUT/eidos.nro --nacp=$OUT/eidos.nacp \
     --icon=$HERE/icon.jpg
