@@ -104,6 +104,11 @@ typedef struct EidosGpuOps {
      * as a DS rectangle: black under that screen's master brightness, so a
      * fade to white whitens the whole window and black stays black. */
     void (*set_screen_fill)(EidosGpu *g, int screen, unsigned level);
+
+    /* After a present: the graphics device was lost (a driver reset) and the backend made itself again on the same
+     * window.  0: nothing was lost; 1: made again, every picture has to be sent once more; -1: it could not be made,
+     * and every other operation does nothing from now on. */
+    int  (*recover)(EidosGpu *g);
 } EidosGpuOps;
 
 /* The head of every backend's state. */
@@ -121,6 +126,8 @@ EidosGpu *eidos_gpu_create_gl(SDL_Window *window);
  * one it runs on. */
 EidosGpu *eidos_gpu_create_sdl(SDL_Window *window, const char *driver);
 const char *eidos_gpu_sdl_driver(const EidosGpu *g);
+/* A message box over the game's window. */
+void eidos_gpu_sdl_message(SDL_Window *window, const char *text);
 
 /* The calls the platform layer makes. */
 static inline const char *eidos_gpu_name(const EidosGpu *g) { return g->ops->name; }
@@ -195,6 +202,7 @@ static inline void eidos_gpu_set_world_backdrop(EidosGpu *g, unsigned rgb)
 { g->ops->set_world_backdrop(g, rgb); }
 static inline void eidos_gpu_set_screen_fill(EidosGpu *g, int screen, unsigned level)
 { g->ops->set_screen_fill(g, screen, level); }
+static inline int eidos_gpu_recover(EidosGpu *g) { return g->ops->recover(g); }
 static inline void eidos_gpu_set_3d_zero(EidosGpu *g, const unsigned char *zero, int w, int h)
 { g->ops->set_3d_zero(g, zero, w, h); }
 static inline void eidos_gpu_set_3d_side(EidosGpu *g, const unsigned char *side, int w, int h)

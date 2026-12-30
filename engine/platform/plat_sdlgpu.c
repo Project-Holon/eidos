@@ -70,6 +70,109 @@ static SdlGpu *sg(EidosGpu *g) { return (SdlGpu *)g; }
 static const SdlGpu *sgc(const EidosGpu *g) { return (const SdlGpu *)g; }
 
 /* ------------------------------------------------------------------ */
+/* A lost device                                                       */
+/* ------------------------------------------------------------------ */
+
+/*
+ * When the graphics driver resets, the device is gone, and SDL (3.4) does not check what it gets from it: on
+ * Direct3D 12 a push of uniforms then writes through NULL.  Every command buffer comes from sg_cmd and goes back
+ * through sg_submit or sg_submit_fence.  The first one that fails sets `lost`: the operations do nothing until
+ * op_recover, after the present, makes the device again.
+ *
+ * A reset can fall anywhere in a frame, so sg_push_vs and sg_push_fs look too, and the draws after a loss are left
+ * out.  What stays open is a reset between that look and SDL's own use of the device a moment later.
+ */
+static void lose(SdlGpu *s, const char *what)
+{
+    if (!s->lost) {
+        s->lost = 1;
+        fprintf(stderr, "eidos: SDL GPU: the graphics device is lost (%s, last SDL error: %s)\n", what, SDL_GetError());
+    }
+}
+
+/* Is the device still there?  SDL takes commands for a lost Direct3D 12 device without a word, but a buffer to read
+ * from can no longer be mapped, and asking that costs less than a microsecond. */
+static int alive(SdlGpu *s, const char *where)
+{
+    if (!s->lost && s->tell != NULL) {
+        if (SDL_MapGPUTransferBuffer(s->dev, s->tell, false) == NULL) {
+            lose(s, where);
+        } else {
+            SDL_UnmapGPUTransferBuffer(s->dev, s->tell);
+        }
+    }
+    return !s->lost;
+}
+
+void sg_push_vs(SdlGpu *s, SDL_GPUCommandBuffer *cmd, const void *data, Uint32 size)
+{
+    if (alive(s, "in a frame")) {
+        SDL_PushGPUVertexUniformData(cmd, 0, data, size);
+    }
+}
+
+void sg_push_fs(SdlGpu *s, SDL_GPUCommandBuffer *cmd, const void *data, Uint32 size)
+{
+    if (alive(s, "in a frame")) {
+        SDL_PushGPUFragmentUniformData(cmd, 0, data, size);
+    }
+}
+
+/* (SDL pushes uniforms of its own for a blit.) */
+void sg_blit(SdlGpu *s, SDL_GPUCommandBuffer *cmd, const SDL_GPUBlitInfo *info)
+{
+    if (alive(s, "in a frame")) {
+        SDL_BlitGPUTexture(cmd, info);
+    }
+}
+
+/* A draw needs the uniforms pushed before it. */
+void sg_draw(SdlGpu *s, SDL_GPURenderPass *pass, Uint32 count, Uint32 first)
+{
+    if (!s->lost) {
+        SDL_DrawGPUPrimitives(pass, count, 1, first, 0);
+    }
+}
+
+void sg_draw_indexed(SdlGpu *s, SDL_GPURenderPass *pass, Uint32 count, Uint32 first)
+{
+    if (!s->lost) {
+        SDL_DrawGPUIndexedPrimitives(pass, count, 1, first, 0, 0);
+    }
+}
+
+SDL_GPUCommandBuffer *sg_cmd(SdlGpu *s)
+{
+    SDL_GPUCommandBuffer *cmd;
+
+    if (!alive(s, "before new commands")) {
+        return NULL;
+    }
+    cmd = SDL_AcquireGPUCommandBuffer(s->dev);
+    if (cmd == NULL) {
+        lose(s, "no command buffer");
+    }
+    return cmd;
+}
+
+void sg_submit(SdlGpu *s, SDL_GPUCommandBuffer *cmd)
+{
+    if (!SDL_SubmitGPUCommandBuffer(cmd)) {
+        lose(s, "commands not taken");
+    }
+}
+
+SDL_GPUFence *sg_submit_fence(SdlGpu *s, SDL_GPUCommandBuffer *cmd)
+{
+    SDL_GPUFence *fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+
+    if (fence == NULL) {
+        lose(s, "commands not taken");
+    }
+    return fence;
+}
+
+/* ------------------------------------------------------------------ */
 /* Shared helpers (plat_sdlgpu_int.h)                                  */
 /* ------------------------------------------------------------------ */
 
@@ -146,7 +249,7 @@ void sg_pic_set(SdlGpu *s, SgPic *p, const unsigned char *rgba, int w, int h)
     int bytes = w * h * 4;
     void *dst;
 
-    if (rgba == NULL || w <= 0 || h <= 0) {
+    if (rgba == NULL || w <= 0 || h <= 0 || s->lost) {
         return;
     }
     if (p->tex == NULL || p->w != w || p->h != h) {
@@ -279,9 +382,9 @@ static SDL_GPUSampler *make_sampler(SDL_GPUDevice *dev, SDL_GPUFilter f)
 
 static SDL_GPUGraphicsPipeline *g_p_mix;   /* blur.hlsl by the blend constant */
 
-static void op_destroy(EidosGpu *g)
+/* Everything the backend made on its device, and the device. */
+static void device_free(SdlGpu *s)
 {
-    SdlGpu *s = sg(g);
     int i;
 
     if (s->dev != NULL) {
@@ -320,10 +423,17 @@ static void op_destroy(EidosGpu *g)
         if (s->vs != NULL) SDL_ReleaseGPUShader(s->dev, s->vs);
         if (s->linear != NULL) SDL_ReleaseGPUSampler(s->dev, s->linear);
         if (s->nearest != NULL) SDL_ReleaseGPUSampler(s->dev, s->nearest);
+        if (s->tell != NULL) SDL_ReleaseGPUTransferBuffer(s->dev, s->tell);
         SDL_ReleaseWindowFromGPUDevice(s->dev, s->window);
         SDL_DestroyGPUDevice(s->dev);
+        s->dev = NULL;
     }
-    free(s);
+}
+
+static void op_destroy(EidosGpu *g)
+{
+    device_free(sg(g));
+    free(g);
 }
 
 /* ------------------------------------------------------------------ */
@@ -364,31 +474,31 @@ static void ndc_rect(SDL_Rect r, int out_w, int out_h, float rect[4])
 }
 
 /* A quad through pipeline `p` with `n` pictures bound, into rectangle `r`. */
-static void quad_n(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, SDL_GPUGraphicsPipeline *p,
-                   const SDL_GPUTextureSamplerBinding *tb, int n, SDL_Rect r, int out_w, int out_h,
-                   const void *fs, Uint32 fs_size)
+static void quad_n(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass,
+                   SDL_GPUGraphicsPipeline *p, const SDL_GPUTextureSamplerBinding *tb, int n,
+                   SDL_Rect r, int out_w, int out_h, const void *fs, Uint32 fs_size)
 {
     float rect[4];
 
     ndc_rect(r, out_w, out_h, rect);
     SDL_BindGPUGraphicsPipeline(pass, p);
     SDL_BindGPUFragmentSamplers(pass, 0, tb, (Uint32)n);
-    SDL_PushGPUVertexUniformData(cmd, 0, rect, sizeof rect);
+    sg_push_vs(s, cmd, rect, sizeof rect);
     if (fs != NULL) {
-        SDL_PushGPUFragmentUniformData(cmd, 0, fs, fs_size);
+        sg_push_fs(s, cmd, fs, fs_size);
     }
-    SDL_DrawGPUPrimitives(pass, 4, 1, 0, 0);
+    sg_draw(s, pass, 4, 0);
 }
 
-static void quad(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, SDL_GPUGraphicsPipeline *p,
-                 SDL_GPUTexture *tex, SDL_GPUSampler *smp, SDL_Rect r, int out_w, int out_h,
-                 const void *fs, Uint32 fs_size)
+static void quad(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass,
+                 SDL_GPUGraphicsPipeline *p, SDL_GPUTexture *tex, SDL_GPUSampler *smp,
+                 SDL_Rect r, int out_w, int out_h, const void *fs, Uint32 fs_size)
 {
     SDL_GPUTextureSamplerBinding tb;
 
     tb.texture = tex;
     tb.sampler = smp;
-    quad_n(cmd, pass, p, &tb, 1, r, out_w, out_h, fs, fs_size);
+    quad_n(s, cmd, pass, p, &tb, 1, r, out_w, out_h, fs, fs_size);
 }
 
 /* A picture with the sharp scaling (present.hlsl). */
@@ -404,7 +514,7 @@ static void draw_pic(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pa
     u[1] = (float)th;
     u[2] = (float)r.w;
     u[3] = (float)r.h;
-    quad(cmd, pass, s->p_present, tex, s->linear, r, out_w, out_h, u, sizeof u);
+    quad(s, cmd, pass, s->p_present, tex, s->linear, r, out_w, out_h, u, sizeof u);
 }
 
 /* Screen i's 3D frame is in fb[0] and its pictures match (plat_gl.c
@@ -439,7 +549,7 @@ static void draw_screens(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t, const S
             ((int *)u)[5] = s->cap_bmode;
             tb[0].texture = tb[1].texture = s->cap_tex[s->cap_cur];
             tb[0].sampler = tb[1].sampler = s->linear;
-            quad_n(cmd, pass, s->p_capture, tb, 2, dst[i], t.w, t.h, u, sizeof u);
+            quad_n(s, cmd, pass, s->p_capture, tb, 2, dst[i], t.w, t.h, u, sizeof u);
             continue;
         }
         if (screen_has_3d(s, i)) {
@@ -462,7 +572,7 @@ static void draw_screens(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t, const S
             m[3] = 0;
             u[8] = s->bfac;
             sent_colour(&u[9], s->bmode, s->bfac);
-            quad_n(cmd, pass, s->p_comp3d, tb, 4, dst[i], t.w, t.h, u, sizeof u);
+            quad_n(s, cmd, pass, s->p_comp3d, tb, 4, dst[i], t.w, t.h, u, sizeof u);
             continue;
         }
         draw_pic(s, cmd, pass, p->tex, p->w, p->h, dst[i], t.w, t.h);
@@ -487,7 +597,7 @@ static void blur_pass(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *src,
     u[2] = dx;
     u[3] = dy;
     u[4] = tint;
-    quad(cmd, pass, s->p_blur, src, s->linear, r, t.w, t.h, u, sizeof u);
+    quad(s, cmd, pass, s->p_blur, src, s->linear, r, t.w, t.h, u, sizeof u);
     SDL_EndGPURenderPass(pass);
 }
 
@@ -621,7 +731,7 @@ static void draw_world(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
             }
             u[19] = s->bfac;
             sent_colour(&u[20], s->no_fade ? 0 : s->bmode, s->bfac);
-            quad_n(cmd, pass, s->p_world, tb, 6, world, dst.w, dst.h, u, sizeof u);
+            quad_n(s, cmd, pass, s->p_world, tb, 6, world, dst.w, dst.h, u, sizeof u);
             if (s->mix > 0 && frozen && !blur && g_p_mix != NULL) {
                 /* a scene change blends the old picture out over the new
                  * world: the kept wide picture at the game's weight */
@@ -635,7 +745,7 @@ static void draw_world(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
                 bu[1] = (float)wh;
                 bu[4] = 1.f;
                 SDL_SetGPUBlendConstants(pass, k);
-                quad(cmd, pass, g_p_mix, s->frozen, s->linear, world, dst.w, dst.h, bu, sizeof bu);
+                quad(s, cmd, pass, g_p_mix, s->frozen, s->linear, world, dst.w, dst.h, bu, sizeof bu);
             }
             SDL_EndGPURenderPass(pass);
             if (!(s->mix > 0 && frozen && !blur) && !blur && s->keep && !s->under && (!dark || s->no_fade)) {
@@ -654,7 +764,7 @@ static void draw_world(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
                     bi.load_op = SDL_GPU_LOADOP_DONT_CARE;
                     bi.filter = SDL_GPU_FILTER_NEAREST;
                     bi.cycle = true;
-                    SDL_BlitGPUTexture(cmd, &bi);
+                    sg_blit(s, cmd, &bi);
                     s->frozen_ok = 1;
                 }
             }
@@ -732,7 +842,7 @@ static void keep_screens(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
     bi.load_op = SDL_GPU_LOADOP_DONT_CARE;
     bi.filter = SDL_GPU_FILTER_NEAREST;
     bi.cycle = true;
-    SDL_BlitGPUTexture(cmd, &bi);
+    sg_blit(s, cmd, &bi);
     s->frozen_ok = 1;
 }
 
@@ -769,7 +879,7 @@ int sg_wide_take(SdlGpu *s, SDL_GPUCommandBuffer *cmd)
     bi.load_op = SDL_GPU_LOADOP_DONT_CARE;
     bi.filter = SDL_GPU_FILTER_NEAREST;
     bi.cycle = true;
-    SDL_BlitGPUTexture(cmd, &bi);
+    sg_blit(s, cmd, &bi);
     W = (float)s->wide_w;
     H = (float)s->wide_h;
     /* (the picture's rows are top-down, as the DS rectangle's y) */
@@ -843,7 +953,7 @@ static void draw_insets(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
     bi.load_op = SDL_GPU_LOADOP_DONT_CARE;
     bi.filter = SDL_GPU_FILTER_LINEAR;
     bi.cycle = true;
-    SDL_BlitGPUTexture(cmd, &bi);
+    sg_blit(s, cmd, &bi);
     for (i = 0; i < s->n_inset; i++) {
         const SDL_Rect *d = &s->inset[i], *f = &s->inset_src[i];
 
@@ -860,7 +970,7 @@ static void draw_insets(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
         bi.destination.h = (Uint32)d->h;
         bi.load_op = SDL_GPU_LOADOP_LOAD;
         bi.filter = SDL_GPU_FILTER_LINEAR;
-        SDL_BlitGPUTexture(cmd, &bi);
+        sg_blit(s, cmd, &bi);
     }
 }
 
@@ -881,10 +991,10 @@ static void draw_canvases(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
     }
     pass = begin(cmd, t, 0, 0, 0, 0);
     if (show0) {
-        quad(cmd, pass, s->p_canvas, s->canvas[0].tex, s->nearest, s->crect[0], t.w, t.h, NULL, 0);
+        quad(s, cmd, pass, s->p_canvas, s->canvas[0].tex, s->nearest, s->crect[0], t.w, t.h, NULL, 0);
     }
     if (show1) {
-        quad(cmd, pass, s->p_canvas, s->canvas[1].tex, s->nearest, s->crect[1], t.w, t.h, NULL, 0);
+        quad(s, cmd, pass, s->p_canvas, s->canvas[1].tex, s->nearest, s->crect[1], t.w, t.h, NULL, 0);
     }
     SDL_EndGPURenderPass(pass);
 }
@@ -950,13 +1060,13 @@ static void op_present_panel(EidosGpu *g, int out_w, int out_h, const SDL_Rect d
     } else {
         s->prect.w = s->prect.h = 0;
     }
-    cmd = SDL_AcquireGPUCommandBuffer(s->dev);
+    cmd = sg_cmd(s);
     if (cmd == NULL) {
         return;
     }
     t = draw_scene(s, cmd, out_w, out_h, dst);
     if (!SDL_WaitAndAcquireGPUSwapchainTexture(cmd, s->window, &swap, &sw, &shh) || swap == NULL) {
-        SDL_SubmitGPUCommandBuffer(cmd);   /* the uploads still happen */
+        sg_submit(s, cmd);   /* the uploads still happen */
         return;
     }
     {
@@ -971,9 +1081,9 @@ static void op_present_panel(EidosGpu *g, int out_w, int out_h, const SDL_Rect d
         bi.destination.h = shh;
         bi.load_op = SDL_GPU_LOADOP_DONT_CARE;
         bi.filter = SDL_GPU_FILTER_NEAREST;
-        SDL_BlitGPUTexture(cmd, &bi);
+        sg_blit(s, cmd, &bi);
     }
-    SDL_SubmitGPUCommandBuffer(cmd);
+    sg_submit(s, cmd);
 #ifdef EIDOS_PS4
     fps_frame();
 #endif
@@ -997,14 +1107,14 @@ static int op_grab(EidosGpu *g, int out_w, int out_h, const SDL_Rect dst[2], uns
     Target t;
     int i, n;
 
-    if (rgb == NULL || out_w <= 0 || out_h <= 0) {
+    if (rgb == NULL || out_w <= 0 || out_h <= 0 || s->lost) {
         return -1;
     }
     memset(&ci, 0, sizeof ci);
     ci.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
     ci.size = (Uint32)(out_w * out_h * 4);
     down = SDL_CreateGPUTransferBuffer(s->dev, &ci);
-    cmd = SDL_AcquireGPUCommandBuffer(s->dev);
+    cmd = sg_cmd(s);
     if (down == NULL || cmd == NULL) {
         if (down != NULL) SDL_ReleaseGPUTransferBuffer(s->dev, down);
         if (cmd != NULL) SDL_CancelGPUCommandBuffer(cmd);
@@ -1028,7 +1138,7 @@ static int op_grab(EidosGpu *g, int out_w, int out_h, const SDL_Rect dst[2], uns
         SDL_DownloadFromGPUTexture(cp, &src, &to);
         SDL_EndGPUCopyPass(cp);
     }
-    fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+    fence = sg_submit_fence(s, cmd);
     if (fence == NULL) {
         SDL_ReleaseGPUTransferBuffer(s->dev, down);
         return -1;
@@ -1233,9 +1343,13 @@ static int op_has3d(const EidosGpu *g) { return sgc(g)->have3d; }
 static void op_set_edges(EidosGpu *g, int mode) { sg(g)->edge_mode = mode < 0 ? 0 : mode > 2 ? 2 : mode; }
 static int op_render3d(EidosGpu *g, const struct G3dSnapshot *snap, int w, int h)
 {
-    return sg3d_render3d(sg(g), snap, w, h);
+    /* (lost: nothing is shown until the device is made again, and the CPU need not draw this frame instead) */
+    return sg(g)->lost ? 0 : sg3d_render3d(sg(g), snap, w, h);
 }
-static int op_read3d(EidosGpu *g, unsigned char *out, int w, int h) { return sg3d_read3d(sg(g), out, w, h); }
+static int op_read3d(EidosGpu *g, unsigned char *out, int w, int h)
+{
+    return sg(g)->lost ? -1 : sg3d_read3d(sg(g), out, w, h);
+}
 
 /* Pick the best non-blocking present mode: on mobile hosts (EIDOS_GL_ES),
  * prefer MAILBOX over IMMEDIATE (SurfaceFlinger tear-free triple buffering);
@@ -1265,6 +1379,10 @@ static void op_set_vsync(EidosGpu *g, int on)
 {
     SdlGpu *s = sg(g);
 
+    s->vsync = on != 0;
+    if (s->lost) {
+        return;
+    }
     SDL_SetGPUAllowedFramesInFlight(s->dev, on ? 1 : 2);
     if (on) {
         SDL_SetGPUSwapchainParameters(s->dev, s->window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR,
@@ -1275,7 +1393,7 @@ static void op_set_vsync(EidosGpu *g, int on)
 }
 static int op_read3d_1x(EidosGpu *g, const struct G3dSnapshot *snap, unsigned char *out, int async)
 {
-    return sg3d_read3d_1x(sg(g), snap, out, async);
+    return sg(g)->lost ? 1 : sg3d_read3d_1x(sg(g), snap, out, async);   /* 1: as the last one */
 }
 
 /*
@@ -1298,6 +1416,9 @@ static int op_capture(EidosGpu *g, const unsigned char *a2d, const unsigned char
     if (!s->have3d || s->p_comp3d == NULL || s->p_capture == NULL || a2d == NULL ||
         behind == NULL || snap == NULL || scale < 1) {
         return -1;
+    }
+    if (s->lost) {
+        return 0;
     }
     if (s->cap_w != w || s->cap_h != h) {
         int aw = 0, ah = 0, bw = 0, bh = 0, cw = 0, ch = 0;
@@ -1324,7 +1445,7 @@ static int op_capture(EidosGpu *g, const unsigned char *a2d, const unsigned char
     if (b1x != NULL) {
         sg_pic_set(s, &s->cap_src[2], b1x, 256, 192);
     }
-    cmd = SDL_AcquireGPUCommandBuffer(s->dev);
+    cmd = sg_cmd(s);
     if (cmd == NULL) {
         return -1;
     }
@@ -1334,7 +1455,7 @@ static int op_capture(EidosGpu *g, const unsigned char *a2d, const unsigned char
     }
     SDL_EndGPUCopyPass(cp);
     if (sg3d_render(s, cmd, 0, snap, w, h) != 0) {
-        SDL_SubmitGPUCommandBuffer(cmd);
+        sg_submit(s, cmd);
         return -1;
     }
     full.x = full.y = 0;
@@ -1364,7 +1485,7 @@ static int op_capture(EidosGpu *g, const unsigned char *a2d, const unsigned char
         u[9] = k_sent[0];
         u[10] = k_sent[1];
         u[11] = k_sent[2];
-        quad_n(cmd, pass, s->p_comp3d, tb, 4, full, w, h, u, sizeof u);
+        quad_n(s, cmd, pass, s->p_comp3d, tb, 4, full, w, h, u, sizeof u);
         SDL_EndGPURenderPass(pass);
     }
     next = s->cap_cur ^ 1;
@@ -1383,10 +1504,10 @@ static int op_capture(EidosGpu *g, const unsigned char *a2d, const unsigned char
         tb[0].texture = s->capa;
         tb[1].texture = b1x != NULL ? s->cap_src[2].tex : s->cap_tex[s->cap_cur];
         tb[0].sampler = tb[1].sampler = s->linear;
-        quad_n(cmd, pass, s->p_capture, tb, 2, full, w, h, u, sizeof u);
+        quad_n(s, cmd, pass, s->p_capture, tb, 2, full, w, h, u, sizeof u);
         SDL_EndGPURenderPass(pass);
     }
-    SDL_SubmitGPUCommandBuffer(cmd);
+    sg_submit(s, cmd);
     s->cap_cur = next;
     s->cap_valid = 1;
     return 0;
@@ -1408,12 +1529,15 @@ static void op_show_capture(EidosGpu *g, int screen, int bmode, float bfac)
 static int op_compose_2d(EidosGpu *g, const struct G2dGpuFrame *f, unsigned char *readback,
                          int to_screen)
 {
+    if (sg(g)->lost) {
+        return readback != NULL ? -1 : 0;
+    }
     return sg2d_compose(sg(g), f, readback, to_screen);
 }
-static int op_ready_2d(EidosGpu *g) { return sg2d_ready(sg(g)); }
+static int op_ready_2d(EidosGpu *g) { return sg(g)->lost || sg2d_ready(sg(g)); }
 static int op_pixels_2d(EidosGpu *g, int screen, unsigned char *out)
 {
-    return sg2d_pixels(sg(g), screen, out);
+    return sg(g)->lost ? -1 : sg2d_pixels(sg(g), screen, out);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1439,8 +1563,10 @@ static int op_view_read(EidosGpu *g, unsigned char *rgba) { (void)g; (void)rgba;
 static void op_view_end(EidosGpu *g) { (void)g; }
 
 static int op_picture3d(EidosGpu *g, const struct G3dSnapshot *snap, int w, int h, unsigned char *out)
-{ return sg3d_picture3d(sg(g), snap, w, h, out); }
+{ return sg(g)->lost ? -1 : sg3d_picture3d(sg(g), snap, w, h, out); }
 static void op_picture_end(EidosGpu *g) { sg3d_picture_end(sg(g)); }
+
+static int op_recover(EidosGpu *g);
 
 static const EidosGpuOps g_sdlgpu_ops = {
     "SDL3 GPU",
@@ -1455,6 +1581,7 @@ static const EidosGpuOps g_sdlgpu_ops = {
     op_read3d, op_read3d_1x, op_picture3d, op_picture_end,
     op_set_vsync,
     op_set_screen_fill,
+    op_recover,
 };
 
 /*
@@ -1495,6 +1622,14 @@ EidosGpu *eidos_gpu_create_sdl(SDL_Window *window, const char *driver)
         return NULL;
     }
     set_present_unlocked(s->dev, window);
+    {
+        SDL_GPUTransferBufferCreateInfo ci;
+
+        memset(&ci, 0, sizeof ci);
+        ci.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
+        ci.size = 16;
+        s->tell = SDL_CreateGPUTransferBuffer(s->dev, &ci);
+    }
     snprintf(s->driver, sizeof s->driver, "%s", SDL_GetGPUDeviceDriver(s->dev));
     s->vs = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_VERTEX, present_vs, PRESENT_VS);
     fs_present = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_FRAGMENT, present_fs, PRESENT_FS);
@@ -1539,8 +1674,64 @@ EidosGpu *eidos_gpu_create_sdl(SDL_Window *window, const char *driver)
     return &s->base;
 }
 
+/* The device made again after a reset, in the backend the platform layer holds.  What the game sets every frame
+ * comes back by itself; the pictures the platform layer sends only when they change, it sends again (1).
+ *
+ * Direct3D 12 has one device a process, and gives the lost one again as long as anything of it is held.  SDL (3.4)
+ * keeps the command buffers that it could not wait for, so a new Direct3D device can fail: Vulkan then draws the rest of
+ * the session, with the same shaders in the same window. */
+static int op_recover(EidosGpu *g)
+{
+    enum { TRIES = 10, WAIT_MS = 300, MANY = 5, WITHIN_MS = 60000 };
+    static Uint64 at[MANY];     /* when the last ones were */
+    static unsigned n;
+    SdlGpu *s = sg(g);
+    EidosGpu *made = NULL;
+    const int edges = s->edge_mode, vsync = s->vsync;
+    const Uint64 now = SDL_GetTicks();
+    int i;
+
+    if (!s->lost) {
+        return 0;
+    }
+    if (s->dev == NULL) {
+        return -1;              /* (said before) */
+    }
+    device_free(s);
+    if (n >= MANY && now - at[n % MANY] < WITHIN_MS) {
+        fprintf(stderr, "eidos: SDL GPU: the device was lost %d times within a minute, it is not made again\n", MANY + 1);
+        return -1;
+    }
+    at[n++ % MANY] = now;
+    for (i = 0; i < TRIES && made == NULL; i++) {
+        if (i > 0) {
+            SDL_Delay(WAIT_MS); /* the driver may still be starting */
+        }
+        made = eidos_gpu_create_sdl(s->window, s->driver);
+        if (made == NULL && strcmp(s->driver, "direct3d12") == 0) {
+            made = eidos_gpu_create_sdl(s->window, "vulkan");
+        }
+    }
+    if (made == NULL) {
+        return -1;
+    }
+    *s = *sg(made);
+    free(made);
+    op_set_edges(g, edges);
+    if (vsync) {
+        op_set_vsync(g, vsync);
+    }
+    fprintf(stderr, "eidos: SDL GPU: the renderer is made again after %u ms\n", (unsigned)(SDL_GetTicks() - now));
+    return 1;
+}
+
 /* The GPU driver the backend runs on ("direct3d12", "vulkan", "metal"). */
 const char *eidos_gpu_sdl_driver(const EidosGpu *g)
 {
     return ((const SdlGpu *)g)->driver;
+}
+
+void eidos_gpu_sdl_message(SDL_Window *window, const char *text)
+{
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "eidos", text, window);
 }

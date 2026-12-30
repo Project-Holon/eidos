@@ -1831,6 +1831,7 @@ Not now =
 Wi-Fi Club = 
 Global Terminal = 
 The game has stopped on an error. Close it and start it again. = 
+The graphics driver was reset and the game cannot go on. Your save file is untouched. Start the game again. = 
 Trade with %s = 
 nothing yet = 
 Your side = 

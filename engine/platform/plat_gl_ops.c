@@ -92,6 +92,8 @@ static void op_set_vsync(EidosGpu *g, int on)
 
 static void op_set_screen_fill(EidosGpu *g, int screen, unsigned level)
 { eidos_gl_set_screen_fill(gl(g), screen, level); }
+/* (a lost OpenGL context is not noticed) */
+static int op_recover(EidosGpu *g) { (void)g; return 0; }
 
 static int op_picture3d(EidosGpu *g, const struct G3dSnapshot *snap, int w, int h, unsigned char *out)
 { return eidos_gl_picture3d(gl(g), snap, w, h, out); }
@@ -110,6 +112,7 @@ static const EidosGpuOps g_gl_ops = {
     op_read3d, op_read3d_1x, op_picture3d, op_picture_end,
     op_set_vsync,
     op_set_screen_fill,
+    op_recover,
 };
 
 EidosGpu *eidos_gpu_create_gl(SDL_Window *window)
