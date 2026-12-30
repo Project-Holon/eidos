@@ -2446,10 +2446,19 @@ void ui_def_dex_row(EidosUiCtx *c, int x, int y, int w, int number, const char *
 
 void ui_def_info_row(EidosUiCtx *c, int x, int y, int w, const char *label, const char *value)
 {
-    int ty = ui_text_y(15, UI_FONT_LARGE);
+    int room = w - 12 - 6, vf = UI_FONT_LARGE, lf = UI_FONT_LARGE;
+
+    /* side by side: a value too long for the row takes the small letters,
+     * then the label too */
+    if (ui_text_w(label, lf) + ui_text_w(value, vf) > room) {
+        vf = UI_FONT_SMALL;
+    }
+    if (ui_text_w(label, lf) + ui_text_w(value, vf) > room) {
+        lf = UI_FONT_SMALL;
+    }
 
     ui_panel(c, x, y, w, 15, CUT_DEF, 3, UI_BODY2, UI_EDGE, 255);
-    ui_text(c, x + 6, y + ty, label, UI_GREY, UI_EDGE, UI_FONT_LARGE, 1);
-    ui_text(c, x + w - 6 - ui_text_w(value, UI_FONT_LARGE), y + ty, value, UI_WHITE,
-            UI_EDGE, UI_FONT_LARGE, 1);
+    ui_text(c, x + 6, y + ui_text_y(15, lf), label, UI_GREY, UI_EDGE, lf, 1);
+    ui_text(c, x + w - 6 - ui_text_w(value, vf), y + ui_text_y(15, vf), value, UI_WHITE,
+            UI_EDGE, vf, 1);
 }

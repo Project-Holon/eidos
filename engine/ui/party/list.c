@@ -253,7 +253,13 @@ static void party_prompt(const PartyView *v, void *sel_mon, char *out, int cap)
 
         mon_nick(sel_mon, nick, (int)sizeof nick);
         /* "Do what with<nl>[name]?": the name takes the placeholder's place */
-        snprintf(out, (size_t)cap, ui_trf("Do what with %s?"), nick);
+        {
+            const UiTextTags tags = { .any = nick };
+
+            if (ui_bank_text(2, BANK_PARTY, 18, out, cap, 0, &tags) <= 0) {
+                snprintf(out, (size_t)cap, ui_trf("Do what with %s?"), nick);
+            }
+        }
         return;
     }
     snprintf(out, (size_t)cap, "%s", tmp);

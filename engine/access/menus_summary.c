@@ -110,7 +110,7 @@ static void lines_info(const SummaryView *s)
     u32 next;
 
     lines_panel(s);
-    acc_lines_add(ui_trf("%s nature."), ui_game_line(2, BANK_NATURE, pv(s->mon, P_NATURE)));
+    acc_lines_add("%s", ui_game_line(2, BANK_MEMO, pv(s->mon, P_NATURE)));
     if (POKE_TOOL_GetExpForLevel != NULL) {
         next = level < 100 ? POKE_TOOL_GetExpForLevel(species, form, level + 1) : 0;
         snprintf(v, sizeof v, "%u", (unsigned)(next > exp ? next - exp : 0));
@@ -217,7 +217,7 @@ static void lines_points(const SummaryView *s, int iv)
     if (!iv) {
         acc_lines_add(ui_trf("Left %u"), total < 510u ? (unsigned)(510u - total) : 0u);
     }
-    acc_lines_add(ui_trf("%s nature."), ui_game_line(2, BANK_NATURE, pv(s->mon, P_NATURE)));
+    acc_lines_add("%s", ui_game_line(2, BANK_MEMO, pv(s->mon, P_NATURE)));
 }
 
 /* ---- which page, and its words ---- */
