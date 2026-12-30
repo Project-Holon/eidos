@@ -52,7 +52,7 @@ extern int BMP_OAM_GetEnabled(const struct BmpOam *bmpOam) __attribute__((weak))
 #define LM_AREAS   0x5Cu        /* u8 top, bottom, left, right, each row on show */
 #define LM_BITMAPS 0x8Cu        /* Bmp*, each row */
 
-#define RECORDER 187
+#define RECORDER_OVERLAY 187
 #define SPRITES  48
 #define ITEMS    24
 #define SETTLE   20u            /* frames the buttons stand still before they are told */
@@ -94,7 +94,7 @@ void acc_window_made(const void *win)
 {
     static int at;
 
-    if (win != NULL && bw_overlay_is_loaded(RECORDER)) {
+    if (win != NULL && bw_overlay_is_loaded(RECORDER_OVERLAY)) {
         g_window[at] = win;             /* (a dead one is known by its first number) */
         at = (at + 1) % SPRITES;
     }
@@ -106,7 +106,7 @@ void acc_touch_areas(const void *table)
 {
     const u8 *menu = (const u8 *)table - LM_AREAS;
 
-    if (bw_overlay_is_loaded(RECORDER) && bw_ds_game_ptr(menu)) {
+    if (bw_overlay_is_loaded(RECORDER_OVERLAY) && bw_ds_game_ptr(menu)) {
         g_rows.menu = menu;
         g_rows.frame = bw_input_frame_number();
     }
@@ -201,7 +201,7 @@ static int items_read(Item *out, int *coming)
 
 static int touch_match(void)
 {
-    return ui_game_app(RECORDER) != NULL && !acc_battle_on();
+    return ui_game_app(RECORDER_OVERLAY) != NULL && !acc_battle_on();
 }
 
 static void say_item(int first)
