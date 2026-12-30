@@ -118,11 +118,13 @@ set(EIDOS_PLACE_SOURCES
     ${_world}/place/drift.c
     ${_world}/place/forest.c
     ${_world}/place/grass.c
+    ${_world}/place/level.c
     ${_world}/place/place.c
     ${_world}/place/research.c
     ${_world}/place/rest.c
     ${_world}/place/rock_foam.c
     ${_world}/place/search.c
+    ${_world}/place/sight.c
     ${_world}/place/shallows.c
     ${_world}/place/trees.c
 )

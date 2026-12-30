@@ -336,6 +336,7 @@ typedef struct { float p[3][3]; u8 water, placed, made; } GTri;
  * middle in each of its (one or two) plane sections (bmap_tile_height), TILE_NO_Y where it has none. */
 #define TILE_NO_Y (-1.0e30f)
 
+enum { LEVEL_WILD = 1, LEVEL_WATER = 2 };     /* a level of a tile: wild Pokemon appear on it, it is water */
 typedef struct { int cx, cz; u8 cls[32 * 32]; float y[2][32 * 32]; u8 enc[2][32 * 32]; } WalkChunk;
 
 typedef struct { int tex; u8 alpha, cull, translucent; int bb; float pivot[3]; u8 far; unsigned short uvanim, patanim; u8 bob; u8 mount; u8 keep; u8 painted; u8 holes; } TriTag;
@@ -467,7 +468,7 @@ typedef struct {
     int wx0, wz0, ww, wh;       /* the walk grid, in tiles                   */
     u8 *walk;
     float *wy[2];               /* the game's height of each tile, a plane section each (TILE_NO_Y: none) */
-    u8 *wenc[2];                /* ... and whether wild Pokemon appear on it there */
+    u8 *wenc[2];                /* ... and what it is there (LEVEL_*) */
     float (*shoal)[9];          /* the shallows and the waves on the sand as they are drawn (bmap_ground_shoal) */
     unsigned nshoal;
 } Priv;

@@ -460,6 +460,9 @@ int   bmap_tile_encounter(const BmapScene *s, float x, float z);
  * bridge over a path), the one where wild Pokemon appear, else the first.  Returns 0 when it is not known (no
  * tile there, or the game's two plane tables could not be read: they come from the extract's overlay 21). */
 int   bmap_tile_height(const BmapScene *s, float x, float z, float *y);
+/* Whether the level of the tile nearest to the height y is water (the class of bmap_tile is the higher level's, as of
+ * a bridge over the sea). */
+int   bmap_water_at(const BmapScene *s, float x, float z, float y);
 /* Every height the game has for the tile under (x, z): its plane sections' (one, or two where floors lie over one
  * another), into y[0..1].  Returns their count (0: not known, as bmap_tile_height). */
 int   bmap_tile_planes(const BmapScene *s, float x, float z, float y[2]);

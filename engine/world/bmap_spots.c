@@ -101,7 +101,7 @@ static int parse_row(char *line, BmapSpot *r)
     r->pz = field_float(f[13], 0.0f);
     r->pf = field_int(f[14], 0);
     r->mode = mode_of(f[15]);
-    r->auto_near = strcmp(f[15], "auto-near") == 0;
+    r->auto_near = strcmp(f[15], "auto-near") == 0 ? 1 : strcmp(f[15], "auto-sight") == 0 ? 2 : 0;
     r->sx = field_float(f[16], r->px);
     r->sz = field_float(f[17], r->pz);
     r->angle = field_float(f[18], -1.0f);
@@ -624,11 +624,13 @@ void bmap_spots_spec(const BmapSpot *e, float px, float pz, unsigned facing, Bma
     out->foe_level = 1;                 /* the ground levelled, the game's heights */
     out->turn = 1;
     out->no_back = 1;                   /* no row: placed the auto way */
+    out->sight = 1;
     if (e == NULL) {
         return;
     }
     /* a row placed by hand, or checked as it is, keeps its own direction */
     out->no_back = e->mode == BMAP_SPOT_AUTO && !e->ok;
+    out->sight = e->mode == BMAP_SPOT_AUTO && (!e->ok || e->auto_near == 2);
     out->foe_level = e->foe_level;
     out->foe_dz = e->foe_dz;
     out->intro = e->intro;
@@ -713,7 +715,8 @@ static void save_row(FILE *f, const BmapSpot *r)
                 r->rx1, r->rz1);
     }
     fprintf(f, "\t%g\t%g\t%d\t%s", (double)r->px, (double)r->pz, r->pf,
-            r->kind != 'T' && r->mode == BMAP_SPOT_AUTO && r->ok && r->auto_near ? "auto-near" : mode_name(r->mode));
+            r->mode == BMAP_SPOT_AUTO && r->ok && r->auto_near == 2 ? "auto-sight"
+            : r->kind != 'T' && r->mode == BMAP_SPOT_AUTO && r->ok && r->auto_near ? "auto-near" : mode_name(r->mode));
     if (r->mode == BMAP_SPOT_FIXED) {
         fprintf(f, "\t%g\t%g\t%g\t-\t-\t-\t-", (double)r->sx, (double)r->sz, (double)r->angle);
     } else if (r->mode == BMAP_SPOT_ZONE) {
