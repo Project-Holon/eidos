@@ -137,12 +137,12 @@ static float switched(const char *name, float usual)
 static int style(void)
 {
     if (!g_test.read) {
-        g_test.read = 1;
         g_test.style = (int)switched("EIDOS_SUN", -1.0f);
         g_test.dark = (int)switched("EIDOS_SUN_DARK", -1.0f);
         g_test.moonlight = switched("EIDOS_MOONLIGHT", 0.0f) != 0.0f;
         g_test.trace = getenv("EIDOS_SUN_TRACE") != NULL;
         g_test.longest = switched("EIDOS_SUN_LENGTH", LONGEST);
+        g_test.read = 1;
     }
     if (g_test.style >= 0) {
         return g_test.style == 0 ? ORIGINAL : g_test.style == 2 ? SHARP : SOFT;
@@ -182,7 +182,9 @@ static float fx(uintptr_t p, unsigned at)
 /* `look`, or the setting for one below 0. */
 static int look_of(int look)
 {
-    return look == SOFT || look == SHARP || look == ORIGINAL ? look : style();
+    const int now = style();            /* (always: it reads the switches, the light goes by them) */
+
+    return look == SOFT || look == SHARP || look == ORIGINAL ? look : now;
 }
 
 /* How much of the sun or the moon the weather lets through (the ids of ov021's weather.c). */
