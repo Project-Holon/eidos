@@ -5,6 +5,7 @@
 
 #include "map.h"
 #include "game_addr.h"
+#include "overlay_image.h"
 
 static float shade_dot(const float a[3], const float b[3])
 {
@@ -192,30 +193,19 @@ int bmap_weather_look(int id, unsigned setting, unsigned *slope, unsigned *offse
         }
     }
     if (id == 10 || id == 11 || id == 13 || id == 14) {
-        static const char *const dirs[] = { "overlays_dec", "overlays" };
         const unsigned at_slope = GA_OV028_FOG_SLOPE - GA_WEATHER_BASE, at_offset = GA_OV028_FOG_OFFSET - GA_WEATHER_BASE;
-        int d, ok = 0;
+        u32 n = 0;
+        u8 *f = bw_ovl_file_copy(28u, &n);
+        /* (the slope table is one byte a camera setting, up to the offset table: 36 settings) */
+        const int ok = f != NULL && setting < at_offset - at_slope && at_offset + setting * 4u + 4u <= n;
 
-        for (d = 0; d < 2 && !ok; d++) {
-            char path[1024];
-            unsigned char b[4];
-            FILE *f;
+        if (ok) {
+            const u8 *b = f + at_offset + setting * 4u;
 
-            snprintf(path, sizeof path, "%s/../%s/y9_0028.bin", bw_data_root(), dirs[d]);
-            f = fopen(path, "rb");
-            if (f == NULL) {
-                continue;
-            }
-            /* (the slope table is one byte a camera setting, up to the offset table: 36 settings) */
-            if (setting < at_offset - at_slope && fseek(f, (long)(at_slope + setting), SEEK_SET) == 0 && fread(b, 1, 1, f) == 1) {
-                *slope = b[0];
-                if (fseek(f, (long)(at_offset + setting * 4u), SEEK_SET) == 0 && fread(b, 1, 4, f) == 4) {
-                    *offset = (unsigned)b[0] | ((unsigned)b[1] << 8) | ((unsigned)b[2] << 16) | ((unsigned)b[3] << 24);
-                    ok = 1;
-                }
-            }
-            fclose(f);
+            *slope = f[at_slope + setting];
+            *offset = (unsigned)b[0] | ((unsigned)b[1] << 8) | ((unsigned)b[2] << 16) | ((unsigned)b[3] << 24);
         }
+        free(f);
         *light = (unsigned)id;
         return ok;
     }
