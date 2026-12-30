@@ -255,6 +255,9 @@ known dumps of Black 2 and White 2 are recognised. A program plays one version,
 in English, French, German, Italian and Spanish, and refuses the other version
 and the Japanese and Korean cartridges by name.
 
+Black 2 and White 2 are not on phones yet: eidos is one app there, with the
+launcher in it, and it holds Black's program only.
+
 The program is built with the English layout. `sdk/langmap.c` lays the ARM9 and
 the overlays of another cartridge out as the English ones, by the address maps
 of the game's source tree (`layout/langmap/`, written by epigonoi's

@@ -32,8 +32,8 @@ set(EIDOS_HOST_SDL_SOURCE "" CACHE PATH "SDL3's source tree, built with the prog
 set(EIDOS_HOST_PARTS 32 CACHE STRING "how many C files wasm2c writes")
 set(EIDOS_HOST_WRAPS 24 CACHE STRING "how many C files its table wrappers go to")
 # (Black 2 and White 2 have programs of their own beside Black's in one
-# release, which the launcher knows by name.  Android's library stays
-# libmain.so, the name SDL's activity loads.)
+# release, which the launcher knows by name.  Not on phones, where eidos is
+# one app.)
 set(EIDOS_HOST_PROGRAM "eidos" CACHE STRING "the program's file name: eidos, eidos_black2 or eidos_white2")
 option(EIDOS_HOST_WINDOWED "Windows: a windowed program with no console (a release)" OFF)
 # Consoles (the Switch, the Vita): no room for wasm2c's 8 GiB of guard pages
@@ -171,25 +171,13 @@ elseif(IOS)
     file(STRINGS ${_root}/CMakeLists.txt _ver REGEX "^project[(]eidos VERSION ")
     string(REGEX REPLACE ".*VERSION ([0-9.]+).*" "\\1" EIDOS_APP_VERSION "${_ver}")
     add_executable(eidos MACOSX_BUNDLE ${_host_sources})
-    # one app a program: "eidos", "eidos Black 2", "eidos White 2"
-    set(_app_name eidos)
-    set(_app_id org.projectholon.eidos)
-    if(EIDOS_HOST_PROGRAM MATCHES "^eidos_(black|white)2$")
-        string(APPEND _app_id ".${CMAKE_MATCH_1}2")
-        if(CMAKE_MATCH_1 STREQUAL "black")
-            set(_app_name "eidos Black 2")
-        else()
-            set(_app_name "eidos White 2")
-        endif()
-    endif()
     set_target_properties(eidos PROPERTIES
-        OUTPUT_NAME ${EIDOS_HOST_PROGRAM}
         MACOSX_BUNDLE_INFO_PLIST ${_root}/ios/Info.plist.in
-        MACOSX_BUNDLE_GUI_IDENTIFIER ${_app_id}
-        MACOSX_BUNDLE_BUNDLE_NAME "${_app_name}"
+        MACOSX_BUNDLE_GUI_IDENTIFIER org.projectholon.eidos
+        MACOSX_BUNDLE_BUNDLE_NAME eidos
         MACOSX_BUNDLE_SHORT_VERSION_STRING ${EIDOS_APP_VERSION}
         MACOSX_BUNDLE_BUNDLE_VERSION ${EIDOS_APP_VERSION}
-        XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER ${_app_id}
+        XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER org.projectholon.eidos
         XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
         # the icons stay separate PNGs, as Info.plist.in names them
         XCODE_ATTRIBUTE_COMBINE_HIDPI_IMAGES NO)

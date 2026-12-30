@@ -12,10 +12,6 @@ python3 ios/build.py --module build64/module/eidos_boot.wasm            # the si
 python3 ios/build.py --module build64/module/eidos_boot.wasm --device   # devices (sign in Xcode)
 ```
 
-Black 2 and White 2 are apps of their own: build the module with
-`tools/build64.py --game black2` and pass `--game black2` and
-`build64/module/eidos_bw2.wasm` to `ios/build.py` (the same with `white2`).
-
 ## Running
 
 On the first start eidos asks for the ROM through the Files picker
