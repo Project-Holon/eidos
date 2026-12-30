@@ -505,6 +505,10 @@ typedef struct BmapFieldMatrix {
     unsigned nout;
     int out_cx[8], out_cz[8];
     unsigned out_block[8];
+    unsigned nswap;                     /* the areas the game shows in place of a zone's own now (Black 2's */
+    struct {                            /* ZONEDATA_GetAreaId): in this zone (0xFFFF: any) area `from` (any) is `to` */
+        unsigned short zone, from, to;
+    } swap[4];
 } BmapFieldMatrix;
 /* The next bmap_build takes its maps from this when it is the build zone's matrix (the same zone, or the zone's own
  * matrix id); NULL or none set: the zone's matrix from the files.  Taken by that build. */

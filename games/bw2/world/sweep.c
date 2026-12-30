@@ -25,6 +25,9 @@
  *   step     the two grounds' difference (battle units)
  *   moved    tiles from the player's place, and the turn in degrees
  *   rule     0 single, 1 double, 2 triple, 3 rotation; how far the foe stands back
+ *
+ * BMAP_SPOT_TRY=LIST: the lines of LIST instead of the whole table, each a row's index and a place tried for it as if
+ * it were set by hand: INDEX X Z ANGLE [FOE_DZ] (map units, degrees), one line and one picture each, in that order.
  */
 
 #include <math.h>
@@ -193,7 +196,31 @@ static void sweep_main(void *arg)
     out = fopen(g_sweep.file, g_sweep.first > 0 ? "a" : "w");
     pic = fopen(name, g_sweep.first > 0 ? "ab" : "wb");
     if (out != NULL && pic != NULL) {
-        for (i = g_sweep.first; i < (unsigned)bmap_spots_count() && i <= g_sweep.last; i++) {
+        const char *list = getenv("BMAP_SPOT_TRY");
+        FILE *in = list != NULL ? fopen(list, "r") : NULL;
+        char l[120];
+
+        while (in != NULL && fgets(l, sizeof l, in) != NULL) {
+            float x, z, a, dz = 0.0f;
+            const BmapSpot *row;
+            BmapSpot t;
+
+            if (sscanf(l, "%u %f %f %f %f", &i, &x, &z, &a, &dz) >= 4 && (row = bmap_spots_get((int)i)) != NULL) {
+                t = *row;
+                t.mode = BMAP_SPOT_FIXED;
+                t.sx = x;
+                t.sz = z;
+                t.angle = a;
+                t.foe_dz = dz;
+                one(&t, i, out, pic);
+                fflush(out);
+                fflush(pic);
+            }
+        }
+        if (in != NULL) {
+            fclose(in);
+        }
+        for (i = g_sweep.first; list == NULL && i < (unsigned)bmap_spots_count() && i <= g_sweep.last; i++) {
             const BmapSpot *r = bmap_spots_get((int)i);
 
             if (r != NULL && r->view == 0) {

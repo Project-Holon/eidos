@@ -120,7 +120,23 @@ typedef struct {
     Buf headers, matrix;        /* the zone headers (48 bytes a zone); the map grid */
     unsigned mode, w, h;        /* the grid's: mode 1 names a zone for each cell   */
     int fmat_on;                /* its maps are the field's own (bmap_set_field_matrix) */
+    int swaps;                  /* ... and its area swaps hold, in whatever zone it was noted */
 } Place;
+
+/* The area a zone shows: its header's, or the one the field put in its place (BmapFieldMatrix.swap). */
+static unsigned area_now(const Place *p, unsigned zone)
+{
+    const unsigned area = rd16(p->headers, zone * 48u + 2u);
+    unsigned i;
+
+    for (i = 0; p->swaps && i < g_bmap_fmat.nswap && i < 4u; i++) {
+        if ((g_bmap_fmat.swap[i].zone == 0xFFFFu || g_bmap_fmat.swap[i].zone == zone) 
+            && (g_bmap_fmat.swap[i].from == 0xFFFFu || g_bmap_fmat.swap[i].from == area)) {
+            return g_bmap_fmat.swap[i].to;
+        }
+    }
+    return area;
+}
 
 /* How far the cell (cx, cz) begins from the player along x and along z; 0 when it is out of reach. */
 static int cell_near(const Place *p, int cx, int cz, float *dx, float *dz)
@@ -159,7 +175,7 @@ static int add_cells(Ctx *c, const Place *p, const BmapWfbc *wfbc)
             const unsigned cz_zone = rd32(p->matrix, 8u + p->w * p->h * 4u + cell * 4u);
 
             if (cz_zone != 0xFFFFFFFFu && (size_t)cz_zone * 48u + 48u <= p->headers.n) {
-                carea = rd16(p->headers, cz_zone * 48u + 2u);
+                carea = area_now(p, cz_zone);
             }
         }
         ar = bmap_area_get(c, carea);
@@ -315,13 +331,17 @@ static int picture_colour(const BmapScene *s, const BmapDraw *d, double tc[3])
 
 /* A room or a cave has a black "sky": nothing is drawn beyond its walls.  In battle the camera sees over them, so the
  * space around takes the place's own colour instead (the mean colour of what is near the player, darkened), and the
- * far haze fades into it. */
+ * far haze fades into it.  Not where the zone's own fog is black (the sewers, Victory Road's caves): all that is far
+ * goes black there, and a lighter space beyond it stood in the picture as a flat slab with a hard edge. */
 static void set_room_sky(BmapScene *s, float px, float pz)
 {
     double sum[3] = { 0.0, 0.0, 0.0 }, wsum = 0.0;
     unsigned i, j;
 
     if (s->clear[0] >= 24u || s->clear[1] >= 24u || s->clear[2] >= 24u) {
+        return;
+    }
+    if (s->fog_on && s->fog[0] < 24u && s->fog[1] < 24u && s->fog[2] < 24u) {
         return;
     }
     for (i = 0; i < s->nd; i++) {
@@ -496,7 +516,8 @@ int bmap_build(BmapScene *s, unsigned zone, float px, float pz, int season, int 
     if ((size_t)(zone + 1u) * 48u > p.headers.n) {
         goto out;
     }
-    p.area = rd16(p.headers, zone * 48u + 2u);
+    p.swaps = fmat_given;
+    p.area = area_now(&p, zone);
     matrix_id = rd16(p.headers, zone * 48u + 4u);
     /* the field's own matrix when it is this zone's (bmap_set_field_matrix): the maps the game's map replacement put
      * in (the version's, a story flag's: the bedroom after the first battle); it may be another member altogether */

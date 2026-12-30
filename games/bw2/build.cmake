@@ -251,8 +251,22 @@ foreach(_f ${_bw2_pages})
     if(_f MATCHES "^sdk/mod_rule/")     # (engine/world/sunk has a rule.h too)
         set_source_files_properties(${_bw2_ui}/${_f} PROPERTIES
             INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_rule)
+    elseif(_f MATCHES "^(engine/world/remade)/(.*/)?[^/]*[.]c$")     # (its own folder's header)
+        set_source_files_properties(${_bw2_ui}/${_f} PROPERTIES INCLUDE_DIRECTORIES
+            "${CMAKE_CURRENT_SOURCE_DIR}/${CMAKE_MATCH_1}/${CMAKE_MATCH_2};${CMAKE_CURRENT_SOURCE_DIR}/${CMAKE_MATCH_1}")
     endif()
 endforeach()
+# The stamp of what makes the remade models (cmake/remade_stamp.cmake), with this game's rows.
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/world_sources.cmake)
+set(_bw2_stamp ${CMAKE_BINARY_DIR}/remade_stamp/remade_stamp.h)
+set(_bw2_stamp_in ${EIDOS_REMADE_MODEL_SOURCES} ${_bw2}/world/remade.c ${_bw2}/world/remade_own.inc ${_bw2}/world/remade_names.inc)
+add_custom_command(
+    OUTPUT ${_bw2_stamp}
+    COMMAND ${CMAKE_COMMAND} "-DFILES=${_bw2_stamp_in}" -DOUT=${_bw2_stamp} -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/remade_stamp.cmake
+    DEPENDS ${_bw2_stamp_in} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/remade_stamp.cmake
+    COMMENT "The remade models' stamp" VERBATIM)
+set_source_files_properties(${_bw2_ui}/engine/world/map/store.c PROPERTIES
+    OBJECT_DEPENDS ${_bw2_stamp} INCLUDE_DIRECTORIES ${CMAKE_BINARY_DIR}/remade_stamp)
 # (the release number, for a mod's code)
 set_property(SOURCE ${_bw2_ui}/sdk/mod_loader.c APPEND PROPERTY
     COMPILE_DEFINITIONS "BW_MOD_PORT_VERSION=\"${PROJECT_VERSION}\"")
@@ -295,7 +309,7 @@ file(GLOB _bw2_themes CONFIGURE_DEPENDS ${_bw2}/themes/*.c ${_bw2}/themes/*/*.c)
 set(_bw2_window
     ${_bw2_set_sources} ${_bw2_themes}
     ${_bw2}/window.c ${_bw2}/window_off.c ${_bw2}/nomods.c ${_bw2}/mods.c ${_bw2}/norate.c ${_bw2}/settings_proc.c
-    ${_bw2}/world/sweep.c ${_bw2}/world/flight_wide.c
+    ${_bw2}/world/sweep.c ${_bw2}/world/remade.c ${_bw2}/world/flight_wide.c
     ${_bw2_ui_sources} ${_bw2}/ui/recipes.c ${_bw2}/ui/cgear.c ${_bw2}/ui/unbound.c
     ${_bw2}/ui/text_places.c ${_e}/ui/keyboard_parts.c ${_bw2_settings}
     ${_e}/boot/render.c ${_e}/boot/capture.c ${_e}/boot/refresh.c ${_e}/boot/speed.c
