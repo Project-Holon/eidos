@@ -28,6 +28,14 @@ and asked the loader which models it placed. A model that only another season pl
 code places (not a map file), would be listed as not placed. The Chargestone crystals were missed this way
 once; treat the status as "not found", not as proof.
 
+## Set down on the ground
+
+`settle` in the table of `engine/world/bmap_remade.c` lowers the loose pieces of a ground model that hang over
+the floor (`engine/world/remade/mesh/settle.c`). `max=N`: by at most N units. `feet=1`: an upright piece keeps
+its top and only its lower edge comes down. `skip=A+B`: these pieces of the model stay as they are.
+`join=X0:X1:Y0:Y1:Z0:Z1+...`: what lies in one of these boxes moves as one piece. Tall grass always stays.
+`RM_SETTLE_LOG=1` names each piece and how far it moved.
+
 ## Summary
 
 | Group | Models | Remade | Stood on the floor | Checked: fine as it is | No need: whole | Set aside | Made earlier, not reviewed | Not looked at yet | Not placed by the game |

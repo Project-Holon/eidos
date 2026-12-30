@@ -470,6 +470,116 @@ static int move_made(Settle *st, unsigned made)
     return 1;
 }
 
+/* ---- `feet=1` ----
+ *
+ * The big pieces stay where they are, and a wall among them may end over the ground as the small things do (the
+ * Dreamyard's ruin: 3 units).  Moved down it would leave what it carries, so its foot is drawn longer instead: a lowest
+ * corner of an upright face goes down to the lowest floor close round it. */
+
+#define FEET_ROUND 2.0          /* the floor is looked up this far from the corner, on its four sides */
+
+static int upright(const float p[3][3])
+{
+    RmTri t;
+    double up;
+
+    memcpy(t.p, p, sizeof t.p);
+    return upward(&t, &up) && fabs(up) < 0.2;
+}
+
+static double top_of(const RmTri *t)
+{
+    return fmax(fmax(t->p[0][1], t->p[1][1]), t->p[2][1]);
+}
+
+/* The height a wall's foot at q goes down to; q's own height: it stays. */
+static double foot_to(const Settle *st, const float *q, double maxd)
+{
+    double low = 1e30;
+    unsigned i;
+    int s, k;
+
+    for (i = 0; i < st->n; i++) {
+        for (k = 0; k < 3 && !st->gone[i]; k++) {
+            const float *o = st->tri[i]->p[k];
+
+            /* (the wall goes on under it: a face whose top is at q's height.  One beside it with a lower foot does not
+             * count, nor the ground's own side at the chunk's edge.) */
+            if (fabs(o[0] - q[0]) < 0.1 && fabs(o[2] - q[2]) < 0.1 && o[1] < q[1] - 0.05 && upright(st->tri[i]->p)
+                && fabs(top_of(st->tri[i]) - q[1]) <= 0.05) {
+                return q[1];
+            }
+        }
+    }
+    for (s = 0; s < 4; s++) {
+        const double x = q[0] + (s & 1 ? FEET_ROUND : -FEET_ROUND), z = q[2] + (s & 2 ? FEET_ROUND : -FEET_ROUND);
+        double sup = -1e30;
+
+        for (i = 0; i < st->n; i++) {
+            const double h = st->up[i] && !st->gone[i] ? up_at(st->tri[i], st->pc[st->lab[i]].shift, x, z) : -1e30;
+
+            sup = h <= q[1] + 0.3 && h > sup ? h : sup;
+        }
+        /* (past the chunk's edge only the sheet far under the map is left: no floor of this wall) */
+        low = sup >= q[1] - maxd && sup < low ? sup : low;
+    }
+    return low < q[1] - 0.3 ? low : q[1];
+}
+
+/* The big pieces' own walls, and those the earlier builders made from them (the output's first `made` triangles). */
+static void lower_feet(Settle *st, unsigned made, double maxd)
+{
+    unsigned i, w, moved = 0;
+    int a;
+
+    for (i = 0; i < made; i++) {
+        RmNew *t = &st->out->tri[i];
+
+        for (w = 0; w < st->n && st->tri[w]->id != t->src; w++) {
+        }
+        if (w < st->n && st->pc[st->lab[w]].big && upright(t->p)) {
+            for (a = 0; a < 3; a++) {
+                t->p[a][1] = (float)foot_to(st, t->p[a], maxd);
+            }
+        }
+    }
+    for (i = 0; i < st->n; i++) {
+        const RmTri *t = st->tri[i];
+        int cull = st->b[st->bat[i]].cull, down = 0;
+        const unsigned first = st->out->ntri;
+        double q[3][3], uv[3][2];
+
+        if (!st->pc[st->lab[i]].big || st->gone[i] || !upright(t->p)) {
+            continue;
+        }
+        for (a = 0; a < 3; a++) {
+            q[a][0] = t->p[a][0];
+            q[a][1] = foot_to(st, t->p[a], maxd);
+            q[a][2] = t->p[a][2];
+            uv[a][0] = t->uv[a][0];
+            uv[a][1] = t->uv[a][1];
+            down |= q[a][1] != t->p[a][1];
+        }
+        if (!down) {
+            continue;
+        }
+        for (w = 0; w < st->out->ntwo; w++) {
+            if (st->out->two[w] == t->id) {
+                cull = 0;
+            }
+        }
+        rm_tri(st->out, t->id, -1, cull, t->rgb, q[0], q[1], q[2], uv[0], uv[1], uv[2], 0, 0);
+        for (w = first; w < st->out->ntri; w++) {
+            st->out->tri[w].lit = 1;
+        }
+        rm_drop(st->out, t->id);
+        moved++;
+    }
+    if (st->log) {
+        fprintf(stderr, "settle: feet: %u faces of the big pieces reach the ground\n", moved);
+    }
+}
+
 /* ---- RM_SETTLE_LOG ---- */
 
 static void log_moved(const Settle *st)
@@ -510,6 +620,27 @@ static void log_apart(const Settle *st)
     }
 }
 
+/* `skip=A+B+..`: the textures (their numbers in the piece's own list) whose faces stay where they are and carry nothing. */
+static int skipped(const char *opt, int tex)
+{
+    char buf[80];
+    const char *s = rm_opt(opt, "skip", buf, sizeof buf);
+
+    while (s != NULL && *s != '\0') {
+        char *end;
+        const long v = strtol(s, &end, 10);
+
+        if (end == s) {
+            break;
+        }
+        if (v == tex) {
+            return 1;
+        }
+        s = *end == '+' ? end + 1 : end;
+    }
+    return 0;
+}
+
 /* `settle|max=M`: every piece in the box (triangles joined at their corners: a cabinet, a pillow, a box on a shelf)
  * set down onto what is under it.  The room's own floor and walls (pieces wider than 100 units that are not flat)
  * stay; the others, the lowest first, go down onto the highest upward face under their foot (the floor, or a piece
@@ -520,7 +651,9 @@ static void log_apart(const Settle *st)
  * lie in one plane and the two flicker through each other.  A flat piece is set down however wide it is: a shadow sheet over 100 units
  * wide is not the room's shell (a flat floor has nothing under it and stays by that).  Things hung higher (a picture,
  * a ceiling pipe's joint) stay.  Runs last: the parts the earlier builders made inside a moved piece's box go down
- * with it, each body whole (a body that lies only partly in the box goes with the piece it stands on). */
+ * with it, each body whole (a body that lies only partly in the box goes with the piece it stands on).
+ * `skip=A+B`: a tree drawn as sheets one over the other keeps their distances.
+ * `feet=1`: the walls among the pieces that stay get longer feet, down to the ground (lower_feet). */
 void rm_settle(const RmBatch *b, unsigned nb, const RmTex *tex, unsigned ntex, const char *opt, RmOut *out)
 {
     const unsigned made = out->ntri;
@@ -528,8 +661,6 @@ void rm_settle(const RmBatch *b, unsigned nb, const RmTex *tex, unsigned ntex, c
     unsigned total = 0, i, j;
     int ok = 0;
 
-    (void)tex;
-    (void)ntex;
     for (i = 0; i < nb; i++) {
         total += b[i].n;
     }
@@ -549,13 +680,16 @@ void rm_settle(const RmBatch *b, unsigned nb, const RmTex *tex, unsigned ntex, c
     st.pc = (Piece *)calloc(total, sizeof *st.pc);
     if (st.tri != NULL && st.bat != NULL && st.lab != NULL && st.par != NULL && st.up != NULL && st.gone != NULL && st.pc != NULL) {
         for (i = 0; i < nb; i++) {
+            const int stays = skipped(opt, b[i].tex) || (b[i].tex >= 0 && (unsigned)b[i].tex < ntex && tex[b[i].tex].grass);
+
             for (j = 0; j < b[i].n; j++) {
                 const RmTri *t = &b[i].tri[j];
                 double up;
 
                 st.tri[st.n] = t;
                 st.bat[st.n] = i;
-                st.gone[st.n] = (unsigned char)dropped(out, t->id);
+                /* (the layers of the tall grass stay: the map builds the tufts from them where they lie) */
+                st.gone[st.n] = stays || dropped(out, t->id);
                 st.up[st.n] = upward(t, &up) && up > 0.7;
                 st.n++;
             }
@@ -570,6 +704,9 @@ void rm_settle(const RmBatch *b, unsigned nb, const RmTex *tex, unsigned ntex, c
         set_down(&st, rm_optf(opt, "max", 6.0), rm_optf(opt, "base", 0.0) != 0.0);
         move_pieces(&st);
         ok = move_made(&st, made);
+        if (ok && rm_optf(opt, "feet", 0.0) != 0.0) {
+            lower_feet(&st, made, rm_optf(opt, "max", 6.0));
+        }
         if (st.log) {
             log_apart(&st);
             log_moved(&st);
