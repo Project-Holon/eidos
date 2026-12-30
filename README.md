@@ -1,139 +1,214 @@
 <h1><img src="docs/banner.png" alt="eidos"></h1>
 
-A Switch 2 homebrew (kaiHEN) port of [eidos](https://github.com/Project-Holon/eidos), the native port of Pokémon Black and White built on the [aletheia](https://github.com/Project-Holon/aletheia) decompilation. For every other platform, and for eidos's features, see the upstream project.
+A native port of Pokémon Black and White built on the [aletheia](https://github.com/Project-Holon/aletheia) decompilation. Rather than emulating the Nintendo DS, eidos compiles the decompiled C source directly to native code and loads assets from a user-supplied ROM.
 
-> **Disclaimer:** This is an unofficial fan project, not affiliated with or endorsed by Nintendo, Game Freak, Creatures Inc. or The Pokémon Company. It contains no game assets. You need your own legally obtained copy of Pokémon Black or White.
+Supports Windows, macOS, Linux, Android, and iOS, with experimental builds for Nintendo Switch and PlayStation Vita.
 
-## Status
+[![Discord](https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/5s46T9XbZm)
 
-Experimental. Tested by one person on one Switch 2, with Pokémon White.
+> **Disclaimer:** eidos is an unofficial fan project and is not affiliated with or endorsed by Nintendo, Game Freak, Creatures Inc., or The Pokémon Company. It contains no copyrighted game assets. You must provide your own legally obtained copy of Pokémon Black or White.
 
-- The overworld runs at about 60 FPS with `Settings > Display > Frame rate = Display`.
-- Battles reach about 35 FPS with original shadows. Soft shadows drop them to about 7 FPS.
-- Only the `bounds` memory mode works. The default `guard` mode crashed at launch.
-- The build steps below are for Windows.
+## Download
 
-## Building `eidos.nro`
+[![Windows](https://img.shields.io/badge/Windows-Download-0078D6?style=for-the-badge&logo=windows11&logoColor=white)](https://github.com/Project-Holon/eidos/releases/latest/download/eidos-setup-windows.exe)
+[![macOS](https://img.shields.io/badge/macOS-Download-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/Project-Holon/eidos/releases/latest/download/eidos-macos.dmg)
+[![Linux](https://img.shields.io/badge/Linux-Download-FCC624?style=for-the-badge&logo=linux&logoColor=black)](https://github.com/Project-Holon/eidos/releases/latest/download/eidos-linux-x86_64.AppImage)
+[![Android](https://img.shields.io/badge/Android-Download-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Project-Holon/eidos/releases/latest/download/eidos-android.apk)
+[![iOS](https://img.shields.io/badge/iOS-Download-147EFB?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/Project-Holon/eidos/releases/latest/download/eidos-ios.ipa)
+[![Switch](https://img.shields.io/badge/Switch-Download-E60012?style=for-the-badge)](https://github.com/Project-Holon/eidos/releases/latest)
+[![PS Vita](https://img.shields.io/badge/PS%20Vita-Download-003791?style=for-the-badge&logo=playstation&logoColor=white)](https://github.com/Project-Holon/eidos/releases/latest)
 
-All commands are for PowerShell. The examples use `C:\eidos-work`.
+### Desktop (Windows, macOS, Linux)
 
-### 1. Install the tools
+The desktop launcher installs and updates eidos, manages your ROMs, and installs mods. Because builds are unsigned:
 
-```powershell
-winget install -e --id Git.Git
-winget install -e --id Python.Python.3.12
-winget install -e --id Kitware.CMake
-winget install -e --id Ninja-build.Ninja
-winget install -e --id BrechtSanders.WinLibs.POSIX.UCRT
-winget install -e --id Docker.DockerDesktop
+- **Windows:** Click **More info** → **Run anyway** if SmartScreen prompts you.
+- **macOS (Apple Silicon):** Follow the single Terminal command in `READ ME FIRST.txt` inside the disk image to clear the quarantine attribute before opening.
+- **Linux:** Mark the `.AppImage` as executable (`chmod +x`) and run it.
+- **Steam Deck:** Add the launcher to Steam as a non-Steam game and start it in Game Mode, with the **Gamepad** controller layout. Desktop Mode also works: Steam then sends the controller as keyboard keys too, and eidos reads one of them at a time.
+
+**Without the launcher:** Portable builds (`eidos-standalone-<version>-windows.zip`, `eidos-standalone-<version>-macos.zip`, and `eidos-standalone-<version>-linux-x86_64.AppImage`) are also on the [Releases page](https://github.com/Project-Holon/eidos/releases/latest). When run standalone, the title menu manages mods, saves, and switching between Black and White.
+
+### Mobile (Android, iOS)
+
+- **Android (8.0+):** Install the APK directly and allow installation from unknown sources if prompted.
+- **iOS / iPadOS (15.0+):** Sideload the unsigned IPA using AltStore, Sideloadly, or a similar tool with your Apple ID.
+- **Your files:** Profiles (saves, settings, and mods) are stored in **On My iPhone > eidos** in the Files app on iOS. On Android, they go in `Documents/eidos` on shared storage if you allow all-files access when prompted (otherwise they stay in the app's private folder).
+
+### Console Homebrew (Switch, PS Vita)
+
+Experimental builds are available on the [Releases page](https://github.com/Project-Holon/eidos/releases) for consoles running custom firmware (currently tested in emulators; see `docs/consoles.md`):
+
+- **Nintendo Switch:** Extract `eidos-nintendo-switch.zip` to the root of your SD card, place your `.nds` ROM in `sdmc:/switch/eidos/`, and launch eidos from the Homebrew Menu using title takeover (hold **R** while launching a game) for full memory access.
+- **PlayStation Vita:** Install `eidos-psvita.vpk` with VitaShell and copy your `.nds` ROM to `ux0:data/eidos/`. eidos needs the kernel plugin [kubridge](https://github.com/bythos14/kubridge/releases) 0.3 or later: copy `kubridge.skprx` to `ur0:tai/`, add the line `ur0:tai/kubridge.skprx` under `*KERNEL` in `ur0:tai/config.txt` (or in `ux0:tai/config.txt` if that file exists, since it is read first), and restart the console. GPU rendering also requires `libshacccg.suprx` in `ur0:data/`.
+- **On both:** Touch input works in menus. Import and export saves through the title menu's `SAVES` window using the `import` and `export` folders next to the ROM (`sdmc:/switch/eidos/` or `ux0:data/eidos/`). The in-game Mod Manager installs mods from the mod index (excluding code mods on Vita).
+
+On first launch, eidos verifies the ROM in that directory and extracts the required game data.
+
+## Supported ROMs
+
+Pokémon Black and Pokémon White (English, French, German, Italian, and Spanish) are supported and verified against known-good dumps during setup. Japanese and Korean releases are not yet supported.
+
+## Status & Features
+
+eidos runs Pokémon Black and White natively (no emulator) on Windows, macOS, Linux, Android, and iOS, with Nintendo Switch and PS Vita builds tested in emulators. It supports English, French, German, Italian, and Spanish. The main story is playable, with a widescreen one-screen layout, battles staged on the real overworld map, mod support through an in-game Mod Manager, and online co-op for up to 16 players. Crashes and visual glitches can still happen. Report bugs on the issue tracker or Discord so they can be fixed in eidos or upstream in aletheia.
+
+- **Single-Screen & Dual-Screen Modes:** Play in a unified widescreen window with adapted UI layouts for the overworld, battles, menus, and C-Gear/Pokédex apps, or use the classic dual-screen DS layout.
+- **Remaster Battles:** Battles take place directly in the surrounding overworld map, using hand-tuned camera placements across ~150 locations.
+- **Hardware-Accelerated 3D:** High-resolution internal rendering with fog, edge marking, and anti-aliasing. Uses OpenGL by default, with native backends for Direct3D 12, Metal, and Vulkan.
+- **Display & Speed Controls:** Native refresh-rate VSync, instant text, and fast-forward (`Tab` for 2× speed, `Tab + F` for 4×, `Left Shift + Tab` for uncapped, hold or toggle, rebindable, with a `>>` button on phones). A 3× speed is in `Settings > Controls`, and music and sound effects keep their normal speed.
+- **Screen Readers:** eidos reads menus, battles and dialogue aloud through the player's screen reader and guides them across the map, on Windows and Linux ([docs/accessibility-players.md](docs/accessibility-players.md)).
+- **Input & Settings:** Remappable keyboard and gamepad controls, touch controls (walk with the left thumb, act with the right), with the full Settings screen available from the in-game menu.
+- **Mod Support:** Built-in mod loader supporting file overrides, rule tweaks, and code mods (`docs/modding.md`). Install mods from the mod index via the launcher's **Mods** page or the in-game Mod Manager (`MODS` on the title menu).
+- **Saves & Versions:** Play Black and White from one install using the title menu's `VERSION` button, with separate profiles (saves and mods) for each version and unlimited save slots. The `SAVES` window imports and exports emulator-compatible `.sav` files, always adding imported saves to a new slot without overwriting existing ones.
+- **Multiplayer & WFC (Experimental):** Co-op overworld presence, online Union Room trades and battles, and Mystery Gift distribution via a custom relay server.
+- **Developer Tools:** Three standalone apps in this repository, built with `ninja` and not included in releases:
+  - **Spot Editor** (`tools/spot-editor`, `eidos_spots`): Places and previews the battle camera for each real-map battle location.
+  - **Scene Editor** (`tools/scene-editor`, `eidos_scenes`): Sets character walk paths in story scenes so characters do not pop in or vanish at the original DS screen edges in widescreen.
+  - **Review App** (`tools/review`, `eidos_review`): Displays a single game screen in one UI style across every device window size side by side (phones, tablets, consoles, and PC), saving review comments to a file.
+
+## Milestones
+
+- [x] **Milestone 1**: Portability
+  - [x] 32-bit reference build, warning-free on GCC, Clang, and MSVC
+  - [x] Native 64-bit build (paired with aletheia's 64-bit source)
+- [x] **Milestone 2**: Platform layer (SDL3)
+  - [x] Windowing, keyboard, gamepad, and mouse/touch input
+  - [x] Audio output and frame pacing at the DS's native 59.83 Hz
+  - [x] Native execution of the game's boot sequence and frame scheduler
+- [x] **Milestone 3**: 2D engine
+  - [x] Backgrounds, sprites, affine layers, windows, and color blending
+  - [x] Dual-screen composition driven by simulated DS hardware registers
+- [ ] **Milestone 4**: 3D engine
+  - [x] Geometry engine, textures, models, and maps
+  - [x] GPU renderer with fog, edge marking, and anti-aliasing
+  - [ ] Pixel-accurate verification against DS hardware
+- [ ] **Milestone 5**: Audio
+  - [x] Sequencer, instruments, PCM, ADPCM, and PSG channels
+  - [x] Music, sound effects, and Pokémon cries driven by native sound calls
+  - [ ] Verification against DS hardware audio output
+- [ ] **Milestone 6**: Data
+  - [x] First-run ROM verification and asset extraction
+  - [x] Virtual file layer with mod overrides
+  - [ ] Human-readable formats for extracted data
+- [ ] **Milestone 7**: Gameplay
+  - [x] Overworld, battles, menus, and save files
+  - [ ] Fully playable from new game to credits
+- [ ] **Milestone 8**: Modding and enhancements
+  - [x] Higher internal resolution
+  - [x] In-game settings menu
+  - [x] Unified widescreen layout and Remaster battles
+  - [x] In-game Mod Manager with mod index installs
+  - [x] Custom species, types, TMs, and battle effects via mods
+  - [ ] Stable mod API and documented data formats
+- [ ] **Milestone 9**: Packaging
+  - [x] Windows, macOS, and Linux builds with launcher
+  - [x] Android and iOS builds
+  - [x] Nintendo Switch and PS Vita builds (tested in emulators)
+  - [ ] Nintendo Switch and PlayStation Vita builds verified on hardware
+- [ ] **Milestone 10**: Pokémon White and localization
+  - [x] Pokémon White support
+  - [x] French, German, Italian, and Spanish support
+  - [ ] Japanese and Korean support
+- [ ] **Milestone 11**: Multiplayer
+  - [x] Co-op adventure for up to 16 players via relay server
+  - [x] Online Union Room trades and battles
+  - [x] Mystery Gift over Wi-Fi Connection
+  - [ ] Trades and battles in co-op games
+
+## Building from Source
+
+### Requirements
+
+- A checkout of [aletheia](https://github.com/Project-Holon/aletheia) alongside this repository, checked out at the revision specified in `docs/aletheia-pin.md`
+- A legally obtained ROM of Pokémon Black or White (see [Supported ROMs](#supported-roms))
+- CMake 3.16+, Ninja, and Python 3.11+
+- For the 32-bit build: MinGW-w64 GCC (`i686-w64-mingw32-gcc`) or MSVC x86 (see `docs/building.md` and `docs/consoles.md` for 64-bit, mobile, and console toolchains)
+- SDL3 (on Windows, run `python tools/fetch_sdl.py` to fetch prebuilt binaries)
+
+### Build Steps
+
+1. Clone both repositories into one folder. `<revision>` is the one in `docs/aletheia-pin.md`.
+
+```bash
+git clone https://github.com/Project-Holon/aletheia
+git clone https://github.com/Project-Holon/eidos
+git -C aletheia checkout <revision>
 ```
 
-Close and reopen PowerShell afterwards, then start Docker Desktop and wait until it says it is running. If the Ninja install fails, run it from a PowerShell window that is **not** running as administrator.
+2. Extract your ROM in the aletheia folder. The build needs the English Pokémon Black ROM. `delink.py` unpacks the program code and writes `extract/arm9_dec.bin`. Its message about a missing DSi key is fine: eidos does not need the key.
 
-### 2. Get the source
-
-`aletheia` must sit beside `eidos`, at the pinned revision (see `docs/aletheia-pin.md`). `core.autocrlf=false` keeps the build script's line endings correct.
-
-```powershell
-mkdir C:\eidos-work
-cd C:\eidos-work
-git clone -c core.autocrlf=false -b switch2-port https://github.com/ConnorDuncan/eidos-ns2 eidos
-git clone -c core.autocrlf=false https://github.com/Project-Holon/aletheia
-git -C aletheia checkout 59ea5f706d1ffd03c8f3b027a09a344ad43175ee
-git clone -c core.autocrlf=false https://github.com/ouncebrew/ounce-devkit
+```bash
+cd aletheia
+python tools/ndsrom.py extract "<your-rom>.nds" -o extract
+python tools/delink.py
 ```
 
-### 3. Build the devkit image (once)
+3. Build and test in the eidos folder. The first configure takes several minutes.
 
-```powershell
-cd C:\eidos-work\ounce-devkit
-docker build -t ounce-devkit .
+```bash
+cd ../eidos
+python tools/fetch_sdl.py    # Windows
+cmake -S . -B build -G Ninja \
+    -DCMAKE_TOOLCHAIN_FILE=cmake/ilp32-toolchain.cmake \
+    -DALETHEIA_ROOT=../aletheia -DEIDOS_BOOT=ON -DEIDOS_OVERLAYS=ALL
+cmake --build build
+ctest --test-dir build
 ```
 
-### 4. Generate the game's C code
+See `docs/building.md` for 64-bit builds, alternative compilers, and CMake options.
 
-No ROM is needed to build. The second command writes stand-in files for the data that would otherwise come from one.
+## Running
 
-```powershell
-cd C:\eidos-work\eidos
-python tools\fetch_sdl.py --flavor mingw
-python -c "import sys; sys.path.insert(0, 'tools'); import package_release; package_release.placeholders(r'C:\eidos-work\aletheia')"
-python tools\build64.py --build-dir build64 --aletheia-root C:\eidos-work\aletheia --fetch --generate
-```
+Launch `eidos_boot`. On first run, you will be prompted to select your ROM for verification and extraction.
 
-**Do not run aletheia's `tools/delink.py`.** With a White ROM it rewrites `aletheia/layout`, which must stay Black's (White is converted at run time). If you already ran it:
+Saves are stored in `profiles/Black/saves` and `profiles/White/saves` inside your user folder:
+- **Windows:** `%APPDATA%\eidos`
+- **macOS:** `~/Library/Application Support/eidos`
+- **Linux:** `~/.local/share/eidos`
 
-```powershell
-git -C C:\eidos-work\aletheia checkout -- layout
-```
+When the game crashes, it writes a crash report to `profiles/Black/crashes` or `profiles/White/crashes`. Attach that file to your bug report.
 
-Then delete `build64`, `out-switch2` and `aletheia\build\gen`, and repeat this step.
+### Default Controls
 
-### 5. Copy two dependencies into the repository folder
+| DS Input | Keyboard / Mouse | DS Input | Keyboard / Mouse |
+| --- | --- | --- | --- |
+| D-Pad | Arrow keys | START | Return |
+| A | X | B | Z |
+| X | S | Y | A |
+| L | Q | R | E |
+| SELECT | Right Shift | Touch | Left click |
 
-Docker only sees the `eidos` folder.
+**Shortcuts:** `Tab` (2× fast-forward), `Tab + F` (4× fast-forward), `Left Shift + Tab` (uncapped fast-forward), `Alt + Return` (fullscreen), `F12` (screenshot).
 
-```powershell
-mkdir deps\sdl-include
-Copy-Item -Recurse "$env:LOCALAPPDATA\eidos\wasm\wabt-1.0.37" deps\wabt
-Copy-Item -Recurse "$env:LOCALAPPDATA\eidos\sdl\SDL3-*-mingw\x86_64-w64-mingw32\include\SDL3" deps\sdl-include\SDL3
-```
+## Community
 
-### 6. Compile
+Join the [Project Holon Discord](https://discord.gg/5s46T9XbZm) for troubleshooting, bug reports, multiplayer matchmaking, and development updates.
 
-```powershell
-docker run --rm -v "${PWD}:/work" -w /work -e EIDOS_SWITCH_TARGET=switch2 -e EIDOS_SWITCH_MEMCHECK=bounds ounce-devkit sh host/switch/build.sh build64/host deps/wabt deps/sdl-include out-switch2
-```
+## Documentation
 
-The result is `out-switch2\eidos.nro`. The first build takes a long time.
+[`docs/README.md`](docs/README.md) lists every page. The main ones:
 
-### Rebuilding after changes
-
-| You changed | Run |
+| File | Description |
 | --- | --- |
-| Only `host/` | Step 6 |
-| `engine/`, `sdk/` or `stubs/` | The `build64.py` command from step 4, then step 6 |
+| [`docs/architecture.md`](docs/architecture.md) | Overview: layers, the frame, folders, and integration with aletheia |
+| [`docs/building.md`](docs/building.md) | Build options, compilers, and platform toolchains |
+| [`docs/one-screen-ui.md`](docs/one-screen-ui.md) | The one-screen interface and how to add a screen |
+| [`docs/controls.md`](docs/controls.md) | Keyboard, gamepad, mouse, and touch input |
+| [`docs/battle-map.md`](docs/battle-map.md) | Real-map battles, from the game's files to the picture |
+| [`docs/platforms.md`](docs/platforms.md) | Supported platforms and their differences |
+| [`docs/hooks.md`](docs/hooks.md) | Replacing functions of the game |
+| [`docs/distribution.md`](docs/distribution.md) | Folders, profiles, saves, and the standalone game |
+| [`docs/modding.md`](docs/modding.md) | Mod loader, rules, and code mods |
+| [`docs/multiplayer.md`](docs/multiplayer.md) | Relay-based multiplayer architecture |
+| [`docs/test-switches.md`](docs/test-switches.md) | Debug and test flags |
 
-Step 6 does not regenerate the game's C code, so skipping step 4 leaves engine changes out of the `.nro`. If you add or remove `--fast`, delete `build64` and `out-switch2` first, or old files will clash at link time.
+## Acknowledgments
 
-## Installing and running
+Development of this project is assisted by Anthropic's Claude (via Claude Code); tooling and documentation are produced with its help under human direction and review.
 
-1. Copy `eidos.nro` to `sdmc:/switch/eidos/` on the SD card.
-2. Put your `.nds` ROM in the same folder.
-3. Start kaiHEN, then open the Homebrew Menu by holding **R** while launching a game.
-4. Launch eidos. The first run extracts the game data on the console. Do not copy an `extract` folder from your PC.
+## Legal
 
-Saves are in `sdmc:/switch/eidos/profiles/<Black or White>/saves`. Back them up before trying a new build.
+eidos is licensed under the GNU General Public License, version 3 (`LICENSE`), with additional permissions for mods and for the game's code (`LEGAL.md`). The mod API files and versions before 0.3.1 are under the MIT License (`LICENSE-MIT`). This repository contains no game assets. The build compiles the game's source from aletheia, and the game loads its assets from your own ROM.
 
-## Settings
-
-Shadows default to **original** on Switch 2. Keep it there: soft shadows are far too slow in battles. A shadow setting you saved earlier is kept.
-
-For a steady picture rather than 60 FPS, set `Settings > Display > Frame rate` to **Original**.
-
-## Troubleshooting
-
-| Problem | What to check |
-| --- | --- |
-| `no SDL3 for MinGW x64` | Run `python tools\fetch_sdl.py --flavor mingw` |
-| `words_sha1... .inc` is missing, or `no region named 'twl'` | Run the second command of step 4 |
-| `multiple definition` in `out-switch2\link.log` | Delete `build64` and `out-switch2`, then repeat steps 4 and 6 |
-| Crash at launch | Build with `EIDOS_SWITCH_MEMCHECK=bounds` |
-| `called with no overlay resident` | `aletheia/layout` was changed: see step 4 |
-
-Logs are in `sdmc:/switch/eidos/stderr.txt` (the previous run's is `stderr.last.txt`), and crash reports in `profiles/<version>/crashes`.
-
-To add timing information to the log, create `sdmc:/switch/eidos/env.txt` containing:
-
-```
-EIDOS_FPS=1
-EIDOS_SLOW_LOG=1
-```
-
-## Credits and legal
-
-eidos is by [Project Holon](https://github.com/Project-Holon/eidos). The Switch 2 support uses [ounce-devkit](https://github.com/ouncebrew/ounce-devkit), [libounce](https://github.com/ouncebrew/libounce) and [OunceVK](https://github.com/ouncebrew/OunceVK). It was developed with the help of Anthropic's Claude.
-
-eidos is licensed under the GNU GPL version 3 (`LICENSE`), with additional permissions (`LEGAL.md`); the mod API files are MIT (`LICENSE-MIT`). It contains no game assets or decompiled game source. See `LEGAL.md`.
-
-Pokémon and Nintendo DS are trademarks of Nintendo. Pokémon Black and White are copyright Nintendo, Creatures Inc. and GAME FREAK inc.
+Pokémon and Nintendo DS are trademarks of Nintendo. Pokémon Black and White are copyright Nintendo, Creatures Inc., and GAME FREAK inc.
