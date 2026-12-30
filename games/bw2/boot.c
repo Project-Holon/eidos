@@ -30,6 +30,7 @@
 #include <time.h>
 #endif
 
+#include "../../engine/access/hooks.h"
 #include "arm7/arm7.h"
 #include "arm7/snd.h"
 #include "armdata.h"
@@ -553,6 +554,7 @@ static void on_halt(void *user)
         (void)eidos_ui_script_frozen(); /* a `live` script is read on (the game goes on meanwhile: --live has the waits) */
         time_frame(n, bw_clock_ns());   /* (the game's part and the sound's) */
         bw2_window_frame(&g_run.loop, scripted || shot_wanted(n) ? path : NULL);
+        ACC_ALWAYS(acc_frame);          /* the speech, after the interface drew */
         if (eidos_ui_script_quit()) {
             finish(eidos_ui_script_quit() == 2 ? 3 : 0);
         }
@@ -679,6 +681,10 @@ int main(int argc, char **argv)
         }
         if (strcmp(a, "--mod") == 0) {
             bw2_mods_only(v);
+            continue;
+        }
+        if (strcmp(a, "--speech") == 0) {       /* (the launcher's switch) */
+            g_run.wincfg.speech = v;
             continue;
         }
         player = 0;

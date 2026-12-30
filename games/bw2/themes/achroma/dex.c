@@ -185,6 +185,7 @@ static void draw_counts(const Page *p)
 
 static void draw_who(const Page *p, int facts)
 {
+    float value;
     EidosUiCtx *c = p->c;
     const UiDexMon *q = &p->m->shown;
     const char *const name = q->name[0] != '\0' ? q->name : "-----";
@@ -204,10 +205,13 @@ static void draw_who(const Page *p, int facts)
     ac_text(c, p->left, 82.0f, q->kind, AC_WHITE, p->light, UI_FONT_LARGE, 3);
     ac_type(c, p->left, 104.0f, q->type1);
     ac_type(c, p->left + 36.0f, 104.0f, q->type2);
+    /* the numbers stand behind the longer of the two words ("GR\xC3\x96SSE") */
+    value = fx_text_w(c, ui_tr("HT"), UI_FONT_LARGE, 3);
+    value = p->left + fmaxf(28.0f, fmaxf(value, fx_text_w(c, ui_tr("WT"), UI_FONT_LARGE, 3)) + 6.0f);
     ac_text(c, p->left, 128.0f, ui_tr("HT"), GREY, p->light, UI_FONT_LARGE, 3);
-    ac_text(c, p->left + 28.0f, 128.0f, q->height[0] != '\0' ? q->height : "?", AC_WHITE, p->light, UI_FONT_LARGE, 3);
+    ac_text(c, value, 128.0f, q->height[0] != '\0' ? q->height : "?", AC_WHITE, p->light, UI_FONT_LARGE, 3);
     ac_text(c, p->left, 146.0f, ui_tr("WT"), GREY, p->light, UI_FONT_LARGE, 3);
-    ac_text(c, p->left + 28.0f, 146.0f, q->weight[0] != '\0' ? q->weight : "?", AC_WHITE, p->light, UI_FONT_LARGE, 3);
+    ac_text(c, value, 146.0f, q->weight[0] != '\0' ? q->weight : "?", AC_WHITE, p->light, UI_FONT_LARGE, 3);
 }
 
 /* What the page asks or says, in the search. */
@@ -914,7 +918,7 @@ static void draw_new(const Page *p)
     draw_types(p, p->right - 16.0f, 150.0f);
     if (q->height[0] != '\0') {
         ac_ink_in(c, a + 8.0f, 170.0f, ui_tr("HT"), 0x787878u, 4);
-        ac_ink(c, &ac_paper, a + 36.0f, 170.0f, q->height, UI_FONT_LARGE, 4);
+        ac_ink(c, &ac_paper, a + fmaxf(36.0f, 14.0f + fx_text_w(c, ui_tr("HT"), UI_FONT_LARGE, 4)), 170.0f, q->height, UI_FONT_LARGE, 4);
     }
     if (q->weight[0] != '\0') {
         ac_ink_in(c, a + 116.0f, 170.0f, ui_tr("WT"), 0x787878u, 4);

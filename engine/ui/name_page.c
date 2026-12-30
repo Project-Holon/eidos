@@ -43,8 +43,18 @@ static const NameCell g_cells[2][UI_NAME_BUTTONS] = {
 static UiNamePage g_m;
 static struct { int x, y; } g_tap[UI_NAME_KEYS];
 
-static const char *page_title(int kind)
+/* A question whose answer is no name but words for others (the questions' bank: 5 greeting, 6 thanks, 7 message;
+ * in Black 2 and White 2 also 10 a favorite phrase, 13 an exclamation, 14 and 15 messages). */
+static int is_message(int asked)
 {
+    return (asked >= 5 && asked <= 7) || asked == 10 || (asked >= 13 && asked <= 15);
+}
+
+static const char *page_title(int kind, int asked)
+{
+    if (kind == UI_NAME_WORDS && is_message(asked)) {
+        return ui_tr("MESSAGE");
+    }
     switch (kind) {
     case UI_NAME_PLAYER: return ui_tr("YOUR NAME");
     case UI_NAME_POKEMON: return ui_tr("NICKNAME");
@@ -128,8 +138,6 @@ static int page_buttons(const NameState *s, UiNamePage *m)
 }
 
 static char g_ready[UI_NAME_READY][UI_NAME_READY_MAX];
-static int g_taken = -1;                /* the ready name taken last, lit for a moment */
-static u32 g_taken_at;
 
 static void page_ready(const NameState *s, UiNamePage *m)
 {
@@ -141,31 +149,7 @@ static void page_ready(const NameState *s, UiNamePage *m)
         m->ready[i].shown = 1;
         m->ready[i].off = g_ready[i][0] == '\0';
         m->ready[i].lit = (ui_spot_hit(&m->ready[i].spot) & EIDOS_UI_HOVER) != 0
-                          || (i == g_taken && bw_input_frame_number() - g_taken_at < 20u);
-    }
-}
-
-void namein_take_ready(const NameState *s, char word[][UI_NAME_READY_MAX], int n, int take)
-{
-    static const void *work;
-    static int last;
-    int i, x, y;
-
-    if (work != s->w) {
-        work = s->w;
-        last = g_taken = -1;
-    }
-    if (take < 0 && (eidos_ui_keys_pressed() & BW_KEY_X)) {
-        for (i = 1; i <= n && take < 0; i++) {
-            const int next = (last + i) % n;
-
-            take = word[next][0] == '\0' ? -1 : next;
-        }
-    }
-    if (take >= 0 && take < n && word[take][0] != '\0' && namein_ready_spot(s, take, &x, &y)) {
-        last = g_taken = take;
-        g_taken_at = bw_input_frame_number();
-        eidos_ui_tap(x, y, 3);
+                          || i == namein_ready_taken();
     }
 }
 
@@ -248,7 +232,7 @@ void name_page(EidosUiCtx *c, const EidosUiFrame *in, const NameState *s)
     m->in.age = in->frame - opened;
     m->in.closing = UI_NEVER;
     m->kind = page_kind(s);
-    ui_page_top(&m->top, page_title(m->kind), "", clock, (int)sizeof clock);
+    ui_page_top(&m->top, page_title(m->kind, s->kind), "", clock, (int)sizeof clock);
     m->done = namein_done(s);
     namein_question(s, question, (int)sizeof question);
     if (question[0] == '\0') {

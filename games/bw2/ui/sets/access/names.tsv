@@ -1,0 +1,13 @@
+# Names this game spells in another way.
+__real_ov021_FIELD_MSGBG_BgWinMain	__real_ov036_FIELD_MSGBG_BgWinMain	the wrap at link time (access.cmake)
+__wrap_ov021_FIELD_MSGBG_BgWinMain	__wrap_ov036_FIELD_MSGBG_BgWinMain	the wrap at link time (access.cmake)
+__real_ov021_FIELD_MSGBG_SpWinPrintStr	__real_ov036_FIELD_MSGBG_SpWinPrintStr	the wrap at link time (access.cmake)
+__wrap_ov021_FIELD_MSGBG_SpWinPrintStr	__wrap_ov036_FIELD_MSGBG_SpWinPrintStr	the wrap at link time (access.cmake)
+__real_ov021_FIELD_MSGBG_MsgWinPrintMsg	__real_ov036_FIELD_MSGBG_MsgWinPrintMsg	the wrap at link time (access.cmake)
+__wrap_ov021_FIELD_MSGBG_MsgWinPrintMsg	__wrap_ov036_FIELD_MSGBG_MsgWinPrintMsg	the wrap at link time (access.cmake)
+__real_ov021_FIELD_MSGBG_MsgWinPrintStr	__real_ov036_FIELD_MSGBG_MsgWinPrintStr	the wrap at link time (access.cmake)
+__wrap_ov021_FIELD_MSGBG_MsgWinPrintStr	__wrap_ov036_FIELD_MSGBG_MsgWinPrintStr	the wrap at link time (access.cmake)
+__real_ov020_EL_SCOREBOARD_CreateLamp	__real_ov035_EL_SCOREBOARD_CreateLamp	the wrap at link time (access.cmake)
+__wrap_ov020_EL_SCOREBOARD_CreateLamp	__wrap_ov035_EL_SCOREBOARD_CreateLamp	the wrap at link time (access.cmake)
+__real_ov020_EL_SCOREBOARD_DeleteLamp	__real_ov035_EL_SCOREBOARD_DeleteLamp	the wrap at link time (access.cmake)
+__wrap_ov020_EL_SCOREBOARD_DeleteLamp	__wrap_ov035_EL_SCOREBOARD_DeleteLamp	the wrap at link time (access.cmake)

@@ -4,6 +4,8 @@ eidos can be played without seeing the screen. It reads menus, dialogue and batt
 
 **Platforms:** Windows and Linux. The releases include [Prism](https://github.com/ethindp/prism), the library that talks to the screen reader. There is no speech on macOS, Android, iOS or consoles.
 
+**Black 2 and White 2:** the map list, the directions and the auto-walk work as in Black and White. What the Gyms' machines do, the way to a Leader, the places where a story event waits and the names of the story's people are not in the list yet.
+
 **Turning it on:** speech starts by itself when a screen reader is running. To set it yourself, use `Settings > Accessibility > Speech` in the game, the switch in the launcher's Settings, or start eidos with `--speech on` or `--speech off`.
 
 For all keyboard and gamepad controls, see [accessibility-players.md](accessibility-players.md). For per-screen speech coverage, see [accessibility-screens.md](accessibility-screens.md). The rest of this page is for developers working on `engine/access`.
