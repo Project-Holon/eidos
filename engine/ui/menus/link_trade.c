@@ -576,6 +576,7 @@ static void ut_scene(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, c
 
     view->mode = EIDOS_VIEW_WORLD;
     view->hide_2d = 0;
+    view->own_fade = menu_trade_backdrop_dark();
     if (win != NULL && ui_bmpwin_bmp(win) != NULL && g2d_hw_hide_main_bgs != NULL && win[2] < 4) {
         g2d_hw_hide_main_bgs(1u << win[2]);
     }

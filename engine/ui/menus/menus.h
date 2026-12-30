@@ -346,6 +346,7 @@ extern const EidosUiRecipe menu_recipe_egg;
 
 /* trade.c */
 const u8 *menu_trade_event_work(void);
+int menu_trade_backdrop_dark(void);     /* trade.c: the scene has darkened its backdrop alone */
 void menu_trade_mon(EidosUiCtx *c, void *mon, int x, int y, u32 frame);
 extern const EidosUiRecipe menu_recipe_trade;
 
