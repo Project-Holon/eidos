@@ -86,6 +86,37 @@ void bmap_set_field_matrix(const BmapFieldMatrix *m)
     }
 }
 
+/* The areas this game shows in place of a zone's own (ZONEDATA_GetAreaId): Opelucid City's two while their story flag
+ * is on (ZoneDataMgr.areaChangeEnabled, 0x4B, one a table entry), and in White 2 the Desert Resort zone where Join
+ * Avenue stands.  Read on the game's thread; the map is built beside it. */
+extern void *bw_dsref__AreaChangeTable;
+extern void *bw_dsref_g_ZoneDataMgr;
+void eidos_field_area_swaps(BmapFieldMatrix *m);
+void eidos_field_area_swaps(BmapFieldMatrix *m)
+{
+    const u16 *t = bw_dsref__AreaChangeTable;
+    const u32 *at = bw_dsref_g_ZoneDataMgr;
+    unsigned i;
+
+    m->nswap = 0;
+    if (t != NULL && at != NULL && *at != 0u) {
+        const u8 *on = (const u8 *)(uintptr_t)*at + 0x4B;
+
+        for (i = 0; i < 3u; i++) {
+            if (on[i] != 0u) {
+                m->swap[m->nswap].zone = 0xFFFFu;
+                m->swap[m->nswap].from = t[2u * i];
+                m->swap[m->nswap++].to = t[2u * i + 1u];
+            }
+        }
+    }
+#ifdef EIDOS_BW2_WHITE2
+    m->swap[m->nswap].zone = 157u;
+    m->swap[m->nswap].from = 0xFFFFu;
+    m->swap[m->nswap++].to = 250u;
+#endif
+}
+
 /* The film scenes of Black drawn wider (sdk/ui_demo3d.c): none on show. */
 int bw_ui_demo3d_own(void);
 int bw_ui_demo3d_own(void) { return 0; }
