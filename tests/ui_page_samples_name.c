@@ -148,7 +148,7 @@ int sample_name(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cu
         for (i = 0; i < m->n_ready; i++) {
             m->ready[i].label = ready[i];
             m->ready[i].shown = 1;
-            m->ready[i].lit = i == cur % 4;
+            m->ready[i].lit = 0;        /* (the cursor is on a key) */
             m->ready[i].off = ready[i][0] == '\0';
         }
         break;
@@ -202,6 +202,10 @@ int sample_name(EidosUiCtx *c, const UiThemePages *t, const UiPageIn *in, int cu
     for (i = 0; i < m->hints.n; i++) {
         m->hints.hint[i].key = key[i];
         m->hints.hint[i].what = m->done ? "Next" : what[i];
+    }
+    if (m->n_ready > 0) {
+        m->hints.hint[m->hints.n].key = "X";
+        m->hints.hint[m->hints.n++].what = own == READY ? "Message" : "Nachricht";
     }
     t->name(c, m);
     for (i = 0; i < m->n_key; i++) {
