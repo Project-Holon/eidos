@@ -3,24 +3,22 @@
  * same for the whole animation: the mean over its pictures.  The light falls off from the flame and with the slope of the
  * body, which is the slope that the sun's light uses (light.c), and what lies between them holds it back.
  *
- * There is one edge: on its bright side the shade is lit as the sun lights it (reader.c), so the sun's own edge ends
- * where it meets this one.  It is a line of equal light on the round body, so it bends as the body does.  What the light
- * does to places that the sun lights has no edge: it fades.
+ * Its light goes out over the body in rings, lines of equal light on the round body, so they bend as it does.  In the inner
+ * ones the shade is lit as the sun lights it, in two more the darkest shade is only as dark as the middle one, and what
+ * lies farther out keeps the sun's shade.  How many are the inner ones is the reader's: more, the darker the hour is.
  */
 #include "figure.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #define PI_ 3.14159265358979323846
-#define EDGE .19  /* so much of its light must reach a texel to lift the shade from it */
-#define FROM .08  /* ... to be seen on a lit place, */
-#define WHOLE .42 /* ... and to be there in full */
 #define ROUNDS 24 /* how far the light evens out within the drawn lines */
 #define TURN .22f /* so much of the light is lost beside the outline of a thick body */
 #define DEEP 8    /* so many texels from the outline the body faces us */
 #define GRAIN 5   /* flame texels within a square of this size are one source */
 #define THICK 13. /* so many texels of other parts between a flame and a texel hold all of its light back */
 #define BULGE .22 /* ... and a texel of a part that goes over into the texel's own counts as this much */
+#define LONGEST 4 /* so many dots of a border may lie in one straight line */
 #define CRUMB 40  /* a patch smaller than this goes with what is round it */
 
 /* How much of the light from a source gets to the texel i: other parts of the body between them hold it back.  Parts
@@ -119,6 +117,9 @@ static void turn(float *f, const u8 *ok, int w, int h, int8_t *depth, int *q)
     }
 }
 
+/* so much of its light reaches a texel of each ring, from the inner one on */
+static const float k_ring[SHADE_GLOW_RINGS] = { .58f, .46f, .36f, .26f, .18f };
+
 /* A small patch goes with what lies round it, also when a drawn line parts them.  m: 1 in the light; kind: what makes a
    patch, below 0 where there is none; the border of 2 is empty.  like: what is near and of its kind says more. */
 static void patches(u8 *m, const int8_t *kind, int like, int w, int h, u8 *seen, int *q)
@@ -181,10 +182,41 @@ static int takes(const Maps *M, int t)
     return t >= 0 && M->role[t] != GLOW && !(M->role[t] >= LINE && M->role[t] <= KEEP);
 }
 
-/* pal: the 16 colours, 0 to 1.  half: the texel is half dark where the sun lights it.  out: for each texel 0 none, 255 the
-   flame itself, or a strength (SHADE_GLOW_FULL at most, from SHADE_GLOW_EDGE on it lifts the shade), with SHADE_GLOW_HALF
-   when half.  hue: its colour, the largest part 1.  Gives the number of flame texels in the picture with the most of
-   them, 0 when the sprite has no flame to speak of. */
+/* the texel at i lies in the ring th or nearer, the one beside it farther out */
+static int at_edge(const Maps *M, const Seen *c, const u8 *ring, int th, int i, int out)
+{
+    const int a = c->q[i], b = c->q[i + out];
+    return takes(M, a) && takes(M, b) && ring[a] >= th && ring[b] < th;
+}
+
+/* The border of a ring bends everywhere: a straight run of it over LONGEST dots bows out in its middle, away from the flame.
+   first: the picture that each texel goes by; me: this one. */
+static void bow_out(const Maps *M, const Seen *c, const int *first, int me, u8 *ring, int th)
+{
+    int i, d, k;
+    for (d = 0; d < 4; d++) {
+        const int along = d < 2 ? 1 : c->w, out = (d & 1 ? -1 : 1) * (d < 2 ? c->w : 1);
+        for (i = 2 * c->w; i < c->w * (c->h - 2); i++) {
+            int n = 0, from;
+            while (i + n * along < c->w * (c->h - 2) && at_edge(M, c, ring, th, i + n * along, out)) {
+                n++;
+            }
+            if (n <= LONGEST || at_edge(M, c, ring, th, i - along, out)) {
+                continue;
+            }
+            from = (n - (n < LONGEST + 2 ? n - 2 : LONGEST)) / 2;
+            for (k = from; k < n - from && k < from + LONGEST; k++) {
+                const int t = c->q[i + k * along + out];
+                ring[t] = first[t] == me ? (u8)th : ring[t];
+            }
+        }
+    }
+}
+
+/* pal: the 16 colours, 0 to 1.  half: the texel is half dark where the sun lights it.  out: for each texel 0 none,
+   255 the flame itself, or its ring (SHADE_GLOW_RINGS the inner one, 1 the last), with SHADE_GLOW_HALF when half.  hue: its
+   colour, the largest part 1.  Gives the number of flame texels in the picture with the most of them, 0 when the sprite has
+   no flame to speak of. */
 int shade_maps_glow(Maps *M, const Pic *pic, int npic, const double (*pal)[3], const u8 *half, u8 *out, double *hue)
 {
     int i, j, k, p, d, most = 0, nuse = 0, step, big = FW * FH, used = 0,
@@ -250,10 +282,11 @@ int shade_maps_glow(Maps *M, const Pic *pic, int npic, const double (*pal)[3], c
     for (k = -1; k < 2 * nuse; k++) {
         const Pic *c = k < 0 ? &rest : &pic[use[k % nuse]];
         const int w = c->w + 4, h = c->h + 4, n = w * h;
-        int x, y, *q, ns = 0, fresh = 0;
+        int x, y, *q, ns = 0, fresh = 0, lit = 0;
         double all = 0, h3[3] = {0}, size;
         for (i = 0; i < c->w * c->h; i++) {
             fresh += c->tx[i] >= 0 && !met[c->tx[i]];
+            lit += c->tx[i] >= 0 && M->role[c->tx[i]] == GLOW;
         }
         if (k >= 0 && (k < nuse ? k % step != 0 || used > 12 : fresh == 0)) {
             continue;
@@ -272,7 +305,7 @@ int shade_maps_glow(Maps *M, const Pic *pic, int npic, const double (*pal)[3], c
             for (x = 0; x < c->w; x++) {
                 const int t = c->tx[y * c->w + x];
                 q[(y + 2) * w + x + 2] = t;
-                if (t >= 0) {
+                if (t >= 0 && lit >= 20) { /* (a figure whose flame is out at rest tells nothing) */
                     met[t] = 1;
                 }
             }
@@ -359,7 +392,7 @@ int shade_maps_glow(Maps *M, const Pic *pic, int npic, const double (*pal)[3], c
         even(L, ok, w, h, f);
         turn(L, ok, w, h, kind, room);
         for (i = 0; i < n; i++) {
-            if (ok[i] == 1) {
+            if (ok[i] == 1 && lit >= 20) {
                 sum[q[i]] += L[i];
                 cnt[q[i]]++;
             }
@@ -367,37 +400,91 @@ int shade_maps_glow(Maps *M, const Pic *pic, int npic, const double (*pal)[3], c
     }
     for (i = 0; i < M->nt; i++) {
         sum[i] /= (float)(cnt[i] ? cnt[i] : 1);
-        out[i] = sum[i] > EDGE;
     }
-    memset(met, 0, NTEX);
-    for (k = 0; k < used; k++) { /* a texel goes by the first picture that shows it */
-        const int n = look[k].w * look[k].h, *q = look[k].q;
-        for (i = 0; i < n; i++) {
-            const int on = takes(M, q[i]);
-            m[i] = on && out[q[i]];
-            kind[i] = (int8_t)(on ? m[i] : -1);
+    for (k = 0; k < used; k++) { /* what is in no picture with a flame (an eye's own box) gets the light of what lies round it */
+        const int *q = look[k].q, w = look[k].w;
+        for (step = 1; step;) {
+            step = 0;
+            for (i = w; i < w * (look[k].h - 1); i++) {
+                int near_ = 0;
+                float s = 0;
+                f[i] = -1;
+                for (d = 0; d < 4 && takes(M, q[i]) && !cnt[q[i]]; d++) {
+                    const int u = q[i + k_shade_dy[d] * w + k_shade_dx[d]];
+                    if (takes(M, u) && cnt[u]) {
+                        s += sum[u];
+                        near_++;
+                    }
+                }
+                if (near_) {
+                    f[i] = s / (float)near_;
+                }
+            }
+            for (i = w; i < w * (look[k].h - 1); i++) {
+                if (f[i] >= 0) {
+                    sum[q[i]] = f[i];
+                    cnt[q[i]] = 1;
+                    step = 1;
+                }
+            }
         }
-        patches(m, kind, 0, look[k].w, look[k].h, ok, room); /* no islands and no holes */
-        for (i = 0; i < n; i++) {
-            kind[i] = (int8_t)(kind[i] < 0 ? -1 : M->mat[q[i]]);
+    }
+    for (j = 0; j < SHADE_GLOW_RINGS; j++) {
+        memset(met, 0, NTEX);
+        for (k = 0; k < used; k++) { /* a texel goes by the first picture that shows it */
+            const int n = look[k].w * look[k].h, *q = look[k].q;
+            for (i = 0; i < n; i++) {
+                const int on = takes(M, q[i]);
+                m[i] = on && (out[q[i]] != 0 || sum[q[i]] > k_ring[j]);
+                kind[i] = (int8_t)(on ? m[i] : -1);
+            }
+            patches(m, kind, 0, look[k].w, look[k].h, ok, room); /* no islands and no holes */
+            for (i = 0; i < n; i++) {
+                kind[i] = (int8_t)(kind[i] < 0 ? -1 : M->mat[q[i]]);
+            }
+            patches(m, kind, 1, look[k].w, look[k].h, ok, room); /* a spot or a claw is lit as one */
+            for (i = 0; i < n; i++) {
+                if (q[i] >= 0 && !met[q[i]]) {
+                    met[q[i]] = (u8)(1 + m[i]);
+                }
+            }
         }
-        patches(m, kind, 1, look[k].w, look[k].h, ok, room); /* a spot or a claw is lit as one */
-        for (i = 0; i < n; i++) {
-            if (q[i] >= 0 && !met[q[i]]) {
-                met[q[i]] = 1;
-                out[q[i]] = m[i];
+        for (i = 0; i < M->nt; i++) {
+            out[i] += out[i] != 0 || met[i] == 2;
+        }
+    }
+    memset(cnt, 0, sizeof(int) * NTEX);
+    for (k = 0; k < used; k++) {
+        for (i = 0; i < look[k].w * look[k].h; i++) {
+            const int t = look[k].q[i];
+            if (t >= 0 && !cnt[t]) {
+                cnt[t] = k + 1;
+            }
+        }
+    }
+    for (i = 0; i < 2; i++) {
+        for (j = SHADE_GLOW_RINGS; j > 0; j--) {
+            for (k = 0; k < used; k++) {
+                bow_out(M, &look[k], cnt, k + 1, out, j);
+            }
+        }
+    }
+    for (step = 1; step;) { /* side by side the light goes down by two rings at the most: the middle shade is never left out */
+        step = 0;
+        for (k = 0; k < used; k++) {
+            const int *q = look[k].q, w = look[k].w;
+            for (i = w; i < w * (look[k].h - 1); i++) {
+                for (d = 0; d < 4 && takes(M, q[i]); d++) {
+                    const int u = q[i + k_shade_dy[d] * w + k_shade_dx[d]];
+                    if (takes(M, u) && out[u] > out[q[i]] + 2) {
+                        out[q[i]] = (u8)(out[u] - 2);
+                        step = 1;
+                    }
+                }
             }
         }
     }
     for (i = 0; i < M->nt; i++) {
-        double v = (sum[i] - FROM) / (WHOLE - FROM) * SHADE_GLOW_FULL;
-        v = v < 0 ? 0 : v > SHADE_GLOW_FULL ? SHADE_GLOW_FULL : v;
-        if (out[i]) {
-            v = v < SHADE_GLOW_EDGE ? SHADE_GLOW_EDGE : v;
-        } else {
-            v = v > SHADE_GLOW_EDGE - 1 ? SHADE_GLOW_EDGE - 1 : v;
-        }
-        out[i] = (u8)v;
         if (out[i] && half[i]) {
             out[i] |= SHADE_GLOW_HALF;
         }

@@ -193,7 +193,7 @@ static void reader(void)
     /* a flame beside a shaded texel */
     g_s.glow_most = 4;
     g_s.hue[0] = 1.0f;
-    g_s.glow[2] = 48;
+    g_s.glow[2] = SHADE_GLOW_RINGS;
     g_s.glow[5] = 255;
     l.dark = 0.32f;
     shade_paint(&g_s, &l, texels, pal, NULL, 4, rgba);
@@ -203,12 +203,14 @@ static void reader(void)
     BW_CHECK_EQ("no flame in the picture: nothing", rgba[8], 62);
     shade_paint(&g_s, &l, texels, pal, NULL, 4, rgba);
     i = rgba[8];
-    BW_CHECK_EQ("gentle: brighter", i > 62, 1);
-    BW_CHECK_EQ("never over the lit side", i < 165, 1);
+    BW_CHECK_EQ("beside the flame: as the lit side", i, 165);
     BW_CHECK_EQ("the flame itself stays", rgba[20], 62);
+    g_s.glow[2] = 3;
+    shade_paint(&g_s, &l, texels, pal, NULL, 4, rgba);
+    BW_CHECK_EQ("farther out: the sun's shade", rgba[8], 62);
     l.glow = 1.8f;
     shade_paint(&g_s, &l, texels, pal, NULL, 4, rgba);
-    BW_CHECK_EQ("stronger: brighter still", rgba[8] > i, 1);
+    BW_CHECK_EQ("stronger: it reaches farther", rgba[8], 165);
 }
 
 /* A pose lays its own pens over the sheet at rest. */
@@ -346,8 +348,8 @@ static int game_sheets(void)
     static const struct { ShadeWho who; u64 pens; u32 glow_most, glow; } k[] = {
         { { 0, 0, 0, 495 }, 0x6DECC597BEEDF2EEull, 0, 0 },              /* Snivy, both sides */
         { { 0, 1, 0, 495 }, 0xBF42B0153F77A849ull, 0, 0 },
-        { { 0, 0, 0, 607 }, 0xA6BF228BE16D33AFull, 143, 0xDC977D74u },  /* Litwick: a flame */
-        { { 0, 1, 0, 607 }, 0x26CEE02B237CC5B0ull, 128, 0xFBE2F755u },
+        { { 0, 0, 0, 607 }, 0xA6BF228BE16D33AFull, 143, 0x5932E47Du },  /* Litwick: a flame */
+        { { 0, 1, 0, 607 }, 0x26CEE02B237CC5B0ull, 128, 0x2A97447Bu },
         { { 1, 0, 0, 4 }, 0x4DBB88ED2E8C3065ull, 0, 0 },                /* a trainer */
     };
     const ShadeWho old = { 0, 0, 0, 25 };
