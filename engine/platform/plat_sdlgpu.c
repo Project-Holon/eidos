@@ -1563,7 +1563,12 @@ static int op_view_read(EidosGpu *g, unsigned char *rgba) { (void)g; (void)rgba;
 static void op_view_end(EidosGpu *g) { (void)g; }
 
 static int op_picture3d(EidosGpu *g, const struct G3dSnapshot *snap, int w, int h, unsigned char *out)
-{ return sg(g)->lost ? -1 : sg3d_picture3d(sg(g), snap, w, h, out); }
+{
+    const int rc = sg(g)->lost ? -1 : sg3d_picture3d(sg(g), snap, w, h, out);
+
+    /* (a lost device is no fault of the picture: it is drawn once the device is made again) */
+    return rc < 0 && !alive(sg(g), "in a picture") ? 1 : rc;
+}
 static void op_picture_end(EidosGpu *g) { sg3d_picture_end(sg(g)); }
 
 static int op_recover(EidosGpu *g);
