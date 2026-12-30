@@ -302,6 +302,9 @@ const char *title_menu_label(int kind);
 
 /* backdrop.c: the title's ground behind a window (a game with a scene there: the scene, which is in the view) */
 void title_backdrop(EidosUiCtx *c, int W, int H, int frame);
+/* The same floor as it was last drawn, at w x h pixels with its corner at (x, y): the style cards' title menus. */
+void title_backdrop_small(EidosUiCtx *c, int x, int y, int w, int h);
+void title_backdrop_small_drop(void);
 void title_row_draw(EidosUiCtx *c, int x, int y, int w, int h, const char *label,
                      int selected, int hover);
 extern int g_title_card_lr;

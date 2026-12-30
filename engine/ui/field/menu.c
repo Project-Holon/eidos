@@ -3,6 +3,7 @@
  */
 
 #include "field.h"
+#include "../title/style_plain.h"
 #include "../key_move.h"
 
 /* The game system's global and the accessors the recipes call. */
@@ -377,6 +378,8 @@ typedef struct {
     EidosUiRect party_rect;             /* the party's */
     UiFieldMenuLayout fl;               /* the places */
     const UiThemeOps *theme;
+    const MenuIcon *icon;               /* the buttons' pictures, by button id */
+    const UiStyleSample *sample;        /* a made-up player's menu (field_menu_plain), or NULL */
     int cw, ch, btn_of[6], np, colw, colx, bh, gap, top, px, py, pw;
 } MenuFrame;
 
@@ -661,7 +664,9 @@ static void menu_layout(MenuFrame *mf)
     mf->col_rect.w = mf->colw + 18;
     mf->col_rect.h = ch - ui_bar_h(c);
 
-    mf->np = read_party(&mf->f, mf->party, 6);
+    if (mf->sample == NULL) {
+        mf->np = read_party(&mf->f, mf->party, 6);
+    }
     menu_places(c, n, mf->slot_of, mf->np, &mf->fl);
     mf->px = mf->fl.party_x;
     mf->py = mf->fl.party_y;
@@ -777,7 +782,7 @@ static void menu_buttons(MenuFrame *mf)
             bx -= 4;
         }
         if (theme->field_menu_button != NULL) {
-            const MenuIcon *mi = &g_icons[mf->btn_of[i]];
+            const MenuIcon *mi = &mf->icon[mf->btn_of[i]];
             UiImage im;
 
             im.w = mi->w;
@@ -786,7 +791,7 @@ static void menu_buttons(MenuFrame *mf)
             theme->field_menu_button(c, mf->fl.btn[i].x, mf->fl.btn[i].y, mf->fl.btn[i].w, mf->fl.btn[i].h, mf->label[i],
                                      mi->ok ? &im : NULL, state);
         } else {
-            draw_button(c, bx, by, colw + (colx - bx), bh, mf->label[i], &g_icons[mf->btn_of[i]], state);
+            draw_button(c, bx, by, colw + (colx - bx), bh, mf->label[i], &mf->icon[mf->btn_of[i]], state);
         }
     }
 }
@@ -1215,6 +1220,19 @@ static void page_run(MenuFrame *mf)
     page_clicks(mf, &bar);
 }
 
+/* The menu itself, over the darkened field. */
+static void menu_draw(MenuFrame *mf)
+{
+    menu_layout(mf);
+    if (mf->theme->field_menu_backdrop != NULL) {
+        mf->theme->field_menu_backdrop(mf->c, &mf->fl);
+    }
+    menu_party(mf);
+    menu_buttons(mf);
+    mf->hint = field_hint_bar(mf->c, mf->ch - ui_bar_h(mf->c), mf->cw, hints, 3);
+    menu_title_button(mf);
+}
+
 static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     MenuFrame mf;
@@ -1231,6 +1249,7 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     mf.click_party = -1;
     mf.hint = -1;
     mf.theme = ui_theme_active();
+    mf.icon = g_icons;
     mf.view->mode = EIDOS_VIEW_WORLD;
     mf.view->hide_2d = 1;          /* the game's own empty message frame     */
     mf.view->no_fade = 1;          /* a fade from here opens an app over it  */
@@ -1287,14 +1306,7 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (menu_shown(&mf)) {
         return;
     }
-    menu_layout(&mf);
-    if (mf.theme->field_menu_backdrop != NULL) {
-        mf.theme->field_menu_backdrop(mf.c, &mf.fl);
-    }
-    menu_party(&mf);
-    menu_buttons(&mf);
-    mf.hint = field_hint_bar(mf.c, mf.ch - ui_bar_h(mf.c), mf.cw, hints, 3);
-    menu_title_button(&mf);
+    menu_draw(&mf);
     menu_clicks(&mf);
 }
 
@@ -1306,6 +1318,87 @@ static void menu_reset(void)
     g_menu_shown = 0;
     g_menu_closing = 0;
     g_scrim = 0;
+}
+
+/*
+ * The menu of a made-up player (engine/ui/title/style_plain.h), without the
+ * game's.  The buttons' pictures are the game's own, from the file its menu
+ * loads them from (FIELD_MENU_CreateItems: gFieldMenuIconRes, the first of
+ * their two sequences), cut as those on its screen are.
+ */
+static int plain_icon(MenuIcon *ic, u8 *screen, int id, int girl)
+{
+    static const u8 chr[7] = { 0, 8, 11, 6, 10, 9, 5 };
+    const int of = girl && id == 3 ? 7 : girl && id == 2 ? 12 : chr[id];
+    const UiSheet sheet = { "a/0/7/1", of, 1, of + 15, of + 25 };
+    int ox = 0, oy = 0, x, y;
+    const UiImage *im = ui_cell_picture(&sheet, 0, 0, 4096, &ox, &oy);
+
+    if (im == NULL) {
+        return 0;
+    }
+    memset(screen, 0, 256u * 192u * 4u);
+    for (y = 0; y < im->h; y++) {
+        for (x = 0; x < im->w; x++) {
+            const int sx = 32 + ox + x, sy = 44 + oy + y;      /* (the first button's sprite stands at 32, 44) */
+
+            if (sx >= 0 && sy >= 0 && sx < 256 && sy < 192) {
+                memcpy(screen + ((size_t)sy * 256u + (size_t)sx) * 4u, im->rgba + ((size_t)y * (size_t)im->w + (size_t)x) * 4u, 4);
+            }
+        }
+    }
+    icon_grab(ic, screen, k_slot_x[0] + 2, k_slot_y[0] + 2);
+    return ic->ok;
+}
+
+int field_menu_plain(EidosUiCtx *c, const UiStyleSample *s, const StylePlainMon *mon)
+{
+    MenuFrame mf;
+    MenuIcon *icon = (MenuIcon *)calloc(8, sizeof *icon);
+    u8 *screen = (u8 *)malloc(256u * 192u * 4u);
+    int i, ok = icon != NULL && screen != NULL;
+
+    memset(&mf, 0, sizeof mf);
+    mf.c = c;
+    mf.in = eidos_ui_frame_in();
+    mf.cw = c->canvas->w;
+    mf.ch = c->canvas->h;
+    mf.gap = 4;
+    mf.click_slot = mf.click_party = mf.hint = -1;
+    mf.theme = ui_theme_active();
+    mf.sample = s;
+    mf.icon = icon;
+    mf.n = 6;                           /* (the first one is chosen, as when it opens) */
+    for (i = 0; i < 6; i++) {
+        mf.slot_of[i] = i;
+        mf.btn_of[i] = i + 1;
+        field_menu_label(i + 1, mf.label[i], 40);
+        if (i + 1 == 4) {
+            snprintf(mf.label[i], 40, "%s", s->player);
+        }
+        ok = ok && plain_icon(&icon[i + 1], screen, i + 1, s->girl);
+    }
+    for (i = 0; i < 6; i++) {
+        const UiStyleSampleMon *p = &s->party[i];
+        PartyLine *l = &mf.party[mf.np];
+
+        if (p->species != 0) {
+            l->species = p->species;
+            l->gender = p->gender;
+            l->level = p->level;
+            snprintf(l->name, sizeof l->name, "%s", mon[i].name);
+            l->hp = mon[i].hp;
+            l->maxhp = mon[i].maxhp;
+            mf.np++;
+        }
+    }
+    if (ok && mf.in != NULL) {
+        ui_fill(c, 0, 0, mf.cw, mf.ch, 0x000008u, 90);
+        menu_draw(&mf);
+    }
+    free(icon);
+    free(screen);
+    return ok ? 1 : -1;
 }
 
 const EidosUiRecipe field_recipe_menu = {

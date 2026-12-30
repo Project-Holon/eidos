@@ -1333,6 +1333,8 @@ if(EIDOS_SDL_FOUND)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/ds_map.c         # a DS screen's map from the game's data
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/popup.c         # a mod's pop-up (mod API 7)
         ${EIDOS_TITLE_UI_SOURCES}
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/title/style_sample.c   # what the style cards show in Black and White
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/title/style_plain.c    # ... and its pages, drawn by the screens' own code
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_mystery.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/mystery_pages.c
         ${EIDOS_BATTLE_UI_SOURCES}

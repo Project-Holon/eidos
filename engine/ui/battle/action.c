@@ -193,18 +193,49 @@ static void action_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     bt_page_draw(c, view, m, ui_theme_pages()->battle);
 }
 
-static void action_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+/* The four commands, `cur` the chosen one, those that are on. */
+static void commands_draw(EidosUiCtx *c, const UiBattleLayout *l, int cur, const int en[4], int can_back)
+{
+    static const u32 colors[4] = { UI_FIGHT, UI_BAGY, UI_MON, UI_RUN };
+    const char *const names[4] = { ui_tr("FIGHT"), ui_tr("BAG"), ui_tr("POK\xC3\x89MON"),
+                                   can_back ? ui_tr("BACK") : ui_tr("RUN") };
+    const UiThemeOps *theme = ui_theme_active();
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        const int sel = cur == i && en[i];
+        const EidosUiRect *r = &l->cmd[i];
+
+        if (theme->battle_command != NULL) {
+            theme->battle_command(c, r->x, r->y, r->w, r->h, i, names[i], colors[i], sel, en[i]);
+        } else {
+            bt_action_tile(c, r->x, r->y - (sel ? 1 : 0), r->w, r->h, names[i], colors[i], sel, en[i]);
+        }
+    }
+}
+
+void bt_commands_draw(EidosUiCtx *c, const UiBattleLayout *l, int cur)
+{
+    static const int en[4] = { 1, 1, 1, 1 };
+
+    commands_draw(c, l, cur, en, 0);
+}
+
+void bt_commands_hints(EidosUiCtx *c, int can_back)
 {
     static const char *const hints[] = { "A", "Select", "B", "Back" };
     static const u32 keys[] = { BW_KEY_A, BW_KEY_B };
+
+    bt_draw_hint_strip(c, 0, c->canvas->w, hints, can_back ? 2 : 1, keys);
+}
+
+static void action_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+{
     Bt b;
     Shell sh;
     UiBattleLayout l;
     const UiThemeOps *theme = ui_theme_active();
     int i, hovered = -1, cur, can_back;
-    const char *names[4];
-    u32 colors[4] = { UI_FIGHT, UI_BAGY, UI_MON, UI_RUN };
-    char run_label[16];
     char prompt_buf[96];
     int en[4];
 
@@ -229,11 +260,6 @@ static void action_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     cur = bt_input_cursor(&b);
     bt_note_key_choice(&b, cur);
     can_back = b.aux != NULL ? b.aux[0x8B] : 0;
-    names[0] = ui_tr("FIGHT");
-    names[1] = ui_tr("BAG");
-    names[2] = ui_tr("POK\xC3\x89MON");
-    snprintf(run_label, sizeof(run_label), "%s", can_back ? ui_tr("BACK") : ui_tr("RUN"));
-    names[3] = run_label;
     for (i = 0; i < 4; i++) {
         en[i] = b.in[0x25A + i] != 0;
     }
@@ -270,24 +296,14 @@ static void action_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             cur = to;
         }
     }
-    for (i = 0; i < 4; i++) {
-        int sel = g_bt_click_cur >= 0 ? cur == i : hovered >= 0 ? hovered == i : cur == i;
-        const EidosUiRect *r = &l.cmd[i];
-
-        if (theme->battle_command != NULL) {
-            theme->battle_command(c, r->x, r->y, r->w, r->h, i, names[i], colors[i], sel && en[i], en[i]);
-        } else {
-            bt_action_tile(c, r->x, r->y - (sel && en[i] ? 1 : 0), r->w, r->h, names[i], colors[i],
-                        sel && en[i], en[i]);
-        }
-    }
+    commands_draw(c, &l, g_bt_click_cur >= 0 ? cur : hovered >= 0 ? hovered : cur, en, can_back);
     bt_tap_service(bt_sig(&b, 1), in->frame);
     if (eidos_ui_right_click() && can_back) {
         eidos_ui_press(BW_KEY_B, 2);
     }
     bt_prompt_choosing(&b, prompt_buf, sizeof(prompt_buf));
     bt_shell_draw(c, &b, &sh, prompt_buf, 0);
-    bt_draw_hint_strip(c, 0, c->canvas->w, hints, can_back ? 2 : 1, keys);
+    bt_commands_hints(c, can_back);
 }
 
 const EidosUiRecipe bt_recipe_action = { "battle_action", action_match, action_run, NULL, 0 };

@@ -35,6 +35,7 @@
 #include "overlay.h"
 #include "bag.h"
 #include "theme_pages.h"
+#include "title/style_plain.h"
 
 /* ------------------------------------------------------------------ */
 /* The game                                                            */
@@ -302,6 +303,9 @@ const u16 *bag_slot(const BagView *v, int index)
 {
     if (index < 0 || index >= v->count) {
         return NULL;
+    }
+    if (v->sample != NULL) {
+        return &v->sample->item[index].id;      /* (its number, then how many, as the game's) */
     }
     if (rd32(v->work, W_WORKCOPY) != 0) {
         return (const u16 *)((const u8 *)v->work + W_ITEMS) + 2 * index;
@@ -890,10 +894,10 @@ static int match_bag(void)
     return ui_bag_work_now() != NULL;
 }
 
-static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+/* The Bag in the plain arrangement or in the theme's pieces. */
+static void draw_bag(EidosUiCtx *c, const EidosUiFrame *in, BagView v)
 {
-    BagView v;
-    void *work = ui_bag_work_now();
+    void *work = v.work;
     int cw = c->canvas->w, ch = c->canvas->h;
     int hints_y, mx, my, mw, mh, pad = 8, hdr = 22;
     int tabs_x, tabs_w, list_x, list_w, det_x, det_w, body_y, body_h;
@@ -905,27 +909,6 @@ static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     const UiThemeOps *theme = ui_theme_active();
     int themed = theme->bag_layout != NULL, list_y;
 
-    view->mode = EIDOS_VIEW_WORLD;
-    view->zoom = 1.0f;
-    view->blur = 1;
-    view->hold_world = 1;     /* an app: the field is not running */
-    view->hide_2d = 1;
-    if (work == NULL || !bag_read(&v, work)) {
-        return;
-    }
-    if (work != g_seen_work) {
-        g_seen_work = work;
-        caches_clear();
-        g_wheel_pending = 0;
-    }
-    if (UI_THEME_PAGE(bag)) {
-        view->sharp = 1;
-        bag_page(c, in, &v);
-        if (v.other && !v.moving) {
-            draw_game_pane(c, in, cw, ch - ui_bar_h(c));
-        }
-        return;
-    }
     hints_y = ch - ui_bar_h(c);
 
     /* ---- the modal ------------------------------------------------- */
@@ -1058,7 +1041,7 @@ static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             int ty = body_y + i * (th + 4);
             int st = eidos_ui_hit(themed ? bl.pocket[i] : ui_rect(tabs_x, ty, tabs_w, th));
             int sel = i == v.pocket;
-            int n = bag_pocket_count(work, i);
+            int n = v.sample != NULL ? (i == v.pocket ? v.count : 0) : bag_pocket_count(work, i);
             const char *nm = bag_pocket_name(i);
 
             if (themed) {
@@ -1373,6 +1356,59 @@ static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             ui_game_key(BW_KEY_B);
         }
     }
+}
+
+static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+{
+    BagView v;
+    void *work = ui_bag_work_now();
+
+    view->mode = EIDOS_VIEW_WORLD;
+    view->zoom = 1.0f;
+    view->blur = 1;
+    view->hold_world = 1;     /* an app: the field is not running */
+    view->hide_2d = 1;
+    if (work == NULL || !bag_read(&v, work)) {
+        return;
+    }
+    if (work != g_seen_work) {
+        g_seen_work = work;
+        caches_clear();
+        g_wheel_pending = 0;
+    }
+    if (UI_THEME_PAGE(bag)) {
+        view->sharp = 1;
+        bag_page(c, in, &v);
+        if (v.other && !v.moving) {
+            draw_game_pane(c, in, c->canvas->w, c->canvas->h - ui_bar_h(c));
+        }
+        return;
+    }
+    draw_bag(c, in, v);
+}
+
+/* The Bag of a made-up player (title/style_plain.h), its second item chosen. */
+int bag_plain(EidosUiCtx *c, const UiStyleSample *s, const StylePlainMon *mon)
+{
+    const EidosUiFrame *in = eidos_ui_frame_in();
+    BagView v;
+
+    (void)mon;
+    if (in == NULL) {
+        return -1;
+    }
+    memset(&v, 0, sizeof v);
+    v.sample = s;
+    v.pocket = s->pocket;
+    v.scroll = -1;
+    v.cursor_row = 1;
+    while (v.count < UI_SAMPLE_ITEMS && s->item[v.count].id != 0) {
+        v.count++;
+    }
+    g_last_pocket = -1;
+    draw_bag(c, in, v);
+    g_last_pocket = -1;
+    return 1;
 }
 
 static void reset_bag(void)

@@ -11,6 +11,8 @@
 #define BAG_ROWS     6          /* the rows of the game's list                 */
 #define BAG_MENU_MAX 8
 
+struct UiStyleSample;
+
 typedef struct BagView {
     void *work;
     int   pocket;
@@ -26,6 +28,7 @@ typedef struct BagView {
     int   waiting;          /* a message waits for a key (A advances it)   */
     int   browsing;         /* the list takes the keys                     */
     int   moving;           /* the chosen item is being moved by hand      */
+    const struct UiStyleSample *sample; /* a made-up player's Bag (bag_plain; work NULL then), or NULL */
 } BagView;
 
 extern const int bag_pockets;
