@@ -571,6 +571,12 @@ u32 w2c_env_SDL_WaitForGPUFences(struct w2c_env *e, u32 dev, u32 all, u32 fences
     return SDL_WaitForGPUFences((SDL_GPUDevice *)H(dev), all != 0, f, n);
 }
 
+u32 w2c_env_SDL_QueryGPUFence(struct w2c_env *e, u32 dev, u32 fence)
+{
+    (void)e;
+    return SDL_QueryGPUFence((SDL_GPUDevice *)H(dev), (SDL_GPUFence *)H(fence));
+}
+
 u32 w2c_env_SDL_WaitAndAcquireGPUSwapchainTexture(struct w2c_env *e, u32 cmd, u32 win, u32 tex,
                                                    u32 w, u32 h)
 {
