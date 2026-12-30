@@ -3676,6 +3676,81 @@ typedef struct { const void *src; unsigned n; uint32_t sum; unsigned char *copy;
 static FileCopy g_fc[96];
 static unsigned g_nfc;
 
+/* The texture files the game cuts.  After the upload to VRAM G3D_SYSTEM_TransVramTextureAndCut shrinks the file's memory
+ * to where its pictures begin (aletheia arm9 g3d_system.c, G3D_SYSTEM_CutTexture); its header still says the whole size,
+ * and behind the cut lies whatever the heap put there.  The map's own textures and those of its buildings are such
+ * files, so an object that takes its pictures from them (the gates of the Black Tower's rooms) showed noise.  Each is
+ * kept whole here before the cut. */
+#define TEX_DICT 0x3Cu              /* a TEX0 block: its header; the names of its pictures and palettes follow */
+#define TEX_PICTURES 0x14u          /* ... and in the header: where the pictures begin */
+#define WHOLE_MAX 8u
+typedef struct { const uint8_t *src; unsigned n, names, cut; unsigned char *copy; } WholeFile;
+static WholeFile g_whole[WHOLE_MAX];
+static unsigned g_whole_at;
+
+static unsigned file_word(const uint8_t *f, unsigned at)
+{
+    return (unsigned)(f[at] | (f[at + 1u] << 8) | (f[at + 2u] << 16) | ((unsigned)f[at + 3u] << 24));
+}
+
+static void whole_keep(const uint8_t *f)
+{
+    unsigned n, tex, cut, k;
+    WholeFile *w;
+
+    if (f == NULL || (memcmp(f, "BTX0", 4) != 0 && memcmp(f, "BMD0", 4) != 0)) {
+        return;
+    }
+    n = file_word(f, 8u);
+    tex = file_word(f, f[0] == 'B' && f[1] == 'T' ? 0x10u : 0x14u);     /* (a model file's second block) */
+    if (n < 16u || n > 0x400000u || tex + TEX_DICT > n || memcmp(f + tex, "TEX0", 4) != 0) {
+        return;
+    }
+    cut = tex + file_word(f, tex + TEX_PICTURES);
+    if (cut > n || cut < tex + TEX_DICT) {
+        return;
+    }
+    for (k = 0; k < WHOLE_MAX && g_whole[k].src != f; k++) {
+    }
+    w = &g_whole[k < WHOLE_MAX ? k : g_whole_at++ % WHOLE_MAX];
+    free(w->copy);
+    memset(w, 0, sizeof *w);
+    w->copy = (unsigned char *)malloc(n);
+    if (w->copy != NULL) {
+        memcpy(w->copy, f, n);
+        w->src = f;
+        w->n = n;
+        w->names = tex + TEX_DICT;
+        w->cut = cut;
+    }
+}
+
+/* The file at f as it was before the game cut it; f itself when it was not cut.  (Another file may lie there by now: the
+ * names of its pictures tell.) */
+static const uint8_t *whole_file(const uint8_t *f, unsigned n)
+{
+    unsigned k;
+
+    for (k = 0; k < WHOLE_MAX; k++) {
+        const WholeFile *w = &g_whole[k];
+
+        if (w->src == f && w->n == n && memcmp(f, w->copy, 16) == 0 && memcmp(f + w->names, w->copy + w->names, w->cut - w->names) == 0) {
+            return w->copy;
+        }
+    }
+    return f;
+}
+
+int __real_G3D_SYSTEM_TransVramTextureAndCut(void *res);
+
+int __wrap_G3D_SYSTEM_TransVramTextureAndCut(void *res)
+{
+    if (res != NULL) {
+        whole_keep((const uint8_t *)((const GResource *)res)->file);
+    }
+    return __real_G3D_SYSTEM_TransVramTextureAndCut(res);
+}
+
 static const unsigned char *file_copy(const void *src, unsigned *n_out)
 {
     const uint8_t *f = (const uint8_t *)src;
@@ -3706,7 +3781,7 @@ static const unsigned char *file_copy(const void *src, unsigned *n_out)
     if (g_fc[g_nfc].copy == NULL) {
         return NULL;
     }
-    memcpy(g_fc[g_nfc].copy, f, n);
+    memcpy(g_fc[g_nfc].copy, whole_file(f, n), n);
     g_fc[g_nfc].src = src;
     g_fc[g_nfc].n = n;
     g_fc[g_nfc].sum = sum;

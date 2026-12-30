@@ -473,6 +473,7 @@ target_link_options(eidos_bw2 PRIVATE
     "-Wl,-u,_eidos_ui_game_themes"
     "-Wl,-u,_bw2_roamer_set"
     "-Wl,--wrap=G3D_SYSTEM_DrawObject"              # the battle on the real map (sdk/battle_view.c)
+    "-Wl,--wrap=G3D_SYSTEM_TransVramTextureAndCut"
     "-Wl,--wrap=G3D_SYSTEM_DrawObjectCulling"
     "-Wl,--wrap=G3D_CAMERA_Reset"
     "-Wl,--wrap=MCSS_Draw"

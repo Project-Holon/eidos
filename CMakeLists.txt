@@ -3532,6 +3532,7 @@ if(NOT MSVC AND NOT APPLE AND EIDOS_BOOT AND TARGET eidos_platform)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/shade)
     target_link_options(eidos_boot PRIVATE
         "-Wl,--wrap=G3D_SYSTEM_DrawObject"
+        "-Wl,--wrap=G3D_SYSTEM_TransVramTextureAndCut"
         "-Wl,--wrap=G3D_SYSTEM_DrawObjectCulling"
         "-Wl,--wrap=G3D_CAMERA_Reset"
         "-Wl,--wrap=MCSS_Draw"
