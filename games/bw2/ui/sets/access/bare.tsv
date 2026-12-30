@@ -7,7 +7,6 @@ engine/access/apps_dex.c	rdp(w, ZS_ENTRIES + 4u * (u32)s->row	=	the same arrays
 engine/access/apps_map.c	rd32(args, 0	=	the same struct
 engine/access/apps_map.c	rd16(info, rd32(town, TT_INDEX) * 54u + 2u * col	=	TownMapInfoRow, u16[27]
 engine/access/apps_rare.c	rdp(w, HOF_MONS + 4u * i	=	the same array
-engine/access/apps_rare.c	rdp(w, TVT_CHARAS + 4u * w[TVT_WHO]	=	the same array
 engine/access/apps_show.c	rd16(b, PROP_IDS + 2u * (u32)i	=	the same arrays
 engine/access/apps_show.c	rd32(b, PROP_USED + 4u * (u32)i	=	the same arrays
 engine/access/apps_show.c	rdp(g_small, 0	=	the same struct
