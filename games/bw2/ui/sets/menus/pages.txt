@@ -12,3 +12,5 @@ engine/ui/menus/mail.c
 engine/ui/menus/hall.c
 engine/ui/menus/diploma.c
 engine/ui/menus/wireless.c
+# the end of the story
+engine/ui/menus/ending.c

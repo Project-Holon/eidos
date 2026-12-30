@@ -1,0 +1,3 @@
+# Functions this game has its own of.
+engine/ui/menus/ending.c	ending_own	the page with the Key after the Hall of Fame, the staff roll: ending_own.c
+engine/ui/menus/ending.c	ending_own_run	the same

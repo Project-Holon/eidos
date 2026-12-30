@@ -315,3 +315,10 @@ patch_ov212_zukan_search_engine.c	~~	g_021C9968 => g_x21C9968	the name in this g
 patch_ov212_zukan_search_engine.c	ZUKAN_SEARCH_ENGINE_LoadFormIds	pool:g_021C9968=DWCi_SceneInit/g_x21C9968	the same
 patch_ov212_zukan_search_engine.c	~	ARC_TOOL_CreateHandle(98, heap) => ARC_TOOL_CreateHandle(97, heap)	the same
 patch_ov212_zukan_search_engine.c	~	#define FIRST_MOD_ID   715u => #define FIRST_MOD_ID   754u	the first number a mod adds
+patch_ov180_hall_of_fame_scene.c
+patch_ov180_hall_of_fame_scene.c	HALL_OF_FAME_StateTrainerScene	pool:0x79D=0x79C pool:0x79E=0x79D	the sounds have other numbers (the next rows)
+patch_ov180_hall_of_fame_scene.c	~	GFL_USE_PlaySeDefaultVolume(0x79D) => GFL_USE_PlaySeDefaultVolume(0x79C)	the same
+patch_ov180_hall_of_fame_scene.c	~	GFL_USE_PlaySeDefaultVolume(0x79E) => GFL_USE_PlaySeDefaultVolume(0x79D)	the same
+patch_ov180_hall_of_fame_sprites.c
+patch_ov180_hall_of_fame_sprites.c	HALL_OF_FAME_CreateTrainerSceneObjects	+78:20D8=20D5	the archive has another number (the next row)
+patch_ov180_hall_of_fame_sprites.c	~	ARC_TOOL_CreateHandle(216, 0x808d) => ARC_TOOL_CreateHandle(213, 0x808d)	the same

@@ -120,9 +120,11 @@ Rows that would do nothing here are left out:
 | the Network tab (title menu) | multiplayer (`games/bw2/nomods.c`) |
 | rules on five events and some calls of a mod's code ("The mods' events", "The mods' code", below), hooks on functions (`override`), native mod libraries | the parts that run them; until then a mod that has one is not loaded, and the Mods tab says why (`sdk/mod_check.c`) |
 
-With one screen the end of the story is not adapted yet: the Hall of Fame's
-first show, the page with the Challenge Key, the staff roll, the end picture and
-the save after it stand as the game's own screens on black.
+With one screen the end of the story is Black's (`engine/ui/menus/ending.c`):
+the Hall of Fame's first show, the save and The End. The page with the Challenge
+Key and the staff roll are this game's own (`ui/sets/menus/ending_own.c`). The
+roll is one column for both screens: its text runs up behind the DS's hinge too,
+and the pictures stand where the game puts them.
 
 ### What mods add
 

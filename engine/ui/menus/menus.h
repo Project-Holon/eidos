@@ -333,6 +333,10 @@ extern const EidosUiRecipe menu_recipe_tvt;
 
 /* ending.c */
 extern const EidosUiRecipe menu_recipe_ending;
+int  ending_own(int ov);
+void ending_own_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in);
+/* A pixel of a DS picture under its engine's MASTER_BRIGHT `mb`. */
+u32  ending_lit(const u8 *p, u32 mb);
 
 /* demo3d.c */
 extern const EidosUiRecipe menu_recipe_demo3d;

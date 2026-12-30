@@ -68,6 +68,7 @@ sdk/panic.c
 sdk/cp.c
 sdk/input.c
 sdk/ui_catch.c
+sdk/ui_hof.c
 sdk/armdata.c
 sdk/pxi.c
 sdk/arm7/arm7.c
