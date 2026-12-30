@@ -355,6 +355,12 @@ static void page_tabs(const SummaryView *s)
     g_m.n_tab = n;
 }
 
+int party_summary_tab(const SummaryView *s, int *apart)
+{
+    *apart = g_m.apart;
+    return UI_THEME_PAGE(summary) && s->work == g_work ? g_m.page : -1;
+}
+
 static void page_open(const SummaryView *s, int page)
 {
     if (page == g_m.page) {
