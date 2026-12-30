@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "achroma.h"
+#include "type_icons.h"
 #include "ui_lang.h"
 
 /* ---- grounds ---- */
@@ -397,7 +398,9 @@ u32 ac_type_rgb(int type)
         0xF85828u, 0x4890F0u, 0x68C830u, 0xF8C028u, 0xF85888u, 0x78D0E0u, 0x7058F8u, 0x705848u,
     };
 
-    return type >= 0 && type < 17 ? col[type] : col[0];
+    u32 rgb;
+
+    return type >= 17 && bw_type_ui_color((u32)type, &rgb) ? rgb : type >= 0 && type < 17 ? col[type] : col[0];
 }
 
 static void label(EidosUiCtx *c, const char *name, float x, float y)
@@ -413,7 +416,7 @@ void ac_type(EidosUiCtx *c, float x, float y, int type)
 {
     char name[16];
 
-    if (type >= 0 && type < 17) {
+    if (type >= 0 && type != UI_TYPE_UNKNOWN) {
         snprintf(name, sizeof name, "type-%d", type);
         label(c, name, x, y);
     }

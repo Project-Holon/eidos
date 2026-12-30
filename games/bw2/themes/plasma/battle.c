@@ -189,7 +189,7 @@ static u32 matchup_rgb(const PlSet *s, int matchup)
 
 u32 pb_type_rgb(int type)
 {
-    return type == 0 ? 0xA09684u : type > 0 && type < 17 ? pl_type_colours(type)->field : 0x707680u;
+    return type == 0 ? 0xA09684u : type > 0 && type != UI_TYPE_UNKNOWN ? pl_type_colours(type)->field : 0x707680u;
 }
 
 static int luma(u32 rgb)

@@ -7,6 +7,7 @@
 
 #include "battle.h"
 #include "theme.h"
+#include "type_icons.h"
 
 /* The steel of the two versions, White 2's light and Black 2's dark. */
 typedef struct Steel {
@@ -47,7 +48,9 @@ u32 btl_type_rgb(int type)
         0xF85828u, 0x4890F0u, 0x68C830u, 0xF8C028u, 0xF85888u, 0x78D0E0u, 0x7058F8u, 0x705848u,
     };
 
-    return type >= 0 && type < 17 ? rgb[type] : 0x808080u;
+    u32 own;
+
+    return type >= 17 && bw_type_ui_color((u32)type, &own) ? own : type >= 0 && type < 17 ? rgb[type] : 0x808080u;
 }
 
 /* 1: the plate is one of a rotation battle's that wait, which stand dark. */

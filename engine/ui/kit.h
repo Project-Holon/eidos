@@ -418,6 +418,9 @@ int ui_mon_front_form_size(u16 species, u8 form, int gender, int shiny, int *w, 
  * `row` first).  The caller keeps it and frees it.  NULL: not there. */
 const UiImage *ui_member_cell(const char *path, u32 chr, u32 pal, u32 bank, u32 cell, u32 row);
 const UiImage *ui_member_tiles(const char *path, u32 chr, u32 pal, u32 row, u32 first, int wide, int high);
+/* The same with `own` (BGR555) for the row's colours 1 to `own_n`. */
+const UiImage *ui_member_tiles_own(const char *path, u32 chr, u32 pal, u32 row, u32 first, int wide, int high,
+                                   const u16 *own, u32 own_n);
 void ui_picture_free(const UiImage *im);
 /* The front at t with its corner's place from the middle of the standing
  * picture's feet (*dx, *dy) and that picture's drawn size (*w, *h). */

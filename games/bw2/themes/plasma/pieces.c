@@ -10,6 +10,7 @@
 #include "plasma.h"
 
 #include "../pictures.h"
+#include "type_icons.h"
 
 /* ---- colours ---- */
 
@@ -49,6 +50,18 @@ const PlType *pl_type_colours(int t)
         { 0x4A4562u, 0x6A6488u, 0x211E30u },    /* dark */
     };
 
+    static PlType added[14];        /* (types 17 to 30, sdk/type_icons.c) */
+    u32 rgb;
+
+    if (t >= TYPES && t < TYPES + 14 && bw_type_ui_color((u32)t, &rgb)) {
+        PlType *a = &added[t - TYPES];
+
+        a->field = rgb;
+        a->stripe = ((rgb >> 16 & 255u) * 3u + 255u) / 4u << 16 | ((rgb >> 8 & 255u) * 3u + 255u) / 4u << 8
+                    | ((rgb & 255u) * 3u + 255u) / 4u;
+        a->foot = rgb >> 1 & 0x7F7F7Fu;
+        return a;
+    }
     return &type[t >= 0 && t < TYPES ? t : 0];
 }
 

@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "achroma.h"
+#include "type_icons.h"
 #include "ui_lang.h"
 
 #define GOLD 0xF8B030u
@@ -103,6 +104,9 @@ static void light(EidosUiCtx *c, const UiHallPage *m, const Lights *l, int i)
     const int open = l->one && i == m->cur, type = h->type >= 0 && h->type < 17 ? h->type : 0;
     u32 top = g_rgb[type][0], low = g_rgb[type][1];
 
+    if (h->type >= 17 && bw_type_ui_color((u32)h->type, &top)) {
+        low = ac_mix(top, 0u, 0.35f);
+    }
     if (m->in.look == AC_LOOK_WHITE2) {
         top = ac_mix(top, 0xFFFFFFu, 0.45f);
         low = ac_mix(low, 0xFFFFFFu, 0.35f);

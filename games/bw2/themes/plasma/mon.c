@@ -201,7 +201,7 @@ void pl_type_sized(EidosUiCtx *c, float x, float y, int type, int thirds)
 {
     char name[16];
 
-    if (type >= 0 && type < 17) {
+    if (type >= 0 && type != UI_TYPE_UNKNOWN) {
         snprintf(name, sizeof name, "type-%d", type);
         fx_image(c, x, y, bw2_picture(name), thirds, 255, 0, 0);
     }

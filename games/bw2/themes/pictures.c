@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "pictures.h"
+#include "type_icons.h"
 #include "ui.h"
 
 enum { KIND_CELL, KIND_TILES };
@@ -61,9 +62,47 @@ static const UiImage *cut(const UiImage *all, const struct Row *r)
     return im;
 }
 
+#define GAME_TYPES 17
+#define ADDED_TYPES 14              /* (types 17 to 30, sdk/type_icons.c) */
+
+/* The picture of a type a mod added: its own icon, or Normal's as the game
+ * shows then. */
+static const UiImage *added_type(int type)
+{
+    static struct { const UiImage *im; int asked; } kept[ADDED_TYPES];
+    static u32 kept_of;
+    u32 member;
+    u16 colours[2];
+    int i;
+
+    if (kept_of != eidos_ui_data_generation()) {
+        kept_of = eidos_ui_data_generation();
+        for (i = 0; i < ADDED_TYPES; i++) {
+            ui_picture_free(kept[i].im);
+            kept[i].im = NULL;
+            kept[i].asked = 0;
+        }
+    }
+    i = type - GAME_TYPES;
+    if (i >= ADDED_TYPES) {
+        return NULL;
+    }
+    if (!kept[i].asked) {
+        kept[i].asked = 1;
+        if (bw_type_icon_member((u32)type, &member, colours)) {
+            kept[i].im = ui_member_tiles_own("a/0/8/2", member, 33, 0, 0, 4, 2, colours, 2);
+        }
+    }
+    return kept[i].im != NULL ? kept[i].im : bw2_picture("type-0");
+}
+
 const UiImage *bw2_picture(const char *name)
 {
     int i;
+
+    if (strncmp(name, "type-", 5) == 0 && (i = atoi(name + 5)) >= GAME_TYPES) {
+        return added_type(i);
+    }
 
     if (g_kept_of != eidos_ui_data_generation()) {
         g_kept_of = eidos_ui_data_generation();

@@ -1020,6 +1020,12 @@ const UiImage *ui_member_cell(const char *path, u32 chr, u32 pal, u32 bank, u32 
 
 const UiImage *ui_member_tiles(const char *path, u32 chr, u32 pal, u32 row, u32 first, int wide, int high)
 {
+    return ui_member_tiles_own(path, chr, pal, row, first, wide, high, NULL, 0);
+}
+
+const UiImage *ui_member_tiles_own(const char *path, u32 chr, u32 pal, u32 row, u32 first, int wide, int high,
+                                   const u16 *own, u32 own_n)
+{
     u32 cs, ps, i;
     u8 *c = path_member(path, chr, &cs), *p = path_member(path, pal, &ps), *px = NULL;
     G2dNcgr g;
@@ -1035,6 +1041,9 @@ const UiImage *ui_member_tiles(const char *path, u32 chr, u32 pal, u32 row, u32 
             for (i = 0; i < 16u; i++) {
                 pal16[i] = (u16)((colours.colors[row * 16u + i].r >> 3) | ((colours.colors[row * 16u + i].g >> 3) << 5)
                                  | ((colours.colors[row * 16u + i].b >> 3) << 10));
+            }
+            for (i = 0; i < own_n && i < 15u; i++) {
+                pal16[i + 1u] = own[i];
             }
             px = ui_decode_4bpp(g.tile_data + first * 32u, wide, high, pal16, wide * 8, high * 8);
         }

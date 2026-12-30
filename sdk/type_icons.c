@@ -516,6 +516,19 @@ int bw_type_ui_color(u32 type, u32 *rgb)
     return 1;
 }
 
+int bw_type_icon_member(u32 type, u32 *member, u16 colors[2])
+{
+    const AddedType *t = added(type);
+
+    if (t == NULL || !t->variants) {
+        return 0;
+    }
+    *member = t->icon;
+    colors[0] = t->colors[0];
+    colors[1] = t->colors[1];
+    return 1;
+}
+
 int bw_type_color(u32 type, u32 *rgb)
 {
     if (type < GAME_TYPES) {
