@@ -141,6 +141,18 @@ static void cgear_tick(void)
         acc_part(&l, "%s", n.name);
         acc_part(&l, "%s", n.state);
         acc_position(&l, n.cur + 1, n.n);
+    } else if (n.kind == CGEAR_UI_ROWS && (was.kind != n.kind || was.cur != n.cur || was.col != n.col)) {
+        const int moved = was.kind != n.kind || was.cur != n.cur;
+
+        if (was.kind != n.kind) {
+            acc_part(&l, "%s", ui_tr("CUSTOMIZATION"));
+        }
+        if (moved) {
+            acc_part(&l, "%s", n.name);
+        }
+        if (n.row > 0) {
+            acc_position(&l, n.col + 1, n.row);
+        }
     } else if (n.kind == CGEAR_UI_COLORS) {
         const int moved = was.kind != n.kind || was.col != n.col || was.row != n.row;
 

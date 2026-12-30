@@ -1,8 +1,8 @@
 /*
  * games/bw2/ui/sets/access/not_here.c -- what the spoken pages ask of parts this
  * build has not: multiplayer, the player's look, the mod catalogue, the pages of
- * the Union Room, the trades and the Musical, and Black's C-Gear page (this game
- * has its own, ui/cgear.c).  Each answers "not up" or "nothing".
+ * the Union Room, the trades and the Musical.  Each answers "not up" or
+ * "nothing".
  * A part that comes to this build takes its lines out of here.
  */
 #include <string.h>
@@ -39,7 +39,6 @@ int eidos_ui_mp_focus(int *act, int *arg, int *pos, int *count, int *trainer)
 }
 
 /* pages */
-void cgear_ui_now(CgearUiNow *out) { memset(out, 0, sizeof *out); }
 int dress_ui_now(DressUiNow *out) { memset(out, 0, sizeof *out); return 0; }
 int trade_ui_now(TradeUiNow *out) { memset(out, 0, sizeof *out); return 0; }
 int union_ui_now(UnionUiNow *out) { memset(out, 0, sizeof *out); return 0; }

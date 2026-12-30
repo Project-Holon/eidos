@@ -280,6 +280,7 @@ void field_cgear_plain(EidosUiCtx *c, UiCgearMenu *m)
 
 static UiGear2Page g_dress;
 static u32 g_dress_seen, g_dress_opened, g_dress_row_at;
+static volatile int g_dress_fresh;      /* drawn a moment ago, for cgear_ui_now, which has no frame of its own */
 static int g_drag = -1, g_drag_x, g_drag_y;     /* the button under the pointer, where it is on the C-Gear */
 
 /* What the game does on its own thread; three small numbers in the argument. */
@@ -376,6 +377,7 @@ static void dress_fill(EidosUiCtx *c, const EidosUiFrame *in)
         }
     }
     m->cur_age = in->frame - g_dress_row_at;
+    g_dress_fresh = 3;
     m->hints.right = "";
     if (m->held >= 0) {
         m->hints.hint[0].key = "A";
@@ -393,6 +395,30 @@ static void dress_fill(EidosUiCtx *c, const EidosUiFrame *in)
         m->hints.hint[2].key = "B";
         m->hints.hint[2].what = ui_tr("Back");
         m->hints.n = 3;
+    }
+}
+
+/* For the speech (spoken.h): the menu, or the row of the page above. */
+void cgear_ui_now(CgearUiNow *out)
+{
+    const UiGear2Page *m = &g_dress;
+
+    memset(out, 0, sizeof *out);
+    out->name = out->state = out->words = "";
+    if (!gear_there() || cgear_menu_now(out) || g_dress_fresh <= 0) {
+        return;
+    }
+    g_dress_fresh--;
+    out->kind = CGEAR_UI_ROWS;
+    out->n = UI_GEAR2_ROWS;
+    if (m->held >= 0) {
+        out->cur = UI_GEAR2_ROWS + m->held;
+        out->name = ui_tr("Move buttons");
+    } else {
+        out->cur = m->cur;
+        out->name = m->row[m->cur].label;
+        out->col = m->row[m->cur].set;
+        out->row = m->row[m->cur].n;
     }
 }
 
