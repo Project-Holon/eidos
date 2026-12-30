@@ -131,6 +131,18 @@ static void test_games(void)
     CHECK(line_of(BLACK, BW_MOD_CHECK_LEFT_OUT, BW_MOD_GAMES_BW2) != NULL);
     CHECK(line_of(BLACK2, BW_MOD_CHECK_LEFT_OUT, "") != NULL);
     CHECK_EQ_INT(BLACK2->parts, 0);
+    /* names Black and holds nothing but Black 2's: refused in Black, with the manifest's word or without */
+    text(T "/m5/eidos_mod.txt", "name = Five\n" ALL_FOUR);
+    text(T "/m5/README.md", "Five\n");
+    text(T "/m5/games/bw2/a/0/0/2/64.msg", "6 = Ball\n");
+    look(T "/m5", k_data);
+    CHECK_EQ_INT(g_bad, 1);
+    CHECK(!BLACK->loads && !WHITE->loads && BLACK2->loads && WHITE2->loads);
+    CHECK_EQ_INT(BLACK->why, BW_MOD_CHECK_OTHER_GAME);
+    CHECK(strstr(BLACK->reason, "Black 2 and White 2") != NULL);
+    CHECK_EQ_INT(bw_mod_games_in(T "/m5", BW_MOD_GAME_BW, BW_MOD_GAME_BLACK), BW_MOD_GAME_BW2);
+    CHECK_EQ_INT(bw_mod_games_in(T "/m5", BW_MOD_GAME_BW, BW_MOD_GAME_BLACK2), BW_MOD_GAME_BW);
+    CHECK_EQ_INT(bw_mod_games_in(T "/m3", BW_MOD_GAME_BW, BW_MOD_GAME_BLACK), BW_MOD_GAME_BW);
     /* a game nobody knows, and a newer eidos */
     text(T "/m9/eidos_mod.txt", "name = Nine\ngames = emerald\n");
     look(T "/m9", k_data);

@@ -556,6 +556,7 @@ static int add_root_n(const char *path, size_t n)
          * code are that game's (a White mod's scripts over Black's maps).
          * One line says so. */
         const int have = bw_mod_game_loaded();
+        const int games = bw_mod_games_in(m.root, m.games, have);
         char want[64], is[16];
 
         if (m.games == 0) {
@@ -564,9 +565,9 @@ static int add_root_n(const char *path, size_t n)
             free_mod(&m);
             return -1;
         }
-        if (have != 0 && (m.games & have) == 0) {
+        if (have != 0 && (games & have) == 0) {
             fprintf(stderr, "eidos: mod %s is made for Pokemon %s, this game is Pokemon %s: not loaded\n", m.name,
-                    games_text(m.games, want, sizeof want), games_text(have, is, sizeof is));
+                    games_text(games, want, sizeof want), games_text(have, is, sizeof is));
             free_mod(&m);
             return -1;
         }
@@ -760,6 +761,46 @@ static int games_of_root(const char *root)
         }
     }
     return bw_mod_games_at(root);
+}
+
+/* A name in a mod's folder that is something for Black or White: all but the
+ * manifest, the folder `games` and what is there to be read. */
+static int is_part(void *ctx, const char *name)
+{
+    static const char *const k_other[] = { "eidos_mod.txt", "games", "readme", "readme.txt", "license", "license.txt",
+                                           "credits.txt", "changelog.txt" };
+    const char *dot = strrchr(name, '.');
+    char low[32];
+    size_t n = strlen(name), i;
+
+    if (dot != NULL && (strcmp(dot, ".md") == 0 || strcmp(dot, ".png") == 0)) {
+        return 0;
+    }
+    if (n < sizeof low) {
+        for (i = 0; i <= n; i++) {
+            low[i] = name[i] >= 'A' && name[i] <= 'Z' ? (char)(name[i] + 32) : name[i];
+        }
+        for (i = 0; i < sizeof k_other / sizeof k_other[0]; i++) {
+            if (strcmp(low, k_other[i]) == 0) {
+                return 0;
+            }
+        }
+    }
+    *(int *)ctx = 1;
+    return 1;
+}
+
+int bw_mod_games_in(const char *root, int games, int game)
+{
+    char dir[1200];
+    int part = 0;
+
+    if ((game & BW_MOD_GAME_BW) == 0 || (games & game) == 0 || join(dir, sizeof dir, root, BW_MOD_GAMES_BW2) != 0
+        || bw_plat_path_kind(dir) != BW_PATH_DIR) {
+        return games;
+    }
+    (void)bw_plat_list_dir(root, is_part, &part);
+    return part ? games : (games & ~BW_MOD_GAME_BW) | BW_MOD_GAME_BW2;
 }
 
 int bw_mod_reads_own(const char *root, int games)

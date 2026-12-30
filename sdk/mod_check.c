@@ -1039,7 +1039,8 @@ void bw_mod_check_run(BwModCheck *c, const char *root, int game, const char *dat
         refuse(c, BW_MOD_CHECK_UNKNOWN_GAME, "Its manifest names no game this eidos knows (black, white, black2, white2).");
         return;
     }
-    if (!c->named) {
+    games = bw_mod_games_in(root, games, game);
+    if ((games & game) == 0) {
         games_of(games, names, sizeof names);
         snprintf(text, sizeof text, "It is made for Pokemon %s.", names);
         refuse(c, BW_MOD_CHECK_OTHER_GAME, text);

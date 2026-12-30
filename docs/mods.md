@@ -216,7 +216,8 @@ pair of games do not count: a mod that names both pairs and has a `games/bw2/`
 is whole when what is there and what the games share works. One that names
 them, has files or tables for Black and White and no `games/bw2/` is not.
 Black and White load a mod without the part that does not work, and the log
-names it.
+names it. A mod that names them and holds nothing beside its manifest but
+`games/bw2/` is not loaded there: it is one for Black 2 and White 2.
 
 `eidos --check-mod` compares a mod with all four games
 (`docs/mod-interface.md`, "Checking a mod").

@@ -233,20 +233,25 @@ static const char *mod_games_help(int games)
          : games == BW_MOD_GAME_WHITE2 ? HELP_MOD_FOR_WHITE2 : games == BW_MOD_GAME_BW2 ? HELP_MOD_FOR_BW2 : HELP_MOD_FOR_NONE;
 }
 
-/* The parts of a mod that do not work in this game, by name. */
-static void mod_parts_text(unsigned int parts, char *out, size_t n)
+/* Why a mod does not work in this game, two lines for the player: the files
+ * say enough alone, else a sentence for each of the first two reasons. */
+static void mod_parts_help(unsigned int parts, const char *l[2])
 {
-    static const struct { unsigned int bit; const char *name; } k_parts[] = {
-        { BW_MOD_PART_RULES, "rules" }, { BW_MOD_PART_TABLES, "tables" }, { BW_MOD_PART_CODE, "code" },
-        { BW_MOD_PART_WORDS, "text" }, { BW_MOD_PART_FILES, "game files" },
+    static const struct { unsigned int bit; const char *say; } k_parts[] = {
+        { BW_MOD_PART_CODE, HELP_MOD_CODE_OFF }, { BW_MOD_PART_RULES, HELP_MOD_RULES_OFF },
+        { BW_MOD_PART_TABLES, HELP_MOD_TABLES_OFF }, { BW_MOD_PART_WORDS, HELP_MOD_WORDS_OFF },
     };
-    size_t at = 0;
-    unsigned int i;
+    unsigned int i, n = 0;
 
-    out[0] = '\0';
-    for (i = 0; i < sizeof k_parts / sizeof k_parts[0]; i++) {
-        if ((parts & k_parts[i].bit) != 0u && at < n) {
-            at += (size_t)snprintf(out + at, n - at, "%s%s", at == 0u ? "" : ", ", ui_tr(k_parts[i].name));
+    l[0] = l[1] = "";
+    if ((parts & BW_MOD_PART_FILES) != 0u) {
+        l[0] = HELP_MOD_FILES_OFF1;
+        l[1] = HELP_MOD_FILES_OFF2;
+        return;
+    }
+    for (i = 0; i < sizeof k_parts / sizeof k_parts[0] && n < 2u; i++) {
+        if ((parts & k_parts[i].bit) != 0u) {
+            l[n++] = k_parts[i].say;
         }
     }
 }
@@ -854,13 +859,8 @@ void eidos_sui_help_line(int i, char *out, int n)
                 break;
             }
             if (bw_mod_menu_parts_off_at((u32)r->arg) != 0u) {
-                static char parts[96];
-
                 /* (not all of it works here: why it has no switch) */
-                mod_parts_text(bw_mod_menu_parts_off_at((u32)r->arg), parts, sizeof parts);
-                l[0] = HELP_MOD_PARTS_OFF;
-                l[1] = parts;
-                data |= 2;              /* (translated word by word above) */
+                mod_parts_help(bw_mod_menu_parts_off_at((u32)r->arg), l);
                 break;
             }
             if (bw_mod_menu_unavailable_at((u32)r->arg)) {

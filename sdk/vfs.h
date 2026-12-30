@@ -79,6 +79,10 @@ int         bw_add_mod_root(const char *path);   /* 0, or -1 (empty, no memory, 
 int         bw_mod_games_of(const char *value, size_t n);  /* the bit a `game` value names (none given: BW); 0: no game */
 int         bw_mod_games_list(const char *value, size_t n);        /* the bits a `games` value names */
 int         bw_mod_games_at(const char *root);             /* ... the mod in this folder says */
+/* The games of the mod in `root` as `game` sees them.  In Black and White a
+ * mod that names them, and holds nothing beside its manifest but games/bw2, is
+ * one for Black 2 and White 2. */
+int         bw_mod_games_in(const char *root, int games, int game);
 int         bw_mod_game_loaded(void);                      /* the data root's game; 0: not known */
 /* A mod's `eidos` line, the oldest eidos it works on (X.Y.Z): a mod that asks
  * for a newer one than this is not loaded. */

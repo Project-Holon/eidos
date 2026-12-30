@@ -2074,8 +2074,9 @@ static void model_build(void)
         {
             /* (made for the other game: it stays in the list, named so,
              * and is not handed to the port, which would refuse it) */
-            const int games = g_mods[i].present ? bw_mod_games_at(g_mods[i].root) : BW_MOD_GAME_BW;
             const int have = bw_mod_game_loaded();
+            const int games = g_mods[i].present ? bw_mod_games_in(g_mods[i].root, bw_mod_games_at(g_mods[i].root), have)
+                                                : BW_MOD_GAME_BW;
 
             g_mods[i].needs_game = games == 0 ? -1 : have != 0 && (games & have) == 0 ? games : 0;
         }

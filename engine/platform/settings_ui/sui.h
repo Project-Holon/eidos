@@ -155,23 +155,33 @@ static inline int strip_tab(int pos)
  * clear action and the folders no mod claims. */
 #define HELP_MOD_SWITCH1 ""
 
-#define HELP_MOD_FOR_WHITE  "This mod is for Pokemon White."
+#define HELP_MOD_FOR_WHITE  "This mod is for Pokémon White."
 
-#define HELP_MOD_FOR_BLACK  "This mod is for Pokemon Black."
+#define HELP_MOD_FOR_BLACK  "This mod is for Pokémon Black."
 
-#define HELP_MOD_FOR_BW     "For Pokemon Black and White."
+#define HELP_MOD_FOR_BW     "For Pokémon Black and White."
 
-#define HELP_MOD_FOR_BLACK2 "This mod is for Pokemon Black 2."
+#define HELP_MOD_FOR_BLACK2 "This mod is for Pokémon Black 2."
 
-#define HELP_MOD_FOR_WHITE2 "This mod is for Pokemon White 2."
+#define HELP_MOD_FOR_WHITE2 "This mod is for Pokémon White 2."
 
-#define HELP_MOD_FOR_BW2    "For Pokemon Black 2 and White 2."
+#define HELP_MOD_FOR_BW2    "For Pokémon Black 2 and White 2."
 
 #define HELP_MOD_FOR_NONE   "This mod is for another game."
 
 #define HELP_MOD_NOT_LOADED "Not loaded in this game."
 
-#define HELP_MOD_PARTS_OFF "Does not work in this game:"
+#define HELP_MOD_FILES_OFF1 "Not made for this game:"
+
+#define HELP_MOD_FILES_OFF2 "some of its files do not fit it."
+
+#define HELP_MOD_RULES_OFF  "Its rules do not work in this game."
+
+#define HELP_MOD_TABLES_OFF "The data it adds does not work in this game."
+
+#define HELP_MOD_CODE_OFF   "Its code does not work in this game."
+
+#define HELP_MOD_WORDS_OFF  "Its own texts do not work in this game."
 
 #define HELP_MOD_NEEDS_EIDOS  "Made for a newer eidos."
 
@@ -426,9 +436,9 @@ typedef struct ValueName { int id; int index; const char *text; } ValueName;
 
 #define STR_MP_ROOM_JOIN     "Join room"
 
-#define STR_MP_WORLD_IS_WHITE "World requires Pokemon White"
+#define STR_MP_WORLD_IS_WHITE "World requires Pokémon White"
 
-#define STR_MP_WORLD_IS_BLACK "World requires Pokemon Black"
+#define STR_MP_WORLD_IS_BLACK "World requires Pokémon Black"
 
 #define STR_MP_WORLD_NO_MOD  "Requires a mod to join worlds"
 
