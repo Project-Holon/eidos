@@ -128,7 +128,12 @@ static void lay(const EidosUiCtx *c, const Px *p, const u8 *rgba, int w, int h, 
                 memcpy(&v, src + (size_t)xx * 4u, 4);
                 if (k == 1 && v >= 0xFF000000u && a >= 255 && mix <= 0) {
                     /* a run of opaque pixels: as they are */
-                    while (to < w && X + to < x1 && src[(size_t)to * 4u + 3u] == 255u) {
+                    const int end = ui_min(w, x1 - X);
+
+                    while (end - to >= 16 && ui_all_opaque(src + (size_t)to * 4u, 16u)) {
+                        to += 16;
+                    }
+                    while (to < end && src[(size_t)to * 4u + 3u] == 255u) {
                         to++;
                     }
                     memcpy(row + (size_t)(X + xx) * 4u, src + (size_t)xx * 4u, (size_t)(to - xx) * 4u);

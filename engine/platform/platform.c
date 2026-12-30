@@ -3501,7 +3501,6 @@ static int canvas_covers(const EidosPlatform *p)
 {
     const EidosUiCanvas *c = p->ui_canvas;
     int ow = 0, oh = 0;
-    size_t i, n;
 
     if (c == NULL || c->rgba == NULL) {
         return 0;
@@ -3510,13 +3509,7 @@ static int canvas_covers(const EidosPlatform *p)
     if (c->w * c->k < ow || c->h * c->k < oh) {
         return 0;
     }
-    n = (size_t)ui_canvas_pw(c) * (size_t)ui_canvas_ph(c);
-    for (i = 0; i < n; i++) {
-        if (c->rgba[i * 4u + 3u] != 255u) {
-            return 0;
-        }
-    }
-    return 1;
+    return ui_all_opaque(c->rgba, (size_t)ui_canvas_pw(c) * (size_t)ui_canvas_ph(c));
 }
 
 int eidos_platform_world_needs(const EidosPlatform *p, int only3d_screen)
