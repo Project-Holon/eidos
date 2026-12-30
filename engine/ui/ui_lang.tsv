@@ -976,6 +976,99 @@ Solo: on this device	Solo: sur cet appareil	Solo: auf diesem Gerät	Solo: su que
 %s: world %s	%s: monde %s	%s: Welt %s	%s: mondo %s	%s: mundo %s
 CHOOSE A POKÉMON	CHOISIS UN POKÉMON	WÄHLE EIN POKÉMON	SCEGLI UN POKÉMON	ELIGE UN POKÉMON
 NEW!	NOUV.	NEU!	NUOVO!	¡NUEVO!
+Quit the game?	Quitter le jeu ?	Spiel beenden?	Uscire dal gioco?	¿Salir del juego?
+Cry	Cri	Ruf	Verso	Grito
+Tuck in	Endormir	Ins Bett	Addormenta	Acostar
+POKÉDEX	POKÉDEX	POKÉDEX	POKÉDEX	POKÉDEX
+SEEN %d  OWN %d	VUS %d  PRIS %d	GESEHEN %d  GEFANGEN %d	VISTI %d  PRESI %d	VISTOS %d  ATRAPADOS %d
+Carrying %s.	Porte %s.	Trägt %s.	Porta %s.	Lleva %s.
+Select a Survey	Choisir une enquête	Umfrage wählen	Scegli un sondaggio	Elige un sondeo
+Chat	Tchat	Chat	Chat	Chatear
+Struggle	Lutte	Verzweifler	Scontro	Combate
+Use %s on which?	Utiliser %s sur qui?	%s gegen wen einsetzen?	Usare %s su chi?	¿Contra quién usar %s?
+Last saved %u/%u/20%02u  %02u:%02u	Sauvegarde: %u/%u/20%02u  %02u:%02u	Gespeichert: %u/%u/20%02u  %02u:%02u	Salvato: %u/%u/20%02u  %02u:%02u	Guardado: %u/%u/20%02u  %02u:%02u
+Do what with %s?	Que faire avec %s?	Was soll mit %s geschehen?	Cosa fare con %s?	¿Qué hacer con %s?
+Met at %s, Lv. %u.	Provenance: %s, N. %u.	%s, erhalten mit Lv. %u.	Origine: %s, Lv. %u.	Origen: %s, Nv. %u.
+Pokémon	Pokémon	Pokémon	Pokémon	Pokémon
+The save could not be written to storage. Do not close the game.	La sauvegarde n'a pas pu être écrite. Ne fermez pas le jeu.	Der Spielstand konnte nicht geschrieben werden. Schließe das Spiel nicht.	Impossibile scrivere il salvataggio. Non chiudere il gioco.	No se pudo escribir la partida. No cierres el juego.
+Tracker	Suivi	Tracker	Tracker	Seguimiento
+Not set	Non défini	Nicht gesetzt	Non impostato	Sin definir
+The host starts the game.	L'hôte lance la partie.	Der Host startet das Spiel.	L'host avvia la partita.	El anfitrión inicia la partida.
+Code: %s	Code: %s	Code: %s	Codice: %s	Código: %s
+No save yet.	Pas encore de sauvegarde.	Noch kein Spielstand.	Ancora nessun salvataggio.	Aún no hay partida guardada.
+Import	Importer	Importieren	Importa	Importar
+Export	Exporter	Exportieren	Esporta	Exportar
+Add from the import folder.	Ajouter depuis le dossier d'importation.	Aus dem Import-Ordner hinzufügen.	Aggiungi dalla cartella di importazione.	Añadir desde la carpeta de importación.
+Copy to the export folder.	Copier dans le dossier d'exportation.	In den Export-Ordner kopieren.	Copia nella cartella di esportazione.	Copiar a la carpeta de exportación.
+Add a save file as a new save.	Ajouter un fichier comme nouvelle sauvegarde.	Datei als neuen Spielstand hinzufügen.	Aggiungi un file come nuovo salvataggio.	Añadir un archivo como partida nueva.
+Copy this save to a file.	Copier cette sauvegarde dans un fichier.	Diesen Spielstand in eine Datei kopieren.	Copia questo salvataggio in un file.	Copiar esta partida a un archivo.
+Adding the save...	Ajout de la sauvegarde...	Spielstand wird hinzugefügt...	Aggiunta del salvataggio...	Añadiendo la partida...
+Waiting for the file dialog...	En attente du choix du fichier...	Warte auf die Dateiauswahl...	In attesa della scelta del file...	Esperando la selección del archivo...
+Saving everyone's games	Sauvegarde des parties de tous	Alle Spielstände werden gesichert	Salvataggio delle partite di tutti	Guardando las partidas de todos
+Pad Button %d	Bouton manette %d	Controller-Knopf %d	Pulsante controller %d	Botón del mando %d
+Pad Axis %d%s	Axe manette %d%s	Controller-Achse %d%s	Asse controller %d%s	Eje del mando %d%s
+SLOT	EMPLACEMENT	PLATZ	POSIZIONE	RANURA
+Slot	Emplacement	Platz	Posizione	Ranura
+ACC	PRÉ	GEN	PRE	PRE
+????? Pokémon	Pokémon ?????	Pokémon ?????	Pokémon ?????	Pokémon ?????
+FORMS	FORMES	FORMEN	FORME	FORMAS
+No. %03d	N° %03d	Nr. %03d	N. %03d	N.º %03d
+%d nearby	%d à proximité	%d in der Nähe	%d nelle vicinanze	%d cerca
+Is this look OK?	Le résultat est-il à votre goût?	Bist du mit dem Deko-Spaß fertig?	Il risultato ti soddisfa?	¿Te gusta cómo ha quedado?
+%s holds no item.	%s ne tient aucun objet.	%s trägt kein Item.	%s non ha nessuno strumento.	%s no lleva ningún objeto.
+A mod stopped this.	Un mod a empêché cette action.	Eine Mod hat das verhindert.	Una mod lo ha impedito.	Un mod lo ha impedido.
+%s joins the party.	%s rejoint l'équipe.	%s kommt ins Team.	%s entra in squadra.	%s se une al equipo.
+%s is stored.	%s est au PC.	%s ist jetzt im PC.	%s è nel PC.	%s está en el PC.
+%s will swap with %s's %s.	%s échangera avec %s: %s.	%s tauscht mit %s: %s.	%s scambierà con %s: %s.	%s se cambiará con %s: %s.
+%s will hold %s.	%s tiendra: %s.	%s trägt dann: %s.	%s terrà: %s.	%s llevará: %s.
+%s will swap with %s.	%s échangera sa place avec %s.	%s tauscht den Platz mit %s.	%s scambierà posto con %s.	%s cambiará de sitio con %s.
+%s goes there.	%s ira là.	%s kommt dorthin.	%s andrà lì.	%s irá ahí.
+In bag ×%d	Dans le sac ×%d	Im Beutel ×%d	Nella borsa ×%d	En la mochila ×%d
+OWN	PRIS	GEFANGEN	PRESI	ATRAPADOS
+Acc.	Préc.	Gen.	Prec.	Prec.
+Lv	N.	Lv.	Lv.	Nv.
+No checks here.	Aucun check ici.	Keine Checks hier.	Nessun check qui.	No hay checks aquí.
+The map could not be read.	Impossible de lire la carte.	Die Karte konnte nicht gelesen werden.	Impossibile leggere la mappa.	No se pudo leer el mapa.
+%d of %d checks found	%d checks trouvés sur %d	%d von %d Checks gefunden	%d check trovati su %d	%d de %d checks encontrados
+TRACKER	SUIVI	TRACKER	TRACKER	SEGUIMIENTO
+Map	Carte	Karte	Mappa	Mapa
+What will %s do?	Que doit faire %s?	Was soll %s tun?	Cosa deve fare %s?	¿Qué debería hacer %s?
+POKÉMON	POKÉMON	POKÉMON	POKÉMON	POKÉMON
+ITEM %d	OBJET %d	ITEM %d	STRUMENTO %d	OBJETO %d
+MOVE %d	CAPACITÉ %d	ATTACKE %d	MOSSA %d	MOVIMIENTO %d
+PWR %d  ACC %d	PUI %d  PRÉ %d	STÄ %d  GEN %d	POT %d  PRE %d	POT %d  PRE %d
+ACC %d	PRÉ %d	GEN %d	PRE %d	PRE %d
+the move	la capacité	die Attacke	la mossa	el movimiento
+BADGE	BADGE	ORDEN	MEDAGLIA	MEDALLA
+UNION ROOM	SALLE UNION	KONNEX-KLUB	SALA CONTATTO	SALA UNIÓN
+OWN WORLD	SON MONDE	EIGENE WELT	PROPRIO MONDO	MUNDO PROPIO
+ENTREE	HEYRABLE	KONTAKTBAUM	INTRALBERO	NEXÁRBOL
+View	Voir	Ansehen	Vedi	Ver
+DRAWING	DESSIN	ZEICHNEN	DISEGNO	DIBUJO
+REMEMBER A MOVE	SE SOUVENIR D'UNE CAPACITÉ	AN ATTACKE ERINNERN	RICORDA UNA MOSSA	RECORDAR MOVIMIENTO
+SPIN TRADE	ŒUF SURPRISE	REIHUMTAUSCH	GIRAUOVO	INTERCAMBIO GIRO
+Check Survey Results	Résultats de l'enquête	Umfrage auswerten	Risultati del sondaggio	Resultados del sondeo
+Check the survey results	Visualiser cette enquête	Diese Umfrage auswerten	Leggi questo sondaggio	Consultar este sondeo
+Lv. %d	N. %d	Lv. %d	Lv. %d	Nv. %d
+SAVES	SAUVEGARDES	SPIELSTÄNDE	SALVATAGGI	PARTIDAS
+The save could not be read.	Impossible de lire la sauvegarde.	Der Spielstand konnte nicht gelesen werden.	Impossibile leggere il salvataggio.	No se pudo leer la partida.
+A file with that name is already there. Choose another name.	Un fichier porte déjà ce nom. Choisissez un autre nom.	Eine Datei mit diesem Namen gibt es schon. Wähle einen anderen Namen.	Esiste già un file con questo nome. Scegli un altro nome.	Ya hay un archivo con ese nombre. Elige otro nombre.
+The file could not be written.	Impossible d'écrire le fichier.	Die Datei konnte nicht geschrieben werden.	Impossibile scrivere il file.	No se pudo escribir el archivo.
+Save exported.	Sauvegarde exportée.	Spielstand exportiert.	Salvataggio esportato.	Partida exportada.
+Saved to %s	Enregistré dans %s	Gespeichert in %s	Salvato in %s	Guardado en %s
+1 SAVE	1 SAUVEGARDE	1 SPIELSTAND	1 SALVATAGGIO	1 PARTIDA
+%d SAVES	%d SAUVEGARDES	%d SPIELSTÄNDE	%d SALVATAGGI	%d PARTIDAS
+Import folder:	Dossier d'importation:	Import-Ordner:	Cartella di importazione:	Carpeta de importación:
+Export folder:	Dossier d'exportation:	Export-Ordner:	Cartella di esportazione:	Carpeta de exportación:
+Developed by GAME FREAK inc.	Développé par GAME FREAK inc.	Entwickelt von GAME FREAK inc.	Sviluppato da GAME FREAK inc.	Desarrollado por GAME FREAK inc.
+Select the ROM in the file dialog.	Sélectionnez la ROM dans la fenêtre.	Wähle die ROM im Dateifenster.	Seleziona la ROM nella finestra.	Selecciona la ROM en la ventana.
+Checking ROM...	Vérification de la ROM...	ROM wird geprüft...	Controllo della ROM...	Comprobando la ROM...
+Writing game data...	Écriture des données du jeu...	Spieldaten werden geschrieben...	Scrittura dei dati di gioco...	Escribiendo los datos del juego...
+SCAN	RECHERCHER	SUCHEN	CERCA	BUSCAR
+CHOOSE	CHOISIR	WÄHLEN	SCEGLI	ELEGIR
+Pokémon %s is not installed. Copy its .nds ROM to %s, then select SCAN.	Pokémon %s n'est pas installé. Copiez sa ROM .nds dans %s, puis choisissez RECHERCHER.	Pokémon %s ist nicht installiert. Kopiere die .nds-ROM nach %s und wähle dann SUCHEN.	Pokémon %s non è installato. Copia la sua ROM .nds in %s, poi scegli CERCA.	Pokémon %s no está instalado. Copia su ROM .nds en %s y elige BUSCAR.
+Pokémon %s is not installed. Select your Pokémon %s ROM (.nds).	Pokémon %s n'est pas installé. Sélectionnez votre ROM Pokémon %s (.nds).	Pokémon %s ist nicht installiert. Wähle deine Pokémon-%s-ROM (.nds).	Pokémon %s non è installato. Seleziona la tua ROM di Pokémon %s (.nds).	Pokémon %s no está instalado. Selecciona tu ROM de Pokémon %s (.nds).
+Left %u	Reste %u	Frei: %u	Restano %u	Quedan %u
 # [spoken] From here on: words only the speech says (engine/access/,
 # docs/accessibility.md): names of things on the map, conditions, places in a
 # list, help.  With speech off ui_tr does not know them, so a label that is
@@ -1819,96 +1912,3 @@ Sign	Signer	Unterschreiben	Firma	Firmar
 Physical	Physique	Physisch	Fisico	Físico
 Special	Spéciale	Spezial	Speciale	Especial
 Status move	Statut	Status	Di stato	Estado
-Quit the game?	Quitter le jeu ?	Spiel beenden?	Uscire dal gioco?	¿Salir del juego?
-Cry	Cri	Ruf	Verso	Grito
-Tuck in	Endormir	Ins Bett	Addormenta	Acostar
-POKÉDEX	POKÉDEX	POKÉDEX	POKÉDEX	POKÉDEX
-SEEN %d  OWN %d	VUS %d  PRIS %d	GESEHEN %d  GEFANGEN %d	VISTI %d  PRESI %d	VISTOS %d  ATRAPADOS %d
-Carrying %s.	Porte %s.	Trägt %s.	Porta %s.	Lleva %s.
-Select a Survey	Choisir une enquête	Umfrage wählen	Scegli un sondaggio	Elige un sondeo
-Chat	Tchat	Chat	Chat	Chatear
-Struggle	Lutte	Verzweifler	Scontro	Combate
-Use %s on which?	Utiliser %s sur qui?	%s gegen wen einsetzen?	Usare %s su chi?	¿Contra quién usar %s?
-Last saved %u/%u/20%02u  %02u:%02u	Sauvegarde: %u/%u/20%02u  %02u:%02u	Gespeichert: %u/%u/20%02u  %02u:%02u	Salvato: %u/%u/20%02u  %02u:%02u	Guardado: %u/%u/20%02u  %02u:%02u
-Do what with %s?	Que faire avec %s?	Was soll mit %s geschehen?	Cosa fare con %s?	¿Qué hacer con %s?
-Met at %s, Lv. %u.	Provenance: %s, N. %u.	%s, erhalten mit Lv. %u.	Origine: %s, Lv. %u.	Origen: %s, Nv. %u.
-Pokémon	Pokémon	Pokémon	Pokémon	Pokémon
-The save could not be written to storage. Do not close the game.	La sauvegarde n'a pas pu être écrite. Ne fermez pas le jeu.	Der Spielstand konnte nicht geschrieben werden. Schließe das Spiel nicht.	Impossibile scrivere il salvataggio. Non chiudere il gioco.	No se pudo escribir la partida. No cierres el juego.
-Tracker	Suivi	Tracker	Tracker	Seguimiento
-Not set	Non défini	Nicht gesetzt	Non impostato	Sin definir
-The host starts the game.	L'hôte lance la partie.	Der Host startet das Spiel.	L'host avvia la partita.	El anfitrión inicia la partida.
-Code: %s	Code: %s	Code: %s	Codice: %s	Código: %s
-No save yet.	Pas encore de sauvegarde.	Noch kein Spielstand.	Ancora nessun salvataggio.	Aún no hay partida guardada.
-Import	Importer	Importieren	Importa	Importar
-Export	Exporter	Exportieren	Esporta	Exportar
-Add from the import folder.	Ajouter depuis le dossier d'importation.	Aus dem Import-Ordner hinzufügen.	Aggiungi dalla cartella di importazione.	Añadir desde la carpeta de importación.
-Copy to the export folder.	Copier dans le dossier d'exportation.	In den Export-Ordner kopieren.	Copia nella cartella di esportazione.	Copiar a la carpeta de exportación.
-Add a save file as a new save.	Ajouter un fichier comme nouvelle sauvegarde.	Datei als neuen Spielstand hinzufügen.	Aggiungi un file come nuovo salvataggio.	Añadir un archivo como partida nueva.
-Copy this save to a file.	Copier cette sauvegarde dans un fichier.	Diesen Spielstand in eine Datei kopieren.	Copia questo salvataggio in un file.	Copiar esta partida a un archivo.
-Adding the save...	Ajout de la sauvegarde...	Spielstand wird hinzugefügt...	Aggiunta del salvataggio...	Añadiendo la partida...
-Waiting for the file dialog...	En attente du choix du fichier...	Warte auf die Dateiauswahl...	In attesa della scelta del file...	Esperando la selección del archivo...
-Saving everyone's games	Sauvegarde des parties de tous	Alle Spielstände werden gesichert	Salvataggio delle partite di tutti	Guardando las partidas de todos
-Pad Button %d	Bouton manette %d	Controller-Knopf %d	Pulsante controller %d	Botón del mando %d
-Pad Axis %d%s	Axe manette %d%s	Controller-Achse %d%s	Asse controller %d%s	Eje del mando %d%s
-SLOT	EMPLACEMENT	PLATZ	POSIZIONE	RANURA
-Slot	Emplacement	Platz	Posizione	Ranura
-ACC	PRÉ	GEN	PRE	PRE
-????? Pokémon	Pokémon ?????	Pokémon ?????	Pokémon ?????	Pokémon ?????
-FORMS	FORMES	FORMEN	FORME	FORMAS
-No. %03d	N° %03d	Nr. %03d	N. %03d	N.º %03d
-%d nearby	%d à proximité	%d in der Nähe	%d nelle vicinanze	%d cerca
-Is this look OK?	Le résultat est-il à votre goût?	Bist du mit dem Deko-Spaß fertig?	Il risultato ti soddisfa?	¿Te gusta cómo ha quedado?
-%s holds no item.	%s ne tient aucun objet.	%s trägt kein Item.	%s non ha nessuno strumento.	%s no lleva ningún objeto.
-A mod stopped this.	Un mod a empêché cette action.	Eine Mod hat das verhindert.	Una mod lo ha impedito.	Un mod lo ha impedido.
-%s joins the party.	%s rejoint l'équipe.	%s kommt ins Team.	%s entra in squadra.	%s se une al equipo.
-%s is stored.	%s est au PC.	%s ist jetzt im PC.	%s è nel PC.	%s está en el PC.
-%s will swap with %s's %s.	%s échangera avec %s: %s.	%s tauscht mit %s: %s.	%s scambierà con %s: %s.	%s se cambiará con %s: %s.
-%s will hold %s.	%s tiendra: %s.	%s trägt dann: %s.	%s terrà: %s.	%s llevará: %s.
-%s will swap with %s.	%s échangera sa place avec %s.	%s tauscht den Platz mit %s.	%s scambierà posto con %s.	%s cambiará de sitio con %s.
-%s goes there.	%s ira là.	%s kommt dorthin.	%s andrà lì.	%s irá ahí.
-In bag ×%d	Dans le sac ×%d	Im Beutel ×%d	Nella borsa ×%d	En la mochila ×%d
-OWN	PRIS	GEFANGEN	PRESI	ATRAPADOS
-Acc.	Préc.	Gen.	Prec.	Prec.
-Lv	N.	Lv.	Lv.	Nv.
-No checks here.	Aucun check ici.	Keine Checks hier.	Nessun check qui.	No hay checks aquí.
-The map could not be read.	Impossible de lire la carte.	Die Karte konnte nicht gelesen werden.	Impossibile leggere la mappa.	No se pudo leer el mapa.
-%d of %d checks found	%d checks trouvés sur %d	%d von %d Checks gefunden	%d check trovati su %d	%d de %d checks encontrados
-TRACKER	SUIVI	TRACKER	TRACKER	SEGUIMIENTO
-Map	Carte	Karte	Mappa	Mapa
-What will %s do?	Que doit faire %s?	Was soll %s tun?	Cosa deve fare %s?	¿Qué debería hacer %s?
-POKÉMON	POKÉMON	POKÉMON	POKÉMON	POKÉMON
-ITEM %d	OBJET %d	ITEM %d	STRUMENTO %d	OBJETO %d
-MOVE %d	CAPACITÉ %d	ATTACKE %d	MOSSA %d	MOVIMIENTO %d
-PWR %d  ACC %d	PUI %d  PRÉ %d	STÄ %d  GEN %d	POT %d  PRE %d	POT %d  PRE %d
-ACC %d	PRÉ %d	GEN %d	PRE %d	PRE %d
-the move	la capacité	die Attacke	la mossa	el movimiento
-BADGE	BADGE	ORDEN	MEDAGLIA	MEDALLA
-UNION ROOM	SALLE UNION	KONNEX-KLUB	SALA CONTATTO	SALA UNIÓN
-OWN WORLD	SON MONDE	EIGENE WELT	PROPRIO MONDO	MUNDO PROPIO
-ENTREE	HEYRABLE	KONTAKTBAUM	INTRALBERO	NEXÁRBOL
-View	Voir	Ansehen	Vedi	Ver
-DRAWING	DESSIN	ZEICHNEN	DISEGNO	DIBUJO
-REMEMBER A MOVE	SE SOUVENIR D'UNE CAPACITÉ	AN ATTACKE ERINNERN	RICORDA UNA MOSSA	RECORDAR MOVIMIENTO
-SPIN TRADE	ŒUF SURPRISE	REIHUMTAUSCH	GIRAUOVO	INTERCAMBIO GIRO
-Check Survey Results	Résultats de l'enquête	Umfrage auswerten	Risultati del sondaggio	Resultados del sondeo
-Check the survey results	Visualiser cette enquête	Diese Umfrage auswerten	Leggi questo sondaggio	Consultar este sondeo
-Lv. %d	N. %d	Lv. %d	Lv. %d	Nv. %d
-SAVES	SAUVEGARDES	SPIELSTÄNDE	SALVATAGGI	PARTIDAS
-The save could not be read.	Impossible de lire la sauvegarde.	Der Spielstand konnte nicht gelesen werden.	Impossibile leggere il salvataggio.	No se pudo leer la partida.
-A file with that name is already there. Choose another name.	Un fichier porte déjà ce nom. Choisissez un autre nom.	Eine Datei mit diesem Namen gibt es schon. Wähle einen anderen Namen.	Esiste già un file con questo nome. Scegli un altro nome.	Ya hay un archivo con ese nombre. Elige otro nombre.
-The file could not be written.	Impossible d'écrire le fichier.	Die Datei konnte nicht geschrieben werden.	Impossibile scrivere il file.	No se pudo escribir el archivo.
-Save exported.	Sauvegarde exportée.	Spielstand exportiert.	Salvataggio esportato.	Partida exportada.
-Saved to %s	Enregistré dans %s	Gespeichert in %s	Salvato in %s	Guardado en %s
-1 SAVE	1 SAUVEGARDE	1 SPIELSTAND	1 SALVATAGGIO	1 PARTIDA
-%d SAVES	%d SAUVEGARDES	%d SPIELSTÄNDE	%d SALVATAGGI	%d PARTIDAS
-Import folder:	Dossier d'importation:	Import-Ordner:	Cartella di importazione:	Carpeta de importación:
-Export folder:	Dossier d'exportation:	Export-Ordner:	Cartella di esportazione:	Carpeta de exportación:
-Developed by GAME FREAK inc.	Développé par GAME FREAK inc.	Entwickelt von GAME FREAK inc.	Sviluppato da GAME FREAK inc.	Desarrollado por GAME FREAK inc.
-Select the ROM in the file dialog.	Sélectionnez la ROM dans la fenêtre.	Wähle die ROM im Dateifenster.	Seleziona la ROM nella finestra.	Selecciona la ROM en la ventana.
-Checking ROM...	Vérification de la ROM...	ROM wird geprüft...	Controllo della ROM...	Comprobando la ROM...
-Writing game data...	Écriture des données du jeu...	Spieldaten werden geschrieben...	Scrittura dei dati di gioco...	Escribiendo los datos del juego...
-SCAN	RECHERCHER	SUCHEN	CERCA	BUSCAR
-CHOOSE	CHOISIR	WÄHLEN	SCEGLI	ELEGIR
-Pokémon %s is not installed. Copy its .nds ROM to %s, then select SCAN.	Pokémon %s n'est pas installé. Copiez sa ROM .nds dans %s, puis choisissez RECHERCHER.	Pokémon %s ist nicht installiert. Kopiere die .nds-ROM nach %s und wähle dann SUCHEN.	Pokémon %s non è installato. Copia la sua ROM .nds in %s, poi scegli CERCA.	Pokémon %s no está instalado. Copia su ROM .nds en %s y elige BUSCAR.
-Pokémon %s is not installed. Select your Pokémon %s ROM (.nds).	Pokémon %s n'est pas installé. Sélectionnez votre ROM Pokémon %s (.nds).	Pokémon %s ist nicht installiert. Wähle deine Pokémon-%s-ROM (.nds).	Pokémon %s non è installato. Seleziona la tua ROM di Pokémon %s (.nds).	Pokémon %s no está instalado. Selecciona tu ROM de Pokémon %s (.nds).
-Left %u	Reste %u	Frei: %u	Restano %u	Quedan %u
