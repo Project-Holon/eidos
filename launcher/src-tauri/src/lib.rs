@@ -321,6 +321,7 @@ fn install_blocking(
                 use std::os::unix::fs::PermissionsExt;
                 std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755))
                     .map_err(|e| e.to_string())?;
+                versions::link_sequels(&target, &id).map_err(|e| e.to_string())?;
             }
             Ok(())
         }
