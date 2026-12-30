@@ -19,7 +19,7 @@ add_library(eidos_bw2_access OBJECT ${_access_sources})
 add_dependencies(eidos_bw2_access eidos_bw2_ui)
 target_include_directories(eidos_bw2_access PRIVATE ${_bw2_ui}/engine/access
     $<TARGET_PROPERTY:eidos_window,INCLUDE_DIRECTORIES>)
-target_link_libraries(eidos_bw2_access PRIVATE eidos_sdl3)
+target_link_libraries(eidos_bw2_access PRIVATE eidos_window)     # (its options and headers)
 target_compile_definitions(eidos_bw2_access PRIVATE ACC_HOOKS_HERE=1
     $<TARGET_PROPERTY:eidos_window,COMPILE_DEFINITIONS>)
 target_compile_options(eidos_bw2_access PRIVATE -O2)
