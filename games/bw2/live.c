@@ -12,6 +12,7 @@
  *     finger ID KIND X Y  a finger of the window system, KIND 0 down, 1 moved, 2 up, X Y in the window
  *     wait N              N frames
  *     shot NAME           a picture, NAME.bmp in the --shot-dir
+ *     film NAME STEP N    a picture every STEP frames until the field is quiet, N frames at most: NAME_00020.bmp ...
  *     quit
  *
  * and the steps of live_field.c, which read the map, and of debug.c (a warp,
@@ -46,6 +47,8 @@ static int g_walking;
 static char g_line[256], g_shot[80];
 static size_t g_used;
 static unsigned g_left, g_mash;     /* frames of the step in hand */
+static unsigned g_film, g_filmed;   /* film: its step, or 0, and its frames so far */
+static char g_film_name[40];
 static unsigned g_quiet;            /* talk: frames without an event, plus one */
 static u32 g_mash_keys;
 
@@ -133,6 +136,11 @@ static int start_step(void)
     } else if (sscanf(g_line, "shot %79s", a) == 1) {
         memcpy(g_shot, a, sizeof g_shot);
         g_left = 1;
+    } else if (sscanf(g_line, "film %39s %u %u", g_film_name, &n, &x) == 3 && n > 0) {
+        snprintf(a, sizeof a, "quiet %u", x);
+        (void)bw2_debug_line(a);
+        g_film = n;
+        g_filmed = 0;
     } else if (bw2_live_field(g_line, g_dir)) {
         g_walking = 1;
     } else if (g_line[0] != '\0') {
@@ -153,8 +161,12 @@ int bw2_live_step(void (*idle)(void))
     }
     while (g_left == 0) {
         if (bw2_debug_waiting()) {
+            if (g_film != 0 && ++g_filmed % g_film == 0) {
+                snprintf(g_shot, sizeof g_shot, "%s_%05u", g_film_name, g_filmed);
+            }
             return 1;
         }
+        g_film = 0;
         g_mash = 0;
         g_quiet = 0;
         if (!read_line()) {
