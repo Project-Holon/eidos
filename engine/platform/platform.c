@@ -3126,7 +3126,13 @@ void eidos_platform_present_nn(EidosPlatform *p, const u8 *top, int n_top,
     int nn[2];
     int i;
 
-    g_edges_seen = 1;
+    /* A click's edges stay until the interface has read them
+     * (eidos_platform_mouse).  A picture shown between two ticks reads
+     * nothing: a release pumped just before one was lost, and the tap only
+     * lit its button.  With no interface to read them, a picture ends them. */
+    if (p == NULL || eidos_platform_layout(p) != EIDOS_LAYOUT_ONE || !eidos_platform_presents_ui(p)) {
+        g_edges_seen = 1;
+    }
     if (p == NULL) {
         return;
     }
