@@ -30,6 +30,7 @@ class Place:
         self.seen_from = 0              # the zone the quads and objects are for; 0: every zone
         self.far = []                   # those, when it is one zone
         self.apart = False              # behind_gate: the tiles too are for that zone
+        self.instead = {}               # and whole blocks in place of the game's, for that zone: {cell: recipe}
 
     def quad(self, host, tex, a, b, c, d):
         """An upright piece of a painted backdrop, drawn by block host: its corners (x y z s t, map units from the
@@ -113,6 +114,16 @@ class Place:
         """From here on everything is for the view from that zone alone.  Behind a gate lies a place whose blocks have
         textures of their own: seen from outside they are white, and what covers them must not be there inside."""
         self.seen_from, self.apart = zone, True
+
+    def forest_instead(self, cell, x0, z0, x1, z1):
+        """The filler forest in place of the block in a cell behind the gate, with grass alone on [x0, x1) x [z0, z1):
+        there stands the gate's house, which the block on this side draws."""
+        assert self.apart
+        cx, cz = cell
+        a, b, c, d = x0 - cx * 32, z0 - cz * 32, x1 - cx * 32, z1 - cz * 32
+        tiles = lambda x, z, u, v: ["g 104 %d %d %d %d %d %d" % (x, z, u, v, x, z)] if x < u and z < v else []
+        self.instead[cell] = ";".join(tiles(0, 0, 32, b) + tiles(0, b, a, d) + tiles(c, b, 32, d) + tiles(0, d, 32, 32)
+                                      + ((["f grass01ax"] + tiles(a, b, c, d) + ["f"]) if a < c and b < d else []))
 
     def grass(self, host, dy, x0, z0, x1, z1):
         """The forest's ground without its trees, behind a gate."""
@@ -276,6 +287,17 @@ def route5():
     p.carry(43, 312, 416, 316, 428, 310, 416, 312, 428)
     p.carry(43, 320, 432, 322, 444, 314, 432, 320, 444)
     p.carry(104, 380, 412, 384, 416, 384, 412, 396, 416)
+    p.behind_gate(329)                                      # Nimbasa City: the forest, round the gate's house
+    p.forest_instead((12, 13), 384, 434, 390, 444)
+    p.forest_instead((12, 14), 384, 448, 384, 448)
+    return p
+
+
+def route16():
+    p = Place("route16", 0, "Route 16", {})
+    p.behind_gate(383)                                      # Nimbasa City again, from the east
+    p.forest_instead((13, 13), 440, 434, 448, 448)
+    p.forest_instead((13, 14), 416, 448, 416, 448)
     return p
 
 
@@ -559,7 +581,7 @@ def pledge_a():
     return p
 
 
-PLACES = [aspertia, court, floc, r20, ranch, vcomp, pokestar, resort, lostlorn, route5, route9, route11, village_bridge, route12, route21, route23, icirrus, moor, route8, pinwheel, rumination, route2, route3, route4, nimbasa_park, twist, twist_199, pinwheel_in, dreamyard, route15, vroad_588, shrine, pledge, dragonspiral, route4_w, twist_199_w, moor_w, pledge_a]
+PLACES = [aspertia, court, floc, r20, ranch, vcomp, pokestar, resort, lostlorn, route5, route16, route9, route11, village_bridge, route12, route21, route23, icirrus, moor, route8, pinwheel, rumination, route2, route3, route4, nimbasa_park, twist, twist_199, pinwheel_in, dreamyard, route15, vroad_588, shrine, pledge, dragonspiral, route4_w, twist_199_w, moor_w, pledge_a]
 
 
 # The blocks the game puts into the same cells for the season or for what has happened (a/0/1/0), drawn alike at their
@@ -594,6 +616,7 @@ def cells(pick=()):
         if p.far:                       # (the row for one zone comes first)
             hosts = {p.blocks[f[0]] for f in p.far}
             add(p.name, p.grid, p, {c: t for c, t in p.cells(True).items() if c in hosts}, p.seen_from)
+        add(p.name, p.grid, p, p.instead, p.seen_from)
         add(p.name, p.grid, p, rec)
         for k, swap in enumerate(ALIKE.get(p.name, ())):
             q = fn()
@@ -603,7 +626,7 @@ def cells(pick=()):
             q.drawn = [(new(d[0]), d[1]) + tuple([new(d[2])] + list(d[3:]) if d[2:] else ()) for d in q.drawn]
             add("%s_%s" % (p.name, "abc"[k]), p.grid, p, q.cells())
     for name, grid, c, repl, note, text, zone in list(out):
-        if grid == 0 and c[0] < MEMORY_SIZE[0] and c[1] < MEMORY_SIZE[1]:
+        if grid == 0 and text.startswith("p ") and c[0] < MEMORY_SIZE[0] and c[1] < MEMORY_SIZE[1]:
             out.append((name + "_m", MEMORY, c, repl, "The same in the Memory Link's grid", text, zone))
     return out
 
