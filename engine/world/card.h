@@ -22,6 +22,7 @@ typedef struct WorldCard {
     float px, pz;               /* the player's place, map units               */
     int facing;                 /* degrees: 0 north, 90 west (BmapSpot.pf)     */
     int season, hour;
+    int shadows;                /* 0: in the player's style; 1 + one of EIDOS_OPT_SHADOWS */
     int w, h;                   /* a picture's size                            */
     int side;                   /* the field's goes on this far past both sides */
     WorldCardFigure hero, own, foe;     /* in the field; in the battle          */

@@ -1,6 +1,9 @@
 /*
  * engine/world/card.c -- a place's field and its battle, each as one small
- * still picture (card.h).
+ * still picture (card.h).  The game's own renderer draws them (shot.h,
+ * engine/g3d/picture.h), so their light and their shadows are the game's.
+ * Where it cannot (the Vita, a renderer with no real maps), still.c does, and
+ * there are no shadows.
  */
 
 #include <math.h>
@@ -10,8 +13,13 @@
 #include "bmap.h"
 #include "bmap_place.h"
 #include "bmap_spots.h"
+#include "bmap_mips.h"
 #include "card.h"
+#include "../g3d/picture.h"
+#include "shot.h"
 #include "still.h"
+
+#define WEAK __attribute__((weak))
 
 #define FINE 2                          /* drawn at twice the size, then brought down */
 #define DS_ROWS 192.0f
@@ -28,36 +36,28 @@
 #define OWN_Z 7.0f
 #define FOE_X 0.3f
 #define FOE_Z (-10.0f)
+/* The shadow the game itself lays under a Pokemon (aletheia arm9 mcss.c, ov094 btlv_mcss.c): its outline in black, 15 of 31
+ * dark, from a foot a little to the left of its place and behind it, turned a 32nd of a circle, and laid down but for
+ * the 1.8 degrees that keep it over a real map (sdk/battle_view.c, SHADOW_ROT_X).  Its code draws a battle's own sprites
+ * and nothing else, so its numbers are here.  (The few species with numbers of their own are not on a card.) */
+static const float k_flat_foot[3] = { -0.25f, 0.0f, -0.375f };
+#define FLAT_TURN  0.19635f             /* 0x0800 of 0x10000 */
+#define FLAT_LEAN  0.03068f             /* 0xC140 - 0xC000 */
+#define FLAT_ALPHA 15u
+
 #define OWN_SIZE 2.0f                   /* the game draws the player's Pokemon at twice its dots */
 
 /* Where the camera rests while the command menu is open (both pairs of games). */
 static const float k_menu_eye[3] = { 5.7f, 5.2f, 17.3f };
 static const float k_menu_target[3] = { -1.0f, 1.1f, 0.0f };
 
+/* sdk/field_sun.c; Black 2 has none, and its battles the game's own shadows. */
+extern void eidos_sun_picture(G3dSun *l, int look, unsigned zone, unsigned season, float hour, int battle, float turn) WEAK;
+
 void world_card_hero(const WorldCard *k, float *row, float *dot)
 {
     *row = (float)k->h / 2.0f - HERO_UP * (float)k->h / DS_ROWS;
     *dot = (float)k->h / DS_ROWS;
-}
-
-static void ground_shade(const StillPic *p, float cx, float cy, float rx, float ry)
-{
-    int x, y, i;
-
-    for (y = (int)(cy - ry); y <= (int)(cy + ry); y++) {
-        for (x = (int)(cx - rx); x <= (int)(cx + rx); x++) {
-            const float dx = ((float)x + 0.5f - cx) / rx, dy = ((float)y + 0.5f - cy) / ry, d = dx * dx + dy * dy;
-
-            if (x < 0 || y < 0 || x >= p->w || y >= p->h || d >= 1.0f) {
-                continue;
-            }
-            for (i = 0; i < 3; i++) {
-                unsigned char *o = &p->rgb[3 * (y * p->w + x) + i];
-
-                *o = (unsigned char)((float)*o * (d < 0.6f ? 0.62f : 0.62f + 0.38f * (d - 0.6f) / 0.4f));
-            }
-        }
-    }
 }
 
 /* Its box of opaque dots. */
@@ -97,7 +97,7 @@ static void figure(const StillPic *p, const WorldCardFigure *f, float cx, float 
     }
 }
 
-/* A Pokemon that stands at `at`, in the size the battle gives it (bmap_mon_size). */
+/* (still.c only) A Pokemon that stands at `at`, in the size the battle gives it (bmap_mon_size). */
 static void battler(const StillPic *p, const StillCam *c, const WorldCardFigure *f, const float at[3], const float slot[3],
                     float size)
 {
@@ -114,7 +114,6 @@ static void battler(const StillPic *p, const StillCam *c, const WorldCardFigure 
     dot = size * bmap_mon_size(slot) * (2.0f * BATTLE_TAN / DS_ROWS) / o[2] * c->sy;
     x = (float)p->w * 0.5f + o[0] / o[2] * c->sx;
     y = (float)p->h * 0.5f - o[1] / o[2] * c->sy;
-    ground_shade(p, x, y - 1.5f * dot, (float)(x1 - x0) * 0.52f * dot, (float)(x1 - x0) * 0.16f * dot);
     figure(p, f, x, y, (float)(x0 + x1 + 1) / 2.0f, (float)(y1 + 1), dot, o[2]);
 }
 
@@ -157,6 +156,166 @@ static void sky(const StillPic *p)
     }
 }
 
+/* ------------------------------------------------------------------ */
+/* By the game's renderer                                              */
+/* ------------------------------------------------------------------ */
+
+/* The shot into p.rgb.  0 when it is there. */
+static int taken(const WorldCard *k, Shot *q, const StillPic *p)
+{
+    const size_t n = (size_t)p->w * (size_t)p->h;
+    unsigned char *out = q->bad ? NULL : (unsigned char *)malloc(n * 4u);
+    int rc = -1;
+    size_t i;
+
+    if (out != NULL && g3d_picture_draw(&q->snap, p->w, p->h, out, &k->stop) == 0) {
+        for (i = 0; i < n; i++) {
+            memcpy(&p->rgb[3u * i], &out[4u * i], 3);
+        }
+        rc = 0;
+    }
+    free(out);
+    return rc;
+}
+
+/* The light of the card's hour, l->eye and the rest of the camera's given. */
+static void sunlight(const WorldCard *k, G3dSun *l, int battle, float turn)
+{
+    if (eidos_sun_picture != NULL) {
+        eidos_sun_picture(l, k->shadows - 1, k->zone, (unsigned)k->season, (float)k->hour + 0.5f, battle, turn);
+    }
+}
+
+/* The heights people stand at round the place (G3dSun.stand). */
+static void stands(const BmapScene *s, G3dSun *l)
+{
+    int x, z;
+
+    l->stand_x = (s32)floorf(l->target[0] / 16.0f) - G3D_STAND / 2;
+    l->stand_z = (s32)floorf(l->target[2] / 16.0f) - G3D_STAND / 2;
+    for (z = 0; z < G3D_STAND; z++) {
+        for (x = 0; x < G3D_STAND; x++) {
+            float y = 0.0f;
+
+            l->stand[z][x] = bmap_tile_height(s, (float)((l->stand_x + x) * 16 + 8), (float)((l->stand_z + z) * 16 + 8), &y)
+                             && fabsf(y) < 2000.0f ? (s16)(y * 16.0f) : G3D_NO_STAND;
+        }
+    }
+}
+
+/* A figure's corners (shot_quad): `dot` units a dot, its own point (ox, oy) at `at`, along `right` and `up`. */
+static void corners(float to[4][3], const WorldCardFigure *f, const float at[3], const float right[3], const float up[3],
+                    float ox, float oy, float dot)
+{
+    int i, j;
+
+    for (i = 0; i < 4; i++) {
+        const float x = ((i >= 2 ? (float)f->w : 0.0f) - ox) * dot, y = (oy - (i == 1 || i == 2 ? (float)f->h : 0.0f)) * dot;
+
+        for (j = 0; j < 3; j++) {
+            to[i][j] = at[j] + right[j] * x + up[j] * y;
+        }
+    }
+}
+
+static int field_shot(const WorldCard *k, const BmapScene *s, const StillPic *p, const float eye[3], const float at[3])
+{
+    static const u32 key[2] = { 0x8000u, 0x1000u };
+    const float dot = 2.0f * FIELD_FAR * FIELD_TAN / DS_ROWS;
+    Shot *q = shot_new(eye, at, FIELD_TAN, (float)p->w / (float)p->h);
+    float to[4][3];
+    int rc;
+
+    if (q == NULL) {
+        return -1;
+    }
+    shot_field(q, s);
+    if (k->hero.rgba != NULL) {
+        corners(to, &k->hero, at, q->r, q->u, (float)k->hero.w / 2.0f, (float)k->hero.h / 2.0f + HERO_UP, dot);
+        shot_quad(q, (const float (*)[3])to, k->hero.rgba, (u32)k->hero.w, (u32)k->hero.h, 31u, 0u, key,
+                  G3D_TAG_BOARD | 1u << G3D_TAG_NTH, 1);
+    }
+    if (s->outdoors) {
+        G3dSun *l = &q->snap.sun;
+
+        memcpy(l->eye, eye, sizeof l->eye);
+        memcpy(l->target, at, sizeof l->target);
+        shot_world(q, l->world);
+        stands(s, l);
+        sunlight(k, l, 0, 0.0f);
+    }
+    rc = taken(k, q, p);
+    shot_free(q);
+    return rc;
+}
+
+/* A figure in black. */
+static unsigned char *outline(const WorldCardFigure *f)
+{
+    const size_t n = (size_t)f->w * (size_t)f->h;
+    unsigned char *o = (unsigned char *)calloc(n, 4u);
+    size_t i;
+
+    for (i = 0; o != NULL && i < n; i++) {
+        o[4u * i + 3u] = f->rgba[4u * i + 3u] >= 128 ? 255 : 0;
+    }
+    return o;
+}
+
+static int battle_shot(const WorldCard *k, const BmapScene *s, const StillPic *p, const float eye[3], const float at[3],
+                       const float place[2][3], const float slot[2][3])
+{
+    const WorldCardFigure *f[2] = { &k->foe, &k->own };
+    unsigned char *black[2] = { NULL, NULL };
+    Shot *q = shot_new(eye, at, BATTLE_TAN, (float)p->w / (float)p->h);
+    G3dSun *l;
+    int i, j, rc;
+
+    if (q == NULL) {
+        return -1;
+    }
+    l = &q->snap.sun;
+    shot_battle(q, s);
+    if (s->outdoors) {
+        memcpy(l->eye, eye, sizeof l->eye);
+        memcpy(l->target, at, sizeof l->target);
+        sunlight(k, l, 1, s->place_a);
+    }
+    for (i = 0; i < 2; i++) {
+        const float dot = (i == 1 ? OWN_SIZE : 1.0f) * bmap_mon_size(slot[i]) * 2.0f * BATTLE_TAN / DS_ROWS;
+        const u32 key[2] = { 0x8000u * (u32)(i + 1), 0x1000u * (u32)(i + 1) };
+        float to[4][3], ox, oy;
+        int x0, x1, y1;
+
+        if (!figure_box(f[i], &x0, &x1, &y1)) {
+            continue;
+        }
+        ox = (float)(x0 + x1 + 1) / 2.0f;
+        oy = (float)(y1 + 1);
+        shot_stands(q, place[i], key);
+        corners(to, f[i], place[i], q->r, q->u, ox, oy, dot);
+        shot_quad(q, (const float (*)[3])to, f[i]->rgba, (u32)f[i]->w, (u32)f[i]->h, 31u, 0u, key, 0u, 0);
+        if (!l->valid && (black[i] = outline(f[i])) != NULL) {
+            const float c = cosf(FLAT_TURN), sn = sinf(FLAT_TURN), rise = sinf(FLAT_LEAN), back = -cosf(FLAT_LEAN);
+            const float right[3] = { c, sn * rise, sn * back }, up[3] = { -sn, c * rise, c * back };
+            float foot[3];
+
+            for (j = 0; j < 3; j++) {
+                foot[j] = place[i][j] + k_flat_foot[j];
+            }
+            corners(to, f[i], foot, right, up, ox, oy, dot);
+            shot_quad(q, (const float (*)[3])to, black[i], (u32)f[i]->w, (u32)f[i]->h, FLAT_ALPHA, 1u, NULL, 0u, 0);
+        }
+    }
+    rc = taken(k, q, p);
+    shot_free(q);
+    free(black[0]);
+    free(black[1]);
+    return rc;
+}
+
+/* ------------------------------------------------------------------ */
+
 static void field_picture(WorldCard *k, const BmapScene *s, const StillPic *p, float ground)
 {
     const float at[3] = { k->px, ground, k->pz };
@@ -164,15 +323,19 @@ static void field_picture(WorldCard *k, const BmapScene *s, const StillPic *p, f
     StillCam c;
     float row, dot;
 
-    sky(p);
-    still_cam(&c, p, eye, at, FIELD_TAN);
-    still_draw(s, &c, p, NULL, 1);
-    if (k->hero.rgba != NULL) {
-        world_card_hero(k, &row, &dot);
-        row *= FINE;
-        dot *= FINE;
-        ground_shade(p, (float)p->w / 2.0f, row + 13.0f * dot, 7.0f * dot, 3.0f * dot);
-        figure(p, &k->hero, (float)p->w / 2.0f, row, (float)k->hero.w / 2.0f, (float)k->hero.h / 2.0f, dot, 0.0f);
+    if (!g3d_picture_can() || field_shot(k, s, p, eye, at) != 0) {
+        if (k->stop) {
+            return;
+        }
+        sky(p);
+        still_cam(&c, p, eye, at, FIELD_TAN);
+        still_draw(s, &c, p, NULL, 1);
+        if (k->hero.rgba != NULL) {
+            world_card_hero(k, &row, &dot);
+            row *= FINE;
+            dot *= FINE;
+            figure(p, &k->hero, (float)p->w / 2.0f, row, (float)k->hero.w / 2.0f, (float)k->hero.h / 2.0f, dot, 0.0f);
+        }
     }
     k->field = brought_down(p);
 }
@@ -240,11 +403,11 @@ static void battle_picture(WorldCard *k, BmapScene *s, const StillPic *p)
 {
     const unsigned facing = (unsigned)(k->facing * 65536 / 360) & 0xFFFFu;
     const int row = bmap_spots_find(k->zone, 0, k->px, k->pz);
-    const float own[3] = { OWN_X, STILL_GROUND, OWN_Z }, slot[3] = { FOE_X, STILL_GROUND, FOE_Z };
+    const float slot[2][3] = { { FOE_X, STILL_GROUND, FOE_Z }, { OWN_X, STILL_GROUND, OWN_Z } };
     BmapPlaceSpec sp;
     StillCam c;
     StillOut out;
-    float eye[3], at[3], foe[3];
+    float eye[3], at[3], place[2][3];       /* the foe, the own */
 
     bmap_spots_spec(row >= 0 ? bmap_spots_get(row) : NULL, k->px, k->pz, facing, &sp);
     sp.doubles = 0;
@@ -252,15 +415,20 @@ static void battle_picture(WorldCard *k, BmapScene *s, const StillPic *p)
     memcpy(eye, k_menu_eye, sizeof eye);
     memcpy(at, k_menu_target, sizeof at);
     bmap_battle_camera(eye, at, s);
-    foe[0] = FOE_X;
-    foe[1] = STILL_GROUND + s->foe_dy;
-    foe[2] = FOE_Z - s->foe_dz;
-    sky(p);
-    still_cam(&c, p, eye, at, BATTLE_TAN);
-    still_out(&out, s, eye, 0);
-    still_draw(s, &c, p, &out, 1);
-    battler(p, &c, &k->foe, foe, slot, 1.0f);
-    battler(p, &c, &k->own, own, own, OWN_SIZE);
+    memcpy(place, slot, sizeof place);
+    place[0][1] += s->foe_dy;
+    place[0][2] -= s->foe_dz;
+    if (!g3d_picture_can() || battle_shot(k, s, p, eye, at, (const float (*)[3])place, slot) != 0) {
+        if (k->stop) {
+            return;
+        }
+        sky(p);
+        still_cam(&c, p, eye, at, BATTLE_TAN);
+        still_out(&out, s, eye, 0);
+        still_draw(s, &c, p, &out, 1);
+        battler(p, &c, &k->foe, place[0], slot[0], 1.0f);
+        battler(p, &c, &k->own, place[1], slot[1], OWN_SIZE);
+    }
     k->battle = brought_down(p);
 }
 
@@ -283,6 +451,9 @@ int world_card_draw(WorldCard *k)
         if (bmap_build(base, k->zone, k->px, k->pz, k->season, k->hour, 0) == 0) {
             if (bmap_tile_height(base, k->px, k->pz, &y)) {
                 bmap_set_ref(base, y);
+            }
+            if (!k->stop && g3d_picture_can()) {
+                bmap_scene_mips(base);
             }
             if (!k->stop) {
                 field_picture(k, base, &p, y);
