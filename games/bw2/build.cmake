@@ -132,8 +132,8 @@ execute_process(
 if(NOT _rc EQUAL 0)
     message(FATAL_ERROR "tools/langmap_c.py failed (${_rc}): has EIDOS_BW2_MAPS the layout/langmap/ of ${EIDOS_BW2_VERSION}?")
 endif()
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-    ${CMAKE_CURRENT_SOURCE_DIR}/tools/langmap_c.py ${EIDOS_BW2_MAPS}/layout/langmap/word_pairs.tsv)
+file(GLOB _maps ${EIDOS_BW2_MAPS}/layout/langmap/*.tsv)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/langmap_c.py ${_maps})
 set_property(SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/sdk/langmap.c APPEND PROPERTY INCLUDE_DIRECTORIES
     ${CMAKE_BINARY_DIR}/langmap)
 if(EIDOS_BW2_VERSION STREQUAL "white2")
