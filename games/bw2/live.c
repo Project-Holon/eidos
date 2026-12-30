@@ -34,10 +34,11 @@ static void nap(void) { struct timespec t = { 0, 20000000 }; nanosleep(&t, NULL)
 #include "input.h"
 
 #include "debug.h"
-#include "platform.h"
 #include "live.h"
 
-extern int eidos_platform_test_pad(const char *step);     /* engine/platform/platform.c */
+/* engine/platform/platform.c */
+extern int eidos_platform_test_pad(const char *step);
+extern void eidos_platform_test_finger(int id, int kind, int x, int y);
 
 static FILE *g_file;
 static const char *g_dir;
