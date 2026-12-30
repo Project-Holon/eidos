@@ -242,9 +242,22 @@ __attribute__((target("sse2"), force_align_arg_pointer))     /* (a game's own co
 static void mix(u8 *out, const u8 *a, const u8 *b, int n, int t)
 {
     const u16 s = (u16)(256 - t), u = (u16)t;
-    int i, j;
+    int i = 0;
+#if defined(__wasm__)
+    /* (no wide registers there: two pixels in one number, every other byte with room for its product) */
+    const unsigned long long m = 0x00FF00FF00FF00FFull;
 
-    for (i = 0; i + 16 <= n; i += 16) {
+    for (; i + 2 <= n; i += 2) {
+        unsigned long long p, q;
+
+        memcpy(&p, a + 4 * i, 8);
+        memcpy(&q, b + 4 * i, 8);
+        p = (((p & m) * s + (q & m) * u) >> 8 & m) | (((p >> 8 & m) * s + (q >> 8 & m) * u) & ~m) | 0xFF000000FF000000ull;
+        memcpy(out + 4 * i, &p, 8);
+    }
+#endif
+    for (; i + 16 <= n; i += 16) {
+        int j;
         u8 to[64];
 
         for (j = 0; j < 64; j++) {
@@ -447,10 +460,11 @@ int light_page_screen(EidosUiCtx *c, const EidosUiFrame *in, int W, int H, u32 k
             clock_step();
         }
     }
-    if (!over) {
-        title_backdrop(c, W, H, (int)in->frame);
+    if (over) {
+        ui_fill(c, 0, 0, W, H, UI_RAW(0x000000u), title_dim(150));
+    } else {
+        title_backdrop_dim(c, W, H, (int)in->frame, title_dim(150));
     }
-    ui_fill(c, 0, 0, W, H, UI_RAW(0x000000u), title_dim(150));
     if (over) {
         title_heading(c, m, top - 5, wide, head, sub);
     } else {
