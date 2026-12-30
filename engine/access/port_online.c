@@ -220,6 +220,9 @@ static void focus_parts(int act, int arg, int pos, int count, AccLine *l)
         port_spell(bw_mp_code(), 0, code, (int)sizeof code);
         acc_part(l, ui_trf("Join code: %s"), code);
         break;
+    case EIDOS_SUI_MP_ACT_LEAVE:
+        acc_part(l, "%s", ui_tr("Leave"));
+        break;
     case EIDOS_SUI_MP_ACT_START:
         acc_part(l, "%s", ui_tr("Start"));
         why_not(why, (int)sizeof why);
@@ -389,7 +392,21 @@ static void poll(int entering)
     u32 value, sh;
     AccLine l;
     const int on = eidos_ui_mp_focus(&act, &arg, &pos, &count, &trainer);
+    static int asked = -1;          /* the question's answer said last, -1 with none up */
+    const char *q, *help, *answer[2];
+    const int ask = eidos_sui_question(&q, &help, answer);
 
+    if (ask >= 0) {
+        if (entering || ask != asked) {
+            port_say_question(entering || asked < 0);
+        }
+        asked = ask;
+        return;
+    }
+    if (asked >= 0) {
+        asked = -1;
+        g_on.act = -9;                  /* the focus is said again */
+    }
     if (!on) {
         act = -9;
     }
@@ -443,6 +460,13 @@ static void lines(void)
 {
     int act = -9, arg = 0, pos = 0, count = 0, trainer = 0;
 
+    const char *q, *help, *answer[2];
+
+    if (eidos_sui_question(&q, &help, answer) >= 0) {
+        acc_lines_add("%s", q);
+        acc_lines_text(help);
+        return;
+    }
     if (eidos_ui_mp_focus(&act, &arg, &pos, &count, &trainer)) {
         focus_parts(act, arg, pos, count, acc_lines_each());
     }

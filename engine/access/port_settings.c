@@ -347,7 +347,7 @@ static int match(void)
     return bw_mod_title_in_settings() || eidos_ui_options_proc_up;
 }
 
-static void say_question(int title)
+void port_say_question(int title)
 {
     AccLine l;
     char key[64];
@@ -410,9 +410,9 @@ static void poll(int entering)
     acc_line_start(&l);
     if (sui_question_up()) {
         if (entering || g_was.question != g_sui_q.asking) {
-            say_question(1);
+            port_say_question(1);
         } else if (g_was.answer != g_sui_q.answer) {
-            say_question(0);
+            port_say_question(0);
         }
         g_was.done = done;
         remember("");

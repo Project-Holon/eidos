@@ -41,6 +41,9 @@ u32  port_hash(u32 h, const char *s);
 #define PORT_HASH0 2166136261u
 /* A sentence as one piece of a line: without its last full stop. */
 void port_text(AccLine *l, const char *s);
+/* The settings screen's own question (sui_question_up): `whole` its text and
+ * its keys too, else only the answer chosen now. */
+void port_say_question(int whole);
 
 #ifdef __cplusplus
 }
