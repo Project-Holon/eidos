@@ -149,6 +149,11 @@ unsigned long long bw_thread_self_id(void)
     return (unsigned long long)GetCurrentThreadId() + 1ull;
 }
 
+void bw_beside_nap(unsigned ms)
+{
+    Sleep(ms);
+}
+
 unsigned bw_cpu_count(void)
 {
     SYSTEM_INFO si;
@@ -501,6 +506,11 @@ void bw_thread_sleep_ns(unsigned long long ns)
     fiber_schedule();
 }
 
+void bw_beside_nap(unsigned ms)
+{
+    bw_host_sleep_ns((unsigned long long)ms * 1000000ull);      /* (the job thread's own: not a fiber's wait) */
+}
+
 unsigned bw_cpu_count(void)
 {
     return 1u;                      /* the fibers take turns on one thread */
@@ -804,6 +814,15 @@ unsigned long long bw_thread_self_id(void)
 {
     /* pthread_t is an integer or a pointer on every POSIX host built */
     return (unsigned long long)(uintptr_t)pthread_self() | 1ull << 63;
+}
+
+void bw_beside_nap(unsigned ms)
+{
+    struct timespec ts;
+
+    ts.tv_sec = (time_t)(ms / 1000u);
+    ts.tv_nsec = (long)(ms % 1000u) * 1000000l;
+    nanosleep(&ts, NULL);
 }
 
 unsigned bw_cpu_count(void)

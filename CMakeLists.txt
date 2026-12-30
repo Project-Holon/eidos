@@ -992,6 +992,7 @@ set(BW_ENGINE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/g3d/raster.c     # the software rasteriser
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/g3d/light.c      # the lighting equation, for hw3d.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/g3d/hw3d.c       # the 3D hardware: FIFO, ports, registers, swap
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/g3d/picture.c    # a frame that is not the game's, drawn between two of them
 
     # engine/world/ -- the overworld map as a lit, textured mesh (battle backdrop).
     ${EIDOS_WORLD_SOURCES}                              # cmake/world_sources.cmake

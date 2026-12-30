@@ -19,6 +19,7 @@
 #include <stdlib.h>
 
 #include "../access/hooks.h"
+#include "../g3d/picture.h"
 #include "icon_rgba.h"
 #include "input.h"
 #if defined(__wasm__)
@@ -3217,6 +3218,25 @@ int eidos_platform_read3d_1x(EidosPlatform *p, const struct G3dSnapshot *snap,
         return -1;
     }
     return eidos_gpu_read3d_1x(p->gl, snap, out, async);
+}
+
+static int picture_draw(void *ctx, const G3dSnapshot *s, int w, int h, u8 *out)
+{
+    return eidos_gpu_picture3d((EidosGpu *)ctx, s, w, h, out);
+}
+
+static void picture_end(void *ctx)
+{
+    eidos_gpu_picture_end((EidosGpu *)ctx);
+}
+
+void eidos_platform_pictures(EidosPlatform *p)
+{
+    if (eidos_platform_gpu3d(p)) {
+        const G3dPictureTo to = { picture_draw, picture_end, p->gl };
+
+        g3d_picture_frame(&to);
+    }
 }
 
 void eidos_platform_set_3d_zero(EidosPlatform *p, const u8 *zero)

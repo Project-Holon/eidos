@@ -3264,37 +3264,42 @@ int eidos_gl3d_init(EidosGl *g)
 #endif
 }
 
+static void fb_delete(EidosGl *g, GlFb *f)
+{
+    if (f->fbo != 0) {
+        g->glDeleteFramebuffers(1, &f->fbo);
+    }
+    if (f->depth != 0) {
+#if defined(__vita__)
+        g->glDeleteRenderbuffers(1, &f->depth);
+#else
+        glDeleteTextures(1, &f->depth);
+#endif
+    }
+    if (f->color != 0) {
+        glDeleteTextures(1, &f->color);
+        glDeleteTextures(1, &f->pid);
+        glDeleteTextures(1, &f->color2);
+    }
+    if (f->post_fbo != 0) {
+        g->glDeleteFramebuffers(1, &f->post_fbo);
+    }
+    if (f->ms_fbo != 0) {
+        g->glDeleteFramebuffers(1, &f->ms_fbo);
+        g->glDeleteRenderbuffers(1, &f->ms_color);
+        g->glDeleteRenderbuffers(1, &f->ms_depth);
+        g->glDeleteRenderbuffers(1, &f->ms_id);
+    }
+    memset(f, 0, sizeof *f);
+}
+
 void eidos_gl3d_destroy(EidosGl *g)
 {
     unsigned i;
 
+    eidos_gl_picture_end(g);
     for (i = 0; i < 3; i++) {
-        GlFb *f = &g->fb[i];
-
-        if (f->fbo != 0) {
-            g->glDeleteFramebuffers(1, &f->fbo);
-        }
-        if (f->depth != 0) {
-#if defined(__vita__)
-            g->glDeleteRenderbuffers(1, &f->depth);
-#else
-            glDeleteTextures(1, &f->depth);
-#endif
-        }
-        if (f->color != 0) {
-            glDeleteTextures(1, &f->color);
-            glDeleteTextures(1, &f->pid);
-            glDeleteTextures(1, &f->color2);
-        }
-        if (f->post_fbo != 0) {
-            g->glDeleteFramebuffers(1, &f->post_fbo);
-        }
-        if (f->ms_fbo != 0) {
-            g->glDeleteFramebuffers(1, &f->ms_fbo);
-            g->glDeleteRenderbuffers(1, &f->ms_color);
-            g->glDeleteRenderbuffers(1, &f->ms_depth);
-            g->glDeleteRenderbuffers(1, &f->ms_id);
-        }
+        fb_delete(g, &g->fb[i]);
     }
     if (g->vbo3 != 0) {
         g->glDeleteBuffers(1, &g->vbo3);
@@ -5033,6 +5038,170 @@ static int read_fb_finish(EidosGl *g, unsigned char *out, int w, int h)
     g->pbo_pending = 0;
     return rc;
 }
+
+/* ------------------------------------------------------------------ */
+/* A frame that is not the game's (engine/g3d/picture.h)               */
+/* ------------------------------------------------------------------ */
+
+#if defined(__vita__)
+/* (its video memory is the game's) */
+int eidos_gl_picture3d(EidosGl *g, const G3dSnapshot *s, int w, int h, unsigned char *out)
+{
+    (void)g; (void)s; (void)w; (void)h; (void)out;
+    return -1;
+}
+
+void eidos_gl_picture_end(EidosGl *g)
+{
+    (void)g;
+}
+#else
+#define PIC_NS 4000000u                 /* a frame's share of a map's upload: 4 ms */
+#define PIC_READ 3                      /* read this many frames after it was drawn: the GPU has it by then */
+
+/* Its own target, read buffer and set of the polygons' textures: those of the game's frames stay as they are. */
+static struct {
+    unsigned serial;
+    int begun, drawn;                   /* drawn: frames since then, 0: not yet */
+    unsigned kept;                      /* how many of the map's pictures were kept before the first one */
+    int sun;                            /* ... and the depth pictures of a battle's light were there */
+    GlFb fb;
+    GLuint pbo;
+    GLuint *gtex;
+    unsigned *gtex_key;
+    unsigned n_gtex, cap_gtex;
+} g_pic;
+
+static void pic_textures(EidosGl *g)
+{
+    GLuint *const tex = g->gtex;
+    unsigned *const key = g->gtex_key;
+    const unsigned n = g->n_gtex, cap = g->cap_gtex;
+
+    g->gtex = g_pic.gtex;
+    g->gtex_key = g_pic.gtex_key;
+    g->n_gtex = g_pic.n_gtex;
+    g->cap_gtex = g_pic.cap_gtex;
+    g_pic.gtex = tex;
+    g_pic.gtex_key = key;
+    g_pic.n_gtex = n;
+    g_pic.cap_gtex = cap;
+}
+
+int eidos_gl_picture3d(EidosGl *g, const G3dSnapshot *s, int w, int h, unsigned char *out)
+{
+    const BmapScene *sc = s->backdrop.valid ? (const BmapScene *)s->backdrop.scene : NULL;
+    const size_t bytes = (size_t)w * (size_t)h * 4u;
+
+    if (g == NULL || !g->have3d) {
+        return -1;
+    }
+    if (!g_pic.begun) {
+        g_pic.begun = 1;
+        g_pic.kept = g_n_kept;
+        g_pic.sun = g_sun.tried;
+        g->glGenFramebuffers(1, &g_pic.fb.fbo);
+    }
+    if (g_pic.serial != s->serial) {
+        g_pic.serial = s->serial;
+        g_pic.drawn = 0;
+    }
+    if (g_pic.drawn == 0) {
+        const unsigned serial = g->tex_serial;
+        const int valid = g->tex_serial_valid;
+        int rc;
+
+        if (sc != NULL && (g_bd.scene != sc || g_bd.gen != s->backdrop.scene_gen)) {
+            if (g_bd.prog == 0) {
+                return -1;
+            }
+            (void)backdrop_upload(g, sc, s->backdrop.scene_gen, PIC_NS);
+            return 1;                   /* (it is drawn in a frame of its own) */
+        }
+        g->tex_serial_valid = 0;
+        pic_textures(g);
+        rc = render_into(g, &g_pic.fb, s, w, h);
+        pic_textures(g);
+        g->tex_serial = serial;
+        g->tex_serial_valid = valid;
+        g_sun.frame.have = 0;           /* (the game's next frame has its own light) */
+        if (rc != 0) {
+            return -1;
+        }
+        if (g_pic.pbo == 0) {
+            g->glGenBuffers(1, &g_pic.pbo);
+        }
+        g->glBindBuffer(GL_PIXEL_PACK_BUFFER, g_pic.pbo);
+        g->glBufferData(GL_PIXEL_PACK_BUFFER, (GLsizeiptr)bytes, NULL, GL_STREAM_READ);
+        g->glBindFramebuffer(GL_FRAMEBUFFER, g_pic.fb.fbo);
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, (void *)0);
+        g->glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        g->glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+        g_pic.drawn = 1;
+        return 1;
+    }
+    if (g_pic.drawn++ < PIC_READ) {
+        return 1;
+    }
+    {
+        const unsigned char *raw;
+        int rc = -1;
+
+        g->glBindBuffer(GL_PIXEL_PACK_BUFFER, g_pic.pbo);
+        raw = (const unsigned char *)g->glMapBuffer(GL_PIXEL_PACK_BUFFER, GL_READ_ONLY);
+        if (raw != NULL) {
+            gpu_unpremultiply(raw, out, w, h, 1);
+            g->glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+            rc = 0;
+        }
+        g->glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+        g_pic.serial = 0;
+        return rc;
+    }
+}
+
+void eidos_gl_picture_end(EidosGl *g)
+{
+    unsigned i;
+
+    if (!g_pic.begun) {
+        return;
+    }
+    backdrop_free_scene(0);
+    g_bd.gen = 0;
+    if (g_bd.vbo != 0) {                /* (a map's vertices: up to 78 MB) */
+        g->glBindVertexArray(0);
+        g->glBindBuffer(GL_ARRAY_BUFFER, g_bd.vbo);
+        g->glBufferData(GL_ARRAY_BUFFER, 0, NULL, GL_STATIC_DRAW);
+        g->glBindBuffer(GL_ARRAY_BUFFER, 0);
+    }
+    for (i = g_pic.kept; i < g_n_kept; i++) {
+        glDeleteTextures(1, &g_kept[i].tex);
+    }
+    g_n_kept = g_pic.kept < g_n_kept ? g_pic.kept : g_n_kept;
+    if (!g_pic.sun && g_sun.drawn != NULL) {
+        free(g_sun.drawn);
+        g_sun.drawn = NULL;
+        sun_picture_free(g, &g_sun.near_);
+        sun_picture_free(g, &g_sun.far_);
+        sun_picture_free(g, &g_sun.own);
+        g_sun.tried = 0;
+    } else if (g_sun.drawn != NULL) {
+        memset(g_sun.drawn, 0, sizeof *g_sun.drawn);
+    }
+    fb_delete(g, &g_pic.fb);
+    if (g_pic.pbo != 0) {
+        g->glDeleteBuffers(1, &g_pic.pbo);
+    }
+    for (i = 0; i < g_pic.n_gtex; i++) {
+        glDeleteTextures(1, &g_pic.gtex[i]);
+    }
+    free(g_pic.gtex);
+    free(g_pic.gtex_key);
+    memset(&g_pic, 0, sizeof g_pic);
+}
+#endif
 
 int eidos_gl_read3d(EidosGl *g, unsigned char *out, int w, int h)
 {

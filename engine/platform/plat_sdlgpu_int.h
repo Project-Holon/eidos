@@ -160,6 +160,8 @@ int sg3d_render(SdlGpu *s, SDL_GPUCommandBuffer *cmd, int fbi, const struct G3dS
 int sg3d_render3d(SdlGpu *s, const struct G3dSnapshot *snap, int w, int h);
 int sg3d_read3d(SdlGpu *s, unsigned char *out, int w, int h);
 int sg3d_read3d_1x(SdlGpu *s, const struct G3dSnapshot *snap, unsigned char *out, int async);
+int sg3d_picture3d(SdlGpu *s, const struct G3dSnapshot *snap, int w, int h, unsigned char *out);
+void sg3d_picture_end(SdlGpu *s);
 
 /* plat_sdlgpu2d.c */
 struct G2dGpuFrame;

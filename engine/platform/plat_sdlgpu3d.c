@@ -1753,6 +1753,174 @@ int sg3d_read3d_1x(SdlGpu *s, const G3dSnapshot *snap, unsigned char *out, int a
 }
 
 /* ------------------------------------------------------------------ */
+/* A frame that is not the game's (engine/g3d/picture.h)               */
+/* ------------------------------------------------------------------ */
+
+#define PIC_NS 4000000u                 /* a frame's share of a map's upload: 4 ms */
+
+/* Its own target, read buffer and set of the polygons' textures: those of the game's frames stay as they are. */
+static struct {
+    unsigned serial;
+    int begun, drawn;
+    SgFb fb;
+    SDL_GPUTransferBuffer *down;
+    Uint32 down_size;
+    SDL_GPUFence *fence;
+    SDL_GPUTexture **gtex;
+    unsigned *gtex_key;
+    int *gtex_w, *gtex_h;
+    unsigned n_gtex, cap_gtex;
+} g_pic;
+
+#define PIC_SWAP(type, field) do { type const was_ = s->field; s->field = g_pic.field; g_pic.field = was_; } while (0)
+static void pic_textures(SdlGpu *s)
+{
+    PIC_SWAP(SDL_GPUTexture **, gtex);
+    PIC_SWAP(unsigned *, gtex_key);
+    PIC_SWAP(int *, gtex_w);
+    PIC_SWAP(int *, gtex_h);
+    PIC_SWAP(unsigned, n_gtex);
+    PIC_SWAP(unsigned, cap_gtex);
+}
+
+static void pic_wait(SdlGpu *s)
+{
+    if (g_pic.fence != NULL) {
+        SDL_WaitForGPUFences(s->dev, true, &g_pic.fence, 1);
+        SDL_ReleaseGPUFence(s->dev, g_pic.fence);
+        g_pic.fence = NULL;
+    }
+}
+
+/* The map a part at a time, then the frame and its download. */
+static int pic_draw(SdlGpu *s, const G3dSnapshot *snap, int w, int h)
+{
+    const BmapScene *sc = snap->backdrop.valid ? (const BmapScene *)snap->backdrop.scene : NULL;
+    SgBd *b = bd_of(s);
+    SDL_GPUCommandBuffer *cmd;
+    SDL_GPUCopyPass *cp;
+    SDL_GPUTextureRegion from;
+    SDL_GPUTextureTransferInfo to;
+    const unsigned serial = s->tex_serial;
+    const int valid = s->tex_serial_valid;
+    int rc;
+
+    if (b == NULL) {
+        return SG_FAIL();
+    }
+    if (g_pic.down == NULL || g_pic.down_size != (Uint32)(w * h * 4)) {
+        SDL_GPUTransferBufferCreateInfo ti;
+
+        if (g_pic.down != NULL) {
+            SDL_ReleaseGPUTransferBuffer(s->dev, g_pic.down);
+        }
+        memset(&ti, 0, sizeof ti);
+        ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
+        ti.size = (Uint32)(w * h * 4);
+        g_pic.down = SDL_CreateGPUTransferBuffer(s->dev, &ti);
+        g_pic.down_size = ti.size;
+        if (g_pic.down == NULL) {
+            return SG_FAIL();
+        }
+    }
+    cmd = SDL_AcquireGPUCommandBuffer(s->dev);
+    if (cmd == NULL) {
+        return SG_FAIL();
+    }
+    if (sc != NULL && (b->scene != sc || b->gen != snap->backdrop.scene_gen)) {
+        cp = SDL_BeginGPUCopyPass(cmd);
+        (void)bd_upload(s, b, cp, sc, snap->backdrop.scene_gen, PIC_NS);
+        SDL_EndGPUCopyPass(cp);
+        SDL_SubmitGPUCommandBuffer(cmd);
+        return 1;                       /* (it is drawn in a frame of its own) */
+    }
+    s->tex_serial_valid = 0;
+    pic_textures(s);
+    rc = render_into(s, cmd, &g_pic.fb, snap, w, h);
+    pic_textures(s);
+    s->tex_serial = serial;
+    s->tex_serial_valid = valid;
+    if (rc != 0) {
+        SDL_SubmitGPUCommandBuffer(cmd);
+        return -1;
+    }
+    cp = SDL_BeginGPUCopyPass(cmd);
+    memset(&from, 0, sizeof from);
+    memset(&to, 0, sizeof to);
+    from.texture = g_pic.fb.color;
+    from.w = (Uint32)w;
+    from.h = (Uint32)h;
+    from.d = 1;
+    to.transfer_buffer = g_pic.down;
+    to.pixels_per_row = (Uint32)w;
+    to.rows_per_layer = (Uint32)h;
+    SDL_DownloadFromGPUTexture(cp, &from, &to);
+    SDL_EndGPUCopyPass(cp);
+    g_pic.fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+    g_pic.drawn = 1;
+    return g_pic.fence != NULL ? 1 : SG_FAIL();
+}
+
+int sg3d_picture3d(SdlGpu *s, const G3dSnapshot *snap, int w, int h, unsigned char *out)
+{
+    const unsigned char *raw;
+
+    if (!s->have3d) {
+        return -1;
+    }
+    g_pic.begun = 1;
+    if (g_pic.serial != snap->serial) {
+        pic_wait(s);
+        g_pic.serial = snap->serial;
+        g_pic.drawn = 0;
+    }
+    if (!g_pic.drawn) {
+        return pic_draw(s, snap, w, h);
+    }
+    if (!SDL_QueryGPUFence(s->dev, g_pic.fence)) {
+        return 1;
+    }
+    pic_wait(s);
+    g_pic.serial = 0;
+    raw = (const unsigned char *)SDL_MapGPUTransferBuffer(s->dev, g_pic.down, false);
+    if (raw == NULL) {
+        return SG_FAIL();
+    }
+    gpu_unpremultiply(raw, out, w, h, 0);
+    SDL_UnmapGPUTransferBuffer(s->dev, g_pic.down);
+    return 0;
+}
+
+void sg3d_picture_end(SdlGpu *s)
+{
+    SgBd *b = (SgBd *)s->bdrop;
+    unsigned i;
+
+    if (!g_pic.begun) {
+        return;
+    }
+    pic_wait(s);
+    if (b != NULL) {
+        bd_free_scene(s, b, 0);
+        b->gen = 0;
+        buf_free(s, &b->vbuf);
+        buf_free(s, &b->ibuf);
+    }
+    fb_free(s, &g_pic.fb);
+    if (g_pic.down != NULL) {
+        SDL_ReleaseGPUTransferBuffer(s->dev, g_pic.down);
+    }
+    for (i = 0; i < g_pic.n_gtex; i++) {
+        if (g_pic.gtex[i] != NULL) SDL_ReleaseGPUTexture(s->dev, g_pic.gtex[i]);
+    }
+    free(g_pic.gtex);
+    free(g_pic.gtex_key);
+    free(g_pic.gtex_w);
+    free(g_pic.gtex_h);
+    memset(&g_pic, 0, sizeof g_pic);
+}
+
+/* ------------------------------------------------------------------ */
 /* Set-up                                                              */
 /* ------------------------------------------------------------------ */
 
@@ -1833,6 +2001,7 @@ void sg3d_destroy(SdlGpu *s)
     if (s->have3d) {
         g3d_hw_gpu_features(0u);
     }
+    sg3d_picture_end(s);
     for (i = 0; i < 3; i++) {
         fb_free(s, &s->fb[i]);
     }

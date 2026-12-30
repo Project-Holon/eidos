@@ -48,6 +48,8 @@ void      bw_thread_join(BwThread *t);
  * that is only done ahead is then not started.                            */
 BwThread *bw_thread_start_beside(void (*fn)(void *arg), void *arg);
 int       bw_thread_beside(void);
+/* Such a thread waits here for something of the game's. */
+void      bw_beside_nap(unsigned ms);
 /* The one lock that holds between every real thread that runs the
  * program's code, the wasm32 build's host threads too (the mutexes above
  * are the fibers' own there, and hold only between fibers).  For the few
