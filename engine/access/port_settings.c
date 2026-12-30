@@ -143,7 +143,7 @@ static void row_help(int i, AccLine *l)
 
         /* (the screen says "A: type", the DS's name for the button) */
         acc_part(l, "%s: %s", port_key_for(EIDOS_PAD_A, key, (int)sizeof key),
-                 r->type == ROW_SESSION_CODE ? ui_tr("Copy") : ui_tr("Type"));
+                 r->type == ROW_SESSION_CODE ? ui_tr("Copy") : ui_tr_type_key());
         return;
     }
     eidos_sui_help_line(0, a, (int)sizeof a);
