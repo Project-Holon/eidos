@@ -19,7 +19,7 @@
 #define FIRST_ACTOR 0x15        /* NAMEIN_GRAPHIC_UpdatePresetButtons          */
 
 #define WEAK __attribute__((weak))
-struct Pos { int x, y; };
+struct Pos { s16 x, y; };          /* ClactVec2 */
 extern void *ov280_NAMEIN_GRAPHIC_GetActor(unsigned char *actors, int index) WEAK;
 extern void CLACT_GetActorSurfacePos(void *actor, struct Pos *out, u16 space) WEAK;
 extern const u16 *MISC_GetGreetMessage(void *misc) WEAK;
