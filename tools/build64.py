@@ -11,7 +11,8 @@ tools/build64.py -- the 64-bit game program, both stages (docs/lp64.md,
 
 --game builds Black 2 or White 2 (games/bw2, docs/bw2.md): --aletheia-root and
 --data-root are then that game's, --black-root is Black's source tree and
---black-extract the folder of Black's extracted programs.  The module is
+--black-extract the folder of Black's extracted programs; a release needs
+neither --data-root nor --black-extract.  The module is
 BUILD/module/eidos_bw2.wasm and the program eidos_black2 or eidos_white2.
 
 --fast is for testing: the generated C at -O1, in 96 smaller files, 8
@@ -170,7 +171,8 @@ def main():
                     "without them the shared patches are not compared")
     a = ap.parse_args()
     if a.game:
-        lacks = [o for o, v in (("--aletheia-root", a.aletheia_root), ("--data-root", a.data_root),
+        # (a release has no game data in it and is built without any)
+        lacks = [o for o, v in (("--aletheia-root", a.aletheia_root), ("--data-root", a.data_root or a.release),
                                 ("--black-root", a.black_root)) if not v]
         if lacks:
             ap.error("--game needs %s" % ", ".join(lacks))
