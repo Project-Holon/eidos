@@ -346,8 +346,8 @@ static int game_sheets(void)
     static const struct { ShadeWho who; u64 pens; u32 glow_most, glow; } k[] = {
         { { 0, 0, 0, 495 }, 0x86E67C0D644EF4C3ull, 0, 0 },              /* Snivy, both sides */
         { { 0, 1, 0, 495 }, 0x558A7596A300BB9Eull, 0, 0 },
-        { { 0, 0, 0, 607 }, 0xAE8D044A61565065ull, 143, 0x027486FAu },  /* Litwick: a flame */
-        { { 0, 1, 0, 607 }, 0x152F830CC8BEA8F5ull, 128, 0xD9BC6F16u },
+        { { 0, 0, 0, 607 }, 0xAE8D044A61565065ull, 143, 0x28C8CAB4u },  /* Litwick: a flame */
+        { { 0, 1, 0, 607 }, 0x152F830CC8BEA8F5ull, 128, 0x21B21B15u },
         { { 1, 0, 0, 4 }, 0x4DBB88ED2E8C3065ull, 0, 0 },                /* a trainer */
     };
     const ShadeWho old = { 0, 0, 0, 25 };
