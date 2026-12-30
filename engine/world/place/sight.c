@@ -371,7 +371,7 @@ static float beside_floor(const BmapSight *g, const float at[3], float wx, float
         for (iy = 0; iy < FIG_H; iy++) {
             most = k_figure[own][iy][i] > most ? k_figure[own][iy][i] : most;
         }
-        y = bmap_floor_below(s, mx, mz, y0 + FLOOR_STEP, &hit);
+        y = bmap_feet_floor(s, mx, mz, y0 + FLOOR_STEP, &hit);
         all += (float)most;
         off += hit && y > y0 - FLOOR_STEP ? 0.0f : (float)most;
     }

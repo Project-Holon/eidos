@@ -118,7 +118,7 @@ int bmap_level_wrong(float x, float z, double a, float *most)
         for (j = 0; j < 8 && !(wrong & FEET_EDGE); j++) {
             const float px = mx + foot * ring[j][0], pz = mz + foot * ring[j][1];
             int hit = 1;
-            const float h = g_level.water ? bmap_stand_y(s, px, pz) : bmap_floor_below(s, px, pz, y + NEAR_STEP, &hit);
+            const float h = g_level.water ? bmap_stand_y(s, px, pz) : bmap_feet_floor(s, px, pz, y + NEAR_STEP, &hit);
 
             if (!hit || fabsf(h - y) > NEAR_STEP) {
                 wrong |= FEET_EDGE;
