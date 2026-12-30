@@ -38,6 +38,10 @@ enum { SHADE_LIT, SHADE_HALF, SHADE_DARK, SHADE_DEEP, SHADE_LINE };
 enum { SHADE_IN_LIGHT, SHADE_IN_SHADE, SHADE_OF_ITS_OWN };
 typedef struct ShadePen { u8 lit, dark, how, light; } ShadePen;
 
+/* The light of a flame on a texel: a strength up to SHADE_GLOW_FULL.  From SHADE_GLOW_EDGE on it lifts the shade from it:
+ * the texel is as the sun's light would have it, and that is half dark with SHADE_GLOW_HALF. */
+enum { SHADE_GLOW_EDGE = 32, SHADE_GLOW_FULL = 48, SHADE_GLOW_HALF = 64 };
+
 /* A sheet's shading for one direction, ready for the reader. */
 typedef struct ShadeSheet {
     u64 key;                    /* shade_key of the texels it was made for */
@@ -47,7 +51,7 @@ typedef struct ShadeSheet {
     u8 at[SHADE_TEXELS];        /* each texel's pen */
     u32 glow_most;              /* texels of its flames and lamps in the picture with the most of them; 0: it has none */
     float hue[3];               /* ... their colour, the largest part 1 */
-    u8 glow[SHADE_TEXELS];      /* ... how near each texel is: 0 none, 255 the flame itself */
+    u8 glow[SHADE_TEXELS];      /* ... how much of its light each texel gets, see below: 0 none, 255 the flame itself */
 } ShadeSheet;
 
 /* What the reader and the builder know a sheet by: its 16384 bytes as the DS's video memory holds them. */

@@ -291,5 +291,5 @@ void shade_maps_light(Maps *M, const double *L, u16 *pen); /* one light -> the p
 void shade_maps_steps(Maps *M, const double *L, u8 *lev, double *near);
 void shade_maps_slope(Maps *M, const double *L, double *out);
 int shade_form_flat(const Form *F); /* it takes the light as a whole */
-int shade_maps_glow(Maps *M, const Pic *pic, int npic, const double (*pal)[3], const u8 level[2], u8 *out, double *hue);
+int shade_maps_glow(Maps *M, const Pic *pic, int npic, const double (*pal)[3], const u8 *half, u8 *out, double *hue);
 #endif
