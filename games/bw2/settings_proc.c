@@ -153,25 +153,14 @@ int eidos_game_lacks_network(void)
     return 1;
 }
 
-/* The settings whose work is not in this program yet (docs/bw2.md). */
+/* The settings whose work is not in this program yet (docs/bw2.md): the second renderer. */
 int eidos_game_lacks_option(int id)
 {
     switch (id) {
     case EIDOS_OPT_RENDERER:
-    case EIDOS_OPT_FOOTSTEPS:       /* the sounds of the walk: the spoken map is not bound yet (ui/sets/access/no_map.c) */
-    case EIDOS_OPT_WALK_SOUNDS:
         return 1;
     }
     return 0;
-}
-
-/* Speech: what it reads here, while the map is silent. */
-const char *eidos_game_option_help(int id, int line)
-{
-    if (id != EIDOS_OPT_SPEECH) {
-        return NULL;
-    }
-    return line == 0 ? "Reads menus and battles aloud." : "Walking is silent.";
 }
 
 typedef int (*SettingsStep)(struct Proc *proc, int *seq, void *param, void *work);

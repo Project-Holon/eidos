@@ -21,3 +21,10 @@ engine/access/offsets.h	TRADE_GIVE	ov033/fld_trade.c	FldTradeEvent	demoParam.sen
 engine/access/offsets.h	TVT_CHARAS	=	0x1C	not read here (apps_rare.c)
 engine/access/offsets.h	TVT_WINDOW	=	0x5C	not read here (apps_rare.c)
 engine/access/offsets.h	TVT_WHO	=	0x88	not read here (apps_rare.c)
+engine/access/offsets.h	MCSS_SPRITE_SIZE	ov168/btlv_mcss.c	BtlvMcssSprite	sizeof	the stride of the sprites
+engine/access/offsets.h	BPS_SIZE	ov287/b_plist_main.c	struct B_PlistSlot	sizeof	the stride of the rows
+engine/access/season.c	FL_KEY	ov036/field_light.c	FieldLightKeyframe	sizeof	the stride of the keys
+engine/access/world_marks.c	EO_SIZE	ov036/field_effect.c	FieldEffectObj	sizeof	the stride of the objects
+engine/access/world_map.c	SLOT_SIZE	ov036/field_g3d_mapper.c	FieldG3dMapperSlot	sizeof	the stride of the blocks
+engine/access/world_int.h	MM_SIZE	ov012/fldmmdl_types.h	struct Mmdl	sizeof	the stride of the figures
+engine/access/world_wild.c	SPOT_STATE	=	0x25	EncountGimmickWork.spot (0x18) at 0x0D: active, needsRestore, consumed
