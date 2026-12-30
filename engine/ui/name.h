@@ -37,8 +37,9 @@ void namein_leave(const NameState *s);
 int  namein_ready(const NameState *s, char word[][UI_NAME_READY_MAX]) __attribute__((weak));
 int  namein_ready_spot(const NameState *s, int i, int *x, int *y) __attribute__((weak));
 
-/* Takes ready name `take`, or with -1 the next one when X is pressed (name_page.c). */
+/* Takes ready name `take`, or with -1 the next one when X is pressed. */
 void namein_take_ready(const NameState *s, char word[][UI_NAME_READY_MAX], int n, int take);
+int  namein_ready_taken(void);              /* the one taken a moment ago, to be lit; -1 none */
 
 /* name_page.c */
 void name_page(EidosUiCtx *c, const EidosUiFrame *in, const NameState *s);
