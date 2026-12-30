@@ -2549,7 +2549,9 @@ int eidos_platform_init(EidosPlatform **out, const EidosPlatformConfig *cfg)
          * says Native, or EIDOS_RENDERER=gpu[:driver] (driver direct3d12,
          * vulkan or metal); EIDOS_RENDERER=gl keeps OpenGL whatever the
          * setting.  OpenGL takes over when it does not come up. */
-        if (want == NULL && eidos_settings_get(EIDOS_OPT_RENDERER) == 1) {
+        /* Switch 2 (host/main.c) takes the Native path whatever a saved
+         * setting says: the OpenGL choice causes crashes there */
+        if (want == NULL && (getenv("EIDOS_SWITCH2") != NULL || eidos_settings_get(EIDOS_OPT_RENDERER) == 1)) {
             want = "gpu";
         }
         if (want != NULL && strncmp(want, "gpu", 3) == 0 && try_gl) {
