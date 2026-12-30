@@ -1,10 +1,9 @@
 /*
- * games/bw2/ui/sets/access/no_map.c -- the parts of the spoken map that know one
- * game's Gyms: Black's world_gimmick.c (their machines; this game's are in
- * gyms.c) and world_lead.c (the way to a Leader) hold Black's zones and are not
- * in pages.txt; world_others.c is multiplayer's.  Here each says "there is none", so a machine is a plain
- * wall or floor.  world_cast.c is cast.c here, and world_story.c has a table of
- * this game's (own/world_story_rows.inc).
+ * games/bw2/ui/sets/access/no_map.c -- the parts of the spoken map that this game
+ * has no use for: of Black's world_gimmick.c (its machines are in gyms.c here) the
+ * bookshelves, the ramps, the honey walls and the carts, and world_others.c, which is
+ * multiplayer's.  Black's world_lead.c is lead.c here, world_cast.c is cast.c, and
+ * world_story.c has a table of this game's (own/world_story_rows.inc).
  */
 #include <stddef.h>
 
@@ -27,22 +26,10 @@ int wg_ramp(int zone, int x, int z, int dir) { (void)zone; (void)x; (void)z; (vo
 int wg_exit_hidden(int zone, int index) { (void)zone; (void)index; return 0; }
 const char *wg_exit_state(int zone, int to_zone) { (void)zone; (void)to_zone; return NULL; }
 const char *wg_sign_state(int zone, unsigned script) { (void)zone; (void)script; return NULL; }
-u32 wg_sum(int zone, int player_z) { (void)zone; (void)player_z; return 0; }
-int wg_switch(int zone, int x, int z) { (void)zone; (void)x; (void)z; return 0; }
 int wg_push_through(int zone, int x, int z, int dir) { (void)zone; (void)x; (void)z; (void)dir; return 0; }
 int wg_cart_at(void) { return -1; }
 int acc_world_ride(void) { return ACC_RIDE_NONE; }
 const char *acc_world_hint(int zone) { (void)zone; return ""; }
-
-/* world_lead.c */
-void wl_name(int zone, char *out, int cap) { (void)zone; if (cap > 0) { out[0] = '\0'; } }
-int wl_away(int zone) { (void)zone; return 0; }
-int wl_thing(int zone, u32 key, const AccTile *hidden, AccThing *t) { (void)zone; (void)key; (void)hidden; (void)t; return 0; }
-int wl_figure(int zone, int *home) { (void)zone; *home = -1; return -1; }
-u32 acc_world_lead_state(void) { return 0; }
-int acc_world_leads_out(const AccThing *t) { (void)t; return 0; }
-int acc_world_lead(const AccSearch *reach, int end, AccLead *out) { (void)reach; (void)end; (void)out; return 0; }
-int acc_world_ride_at(void) { return -1; }
 
 /* world_others.c */
 int wo_is_avatar(u32 object_id) { (void)object_id; return 0; }

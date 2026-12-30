@@ -724,6 +724,13 @@ int wg_switch(int zone, int x, int z)
     return 0;
 }
 
+/* Black's machines are used one by one, as world_lead.c says: none is a step of a way. */
+int wg_carry(int zone, const AccTile *from, int dir, AccTile *to)
+{
+    (void)zone; (void)from; (void)dir; (void)to;
+    return 0;
+}
+
 /* A honey wall free of its bars: pushed against for a while, the player comes out behind
  * it (FIELD_GIMMICK_PLATE_DOORS_EventSlideDoor); from above or below only. */
 int wg_push_through(int zone, int x, int z, int dir)
