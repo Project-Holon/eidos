@@ -109,8 +109,8 @@ static void fill(const CardInfo *ci)
     if (m->badge[m->cur].won) {
         ui_page_hint(&m->hints, "A", m->speaks ? "Badge" : "Leader");
     }
-    ui_page_hint(&m->hints, "Left Right", "Badge");
-    ui_page_hint(&m->hints, "B", "Back");
+    ui_page_hint(&m->hints, "Left Right", ui_tr("Badge"));
+    ui_page_hint(&m->hints, "B", ui_tr("Back"));
 }
 
 void card_badges_page(EidosUiCtx *c, const EidosUiFrame *in, const CardInfo *ci)

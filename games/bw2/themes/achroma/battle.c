@@ -225,17 +225,21 @@ static void bar_move(const Page *p)
 {
     static const char *const kind[3] = { "kind-physical", "kind-special", "kind-status" };
     const UiBattleInfo *i = &p->m->info;
+    const char *accuracy = ui_tr("Accuracy");
     char t[16];
 
     if (i->name[0] == '\0') {
         bar_words(p, p->m->say.words);
         return;
     }
+    if (fx_text_w(p->c, accuracy, UI_FONT_LARGE, 3) + fx_text_w(p->c, "100", UI_FONT_LARGE, 3) > 302.0f - 232.0f - 4.0f) {
+        accuracy = ui_tr("ACC.");       /* "Genauigkeit" leaves no room for its number */
+    }
     snprintf(t, sizeof t, "type-%d", i->type);
     btl_picture(p->c, t, 192, 324);
     btl_picture(p->c, kind[i->category >= 0 && i->category < 3 ? i->category : 2], 192, 341);
     ac_text(p->c, 232.0f, 325.0f, ui_tr("Power"), 0xB8C0C8u, p->light, UI_FONT_LARGE, 3);
-    ac_text(p->c, 232.0f, 342.0f, ui_tr("Accuracy"), 0xB8C0C8u, p->light, UI_FONT_LARGE, 3);
+    ac_text(p->c, 232.0f, 342.0f, accuracy, 0xB8C0C8u, p->light, UI_FONT_LARGE, 3);
     snprintf(t, sizeof t, i->power >= 0 ? "%d" : "---", i->power);
     ac_text(p->c, 302.0f - fx_text_w(p->c, t, UI_FONT_LARGE, 3), 325.0f, t, AC_WHITE, p->light, UI_FONT_LARGE, 3);
     snprintf(t, sizeof t, i->accuracy >= 0 ? "%d" : "---", i->accuracy);
