@@ -15,6 +15,7 @@ extern "C" {
 typedef struct WorldCardFigure {
     unsigned char *rgba;        /* NULL: it is not drawn                       */
     int w, h;
+    int species, back, female;  /* a Pokemon in the battle: the light falls on it there (sdk/battle_shade.c); 0: it does not */
 } WorldCardFigure;
 
 typedef struct WorldCard {
@@ -22,7 +23,9 @@ typedef struct WorldCard {
     float px, pz;               /* the player's place, map units               */
     int facing;                 /* degrees: 0 north, 90 west (BmapSpot.pf)     */
     int season, hour;
+    float sun;                  /* the sun's own hour; 0: with the map's, half past `hour` */
     int shadows;                /* 0: in the player's style; 1 + one of EIDOS_OPT_SHADOWS */
+    int glow;                   /* 0: as the player has it; 1 + one of EIDOS_OPT_GLOW */
     int w, h;                   /* a picture's size                            */
     int side;                   /* the field's goes on this far past both sides */
     WorldCardFigure hero, own, foe;     /* in the field; in the battle          */

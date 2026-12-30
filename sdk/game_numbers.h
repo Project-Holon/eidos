@@ -41,6 +41,7 @@
 
 /* The Pokedex's archive and its records (sdk/dex_data.c) */
 #define GAME_DEX_ARCHIVE   "a/0/9/8"
+#define GAME_FIELD_EFFECTS "a/0/7/5"
 #define GAME_DEX_RECORDS   727u
 
 /* The name of the table of the moves TMs teach (arm9 file_util.c) */

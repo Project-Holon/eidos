@@ -280,6 +280,19 @@ static int far_off(const Shot *q, const float o[3][3])
     return 0;
 }
 
+void shot_painted(Shot *q)
+{
+    u32 i;
+
+    for (i = 0; q->snap.sun.valid && i < q->snap.n_polys; i++) {
+        G3dPoly *p = &q->snap.polys[i];
+
+        if ((p->tag & G3D_TAG_PAINTED) != 0u && (p->attr >> 24 & 0x3Fu) != 0u) {     /* (0: shot_field's opaque ones) */
+            p->attr = (p->attr & ~((u32)0x1F << 16)) | (u32)((float)(p->attr >> 16 & 0x1Fu) * q->snap.sun.painted + 0.5f) << 16;
+        }
+    }
+}
+
 void shot_field(Shot *q, const BmapScene *s)
 {
     s32 *slot = (s32 *)malloc((s->nt + 1u) * sizeof *slot);

@@ -33,6 +33,7 @@
 #define GAME_REGIONAL      709u
 
 #define GAME_DEX_ARCHIVE   "a/0/9/7"
+#define GAME_FIELD_EFFECTS "a/0/7/4"
 #define GAME_DEX_RECORDS   733u
 
 #define GAME_MACHINE_TABLE "sMachineMoves"

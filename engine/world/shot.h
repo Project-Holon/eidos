@@ -31,6 +31,8 @@ void shot_battle(Shot *q, const BmapScene *s);
 void shot_stands(Shot *q, const float at[3], const u32 key[2]);
 /* The map of an unplaced scene as polygons. */
 void shot_field(Shot *q, const BmapScene *s);
+/* After the light is set: the field's painted shadows give way to it, as the game's do (thin_painted, engine/g3d/hw3d.c). */
+void shot_painted(Shot *q);
 /* A picture on four corners (map or battle units): top left, bottom left, bottom right, top right.  near_: before
  * everything.  rgba stays the caller's. */
 void shot_quad(Shot *q, const float at[4][3], const u8 *rgba, u32 w, u32 h, u32 alpha, u32 id, const u32 key[2], u32 tag, int near_);
