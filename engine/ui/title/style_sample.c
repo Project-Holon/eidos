@@ -42,7 +42,8 @@ const UiStyleSample ui_style_sample = {
 
 /* The page after it, the shadow style: the beach of Undella Town, where a shadow falls on plain light sand. */
 const UiLightSample ui_light_sample = {
-    .zone = 316, .px = 11768.0f, .pz = 4936.0f, .other_x = 11816.0f, .other_z = 4936.0f,
+    .zone = 316, .px = 11736.0f, .pz = 4952.0f, .other_x = 11784.0f, .other_z = 4952.0f,
+    .fight_x = 11768.0f, .fight_z = 4936.0f,
     .facing = 0, .other_dir = 2,
     .season = 0, .girl = 0,
     .from = 7.0f, .to = 18.0f, .tall = 0.40f,

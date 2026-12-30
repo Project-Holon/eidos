@@ -18,6 +18,7 @@
 typedef struct UiLightSample {
     int zone;
     float px, pz, other_x, other_z;     /* the player's place and another person's, map units */
+    float fight_x, fight_z;             /* where the battle starts, the middle of a tile */
     int facing, other_dir;              /* the player's: degrees, 0 north, 90 west; the other's: 0 down, 1 up, 2 left, 3 right */
     int season, girl;                   /* girl: the player is; the other person is not */
     float from, to;                     /* the sun's hours */

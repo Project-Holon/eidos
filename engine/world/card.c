@@ -646,11 +646,11 @@ static void glows_made(WorldLight *k, const WorldCard *of, StillPic *p)
     c.shadows = 1;
     c.foe = k->lamp;
     memset(&c.own, 0, sizeof c.own);
-    if (base != NULL && s != NULL && !k->stop && bmap_build(base, k->zone, k->px, k->pz, k->season, NIGHT, 30) == 0) {
+    if (base != NULL && s != NULL && !k->stop && bmap_build(base, k->zone, k->fight_x, k->fight_z, k->season, NIGHT, 30) == 0) {
         float y = 0.0f;
 
         c.hour = NIGHT;
-        if (bmap_tile_height(base, k->px, k->pz, &y)) {
+        if (bmap_tile_height(base, k->fight_x, k->fight_z, &y)) {
             bmap_set_ref(base, y);
         }
         bmap_scene_mips(base);
@@ -746,8 +746,8 @@ int world_light_run(WorldLight *k)
 
     memset(&c, 0, sizeof c);
     c.zone = k->zone;
-    c.px = k->px;
-    c.pz = k->pz;
+    c.px = k->fight_x;
+    c.pz = k->fight_z;
     c.facing = k->facing;
     c.season = k->season;
     c.hour = 12;
@@ -801,6 +801,9 @@ int world_light_run(WorldLight *k)
         goto done;
     }
     rc = 0;
+    if (bmap_tile_height(base, k->fight_x, k->fight_z, &y)) {
+        bmap_set_ref(base, y);
+    }
     bmap_take(s, base);                 /* (the pictures of the field's shots are the map's: it stays to the end) */
     c.sun = 17.0f;                      /* a battle's shadows lie beside the Pokemon then, not behind them */
     battles_made(k, &c, s, &p);

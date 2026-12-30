@@ -370,7 +370,8 @@ const UiStyleSample *eidos_ui_game_style_sample(void)
 
 /* The page after it, the shadow style (engine/ui/title/light_page.h): the beach of Undella Town. */
 static const UiLightSample k_light = {
-    .zone = 412, .px = 11768.0f, .pz = 4936.0f, .other_x = 11816.0f, .other_z = 4936.0f,
+    .zone = 412, .px = 11848.0f, .pz = 4968.0f, .other_x = 11896.0f, .other_z = 4968.0f,
+    .fight_x = 11832.0f, .fight_z = 4968.0f,
     .facing = 0, .other_dir = 2,
     .season = 0, .girl = 0,
     .from = 7.0f, .to = 18.0f, .tall = 0.40f,
