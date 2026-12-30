@@ -64,6 +64,7 @@ set(EIDOS_REMADE_MODEL_SOURCES
     ${_world}/remade/tower/closes.c
     ${_world}/remade/tower/copies.c
     ${_world}/remade/tower/faces.c
+    ${_world}/remade/tower/foot.c
     ${_world}/remade/tower/geometry.c
     ${_world}/remade/tower/props.c
     ${_world}/remade/tower/room.c

@@ -110,6 +110,7 @@ engine/world/remade/tower/cliff.c
 engine/world/remade/tower/closes.c
 engine/world/remade/tower/copies.c
 engine/world/remade/tower/faces.c
+engine/world/remade/tower/foot.c
 engine/world/remade/tower/geometry.c
 engine/world/remade/tower/props.c
 engine/world/remade/tower/room.c

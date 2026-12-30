@@ -100,6 +100,9 @@ void tower_darky(const Tower *tw, const double d[5]);
 void tower_band(const Tower *tw, const double d[11], int axis);
 void tower_decal(const Tower *tw, const double d[10]);
 
+/* foot.c */
+void tower_foot(const Tower *tw, const double v[1]);
+
 /* thick.c */
 void tower_thick(const Tower *tw, const double v[2]);
 
