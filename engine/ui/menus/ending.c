@@ -12,6 +12,21 @@ extern u32    POKE_TOOL_GetPartyValue(void *pp, u32 param, u32 arg) MN_WEAK;
 /* (a party Pokemon starts with its box record: the box's test reads both) */
 extern u32 POKE_TOOL_IsBoxShiny(void *boxMon) MN_WEAK;
 
+/* A screen at the end of the story that is another one in Black 2 and White 2:
+ * its overlay, and how it is drawn (games/bw2/ui/sets/menus/ending_own.c). */
+int ending_own(int ov)
+{
+    (void)ov;
+    return 0;
+}
+
+void ending_own_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+{
+    (void)c;
+    (void)view;
+    (void)in;
+}
+
 static int ending_overlay(void)
 {
     void *gs = ui_game_system(), *cur;
@@ -21,6 +36,9 @@ static int ending_overlay(void)
         return -1;
     }
     ov = (int)rd32(cur, 0x04);
+    if (ending_own(ov)) {
+        return ov;
+    }
     return ov == 180 || ov == 181 || ov == 182 || ov == 205 ? ov : -1;
 }
 
@@ -694,7 +712,7 @@ static void hof_champion(EidosUiCtx *c, const EidosUiFrame *in, const u8 *hw)
 }
 
 /* A pixel of a DS picture under its engine's MASTER_BRIGHT `mb`. */
-static u32 roll_lit(const u8 *p, u32 mb)
+u32 ending_lit(const u8 *p, u32 mb)
 {
     const u32 mode = mb >> 14 & 3u, by = (mb & 31u) > 16u ? 16u : mb & 31u, to = mode == 1u ? 255u : 0u;
     const u32 f = mode == 1u || mode == 2u ? by : 0u;
@@ -718,7 +736,7 @@ static void roll_rows(EidosUiCtx *c, const u8 *px, int from, int n, int x, int y
         }
         for (dx = 0; dx < 256; dx++, p += 4) {
             if (p[3] != 0 && (p[0] != px[0] || p[1] != px[1] || p[2] != px[2])) {
-                ui_fill(c, x + dx, y + dy, 1, 1, roll_lit(p, mb), 255);
+                ui_fill(c, x + dx, y + dy, 1, 1, ending_lit(p, mb), 255);
             }
         }
     }
@@ -772,7 +790,7 @@ static void roll_run(EidosUiCtx *c, EidosUiView *view)
     }
     y = y < -ROLL_ABOVE ? -ROLL_ABOVE : y;
     if ((bw_io_read16(0x04000000u) & 0x0108u) != 0x0108u) {     /* DISPCNT: BG0 is not shown, or not the 3D */
-        ui_fill(c, 0, 0, cw, ch, roll_lit(buf, ROLL_SUB_BRIGHT), 255);
+        ui_fill(c, 0, 0, cw, ch, ending_lit(buf, ROLL_SUB_BRIGHT), 255);
     } else {
         /* BLDCNT's effect (2 brighter, 3 darker) on the 3D's plane, and BLDY */
         mode = (bw_io_read16(0x04000050u) >> 6) & 3;
@@ -799,7 +817,7 @@ static void ending_end(EidosUiCtx *c, EidosUiView *view)
     const int cw = c->canvas->w, ch = c->canvas->h;
 
     if (buf != NULL && g2d_hw_main_bgs_dsmem(0, 0, buf) == 0) {
-        ui_fill(c, 0, 0, cw, ch, roll_lit(buf, ROLL_MAIN_BRIGHT), 255);
+        ui_fill(c, 0, 0, cw, ch, ending_lit(buf, ROLL_MAIN_BRIGHT), 255);
         roll_rows(c, buf, 0, 192, (cw - 256) / 2, (ch - 192) / 2, ROLL_MAIN_BRIGHT);
     }
 }
@@ -836,7 +854,9 @@ static void ending_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     EidosUiRect all;
 
     view->mode = EIDOS_VIEW_WORLD;
-    if (ov == 180) {
+    if (ending_own(ov)) {
+        ending_own_run(c, view, in);
+    } else if (ov == 180) {
         /* The Hall of Fame.  A Pokemon's turn (render mode 1): the type's
          * effect is the window's world, through one camera as wide as the
          * effect (the DS's: 10.67 units across; its lower screen's 8 units

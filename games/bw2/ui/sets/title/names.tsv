@@ -1,0 +1,7 @@
+# Names of the title this game spells in another way.
+bw_dsref_ov088_d_021BD574	bw_dsref_ov162_gTitleDemoProcData	the title's ProcData
+bw_dsref_ov088_d_021BD66C	bw_dsref_ov162_d_x21BD66C	the title menu's ProcData
+bw_dsref_ov088_d_0209DF9C	bw_dsref_ov162_d_x209DF9C	the ProcData of the game itself, which plays the first scene
+GA_OV088_PROC_TITLE	ov162_gTitleDemoProcData	the title's ProcData
+GA_OV088_PROC_MENU	ov162_d_x21BD66C	the title menu's ProcData
+GA_PROC_MAIN	d_x209DF9C	the ProcData of the game itself, after the title

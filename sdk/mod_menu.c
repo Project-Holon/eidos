@@ -103,6 +103,7 @@
 #include <string.h>
 
 #include "types.h"
+#include "mod_check.h"
 #include "mod_event.h"
 #include "mod_loader.h"
 #include "mod_manifest.h"
@@ -272,14 +273,16 @@ typedef struct BwModMenuMod {
     int  enabled;                       /* the player's switch           */
     int  running;                       /* the root is in the port's list */
     int  present;                       /* the mod's folder is there     */
-    int  needs_game;                    /* 0, or the game it is made for when
-                                         * that is not the one loaded
+    int  needs_game;                    /* 0, or the games it is made for when
+                                         * the one loaded is not among them
                                          * (BW_MOD_GAME_*, sdk/vfs.h; -1: its
-                                         * `game` line names none): the port
+                                         * line names none): the port
                                          * does not load it */
     char needs_eidos[16];               /* its `eidos` line when that asks
                                          * for a newer eidos than this one,
                                          * else "": the port does not load it */
+    u32  parts_off;                     /* what of it does not work in this
+                                         * game (BW_MOD_PART_*, sdk/mod_check.h) */
     int  has_code;                      /* the mod ships code            */
     u32  option_count;
     u32  option_cap;
@@ -294,10 +297,11 @@ typedef struct BwModMenuMod {
 } BwModMenuMod;
 
 /* A mod the port does not load whatever its switch says: made for the
- * other game, or for a newer eidos. */
+ * other game, or for a newer eidos, or with a part that does not work in
+ * this game. */
 static int unavailable(const BwModMenuMod *m)
 {
-    return m->needs_game != 0 || m->needs_eidos[0] != '\0';
+    return m->needs_game != 0 || m->needs_eidos[0] != '\0' || m->parts_off != 0u;
 }
 
 /* One row of the port's own record: a mod's root, its switch and the
@@ -1458,16 +1462,10 @@ static int parse_option(BwModMenuMod *m, char *line)
 /* The path of the mod's settings declaration: <root>/<settings path>. */
 static int declaration_path(char *out, size_t size, const BwModMenuMod *m)
 {
-    int n;
-
     if (m->root[0] == '\0' || m->settings[0] == '\0') {
         return -1;
     }
-    n = snprintf(out, size, "%s/%s", m->root, m->settings);
-    if (n < 0 || (size_t)n >= size) {
-        return -1;
-    }
-    return 0;
+    return bw_mod_own_path(out, size, m->root, m->settings);
 }
 
 /* The path of the player's choices for the mod, beside the mod's saved
@@ -2076,8 +2074,9 @@ static void model_build(void)
         {
             /* (made for the other game: it stays in the list, named so,
              * and is not handed to the port, which would refuse it) */
-            const int games = g_mods[i].present ? bw_mod_games_at(g_mods[i].root) : BW_MOD_GAME_BLACK | BW_MOD_GAME_WHITE;
             const int have = bw_mod_game_loaded();
+            const int games = g_mods[i].present ? bw_mod_games_in(g_mods[i].root, bw_mod_games_at(g_mods[i].root), have)
+                                                : BW_MOD_GAME_BW;
 
             g_mods[i].needs_game = games == 0 ? -1 : have != 0 && (games & have) == 0 ? games : 0;
         }
@@ -2085,6 +2084,11 @@ static void model_build(void)
         g_mods[i].needs_eidos[0] = '\0';
         if (g_mods[i].present) {
             (void)bw_mod_needs_eidos_at(g_mods[i].root, g_mods[i].needs_eidos, sizeof g_mods[i].needs_eidos);
+        }
+        /* (not all of it works here: the same) */
+        g_mods[i].parts_off = 0u;
+        if (g_mods[i].present && !unavailable(&g_mods[i])) {
+            g_mods[i].parts_off = bw_mod_check_parts(g_mods[i].root, NULL, 0);
         }
     }
     model_sort();
@@ -2279,6 +2283,9 @@ void bw_mod_menu_start(void)
     }
     for (i = 0; i < g_count; i++) {
         g_mods[i].running = g_mods[i].enabled && !unavailable(&g_mods[i]);
+        if (g_mods[i].enabled && (unavailable(&g_mods[i]) || !g_mods[i].present)) {
+            bw_mod_check_say_not_loaded(g_mods[i].root, g_mods[i].name);
+        }
     }
 }
 
@@ -2349,6 +2356,12 @@ const char *bw_mod_menu_needs_eidos_at(u32 index)
 {
     model_ready();
     return index < g_count && g_mods[index].needs_eidos[0] != '\0' ? g_mods[index].needs_eidos : NULL;
+}
+
+unsigned int bw_mod_menu_parts_off_at(u32 index)
+{
+    model_ready();
+    return index < g_count ? g_mods[index].parts_off : 0u;
 }
 
 int bw_mod_menu_unavailable_at(u32 index)

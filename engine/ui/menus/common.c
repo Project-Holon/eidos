@@ -221,8 +221,28 @@ int menu_outside_click(const EidosUiCtx *c, Modal m)
     return hit;
 }
 
-const EidosUiRecipe *const ui_recipes_menus[] = { &menu_recipe_union_trade, &menu_recipe_vs, &menu_recipe_options, &menu_recipe_save, &menu_recipe_card,
-                                                  &menu_recipe_wireless, &menu_recipe_online, &menu_recipe_geonet, &menu_recipe_entree,
-                                                  &menu_recipe_survey, &menu_recipe_townmap, &menu_recipe_catch, &menu_recipe_relearn, &menu_recipe_tvt, &menu_recipe_ending, &menu_recipe_demo3d, &menu_recipe_egg, &menu_recipe_trade, &menu_recipe_oekaki, &menu_recipe_cghelp, &menu_recipe_guru2,
-                                                  &menu_recipe_guru2_lobby };
-const u32 ui_recipes_menus_count = (u32)(sizeof ui_recipes_menus / sizeof ui_recipes_menus[0]);
+/* A battle sheet tile; returns its hit state. */
+int menu_sheet_tile_hit(EidosUiCtx *c, int x, int y, int w, int h, const char *label, int lit)
+{
+    EidosUiRect r;
+    int st, rr;
+    u32 col;
+
+    r.x = x; r.y = y; r.w = w; r.h = h;
+    st = eidos_ui_hit(r);
+    ACC_HOOK(acc_drawn_row, c->ox + x, c->oy + y, w, h, lit);
+    lit = lit || (st & EIDOS_UI_HOVER);
+    col = lit ? 0x008BACu : UI_EDGE2;
+    ui_panel(c, x, y - (lit ? 1 : 0), w, h, UI_CUT_TL | UI_CUT_BR, 5, lit ? 0x05343Eu : UI_BODY,
+             lit ? 0x008BACu : UI_EDGE, 242);
+    for (rr = 3; rr < h - 3; rr++) {
+        int left = 3 + (rr < 7 ? 7 - rr : 0);
+
+        if (left < 6) {
+            ui_fill(c, x + left, y - (lit ? 1 : 0) + rr, 6 - left, 1, col, 255);
+        }
+    }
+    ui_text(c, x + 12, y - (lit ? 1 : 0) + ui_text_y(h, UI_FONT_LARGE), label, UI_WHITE, 0x313131u,
+            UI_FONT_LARGE, 1);
+    return st;
+}

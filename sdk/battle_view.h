@@ -28,6 +28,12 @@ void bw_battle_prepare_start(void);
 int  bw_battle_prepare_state(int *done, int *total);
 void bw_battle_prepare_stop(void);
 
+/* fn(arg) on the map builder's thread beside the game: work of the interface that builds a map (engine/world/card.h).
+ * The builder makes one map at a time, so it takes its turn with the field's and the battle's builds, and a battle that
+ * starts meanwhile waits for it.  0: not now (a build is at work: ask again), or never here (no such thread).  fn says
+ * itself when it is through. */
+int bw_battle_beside(void (*fn)(void *arg), void *arg);
+
 /* Where the Pokemon at battle position `pos` (0..7, even the player's side)
  * was drawn a moment ago: box = left, top, right, bottom as shares of the
  * 3D picture (0..1, y down).  0 when it was not drawn or no battle runs. */

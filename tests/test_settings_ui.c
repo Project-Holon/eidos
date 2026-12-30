@@ -247,6 +247,20 @@ int main(void)
     BW_CHECK_EQ("dark", eidos_settings_get(EIDOS_OPT_SHADOW_INTENSITY), 1);
     press(LEFT);
     BW_CHECK_EQ("light again", eidos_settings_get(EIDOS_OPT_SHADOW_INTENSITY), 0);
+    row(7);
+    BW_CHECK_EQ("light colour label", strcmp(g_label, "Light colour"), 0);
+    BW_CHECK_EQ("full by default", strcmp(g_value, "Full colour"), 0);
+    press(DOWN);
+    press(RIGHT);
+    BW_CHECK_EQ("half", eidos_settings_get(EIDOS_OPT_LIGHT_COLOUR), 1);
+    press(LEFT);
+    BW_CHECK_EQ("full again", eidos_settings_get(EIDOS_OPT_LIGHT_COLOUR), 0);
+    press(DOWN);
+    row(eidos_sui_cursor_row());        /* (the list may have moved up) */
+    BW_CHECK_EQ("glow label", strcmp(g_label, "Glow"), 0);
+    BW_CHECK_EQ("stronger by default", strcmp(g_value, "Stronger"), 0);
+    press(UP);
+    press(UP);
     press(UP);
     g3d_hw_gpu_features(0u);
     press(L);
@@ -505,6 +519,41 @@ int main(void)
     BW_CHECK_EQ("in game: the game's five options and the reset", eidos_sui_row_count(), 1 + 6);
     row(1);
     BW_CHECK_EQ("in game: text speed first", strcmp(g_label, "Text speed"), 0);
+    {
+        /* the open tab as a whole (settings_ui/page.c) */
+        EidosSuiRow all;
+        char name[32];
+
+        BW_CHECK_EQ("page: every row", eidos_sui_rows(), 6);
+        BW_CHECK_EQ("page: the first is chosen", eidos_sui_at(), 0);
+        BW_CHECK_EQ("page: row 0", eidos_sui_row_at(0, &all), 1);
+        BW_CHECK_EQ("page: a choice of three", all.kind == EIDOS_SUI_KIND_CHOICE && all.n == 3, 1);
+        BW_CHECK_EQ("page: its option", all.option, EIDOS_OPT_GAME_TEXT_SPEED);
+        eidos_sui_row_choice(0, 2, name, sizeof name);
+        BW_CHECK_EQ("page: its last value", strcmp(name, "fast") == 0 || strcmp(name, "Fast") == 0, 1);
+        BW_CHECK_EQ("page: the last row", eidos_sui_row_at(5, &all) && all.kind == EIDOS_SUI_KIND_ACTION, 1);
+        BW_CHECK_EQ("page: no row after it", eidos_sui_row_at(6, &all), 0);
+        BW_CHECK_EQ("page: the cursor goes to a row", eidos_sui_hover_at(3), 1);
+        BW_CHECK_EQ("page: and stands there", eidos_sui_at(), 3);
+        BW_CHECK_EQ("page: not past the end", eidos_sui_hover_at(6), 0);
+        eidos_sui_request_tab(4);               /* Sound */
+        (void)eidos_sui_input(0, 0);
+        BW_CHECK_EQ("page: volume is a bar", eidos_sui_row_at(0, &all) && all.kind == EIDOS_SUI_KIND_BAR, 1);
+        eidos_sui_request_value(0, 35);
+        (void)eidos_sui_input(0, 0);
+        BW_CHECK_EQ("page: a number set", eidos_settings_get(EIDOS_OPT_SOUND_VOLUME), 35);
+        eidos_sui_request_tab(3);               /* Controls */
+        (void)eidos_sui_input(0, 0);
+        BW_CHECK_EQ("page: more rows than the list shows", eidos_sui_rows() > 6, 1);
+        eidos_sui_request_row(eidos_sui_rows() - 2, 1);
+        (void)eidos_sui_input(0, 0);
+        BW_CHECK_EQ("page: a value of a row far down", eidos_settings_get(EIDOS_OPT_TOUCH_BARS), 1);
+        BW_CHECK_EQ("page: its row is chosen", eidos_sui_at(), eidos_sui_rows() - 2);
+        (void)eidos_sui_row_at(1, &all);
+        BW_CHECK_EQ("page: a binding", all.kind == EIDOS_SUI_KIND_KEY && all.busy == 0, 1);
+        eidos_sui_request_tab(0);
+        (void)eidos_sui_input(0, 0);
+    }
     press(R);
     row(0);
     BW_CHECK_EQ("in game: R goes to Display", strcmp(g_label, "Display"), 0);

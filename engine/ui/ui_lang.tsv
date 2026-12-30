@@ -2,8 +2,10 @@
 # game's other languages (tools/ui_lang.py writes engine/ui/ui_lang_table.h).
 # Columns, tab separated: English, French, German, Italian, Spanish.  An
 # empty cell keeps the English.  The games' own words where they have one.
+ACC.	PRÉC.	GEN.	PREC.	PREC.
 ACCURACY	PRÉCISION	GENAUIGKEIT	PRECISIONE	PRECISIÓN
 ADVENTURE STARTED	DÉBUT DE L'AVENTURE	ABENTEUERBEGINN	INIZIO AVVENTURA	INICIO DE LA AVENTURA
+Found here	Trouvé ici	Hier gefunden	Trovato qui	Se encuentra aquí
 AREA	ZONE	GEBIET	ZONA	ZONA
 ATTACK	ATTAQUE	ANGRIFF	ATTACCO	ATAQUE
 AUTO	AUTO	AUTO	AUTO	AUTO
@@ -11,6 +13,7 @@ Ability	Talent	Fähigkeit	Abilità	Habilidad
 Amount	Quantité	Anzahl	Quantità	Cantidad
 Arrows	Flèches	Pfeile	Frecce	Flechas
 Attack	Attaque	Angriff	Attacco	Ataque
+NICKNAME	SURNOM	SPITZNAME	SOPRANNOME	MOTE
 BACK	RETOUR	ZURÜCK	INDIETRO	ATRÁS
 BADGES	BADGES	ORDEN	MEDAGLIE	MEDALLAS
 BAG	SAC	BEUTEL	BORSA	MOCHILA
@@ -26,6 +29,7 @@ BUY	ACHETER	KAUFEN	COMPRA	COMPRAR
 Back	Retour	Zurück	Indietro	Atrás
 Battle	Combat	Kampf	Lotta	Combate
 Berries	Baies	Beeren	Bacche	Bayas
+BOX NAME	NOM DE LA BOÎTE	BOX-NAME	NOME BOX	NOMBRE DE CAJA
 Box name?	Nom de la boîte?	Box-Name?	Nome del box?	¿Nombre de la caja?
 Boxes	Boîtes	Boxen	Box	Cajas
 Busy	Occupé	Belegt	Occupato	Ocupado
@@ -98,6 +102,7 @@ HELD ITEMS	OBJETS TENUS	GETRAGENE ITEMS	STRUMENTI TENUTI	OBJETOS EQUIPADOS
 HP	PV	KP	PS	PS
 HP/PP	PV/PP	KP/AP	PS/PP	PS/PP
 HT	TAILLE	GRÖSSE	ALT.	ALT.
+Max. HP	PV max.	Max. KP	PS max.	PS máx.
 Heart	Cœur	Herz	Cuore	Corazón
 How do you greet passersby?	Que dire aux passants pour les saluer?	Wie grüßt du Passanten?	Come saluti i passanti?	¿Cómo saludas a los transeúntes?
 How do you thank passersby?	Que dire aux passants pour les remercier?	Wie dankst du Passanten?	Come ringrazi i passanti?	¿Cómo das las gracias a los transeúntes?
@@ -267,10 +272,10 @@ YES	OUI	JA	SÌ	SÍ
 Yes	Oui	Ja	Sì	Sí
 Your friend's name?	Nom de votre ami?	Name deines Freundes?	Nome dell'amico?	¿Nombre de tu amigo?
 Your message to passersby?	Votre message aux passants?	Deine Nachricht an Passanten?	Messaggio per i passanti?	¿Mensaje para los transeúntes?
+YOUR NAME	VOTRE NOM	DEIN NAME	IL TUO NOME	TU NOMBRE
 Your name?	Votre nom?	Dein Name?	Il tuo nome?	¿Tu nombre?
 Your rival's name?	Nom de votre rival?	Name deines Rivalen?	Nome del rivale?	¿Nombre de tu rival?
 lower	min.	klein	minusc.	minús.
-Quit the game?	Quitter le jeu ?	Spiel beenden?	Uscire dal gioco?	¿Salir del juego?
 Title screen	Écran titre	Titelbildschirm	Schermo del titolo	Pantalla del título
 Show controller	Afficher la manette	Controller zeigen	Mostra controller	Mostrar mando
 Hide controller	Masquer la manette	Controller ausblenden	Nascondi controller	Ocultar mando
@@ -291,147 +296,72 @@ Place	Endroit	Stelle	Posto	Lugar
 Choose where to put it.	Choisissez où le mettre.	Wähle, wohin damit.	Scegli dove metterlo.	Elige dónde ponerlo.
 MUSICAL	MUSIC-HALL	MUSICAL	MUSICAL	MUSICAL
 DRESS UP	COSTUME	KOSTÜM	COSTUME	DISFRAZ
-# Texts that had no row and stayed English.
-Cry	Cri	Ruf	Verso	Grito
-Tuck in	Endormir	Ins Bett	Addormenta	Acostar
-RESET	EFFACER	ZURÜCKSETZEN	AZZERA	BORRAR
-POKÉDEX	POKÉDEX	POKÉDEX	POKÉDEX	POKÉDEX
-SEEN %d  OWN %d	VUS %d  PRIS %d	GESEHEN %d  GEFANGEN %d	VISTI %d  PRESI %d	VISTOS %d  ATRAPADOS %d
-Carrying %s.	Porte %s.	Trägt %s.	Porta %s.	Lleva %s.
-Select a Survey	Choisir une enquête	Umfrage wählen	Scegli un sondaggio	Elige un sondeo
-Chat	Tchat	Chat	Chat	Chatear
-Struggle	Lutte	Verzweifler	Scontro	Combate
-Use %s on which?	Utiliser %s sur qui?	%s gegen wen einsetzen?	Usare %s su chi?	¿Contra quién usar %s?
-Last saved %u/%u/20%02u  %02u:%02u	Sauvegarde: %u/%u/20%02u  %02u:%02u	Gespeichert: %u/%u/20%02u  %02u:%02u	Salvato: %u/%u/20%02u  %02u:%02u	Guardado: %u/%u/20%02u  %02u:%02u
-Do what with %s?	Que faire avec %s?	Was soll mit %s geschehen?	Cosa fare con %s?	¿Qué hacer con %s?
-%u BP	%u PCo	%u GP	%u PL	%u PB
+%d Ribbon	%d Ruban	%d Band	%d Fiocco	%d Cinta
+%d Ribbons	%d Rubans	%d Bänder	%d Fiocchi	%d Cintas
 %s nature.	%s de nature.	WESEN: %s	Natura %s.	Naturaleza %s.
-Met at %s, Lv. %u.	Provenance: %s, N. %u.	%s, erhalten mit Lv. %u.	Origine: %s, Lv. %u.	Origen: %s, Nv. %u.
-Pokémon	Pokémon	Pokémon	Pokémon	Pokémon
-The save could not be written to storage. Do not close the game.	La sauvegarde n'a pas pu être écrite. Ne fermez pas le jeu.	Der Spielstand konnte nicht geschrieben werden. Schließe das Spiel nicht.	Impossibile scrivere il salvataggio. Non chiudere il gioco.	No se pudo escribir la partida. No cierres el juego.
-Tracker	Suivi	Tracker	Tracker	Seguimiento
-Not set	Non défini	Nicht gesetzt	Non impostato	Sin definir
-Host a new co-op game.	Héberger une nouvelle partie coop.	Neues Koop-Spiel hosten.	Ospita una nuova partita coop.	Alojar una partida coop nueva.
-Restore From Your Save	Restaurer depuis votre sauvegarde	Aus deinem Spielstand wiederherstellen	Ripristina dal tuo salvataggio	Restaurar desde tu partida
-Copy your save into a co-op game.	Copier votre sauvegarde dans une partie coop.	Deinen Spielstand in ein Koop-Spiel kopieren.	Copia il tuo salvataggio in una partita coop.	Copia tu partida guardada a una partida coop.
-Your save is unchanged	Votre sauvegarde reste inchangée	Dein Spielstand bleibt unverändert	Il tuo salvataggio resta invariato	Tu partida guardada no cambia
-Copy your save and host	Copier la sauvegarde et héberger	Spielstand kopieren und hosten	Copia il salvataggio e ospita	Copiar la partida y alojar
-CHOOSE A GAME TO RESTORE	CHOISIR UNE PARTIE À RESTAURER	SPIEL ZUM WIEDERHERSTELLEN WÄHLEN	SCEGLI UNA PARTITA DA RIPRISTINARE	ELIGE UNA PARTIDA PARA RESTAURAR
-The host starts the game.	L'hôte lance la partie.	Der Host startet das Spiel.	L'host avvia la partita.	El anfitrión inicia la partida.
-Code: %s	Code: %s	Code: %s	Codice: %s	Código: %s
-No save yet.	Pas encore de sauvegarde.	Noch kein Spielstand.	Ancora nessun salvataggio.	Aún no hay partida guardada.
-Import	Importer	Importieren	Importa	Importar
-Export	Exporter	Exportieren	Esporta	Exportar
-Add from the import folder.	Ajouter depuis le dossier d'importation.	Aus dem Import-Ordner hinzufügen.	Aggiungi dalla cartella di importazione.	Añadir desde la carpeta de importación.
-Copy to the export folder.	Copier dans le dossier d'exportation.	In den Export-Ordner kopieren.	Copia nella cartella di esportazione.	Copiar a la carpeta de exportación.
-Add a save file as a new save.	Ajouter un fichier comme nouvelle sauvegarde.	Datei als neuen Spielstand hinzufügen.	Aggiungi un file come nuovo salvataggio.	Añadir un archivo como partida nueva.
-Copy this save to a file.	Copier cette sauvegarde dans un fichier.	Diesen Spielstand in eine Datei kopieren.	Copia questo salvataggio in un file.	Copiar esta partida a un archivo.
-Saves	Sauvegardes	Spielstände	Salvataggi	Partidas
-Adding the save...	Ajout de la sauvegarde...	Spielstand wird hinzugefügt...	Aggiunta del salvataggio...	Añadiendo la partida...
-Waiting for the file dialog...	En attente du choix du fichier...	Warte auf die Dateiauswahl...	In attesa della scelta del file...	Esperando la selección del archivo...
-Version	Version	Edition	Versione	Edición
-Saving everyone's games	Sauvegarde des parties de tous	Alle Spielstände werden gesichert	Salvataggio delle partite di tutti	Guardando las partidas de todos
-Pad Button %d	Bouton manette %d	Controller-Knopf %d	Pulsante controller %d	Botón del mando %d
-Pad Axis %d%s	Axe manette %d%s	Controller-Achse %d%s	Asse controller %d%s	Eje del mando %d%s
-SLOT	EMPLACEMENT	PLATZ	POSIZIONE	RANURA
-Slot	Emplacement	Platz	Posizione	Ranura
-ACC	PRÉ	GEN	PRE	PRE
-????? Pokémon	Pokémon ?????	Pokémon ?????	Pokémon ?????	Pokémon ?????
-FORMS	FORMES	FORMEN	FORME	FORMAS
-No. %03d	N° %03d	Nr. %03d	N. %03d	N.º %03d
-NICKNAME	SURNOM	SPITZNAME	SOPRANNOME	MOTE
-%d nearby	%d à proximité	%d in der Nähe	%d nelle vicinanze	%d cerca
-XTRANSCEIVER	VOKIT	VISO-CASTER	INTERPOKÉ	VIDEOMISOR
-%s: room port %s	%s: port de salle %s	%s: Raum-Port %s	%s: porta stanza %s	%s: puerto de sala %s
-%s: world %s	%s: monde %s	%s: Welt %s	%s: mondo %s	%s: mundo %s
-Solo: on this device	Solo: sur cet appareil	Solo: auf diesem Gerät	Solo: su questo dispositivo	Solo: en este dispositivo
-Copies the Continue card save without changing it. The previous co-op save is backed up alongside it, and other players' saves are kept.	Copie la sauvegarde de la carte Continuer sans la modifier. L'ancienne sauvegarde coop est conservée à côté, et celles des autres joueurs sont gardées.	Kopiert den Spielstand der Weiter-Karte, ohne ihn zu ändern. Der bisherige Koop-Spielstand wird daneben gesichert, die der anderen Spieler bleiben erhalten.	Copia il salvataggio della scheda Continua senza modificarlo. Il salvataggio coop precedente viene conservato accanto e quelli degli altri giocatori restano.	Copia la partida de la tarjeta Continuar sin cambiarla. La partida coop anterior se guarda al lado y las de los demás jugadores se conservan.
-Is this look OK?	Le résultat est-il à votre goût?	Bist du mit dem Deko-Spaß fertig?	Il risultato ti soddisfa?	¿Te gusta cómo ha quedado?
-WONDER CARD	CARTE MIRACLE	WUNDERKARTE	SCHEDA SEGRETA	TARJETA MISTERIOSA
-Pass Power	Offri-Aura	Transferkraft	Passapotere	Poder Regalo
-Picked up	Récupéré	Abgeholt	Ritirato	Recogido
-Not picked up yet	Pas encore récupéré	Noch nicht abgeholt	Non ancora ritirato	Aún sin recoger
-NEWEST CARD	DERNIÈRE CARTE	NEUESTE KARTE	ULTIMA SCHEDA	ÚLTIMA TARJETA
-No cards yet. Received gifts show up here.	Aucune carte. Les cadeaux reçus apparaissent ici.	Noch keine Karten. Empfangene Geschenke erscheinen hier.	Ancora nessuna scheda. I doni ricevuti appaiono qui.	Aún no hay tarjetas. Los regalos recibidos aparecen aquí.
-Received %s	Reçu: %s	Erhalten: %s	Ricevuto: %s	Recibido: %s
-Pick it up from the deliveryman in any Pokémon Center.	À récupérer auprès du livreur d'un Centre Pokémon.	Beim Lieferanten in einem Pokémon-Center abholen.	Da ritirare dal postino in un Centro Pokémon.	Recógelo del repartidor de cualquier Centro Pokémon.
-RECEIVE GIFT	RECEVOIR UN CADEAU	GESCHENK EMPFANGEN	RICEVI DONO	RECIBIR REGALO
-Cards %d/12	Cartes %d/12	Karten %d/12	Schede %d/12	Tarjetas %d/12
-%d card	%d carte	%d Karte	%d scheda	%d tarjeta
-%d cards	%d cartes	%d Karten	%d schede	%d tarjetas
-%d gift waiting	%d cadeau en attente	%d Geschenk wartet	%d dono in attesa	%d regalo pendiente
-%d gifts waiting	%d cadeaux en attente	%d Geschenke warten	%d doni in attesa	%d regalos pendientes
-Wireless or internet	Sans fil ou Internet	Drahtlos oder Internet	Wireless o Internet	Inalámbrico o Internet
-How Mystery Gift works	Le Cadeau Mystère, mode d'emploi	So geht Geheimgeschehen	Come funziona Dono Segreto	Cómo funciona Regalo Misterioso
-CHOOSE A GIFT	CHOISIR UN CADEAU	GESCHENK WÄHLEN	SCEGLI UN DONO	ELIGE UN REGALO
-RECEIVING GIFT	RÉCEPTION DU CADEAU	GESCHENK WIRD EMPFANGEN	RICEZIONE DEL DONO	RECIBIENDO REGALO
-GIFT RECEIVED	CADEAU REÇU	GESCHENK EMPFANGEN	DONO RICEVUTO	REGALO RECIBIDO
-Choose a card to see it.	Choisissez une carte pour la voir.	Wähle eine Karte, um sie anzusehen.	Scegli una scheda per vederla.	Elige una tarjeta para verla.
-%s holds no item.	%s ne tient aucun objet.	%s trägt kein Item.	%s non ha nessuno strumento.	%s no lleva ningún objeto.
-A mod stopped this.	Un mod a empêché cette action.	Eine Mod hat das verhindert.	Una mod lo ha impedito.	Un mod lo ha impedido.
-%s joins the party.	%s rejoint l'équipe.	%s kommt ins Team.	%s entra in squadra.	%s se une al equipo.
-%s is stored.	%s est au PC.	%s ist jetzt im PC.	%s è nel PC.	%s está en el PC.
-%s will swap with %s's %s.	%s échangera avec %s: %s.	%s tauscht mit %s: %s.	%s scambierà con %s: %s.	%s se cambiará con %s: %s.
-%s will hold %s.	%s tiendra: %s.	%s trägt dann: %s.	%s terrà: %s.	%s llevará: %s.
-%s will swap with %s.	%s échangera sa place avec %s.	%s tauscht den Platz mit %s.	%s scambierà posto con %s.	%s cambiará de sitio con %s.
-%s goes there.	%s ira là.	%s kommt dorthin.	%s andrà lì.	%s irá ahí.
-In bag ×%d	Dans le sac ×%d	Im Beutel ×%d	Nella borsa ×%d	En la mochila ×%d
-SEEN	VUS	GESEHEN	VISTI	VISTOS
-OWN	PRIS	GEFANGEN	PRESI	ATRAPADOS
+From	De	Von	Da	De
+In Bag	Dans le Sac	Im Beutel	Nella Borsa	En la Mochila
+Item, pocket	Objet, poche	Item, Tasche	Strumento, tasca	Objeto, bolsillo
+Met at Lv. %u.	Rencontré au N. %u.	Auf Lv. %u getroffen.	Incontrato al Lv. %u.	Encontrado con Nv. %u.
+Money	Argent	Geld	Soldi	Dinero
 PP	PP	AP	PP	PP
+Received	Reçu	Erhalten	Ricevuto	Recibido
+Switch	Échanger	Tauschen	Sposta	Cambiar
+Total	Total	Gesamt	Totale	Total
+Which move should be forgotten?	Quelle capacité oublier ?	Welche Attacke soll vergessen werden?	Quale mossa dimenticare?	¿Qué movimiento olvidar?
+SHOP	BOUTIQUE	SHOP	BOTTEGA	TIENDA
 Power	Puissance	Stärke	Potenza	Potencia
-Acc.	Préc.	Gen.	Prec.	Prec.
-Lv	N.	Lv.	Lv.	Nv.
-No checks here.	Aucun check ici.	Keine Checks hier.	Nessun check qui.	No hay checks aquí.
-The map could not be read.	Impossible de lire la carte.	Die Karte konnte nicht gelesen werden.	Impossibile leggere la mappa.	No se pudo leer el mapa.
-%d of %d checks found	%d checks trouvés sur %d	%d von %d Checks gefunden	%d check trovati su %d	%d de %d checks encontrados
-TRACKER	SUIVI	TRACKER	TRACKER	SEGUIMIENTO
-Map	Carte	Karte	Mappa	Mapa
-What will %s do?	Que doit faire %s?	Was soll %s tun?	Cosa deve fare %s?	¿Qué debería hacer %s?
-POKÉMON	POKÉMON	POKÉMON	POKÉMON	POKÉMON
-ITEM %d	OBJET %d	ITEM %d	STRUMENTO %d	OBJETO %d
-MOVE %d	CAPACITÉ %d	ATTACKE %d	MOSSA %d	MOVIMIENTO %d
-PWR %d  ACC %d	PUI %d  PRÉ %d	STÄ %d  GEN %d	POT %d  PRE %d	POT %d  PRE %d
-ACC %d	PRÉ %d	GEN %d	PRE %d	PRE %d
-the move	la capacité	die Attacke	la mossa	el movimiento
-BADGE	BADGE	ORDEN	MEDAGLIA	MEDALLA
+Accuracy	Précision	Genauigkeit	Precisione	Precisión
+BP	PCo	GP	PL	PB
+%u BP	%u PCo	%u GP	%u PL	%u PB
+%d Shards	%d Tessons	%d Stücke	%d Cocci	%d Partes
 REGISTERED	ENREGISTRÉ	REGISTRIERT	REGISTRATO	REGISTRADO
-UNION ROOM	SALLE UNION	KONNEX-KLUB	SALA CONTATTO	SALA UNIÓN
-OWN WORLD	SON MONDE	EIGENE WELT	PROPRIO MONDO	MUNDO PROPIO
-ENTREE	HEYRABLE	KONTAKTBAUM	INTRALBERO	NEXÁRBOL
-View	Voir	Ansehen	Vedi	Ver
-DRAWING	DESSIN	ZEICHNEN	DISEGNO	DIBUJO
-REMEMBER A MOVE	SE SOUVENIR D'UNE CAPACITÉ	AN ATTACKE ERINNERN	RICORDA UNA MOSSA	RECORDAR MOVIMIENTO
-SPIN TRADE	ŒUF SURPRISE	REIHUMTAUSCH	GIRAUOVO	INTERCAMBIO GIRO
-Check Survey Results	Résultats de l'enquête	Umfrage auswerten	Risultati del sondaggio	Resultados del sondeo
-SURVEY RADAR	RADAR ENQUÊTE	UMFRAGERADAR	RADAR SONDAGGI	RADAR DE SONDEOS
-Check the survey results	Visualiser cette enquête	Diese Umfrage auswerten	Leggi questo sondaggio	Consultar este sondeo
-TAG LOG	LISTING CONTACT	PASSIERLOGBUCH	LOG CONTATTI	REGISTRO DE ENCUENTROS
-Fly	Vol	Fliegen	Volo	Vuelo
-Zoom	Zoom	Zoom	Zoom	Zoom
-Lv. %d	N. %d	Lv. %d	Lv. %d	Nv. %d
-Not available.	Non disponible.	Nicht verfügbar.	Non disponibile.	No disponible.
-%d in the Entralink.	%d dans le Heylink.	%d in der Kontaktebene.	%d nell'Intramondo.	%d en la Zona Nexo.
-Someone invites you.	Quelqu'un vous invite.	Jemand lädt dich ein.	Qualcuno ti invita.	Alguien te invita.
-SAVES	SAUVEGARDES	SPIELSTÄNDE	SALVATAGGI	PARTIDAS
-The save could not be read.	Impossible de lire la sauvegarde.	Der Spielstand konnte nicht gelesen werden.	Impossibile leggere il salvataggio.	No se pudo leer la partida.
-A file with that name is already there. Choose another name.	Un fichier porte déjà ce nom. Choisissez un autre nom.	Eine Datei mit diesem Namen gibt es schon. Wähle einen anderen Namen.	Esiste già un file con questo nome. Scegli un altro nome.	Ya hay un archivo con ese nombre. Elige otro nombre.
-The file could not be written.	Impossible d'écrire le fichier.	Die Datei konnte nicht geschrieben werden.	Impossibile scrivere il file.	No se pudo escribir el archivo.
-Save exported.	Sauvegarde exportée.	Spielstand exportiert.	Salvataggio esportato.	Partida exportada.
-Saved to %s	Enregistré dans %s	Gespeichert in %s	Salvato in %s	Guardado en %s
+Reorder	Réordonner	Neu ordnen	Riordina	Reordenar
+MOVE REMINDER	RAPPEL DE CAPACITÉS	ATTACKEN-ERINNERUNG	RICORDAMOSSE	RECUERDA MOVIMIENTOS
+MOVE TUTOR	MAÎTRE DES CAPACITÉS	ATTACKEN-LEHRER	INSEGNAMOSSE	TUTOR DE MOVIMIENTOS
+Gym Badges	Badges	Orden	Medaglie	Medallas
+Time	Temps	Zeit	Tempo	Tiempo
+Pokédex	Pokédex	Pokédex	Pokédex	Pokédex
+Last saved: %u/%u/20%02u  %02u:%02u	Dernière sauvegarde : %u/%u/20%02u  %02u:%02u	Zuletzt gesichert: %u/%u/20%02u  %02u:%02u	Ultimo salvataggio: %u/%u/20%02u  %02u:%02u	Último guardado: %u/%u/20%02u  %02u:%02u
+Page, Pokémon	Page, Pokémon	Seite, Pokémon	Pagina, Pokémon	Página, Pokémon
+%d Badge	%d Badge	%d Orden	%d medaglia	%d medalla
+%d Badges	%d Badges	%d Orden	%d medaglie	%d medallas
+Badge	Badge	Orden	Medaglia	Medalla
+No signature yet	Pas encore de signature	Noch keine Unterschrift	Ancora nessuna firma	Aún sin firma
+IN BAG	SAC	BEUTEL	BORSA	MOCHILA
+PRICE	PRIX	PREIS	PREZZO	PRECIO
+GOODS	ARTICLES	ARTIKEL	ARTICOLI	ARTÍCULOS
+Money after	Argent après	Geld danach	Soldi dopo	Dinero después
+BP after	PCO après	GP danach	PL dopo	PB después
+Shards after	Tessons après	Stücke danach	Cocci dopo	Partes después
+Leave the shop.	Quitter la boutique.	Den Laden verlassen.	Esci dal negozio.	Salir de la tienda.
+NEW MOVE	NOUVELLE CAPACITÉ	NEUE ATTACKE	NUOVA MOSSA	NUEVO MOVIMIENTO
+SEEN	VUS	GESEHEN	VISTI	VISTOS
 NO SAVES	AUCUNE SAUVEGARDE	KEINE SPIELSTÄNDE	NESSUN SALVATAGGIO	SIN PARTIDAS
-1 SAVE	1 SAUVEGARDE	1 SPIELSTAND	1 SALVATAGGIO	1 PARTIDA
-%d SAVES	%d SAUVEGARDES	%d SPIELSTÄNDE	%d SALVATAGGI	%d PARTIDAS
-Import folder:	Dossier d'importation:	Import-Ordner:	Cartella di importazione:	Carpeta de importación:
-Export folder:	Dossier d'exportation:	Export-Ordner:	Cartella di esportazione:	Carpeta de exportación:
-Developed by GAME FREAK inc.	Développé par GAME FREAK inc.	Entwickelt von GAME FREAK inc.	Sviluppato da GAME FREAK inc.	Desarrollado por GAME FREAK inc.
-Select the ROM in the file dialog.	Sélectionnez la ROM dans la fenêtre.	Wähle die ROM im Dateifenster.	Seleziona la ROM nella finestra.	Selecciona la ROM en la ventana.
-Checking ROM...	Vérification de la ROM...	ROM wird geprüft...	Controllo della ROM...	Comprobando la ROM...
-Writing game data...	Écriture des données du jeu...	Spieldaten werden geschrieben...	Scrittura dei dati di gioco...	Escribiendo los datos del juego...
-SCAN	RECHERCHER	SUCHEN	CERCA	BUSCAR
-CHOOSE	CHOISIR	WÄHLEN	SCEGLI	ELEGIR
-Pokémon %s is not installed. Copy its .nds ROM to %s, then select SCAN.	Pokémon %s n'est pas installé. Copiez sa ROM .nds dans %s, puis choisissez RECHERCHER.	Pokémon %s ist nicht installiert. Kopiere die .nds-ROM nach %s und wähle dann SUCHEN.	Pokémon %s non è installato. Copia la sua ROM .nds in %s, poi scegli CERCA.	Pokémon %s no está instalado. Copia su ROM .nds en %s y elige BUSCAR.
-Pokémon %s is not installed. Select your Pokémon %s ROM (.nds).	Pokémon %s n'est pas installé. Sélectionnez votre ROM Pokémon %s (.nds).	Pokémon %s ist nicht installiert. Wähle deine Pokémon-%s-ROM (.nds).	Pokémon %s non è installato. Seleziona la tua ROM di Pokémon %s (.nds).	Pokémon %s no está instalado. Selecciona tu ROM de Pokémon %s (.nds).
+Style	Style	Stil	Stile	Estilo
+Version	Version	Edition	Versione	Edición
+Saves	Sauvegardes	Spielstände	Salvataggi	Partidas
+%d on	%d activés	%d an	%d attive	%d activados
+Compare	Comparer	Vergleichen	Confronta	Comparar
+FOUND	TROUVÉS	GEFUNDEN	TROVATI	ENCONTRADOS
+Form	Forme	Form	Forma	Forma
+LENGTH	DURÉE	LÄNGE	DURATA	DURACIÓN
+Look	Voir	Ansehen	Guarda	Mirar
+NEW ENTRY	NOUVELLE ENTRÉE	NEUER EINTRAG	NUOVA VOCE	NUEVA ENTRADA
+PLAY	LIRE	ABSPIELEN	RIPRODUCI	REPRODUCIR
+Play	Lire	Abspielen	Riproduci	Reproducir
+RESET	EFFACER	ZURÜCKSETZEN	AZZERA	BORRAR
+SEARCH	RECHERCHE	SUCHE	RICERCA	BÚSQUEDA
+START	LANCER	STARTEN	AVVIA	EMPEZAR
+STOP	ARRÊTER	STOPP	FERMA	PARAR
+Season	Saison	Jahreszeit	Stagione	Estación
+Turn	Retourner	Umdrehen	Gira	Girar
+Surfing	Surf	Surfen	Surf	Surf
+Fishing	Pêche	Angeln	Pesca	Pesca
+Sand	Sable	Sand	Sabbia	Arena
+Swamp	Marais	Sumpf	Palude	Pantano
+This place	Ce lieu	Dieser Ort	Questo luogo	Este lugar
+Habitat	Habitat	Habitat	Habitat	Hábitat
 # The mod manager, the mod rows of Settings and the Multiplayer screens.
 MODS	MODS	MODS	MOD	MODS
 %d ON	ACTIFS: %d	AN: %d	ATTIVE: %d	ACTIVOS: %d
@@ -540,10 +470,20 @@ Joining %s	Connexion à %s	Beitritt zu %s	Accesso a %s	Uniéndose a %s
 Contacting relay	Contact avec le relais	Relay wird kontaktiert	Contatto con il relay	Contactando con el relay
 Multiplayer	Multijoueur	Mehrspieler	Multigiocatore	Multijugador
 Mod settings.	Réglages du mod.	Mod-Einstellungen.	Impostazioni della mod.	Ajustes del mod.
-This mod is for Pokemon White.	Ce mod est pour Pokémon Version Blanche.	Diese Mod ist für Pokémon Weiße Edition.	Questa mod è per Pokémon Versione Bianca.	Este mod es para Pokémon Edición Blanca.
-This mod is for Pokemon Black.	Ce mod est pour Pokémon Version Noire.	Diese Mod ist für Pokémon Schwarze Edition.	Questa mod è per Pokémon Versione Nera.	Este mod es para Pokémon Edición Negra.
-Not for Pokemon Black or White.	Pas pour Pokémon Version Noire ou Blanche.	Nicht für Pokémon Schwarze oder Weiße Edition.	Non per Pokémon Versione Nera o Bianca.	No es para Pokémon Edición Negra o Blanca.
+This mod is for Pokémon White.	Ce mod est pour Pokémon Version Blanche.	Diese Mod ist für Pokémon Weiße Edition.	Questa mod è per Pokémon Versione Bianca.	Este mod es para Pokémon Edición Blanca.
+This mod is for Pokémon Black.	Ce mod est pour Pokémon Version Noire.	Diese Mod ist für Pokémon Schwarze Edition.	Questa mod è per Pokémon Versione Nera.	Este mod es para Pokémon Edición Negra.
+For Pokémon Black and White.	Pour Pokémon Versions Noire et Blanche.	Für Pokémon Schwarze und Weiße Edition.	Per Pokémon Versione Nera e Bianca.	Para Pokémon Edición Negra y Blanca.
+This mod is for Pokémon Black 2.	Ce mod est pour Pokémon Version Noire 2.	Diese Mod ist für Pokémon Schwarze Edition 2.	Questa mod è per Pokémon Versione Nera 2.	Este mod es para Pokémon Edición Negra 2.
+This mod is for Pokémon White 2.	Ce mod est pour Pokémon Version Blanche 2.	Diese Mod ist für Pokémon Weiße Edition 2.	Questa mod è per Pokémon Versione Bianca 2.	Este mod es para Pokémon Edición Blanca 2.
+For Pokémon Black 2 and White 2.	Pour Pokémon Versions Noire 2 et Blanche 2.	Für Pokémon Schwarze und Weiße Edition 2.	Per Pokémon Versione Nera 2 e Bianca 2.	Para Pokémon Edición Negra 2 y Blanca 2.
+This mod is for another game.	Ce mod est pour un autre jeu.	Diese Mod ist für ein anderes Spiel.	Questa mod è per un altro gioco.	Este mod es para otro juego.
 Not loaded in this game.	Non chargé dans cette partie.	In diesem Spiel nicht geladen.	Non caricata in questa partita.	No cargado en esta partida.
+Not made for this game:	Pas fait pour ce jeu :	Nicht für dieses Spiel gemacht:	Non fatta per questo gioco:	No está hecho para este juego:
+some of its files do not fit it.	certains de ses fichiers n'y vont pas.	einige ihrer Dateien passen nicht dazu.	alcuni suoi file non sono adatti.	algunos de sus archivos no encajan.
+Its rules do not work in this game.	Ses règles ne marchent pas dans ce jeu.	Ihre Regeln gehen in diesem Spiel nicht.	Le sue regole non funzionano in questo gioco.	Sus reglas no funcionan en este juego.
+The data it adds does not work in this game.	Ses données ne marchent pas dans ce jeu.	Ihre Daten gehen in diesem Spiel nicht.	I suoi dati non funzionano in questo gioco.	Sus datos no funcionan en este juego.
+Its code does not work in this game.	Son code ne marche pas dans ce jeu.	Ihr Code geht in diesem Spiel nicht.	Il suo codice non funziona in questo gioco.	Su código no funciona en este juego.
+Its own texts do not work in this game.	Ses textes ne marchent pas dans ce jeu.	Ihre Texte gehen in diesem Spiel nicht.	I suoi testi non funzionano in questo gioco.	Sus textos no funcionan en este juego.
 Made for a newer eidos.	Prévu pour une version plus récente d'eidos.	Für ein neueres eidos gemacht.	Fatta per un eidos più recente.	Hecho para un eidos más reciente.
 Update eidos to use it.	Mettez eidos à jour pour l'utiliser.	Aktualisiere eidos, um sie zu nutzen.	Aggiorna eidos per usarla.	Actualiza eidos para usarlo.
 X/Y: move	X/Y: déplacer	X/Y: verschieben	X/Y: sposta	X/Y: mover
@@ -559,6 +499,7 @@ You.	Vous.	Du.	Tu.	Tú.
 Host this game.	Héberger cette partie.	Dieses Spiel hosten.	Ospita questa partita.	Alojar esta partida.
 Host a new game.	Héberger une nouvelle partie.	Neues Spiel hosten.	Ospita una nuova partita.	Alojar una partida nueva.
 You name it first.	Vous lui donnez d'abord un nom.	Du gibst ihm zuerst einen Namen.	Prima le dai un nome.	Primero le pones nombre.
+Back to %s	Retour à %s	Zurück zu %s	Torna a %s	Volver a %s
 Back to the title screen.	Retour à l'écran titre.	Zurück zum Titelbildschirm.	Torna allo schermo del titolo.	Volver a la pantalla del título.
   Clear saved data	  Effacer les données	  Gespeicherte Daten löschen	  Cancella dati salvati	  Borrar datos guardados
 Revert changes	Annuler les changements	Änderungen verwerfen	Annulla modifiche	Deshacer cambios
@@ -599,8 +540,8 @@ Unavailable on relay	Indisponible sur le relais	Auf dem Relay nicht verfügbar	N
 All player slots taken	Toutes les places de joueur sont prises	Alle Spielerplätze belegt	Tutti i posti giocatore occupati	Todas las plazas de jugador ocupadas
 Requires an Archipelago mod	Nécessite un mod Archipelago	Braucht eine Archipelago-Mod	Richiede una mod Archipelago	Necesita un mod de Archipelago
 Join room	Rejoindre la salle	Raum beitreten	Unisciti alla stanza	Unirse a la sala
-World requires Pokemon White	Le monde nécessite Pokémon Version Blanche	Welt braucht Pokémon Weiße Edition	Il mondo richiede Pokémon Versione Bianca	El mundo necesita Pokémon Edición Blanca
-World requires Pokemon Black	Le monde nécessite Pokémon Version Noire	Welt braucht Pokémon Schwarze Edition	Il mondo richiede Pokémon Versione Nera	El mundo necesita Pokémon Edición Negra
+World requires Pokémon White	Le monde nécessite Pokémon Version Blanche	Welt braucht Pokémon Weiße Edition	Il mondo richiede Pokémon Versione Bianca	El mundo necesita Pokémon Edición Blanca
+World requires Pokémon Black	Le monde nécessite Pokémon Version Noire	Welt braucht Pokémon Schwarze Edition	Il mondo richiede Pokémon Versione Nera	El mundo necesita Pokémon Edición Negra
 Requires a mod to join worlds	Nécessite un mod pour rejoindre des mondes	Braucht eine Mod, um Welten beizutreten	Richiede una mod per unirsi ai mondi	Necesita un mod para unirse a mundos
 Players	Joueurs	Spieler	Giocatori	Jugadores
 Game	Jeu	Spiel	Gioco	Juego
@@ -619,6 +560,10 @@ Mods	Mods	Mods	Mod	Mods
 %s (eidos %s or later)	%s (eidos %s ou plus récent)	%s (eidos %s oder neuer)	%s (eidos %s o successivo)	%s (eidos %s o posterior)
 %s (White only)	%s (Blanche seulement)	%s (nur Weiß)	%s (solo Bianca)	%s (solo Blanca)
 %s (Black only)	%s (Noire seulement)	%s (nur Schwarz)	%s (solo Nera)	%s (solo Negra)
+%s (Black 2 only)	%s (Noire 2 seulement)	%s (nur Schwarz 2)	%s (solo Nera 2)	%s (solo Negra 2)
+%s (White 2 only)	%s (Blanche 2 seulement)	%s (nur Weiß 2)	%s (solo Bianca 2)	%s (solo Blanca 2)
+%s (Black and White only)	%s (Noire et Blanche seulement)	%s (nur Schwarz und Weiß)	%s (solo Nera e Bianca)	%s (solo Negra y Blanca)
+%s (Black 2 and White 2 only)	%s (Noire 2 et Blanche 2 seulement)	%s (nur Schwarz 2 und Weiß 2)	%s (solo Nera 2 e Bianca 2)	%s (solo Negra 2 y Blanca 2)
 %s (unknown game)	%s (jeu inconnu)	%s (unbekanntes Spiel)	%s (gioco sconosciuto)	%s (juego desconocido)
 White	Blanc	Weiß	Bianco	Blanco
 Black	Noir	Schwarz	Nero	Negro
@@ -669,7 +614,6 @@ With a screen reader: short tones	Avec un lecteur d'écran: sons brefs	Mit Scree
 Up	Haut	Oben	Su	Arriba
 Down	Bas	Unten	Giù	Abajo
 Left	Gauche	Links	Sinistra	Izquierda
-Left %u	Reste %u	Frei: %u	Restano %u	Quedan %u
 Right	Droite	Rechts	Destra	Derecha
 Window mode	Mode fenêtre	Fenstermodus	Modalità finestra	Modo ventana
 Pixel scale	Échelle pixels	Pixel-Skalierung	Scala dei pixel	Escala de píxeles
@@ -714,6 +658,16 @@ Light	Claires	Hell	Chiare	Claras
 Dark	Foncées	Dunkel	Scure	Oscuras
 How dark Soft and Sharp shadows are.	Noirceur des ombres Douces et Nettes.	Wie dunkel weiche und scharfe Schatten sind.	Quanto sono scure le ombre Morbide e Nitide.	Oscuridad de las sombras Suaves y Nítidas.
 that follow the sun and moon.	en extérieur selon le soleil et la lune.	Schatten nach Sonne und Mond.	all'aperto seguendo il sole e la luna.	en exteriores según el sol y la luna.
+Light colour	Couleur de la lumière	Lichtfarbe	Colore della luce	Color de la luz
+Tints battle sprites with the light	Teinte les sprites avec la lumière	Färbt Kampfsprites mit dem Licht	Colora gli sprite con la luce	Tiñe los sprites con la luz
+of the hour: all of it, or half.	de l'heure: en entier ou à moitié.	der Tageszeit: ganz oder halb.	dell'ora: tutta o a metà.	de la hora: toda o la mitad.
+Full colour	Pleine couleur	Volle Farbe	Colore pieno	Color completo
+Half colour	Demi-couleur	Halbe Farbe	Colore a metà	Medio color
+Glow	Lueur	Leuchten	Bagliore	Resplandor
+Flames and lamps light up the Pokémon	Flammes et lampes éclairent le Pokémon	Flammen und Lampen beleuchten das	Fiamme e lampade illuminano il Pokémon	Llamas y lámparas iluminan al Pokémon
+that carries them. Clearest at night.	qui les porte, surtout la nuit.	Pokémon, das sie trägt. Vor allem nachts.	che le porta, soprattutto di notte.	que las lleva, sobre todo de noche.
+Gentle	Douce	Sanft	Lieve	Suave
+Stronger	Plus forte	Stärker	Più forte	Más fuerte
 Map transitions	Transitions carte	Kartenübergänge	Transizioni mappa	Transiciones mapa
 GPU drawing	Rendu GPU	GPU-Zeichnen	Disegno GPU	Dibujo por GPU
 Renderer	Moteur de rendu	Renderer	Renderer	Renderizador
@@ -874,6 +828,249 @@ co-op	coop	Koop	co-op	cooperativo
 hosting co-op, %d players	héberge en coop, %d joueurs	leitet Koop, %d Spieler	ospita co-op, %d giocatori	anfitrión cooperativo, %d jugadores
 co-op, %d players	coop, %d joueurs	Koop, %d Spieler	co-op, %d giocatori	cooperativo, %d jugadores
 co-op paused	coop en pause	Koop pausiert	co-op in pausa	cooperativo en pausa
+%d of %d	%d sur %d	%d von %d	%d di %d	%d de %d
+Everything meets in a point	Tout converge en un point	Alles läuft in einem Punkt zusammen	Tutto converge in un punto	Todo converge en un punto
+Everything stands in lanes	Tout est rangé en colonnes	Alles steht in Bahnen	Tutto sta in corsie	Todo va en carriles
+Keyboard	Clavier	Tastatur	Tastiera	Teclado
+Controller	Manette	Controller	Controller	Mando
+Text Speed	Vitesse du texte	Texttempo	Velocità testo	Velocidad texto
+Battle Scene	Animations combat	Kampfanimation	Animazioni lotta	Escenas combate
+Battle Style	Style de combat	Kampfstil	Stile lotta	Estilo combate
+Save before IR	Sauver avant IR	Vor IR sichern	Salva prima di IR	Guardar antes de IR
+Slow	Lente	Langsam	Lenta	Lenta
+Mid	Moyenne	Mittel	Media	Media
+Set	Défini	Folge	Fisso	Fijo
+Stereo	Stéréo	Stereo	Stereo	Estéreo
+Mono	Mono	Mono	Mono	Mono
+No Save	Ne pas sauver	Nicht sichern	Non salvare	No guardar
+Nature	Nature	Wesen	Natura	Naturaleza
+Gender	Sexe	Geschlecht	M/F	Sexo
+Held Item	Objet	Item	Strumento	Objeto
+Mark	Symbole	Markierung	Segnalino	Marca
+FILTER	FILTRE	FILTER	FILTRO	FILTRO
+FILTER POKÉMON	CHERCHER UN POKÉMON	FILTERN NACH POKÉMON	FILTRA RICERCA	FILTRAR POKÉMON
+Clear	Effacer	Löschen	Azzera	Borrar
+Male	Mâle	Männlich	Maschio	Macho
+Female	Femelle	Weiblich	Femmina	Hembra
+Unknown	Neutre	Unbekannt	Non specificato	Desconocido
+Holding Item	Oui	Trägt ein Item	Sì	Con objeto
+Not Holding Item	Non	Trägt kein Item	No	Sin objeto
+Choose the first letter.	Saisissez la première lettre.	Wähle den Anfangsbuchstaben aus.	Scegli la prima lettera.	Introduce la inicial.
+Choose a Pokémon.	Choisissez un Pokémon.	Wähle ein Pokémon aus.	Scegli un Pokémon.	Elige un Pokémon.
+Choose a type.	Choisissez un type.	Wähle einen Typ.	Scegli un tipo.	Elige un tipo.
+Choose a nature.	Choisissez la nature du Pokémon.	Lege das Wesen der Pokémon fest.	Scegli la natura del Pokémon.	Elige una naturaleza Pokémon.
+Choose an ability.	Choisissez une capacité spéciale.	Wähle eine Fähigkeit aus.	Scegli l'abilità.	Elige una habilidad.
+Choose a gender.	Choisissez le sexe du Pokémon.	Welches Geschlecht sollen sie haben?	Scegli tra maschio o femmina.	Elige el sexo del Pokémon.
+With or without a held item?	Choisissez l'objet tenu.	Sollen sie ein Item tragen?	Scegli lo strumento tenuto.	Elige el objeto equipado.
+Choose a mark.	Choisissez le marquage du Pokémon.	Welche Markierung sollen sie haben?	Scegli il segnalino.	Elige la marca del Pokémon.
+No stat changes	Progresse de façon équilibrée.	Alle Werte steigen gleich.	Cresce in modo equilibrato.	Desarrollo equilibrado.
+%s up, %s down	%s +, %s -	%s +, %s -	%s +, %s -	%s +, %s -
+1 Pokémon in your Boxes matches.	1 Pokémon trouvé dans vos boîtes.	1 Pokémon in deinen Boxen gefunden.	1 Pokémon trovato nei box.	1 Pokémon encontrado en tus cajas.
+%d Pokémon in your Boxes match.	%d Pokémon trouvés dans vos boîtes.	%d Pokémon in deinen Boxen gefunden.	%d Pokémon trovati nei box.	%d Pokémon encontrados en tus cajas.
+%d match in all Boxes	%d dans toutes les boîtes	%d in allen Boxen	%d in tutti i box	%d en todas las cajas
+Pokémon whose name starts with %s	Pokémon commençant par %s	Pokémon mit dem Anfangsbuchstaben %s	Pokémon che iniziano con %s	Pokémon que empiezan por %s
+Abilities whose name starts with %s	Capacités spéciales commençant par %s	Fähigkeiten mit dem Anfangsbuchstaben %s	Abilità che iniziano con %s	Habilidades que empiezan por %s
+CUSTOMIZATION	PARAMÈTRES	UMGESTALTEN	PERSONALIZZAZIONE	PERSONALIZAR
+SURVEY RADAR	RADAR ENQUÊTE	UMFRAGERADAR	RADAR SONDAGGI	RADAR DE SONDEOS
+TAG LOG	LISTING CONTACT	PASSIERLOGBUCH	LOG CONTATTI	REGISTRO DE ENCUENTROS
+Not available	Indisponible	Nicht verfügbar	Non disponibile	No disponible
+Color	Couleur	Farbe	Colore	Color
+Shape	Forme	Form	Forma	Forma
+One %s frame must stay.	Un cercle %s doit rester.	Ein Ring für %s muss bleiben.	Deve restare una cornice %s.	Debe quedar una celda %s.
+PEN	STYLO	STIFT	PENNA	LÁPIZ
+ERASER	GOMME	RADIERER	GOMMA	GOMA
+ZOOM	ZOOM	ZOOM	ZOOM	ZOOM
+ANIMATE	ANIMER	ANIMIEREN	ANIMA	ANIMAR
+CLEAR	EFFACER	LÖSCHEN	CANCELLA	BORRAR
+Zoom	Zoom	Zoom	Zoom	Zoom
+No Ribbons yet.	Pas encore de ruban.	Noch keine Bänder.	Ancora nessun fiocco.	Aún sin cintas.
+Black and white	Noir et blanc	Schwarz und weiß	Bianco e nero	Blanco y negro
+One slanted edge	Un bord incliné	Eine schräge Kante	Un bordo inclinato	Un borde inclinado
+Two leaning lanes	Deux voies penchées	Zwei schräge Bahnen	Due corsie inclinate	Dos carriles inclinados
+DIPLOMA	DIPLÔME	DIPLOM	DIPLOMA	DIPLOMA
+From %s	De %s	Von %s	Da %s	De %s
+%s's Mail	Lettre de %s	Brief von %s	Messaggio di %s	Carta de %s
+HALL OF FAME	PANTHÉON	RUHMESHALLE	SALA D'ONORE	HALL DE LA FAMA
+RECORD %d	RECORD %d	EINTRAG %d	RECORD %d	REGISTRO %d
+No.%d	N°%d	Nr.%d	N.%d	N.º %d
+Record	Record	Eintrag	Record	Registro
+LEVEL	NIVEAU	LEVEL	LIVELLO	NIVEL
+OT	DO	OT	AO	EO
+INFRARED	INFRAROUGE	INFRAROT	INFRAROSSI	INFRARROJOS
+CUSTOMIZE	PERSONNALISER	ANPASSEN	PERSONALIZZA	PERSONALIZAR
+Change the place and the color of the buttons.	Change la place et la couleur des boutons.	Ändere Platz und Farbe der Knöpfe.	Cambia posto e colore dei pulsanti.	Cambia el lugar y el color de los botones.
+C-Gear	C-Gear	C-Gear	C-Gear	C-Gear
+Move buttons	Déplacer	Knöpfe bewegen	Sposta pulsanti	Mover botones
+Next button	Bouton suivant	Nächster Knopf	Pulsante seguente	Botón siguiente
+Edge	Bord	Rand	Bordo	Borde
+Buttons	Boutons	Knöpfe	Pulsanti	Botones
+Ring 1	Anneau 1	Ring 1	Anello 1	Anillo 1
+Ring 2	Anneau 2	Ring 2	Anello 2	Anillo 2
+Ring 3	Anneau 3	Ring 3	Anello 3	Anillo 3
+Ring 4	Anneau 4	Ring 4	Anello 4	Anillo 4
+Ring 5	Anneau 5	Ring 5	Anello 5	Anillo 5
+Favorite	Favori	Favorit	Preferita	Favorita
+Leader	Champion	Arenaleiter	Capopalestra	Líder
+Badges	Badges	Orden	Medaglie	Medallas
+There are no Medals of this kind yet.	Il n'y a pas encore de médaille de ce type.	Es gibt noch keine Medaillen dieser Art.	Non ci sono ancora medaglie di questo tipo.	Aún no hay medallas de este tipo.
+Press this on a Medal to register it as your Favorite Medal. It can be shown to other players.	Appuyez sur ceci pour faire d'une médaille votre favorite. Vous pourrez la montrer aux autres joueurs.	Damit wird eine Medaille zu deiner Lieblingsmedaille. Du kannst sie anderen Spielern zeigen.	Premi qui per scegliere la tua medaglia preferita. Potrai mostrarla agli altri giocatori.	Pulsa esto para elegir tu medalla favorita. Podrás enseñársela a otros jugadores.
+Changes how the Medals are shown.	Change l'affichage des médailles.	Ändert die Anzeige der Medaillen.	Cambia il modo di mostrare le medaglie.	Cambia cómo se muestran las medallas.
+BOXES	BOÎTES	BOXEN	BOX	CAJAS
+No Pokémon here	Aucun Pokémon ici	Keine Pokémon hier	Nessun Pokémon qui	Aquí no hay Pokémon
+Person	Personne	Person	Persona	Persona
+No one has passed by yet.	Vous n'avez encore croisé personne.	Bisher ist niemand vorbeigekommen.	Non hai ancora incrociato nessuno.	Aún no te has cruzado con nadie.
+CARD	CARTE	PASS	SCHEDA	FICHA
+FEELING	ÉMOTION	GEFÜHL	EMOZIONE	EMOCIÓN
+Smile	Sourire	Lächeln	Sorriso	Sonrisa
+Frown	Moue	Trauriges Gesicht	Broncio	Cara triste
+Exclamation mark	Point d'exclamation	Ausrufezeichen	Punto esclamativo	Exclamación
+MEDAL RALLY	RALLYE MÉDAILLES	MEDAILLEN-RALLYE	MEDAGLIERE	RALLY DE MEDALLAS
+How others see you	Comment les autres vous voient	Wie andere dich sehen	Come ti vedono gli altri	Cómo te ven los demás
+All the Pokémon in the Unova region	Tous les Pokémon de la région d'Unys	Alle Pokémon der Einall-Region	Tutti i Pokémon della regione di Unima	Todos los Pokémon de la región de Teselia
+The complete National Pokédex	Le Pokédex National complet	Der vollständige Nationale Pokédex	Il Pokédex Nazionale completo	La Pokédex Nacional completa
+ENTRALINK	HEYLINK	KONTAKTEBENE	INTRAMONDO	ZONA NEXO
+XTRANSCEIVER	VOKIT	VISO-CASTER	INTERPOKÉ	VIDEOMISOR
+TOWN MAP	CARTE	KARTE	MAPPA CITTÀ	MAPA
+FLY	VOL	FLIEGEN	VOLO	VUELO
+Fly	Vol	Fliegen	Volo	Vuelo
+WONDER CARD	CARTE MIRACLE	WUNDERKARTE	SCHEDA SEGRETA	TARJETA MISTERIOSA
+Pass Power	Offri-Aura	Transferkraft	Passapotere	Poder Regalo
+RECEIVE GIFT	RECEVOIR UN CADEAU	GESCHENK EMPFANGEN	RICEVI DONO	RECIBIR REGALO
+Pick it up from the deliveryman in any Pokémon Center.	À récupérer auprès du livreur d'un Centre Pokémon.	Beim Lieferanten in einem Pokémon-Center abholen.	Da ritirare dal postino in un Centro Pokémon.	Recógelo del repartidor de cualquier Centro Pokémon.
+ZOOM OUT	DÉZOOMER	VERKLEINERN	RIDUCI	ALEJAR
+%d in the Entralink.	%d dans le Heylink.	%d in der Kontaktebene.	%d nell'Intramondo.	%d en la Zona Nexo.
+Go to the Entralink.	Aller au Heylink.	In die Kontaktebene gehen.	Vai nell'Intramondo.	Ir a la Zona Nexo.
+Someone invites you.	Quelqu'un vous invite.	Jemand lädt dich ein.	Qualcuno ti invita.	Alguien te invita.
+Not available.	Non disponible.	Nicht verfügbar.	Non disponibile.	No disponible.
+Learn	Apprendre	Erlernen	Impara	Aprender
+Wireless or internet	Sans fil ou Internet	Drahtlos oder Internet	Wireless o Internet	Inalámbrico o Internet
+How Mystery Gift works	Le Cadeau Mystère, mode d'emploi	So geht Geheimgeschehen	Come funziona Dono Segreto	Cómo funciona Regalo Misterioso
+%d card	%d carte	%d Karte	%d scheda	%d tarjeta
+%d cards	%d cartes	%d Karten	%d schede	%d tarjetas
+%d gift waiting	%d cadeau en attente	%d Geschenk wartet	%d dono in attesa	%d regalo pendiente
+%d gifts waiting	%d cadeaux en attente	%d Geschenke warten	%d doni in attesa	%d regalos pendientes
+Cards %d/12	Cartes %d/12	Karten %d/12	Schede %d/12	Tarjetas %d/12
+NEWEST CARD	DERNIÈRE CARTE	NEUESTE KARTE	ULTIMA SCHEDA	ÚLTIMA TARJETA
+No cards yet. Received gifts show up here.	Aucune carte. Les cadeaux reçus apparaissent ici.	Noch keine Karten. Empfangene Geschenke erscheinen hier.	Ancora nessuna scheda. I doni ricevuti appaiono qui.	Aún no hay tarjetas. Los regalos recibidos aparecen aquí.
+Choose a card to see it.	Choisissez une carte pour la voir.	Wähle eine Karte, um sie anzusehen.	Scegli una scheda per vederla.	Elige una tarjeta para verla.
+More than one gift is here today. Choose one.	Il y a plusieurs cadeaux aujourd'hui. Choisissez-en un.	Heute gibt es mehrere Geschenke. Wähle eins.	Oggi c'è più di un dono. Scegline uno.	Hoy hay más de un regalo. Elige uno.
+Picked up	Récupéré	Abgeholt	Ritirato	Recogido
+Not picked up yet	Pas encore récupéré	Noch nicht abgeholt	Non ancora ritirato	Aún sin recoger
+CHOOSE A GIFT	CHOISIR UN CADEAU	GESCHENK WÄHLEN	SCEGLI UN DONO	ELIGE UN REGALO
+GIFT RECEIVED	CADEAU REÇU	GESCHENK EMPFANGEN	DONO RICEVUTO	REGALO RECIBIDO
+RECEIVING GIFT	RÉCEPTION DU CADEAU	GESCHENK WIRD EMPFANGEN	RICEZIONE DEL DONO	RECIBIENDO REGALO
+Received %s	Reçu: %s	Erhalten: %s	Ricevuto: %s	Recibido: %s
+Sent nearby	Envoyé à proximité	Aus der Nähe	Inviato da vicino	Enviado cerca
+Over the internet	Par Internet	Über das Internet	Via Internet	Por Internet
+Restore From Your Save	Restaurer depuis votre sauvegarde	Aus deinem Spielstand wiederherstellen	Ripristina dal tuo salvataggio	Restaurar desde tu partida
+CHOOSE A GAME TO RESTORE	CHOISIR UNE PARTIE À RESTAURER	SPIEL ZUM WIEDERHERSTELLEN WÄHLEN	SCEGLI UNA PARTITA DA RIPRISTINARE	ELIGE UNA PARTIDA PARA RESTAURAR
+Copy your save and host	Copier la sauvegarde et héberger	Spielstand kopieren und hosten	Copia il salvataggio e ospita	Copiar la partida y alojar
+Copy your save into a co-op game.	Copier votre sauvegarde dans une partie coop.	Deinen Spielstand in ein Koop-Spiel kopieren.	Copia il tuo salvataggio in una partita coop.	Copia tu partida guardada a una partida coop.
+Your save is unchanged	Votre sauvegarde reste inchangée	Dein Spielstand bleibt unverändert	Il tuo salvataggio resta invariato	Tu partida guardada no cambia
+Copies the Continue card save without changing it. The previous co-op save is backed up alongside it, and other players' saves are kept.	Copie la sauvegarde de la carte Continuer sans la modifier. L'ancienne sauvegarde coop est conservée à côté, et celles des autres joueurs sont gardées.	Kopiert den Spielstand der Weiter-Karte, ohne ihn zu ändern. Der bisherige Koop-Spielstand wird daneben gesichert, die der anderen Spieler bleiben erhalten.	Copia il salvataggio della scheda Continua senza modificarlo. Il salvataggio coop precedente viene conservato accanto e quelli degli altri giocatori restano.	Copia la partida de la tarjeta Continuar sin cambiarla. La partida coop anterior se guarda al lado y las de los demás jugadores se conservan.
+Host a new co-op game.	Héberger une nouvelle partie coop.	Neues Koop-Spiel hosten.	Ospita una nuova partita coop.	Alojar una partida coop nueva.
+Paste code	Coller le code	Code einfügen	Incolla codice	Pegar código
+Join with the copied code.	Rejoindre avec le code copié.	Mit dem kopierten Code beitreten.	Entra con il codice copiato.	Únete con el código copiado.
+Solo: on this device	Solo: sur cet appareil	Solo: auf diesem Gerät	Solo: su questo dispositivo	Solo: en este dispositivo
+%s: room port %s	%s: port de salle %s	%s: Raum-Port %s	%s: porta stanza %s	%s: puerto de sala %s
+%s: world %s	%s: monde %s	%s: Welt %s	%s: mondo %s	%s: mundo %s
+CHOOSE A POKÉMON	CHOISIS UN POKÉMON	WÄHLE EIN POKÉMON	SCEGLI UN POKÉMON	ELIGE UN POKÉMON
+NEW!	NOUV.	NEU!	NUOVO!	¡NUEVO!
+Quit the game?	Quitter le jeu ?	Spiel beenden?	Uscire dal gioco?	¿Salir del juego?
+Cry	Cri	Ruf	Verso	Grito
+Tuck in	Endormir	Ins Bett	Addormenta	Acostar
+POKÉDEX	POKÉDEX	POKÉDEX	POKÉDEX	POKÉDEX
+SEEN %d  OWN %d	VUS %d  PRIS %d	GESEHEN %d  GEFANGEN %d	VISTI %d  PRESI %d	VISTOS %d  ATRAPADOS %d
+Carrying %s.	Porte %s.	Trägt %s.	Porta %s.	Lleva %s.
+Select a Survey	Choisir une enquête	Umfrage wählen	Scegli un sondaggio	Elige un sondeo
+Chat	Tchat	Chat	Chat	Chatear
+Struggle	Lutte	Verzweifler	Scontro	Combate
+Use %s on which?	Utiliser %s sur qui?	%s gegen wen einsetzen?	Usare %s su chi?	¿Contra quién usar %s?
+Last saved %u/%u/20%02u  %02u:%02u	Sauvegarde: %u/%u/20%02u  %02u:%02u	Gespeichert: %u/%u/20%02u  %02u:%02u	Salvato: %u/%u/20%02u  %02u:%02u	Guardado: %u/%u/20%02u  %02u:%02u
+Do what with %s?	Que faire avec %s?	Was soll mit %s geschehen?	Cosa fare con %s?	¿Qué hacer con %s?
+Met at %s, Lv. %u.	Provenance: %s, N. %u.	%s, erhalten mit Lv. %u.	Origine: %s, Lv. %u.	Origen: %s, Nv. %u.
+Pokémon	Pokémon	Pokémon	Pokémon	Pokémon
+The save could not be written to storage. Do not close the game.	La sauvegarde n'a pas pu être écrite. Ne fermez pas le jeu.	Der Spielstand konnte nicht geschrieben werden. Schließe das Spiel nicht.	Impossibile scrivere il salvataggio. Non chiudere il gioco.	No se pudo escribir la partida. No cierres el juego.
+Tracker	Suivi	Tracker	Tracker	Seguimiento
+Not set	Non défini	Nicht gesetzt	Non impostato	Sin definir
+The host starts the game.	L'hôte lance la partie.	Der Host startet das Spiel.	L'host avvia la partita.	El anfitrión inicia la partida.
+Code: %s	Code: %s	Code: %s	Codice: %s	Código: %s
+No save yet.	Pas encore de sauvegarde.	Noch kein Spielstand.	Ancora nessun salvataggio.	Aún no hay partida guardada.
+Import	Importer	Importieren	Importa	Importar
+Export	Exporter	Exportieren	Esporta	Exportar
+Add from the import folder.	Ajouter depuis le dossier d'importation.	Aus dem Import-Ordner hinzufügen.	Aggiungi dalla cartella di importazione.	Añadir desde la carpeta de importación.
+Copy to the export folder.	Copier dans le dossier d'exportation.	In den Export-Ordner kopieren.	Copia nella cartella di esportazione.	Copiar a la carpeta de exportación.
+Add a save file as a new save.	Ajouter un fichier comme nouvelle sauvegarde.	Datei als neuen Spielstand hinzufügen.	Aggiungi un file come nuovo salvataggio.	Añadir un archivo como partida nueva.
+Copy this save to a file.	Copier cette sauvegarde dans un fichier.	Diesen Spielstand in eine Datei kopieren.	Copia questo salvataggio in un file.	Copiar esta partida a un archivo.
+Adding the save...	Ajout de la sauvegarde...	Spielstand wird hinzugefügt...	Aggiunta del salvataggio...	Añadiendo la partida...
+Waiting for the file dialog...	En attente du choix du fichier...	Warte auf die Dateiauswahl...	In attesa della scelta del file...	Esperando la selección del archivo...
+Saving everyone's games	Sauvegarde des parties de tous	Alle Spielstände werden gesichert	Salvataggio delle partite di tutti	Guardando las partidas de todos
+Pad Button %d	Bouton manette %d	Controller-Knopf %d	Pulsante controller %d	Botón del mando %d
+Pad Axis %d%s	Axe manette %d%s	Controller-Achse %d%s	Asse controller %d%s	Eje del mando %d%s
+SLOT	EMPLACEMENT	PLATZ	POSIZIONE	RANURA
+Slot	Emplacement	Platz	Posizione	Ranura
+ACC	PRÉ	GEN	PRE	PRE
+????? Pokémon	Pokémon ?????	Pokémon ?????	Pokémon ?????	Pokémon ?????
+FORMS	FORMES	FORMEN	FORME	FORMAS
+No. %03d	N° %03d	Nr. %03d	N. %03d	N.º %03d
+%d nearby	%d à proximité	%d in der Nähe	%d nelle vicinanze	%d cerca
+Is this look OK?	Le résultat est-il à votre goût?	Bist du mit dem Deko-Spaß fertig?	Il risultato ti soddisfa?	¿Te gusta cómo ha quedado?
+%s holds no item.	%s ne tient aucun objet.	%s trägt kein Item.	%s non ha nessuno strumento.	%s no lleva ningún objeto.
+A mod stopped this.	Un mod a empêché cette action.	Eine Mod hat das verhindert.	Una mod lo ha impedito.	Un mod lo ha impedido.
+%s joins the party.	%s rejoint l'équipe.	%s kommt ins Team.	%s entra in squadra.	%s se une al equipo.
+%s is stored.	%s est au PC.	%s ist jetzt im PC.	%s è nel PC.	%s está en el PC.
+%s will swap with %s's %s.	%s échangera avec %s: %s.	%s tauscht mit %s: %s.	%s scambierà con %s: %s.	%s se cambiará con %s: %s.
+%s will hold %s.	%s tiendra: %s.	%s trägt dann: %s.	%s terrà: %s.	%s llevará: %s.
+%s will swap with %s.	%s échangera sa place avec %s.	%s tauscht den Platz mit %s.	%s scambierà posto con %s.	%s cambiará de sitio con %s.
+%s goes there.	%s ira là.	%s kommt dorthin.	%s andrà lì.	%s irá ahí.
+In bag ×%d	Dans le sac ×%d	Im Beutel ×%d	Nella borsa ×%d	En la mochila ×%d
+OWN	PRIS	GEFANGEN	PRESI	ATRAPADOS
+Acc.	Préc.	Gen.	Prec.	Prec.
+Lv	N.	Lv.	Lv.	Nv.
+No checks here.	Aucun check ici.	Keine Checks hier.	Nessun check qui.	No hay checks aquí.
+The map could not be read.	Impossible de lire la carte.	Die Karte konnte nicht gelesen werden.	Impossibile leggere la mappa.	No se pudo leer el mapa.
+%d of %d checks found	%d checks trouvés sur %d	%d von %d Checks gefunden	%d check trovati su %d	%d de %d checks encontrados
+TRACKER	SUIVI	TRACKER	TRACKER	SEGUIMIENTO
+Map	Carte	Karte	Mappa	Mapa
+What will %s do?	Que doit faire %s?	Was soll %s tun?	Cosa deve fare %s?	¿Qué debería hacer %s?
+POKÉMON	POKÉMON	POKÉMON	POKÉMON	POKÉMON
+ITEM %d	OBJET %d	ITEM %d	STRUMENTO %d	OBJETO %d
+MOVE %d	CAPACITÉ %d	ATTACKE %d	MOSSA %d	MOVIMIENTO %d
+PWR %d  ACC %d	PUI %d  PRÉ %d	STÄ %d  GEN %d	POT %d  PRE %d	POT %d  PRE %d
+ACC %d	PRÉ %d	GEN %d	PRE %d	PRE %d
+the move	la capacité	die Attacke	la mossa	el movimiento
+BADGE	BADGE	ORDEN	MEDAGLIA	MEDALLA
+UNION ROOM	SALLE UNION	KONNEX-KLUB	SALA CONTATTO	SALA UNIÓN
+OWN WORLD	SON MONDE	EIGENE WELT	PROPRIO MONDO	MUNDO PROPIO
+ENTREE	HEYRABLE	KONTAKTBAUM	INTRALBERO	NEXÁRBOL
+View	Voir	Ansehen	Vedi	Ver
+DRAWING	DESSIN	ZEICHNEN	DISEGNO	DIBUJO
+REMEMBER A MOVE	SE SOUVENIR D'UNE CAPACITÉ	AN ATTACKE ERINNERN	RICORDA UNA MOSSA	RECORDAR MOVIMIENTO
+SPIN TRADE	ŒUF SURPRISE	REIHUMTAUSCH	GIRAUOVO	INTERCAMBIO GIRO
+Check Survey Results	Résultats de l'enquête	Umfrage auswerten	Risultati del sondaggio	Resultados del sondeo
+Check the survey results	Visualiser cette enquête	Diese Umfrage auswerten	Leggi questo sondaggio	Consultar este sondeo
+Lv. %d	N. %d	Lv. %d	Lv. %d	Nv. %d
+SAVES	SAUVEGARDES	SPIELSTÄNDE	SALVATAGGI	PARTIDAS
+The save could not be read.	Impossible de lire la sauvegarde.	Der Spielstand konnte nicht gelesen werden.	Impossibile leggere il salvataggio.	No se pudo leer la partida.
+A file with that name is already there. Choose another name.	Un fichier porte déjà ce nom. Choisissez un autre nom.	Eine Datei mit diesem Namen gibt es schon. Wähle einen anderen Namen.	Esiste già un file con questo nome. Scegli un altro nome.	Ya hay un archivo con ese nombre. Elige otro nombre.
+The file could not be written.	Impossible d'écrire le fichier.	Die Datei konnte nicht geschrieben werden.	Impossibile scrivere il file.	No se pudo escribir el archivo.
+Save exported.	Sauvegarde exportée.	Spielstand exportiert.	Salvataggio esportato.	Partida exportada.
+Saved to %s	Enregistré dans %s	Gespeichert in %s	Salvato in %s	Guardado en %s
+1 SAVE	1 SAUVEGARDE	1 SPIELSTAND	1 SALVATAGGIO	1 PARTIDA
+%d SAVES	%d SAUVEGARDES	%d SPIELSTÄNDE	%d SALVATAGGI	%d PARTIDAS
+Import folder:	Dossier d'importation:	Import-Ordner:	Cartella di importazione:	Carpeta de importación:
+Export folder:	Dossier d'exportation:	Export-Ordner:	Cartella di esportazione:	Carpeta de exportación:
+Developed by GAME FREAK inc.	Développé par GAME FREAK inc.	Entwickelt von GAME FREAK inc.	Sviluppato da GAME FREAK inc.	Desarrollado por GAME FREAK inc.
+Select the ROM in the file dialog.	Sélectionnez la ROM dans la fenêtre.	Wähle die ROM im Dateifenster.	Seleziona la ROM nella finestra.	Selecciona la ROM en la ventana.
+Checking ROM...	Vérification de la ROM...	ROM wird geprüft...	Controllo della ROM...	Comprobando la ROM...
+Writing game data...	Écriture des données du jeu...	Spieldaten werden geschrieben...	Scrittura dei dati di gioco...	Escribiendo los datos del juego...
+SCAN	RECHERCHER	SUCHEN	CERCA	BUSCAR
+CHOOSE	CHOISIR	WÄHLEN	SCEGLI	ELEGIR
+Pokémon %s is not installed. Copy its .nds ROM to %s, then select SCAN.	Pokémon %s n'est pas installé. Copiez sa ROM .nds dans %s, puis choisissez RECHERCHER.	Pokémon %s ist nicht installiert. Kopiere die .nds-ROM nach %s und wähle dann SUCHEN.	Pokémon %s non è installato. Copia la sua ROM .nds in %s, poi scegli CERCA.	Pokémon %s no está instalado. Copia su ROM .nds en %s y elige BUSCAR.
+Pokémon %s is not installed. Select your Pokémon %s ROM (.nds).	Pokémon %s n'est pas installé. Sélectionnez votre ROM Pokémon %s (.nds).	Pokémon %s ist nicht installiert. Wähle deine Pokémon-%s-ROM (.nds).	Pokémon %s non è installato. Seleziona la tua ROM di Pokémon %s (.nds).	Pokémon %s no está instalado. Selecciona tu ROM de Pokémon %s (.nds).
+Left %u	Reste %u	Frei: %u	Restano %u	Quedan %u
+Choose the shadows	Choisissez les ombres	Wähle die Schatten	Scegli le ombre	Elige las sombras
+You can change this later in Settings, under Display.	Modifiable plus tard dans Réglages, sous Affichage.	Später in Einstellungen unter Anzeige änderbar.	Puoi cambiarlo più tardi in Impostazioni, sotto Schermo.	Puedes cambiarlo más tarde en Ajustes, en Pantalla.
 # [spoken] From here on: words only the speech says (engine/access/,
 # docs/accessibility.md): names of things on the map, conditions, places in a
 # list, help.  With speech off ui_tr does not know them, so a label that is
@@ -894,12 +1091,10 @@ co-op paused	coop en pause	Koop pausiert	co-op in pausa	cooperativo en pausa
 %d mails	%d lettres	%d Briefe	%d messaggi	%d cartas
 %d mod	%d mod	%d Mod	%d mod	%d mod
 %d mods	%d mods	%d Mods	%d mod	%d mods
-%d of %d	%d sur %d	%d von %d	%d di %d	%d de %d
 %d of %d HP	%d PV sur %d	%d von %d KP	%d PS su %d	%d PS de %d
 %d of %d PP	%d PP sur %d	%d von %d AP	%d PP su %d	%d PP de %d
 %d of 30 Pokemon	%d Pokémon sur 30	%d von 30 Pokémon	%d Pokémon su 30	%d Pokémon de 30
 %d of 8 badges	%d badges sur 8	%d von 8 Orden	%d medaglie su 8	%d medallas de 8
-%d on	%d activés	%d an	%d attive	%d activados
 %d place	%d lieu	%d Ort	%d luogo	%d lugar
 %d places	%d lieux	%d Orte	%d luoghi	%d lugares
 %d PP	%d PP	%d AP	%d PP	%d PP
@@ -1098,7 +1293,6 @@ holding %s	tient %s	trägt %s	tiene %s	lleva %s
 holds %s	tient %s	trägt %s	tiene %s	lleva %s
 hollow diamond	losange vide	leere Raute	rombo vuoto	rombo vacío
 house	maison	Haus	casa	casa
-How others see you	Comment les autres vous voient	Wie andere dich sehen	Come ti vedono gli altri	Cómo te ven los demás
 ice	glace	Eis	ghiaccio	hielo
 In a battle: H: your side's HP and condition. Shift H: the foe's side.	En combat: H: les PV et l'état de votre côté. Maj H: le côté adverse.	Im Kampf: H: KP und Zustand deiner Seite. Umschalt H: die Seite des Gegners.	In lotta: H: PS e stato della tua parte. Maiusc H: la parte del nemico.	En combate: H: los PS y el estado de tu lado. Mayús H: el lado del rival.
 in front	devant	vorne	davanti	delante
@@ -1706,3 +1900,17 @@ you	toi	du	tu	tú
 Pokémon statue	statue de Pokémon	Pokémon-Statue	statua di Pokémon	estatua de Pokémon
 dark	sombre	dunkel	buio	oscuro
 It is dark	Il fait sombre	Es ist dunkel	È buio	Está oscuro
+%d found	%d trouvés	%d gefunden	%d trovati	%d encontrados
+Filter on	Filtre actif	Filter an	Filtro attivo	Filtro activado
+Filter off	Filtre inactif	Filter aus	Filtro disattivato	Filtro desactivado
+not in the filter	pas dans le filtre	nicht im Filter	non nel filtro	fuera del filtro
+You can customize them to your liking.	Personnalise-le comme tu veux.	Gestalte ihn ganz nach Wunsch.	Personalizzalo come preferisci.	Crea un diseño que te guste.
+One dark frame must stay.	Un cercle éteint doit rester.	Ein dunkler Ring muss bleiben.	Deve restare una cornice spenta.	Debe quedar una celda apagada.
+plain	sans couleur	farblos	senza colore	sin color
+Draw	Tracer	Zeichnen	Traccia	Trazar
+Tool	Outil	Werkzeug	Strumento	Útil
+Animate	Animer	Animieren	Anima	Animar
+Sign	Signer	Unterschreiben	Firma	Firmar
+Physical	Physique	Physisch	Fisico	Físico
+Special	Spéciale	Spezial	Speciale	Especial
+Status move	Statut	Status	Di stato	Estado

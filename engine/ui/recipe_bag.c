@@ -33,6 +33,9 @@
 #include "ui_lang.h"
 #include "input.h"
 #include "overlay.h"
+#include "bag.h"
+#include "theme_pages.h"
+#include "title/style_plain.h"
 
 /* ------------------------------------------------------------------ */
 /* The game                                                            */
@@ -55,6 +58,11 @@ extern u8    UI_GetInputMode(void) BAG_WEAK;
 extern void  UI_SetInputMode(u32 value) BAG_WEAK;
 
 /* src/game/ov070/itemmenu.c: the task functions, by the overlay link's names. */
+extern int  ov070_ITEMMENU_GetSellTotal(int item, int count, unsigned int heap) BAG_WEAK;
+extern void *GAME_DATA_GetMiscSave(void *gameData) BAG_WEAK;
+extern u32  MISC_GetMoney(void *misc) BAG_WEAK;
+extern void *GAME_DATA_GetMyStatus(void *gameData) BAG_WEAK;
+extern int  MYSTATUS_GetSex(void *status) BAG_WEAK;
 extern void ov070_ITEMMENU_TaskBagMain(void *) BAG_WEAK;
 extern void ov070_ITEMMENU_TaskListInput(void *) BAG_WEAK;
 extern void ov070_ITEMMENU_TaskSelectItemFlash(void *) BAG_WEAK;
@@ -104,6 +112,8 @@ extern void ov070_ITEMMENU_TaskSellConfirmInput(void *) BAG_WEAK;
 #define W_CURSORROW   0x810u
 #define W_SCROLL      0x814u
 #define W_WORKCOPY    0x81Cu
+#define W_MESSAGE     0x528u    /* Strbuf*: what the game says            */
+#define W_AMOUNT      0x7F4u    /* listCount: the quantity chooser's number */
 #define W_ACTIONS     0x828u    /* u32[4]: the pop-up's action ids         */
 
 /* TaskMenuWork (src/game/arm9/app_taskmenu.c). */
@@ -116,8 +126,8 @@ extern void ov070_ITEMMENU_TaskSellConfirmInput(void *) BAG_WEAK;
 #define TM_HEIGHT     0x33u     /* u8                                      */
 
 #define POCKETS 5
-#define ROWS    6
-#define ITEM_ID_MAX 0x280
+#define ROWS    BAG_ROWS
+#define BAG_MODE_SELL 4         /* bagMode: opened by a Mart                  */
 
 /* Bank 3 of a/0/0/2 is the bag's own: the labels and the empty state. */
 #define MSG_USE      0
@@ -128,6 +138,7 @@ static const u8 k_action_msg[11] = { 0, 6, 16, 1, 2, 18, 3, 5, 8, 87, 0 };
 
 /* The pocket names, bank 0x37 of a/0/0/2 (the game's own text, used when
  * the bank cannot be read). */
+const int bag_pockets = POCKETS;
 static const char *const k_pocket_fallback[POCKETS] = {
     "Items", "Medicine", "TMs & HMs", "Berries", "Key Items"
 };
@@ -166,8 +177,9 @@ static u32   g_wheel_next;
 /* ------------------------------------------------------------------ */
 
 /* The bank texts, per work area. */
-static char g_msg[160][64];
-static u8   g_msg_ok[160];
+#define BAG_LINES 192
+static char g_msg[BAG_LINES][64];
+static u8   g_msg_ok[BAG_LINES];
 
 static void caches_clear(void)
 {
@@ -179,16 +191,16 @@ static void caches_clear(void)
 extern u16 FILE_UTIL_GetMachineMove(u16 item) __attribute__((weak));
 extern u32 WAZA_TOOL_GetParam(u32 move, u32 param) __attribute__((weak));
 
-static int tm_move(u32 id)
+int bag_tm_move(u32 id)
 {
     return FILE_UTIL_GetMachineMove != NULL && id != 0
            ? (int)FILE_UTIL_GetMachineMove((u16)id) : 0;
 }
 
 /* A message of the bag's own bank, which the game has open. */
-static const char *bag_msg(const void *work, u32 index)
+const char *bag_msg(const void *work, u32 index)
 {
-    if (index >= 160) {
+    if (index >= BAG_LINES) {
         return "";
     }
     if (!g_msg_ok[index]) {
@@ -202,28 +214,57 @@ static const char *bag_msg(const void *work, u32 index)
 /* Reading the game's Bag                                              */
 /* ------------------------------------------------------------------ */
 
-typedef struct BagView {
-    void *work;
-    int   pocket;
-    int   cursor_row;
-    int   scroll;           /* first visible entry is scroll + 1           */
-    int   count;            /* entries in the shown list                   */
-    int   mode;             /* bagMode                                     */
-    int   popup;            /* the action list is up                       */
-    int   other;            /* a sub-screen the recipe does not redraw     */
-    int   dialog;           /* a message, a question or the quantity chooser */
-    int   quantity;         /* the quantity chooser is up                  */
-    int   yesno;            /* a yes/no list is up                         */
-    int   waiting;          /* a message waits for a key (A advances it)   */
-} BagView;
+/* What a pocket lists, and the entry at a place in it. */
+int bag_pocket_count(const void *work, int pocket)
+{
+    return (int)MYITEM_SAVEDATA_CountUsedSlotsInPocket(rdp(work, W_BAG), (u32)pocket);
+}
+
+const u16 *bag_pocket_slot(const void *work, int pocket, int index)
+{
+    return (const u16 *)MYITEM_SAVEDATA_GetSlot(rdp(work, W_BAG), (u32)pocket, (u32)index);
+}
+
+/* The words of the open list of choices, in its order: their number. */
+int bag_menu_words(const void *work, int n, const char **label)
+{
+    int i;
+
+    for (i = 0; i < n; i++) {
+        const int id = (int)rd32(work, W_ACTIONS + 4u * (u32)i);
+
+        label[i] = bag_msg(work, k_action_msg[id < 0 || id > 10 ? 10 : id]);
+    }
+    return n;
+}
+
+/* The list asks how to sort or what to show, not what to do with an item. */
+int bag_menu_of_kinds(const void *work)
+{
+    (void)work;
+    return 0;
+}
+
+/* It can stand on the field's Y menu. */
+int bag_registrable(u32 id)
+{
+    return ITEM_GetRegisterFlagId != NULL && ITEM_GetRegisterFlagId(id) != 0x19;
+}
+
+/* START sorts this pocket. */
+int bag_sorts(const BagView *v)
+{
+    return v->pocket != 2 && v->pocket != 3 && v->pocket != 4 && v->count > 1;
+}
 
 static int task_is(const void *work, void (*fn)(void *))
 {
     return fn != NULL && (void *)(uintptr_t)rd32(work, W_TASKFN) == (void *)fn;
 }
 
-/* The Bag's work area while the Bag is the app on top, else NULL. */
-static void *bag_work(void)
+/* The Bag's work area while the Bag is the app on top, else NULL.  (The spoken Bag
+ * asks it too: engine/access/menus_bag.c.) */
+void *ui_bag_work_now(void)
 {
     void *gs, *procsys, *cur, *work;
 
@@ -258,21 +299,21 @@ static void *bag_work(void)
     return work;
 }
 
-/* For the spoken Bag (engine/access/menus_bag.c). */
-void *ui_bag_work_now(void) { return bag_work(); }
-
-static const u16 *bag_slot(const BagView *v, int index)
+const u16 *bag_slot(const BagView *v, int index)
 {
     if (index < 0 || index >= v->count) {
         return NULL;
     }
+    if (v->sample != NULL) {
+        return &v->sample->item[index].id;      /* (its number, then how many, as the game's) */
+    }
     if (rd32(v->work, W_WORKCOPY) != 0) {
         return (const u16 *)((const u8 *)v->work + W_ITEMS) + 2 * index;
     }
-    return (const u16 *)MYITEM_SAVEDATA_GetSlot(rdp(v->work, W_BAG), (u32)v->pocket, (u32)index);
+    return bag_pocket_slot(v->work, v->pocket, index);
 }
 
-static int bag_read(BagView *v, void *work)
+int bag_read(BagView *v, void *work)
 {
     int i;
 
@@ -292,7 +333,7 @@ static int bag_read(BagView *v, void *work)
         }
         v->count = i;
     } else {
-        v->count = (int)MYITEM_SAVEDATA_CountUsedSlotsInPocket(rdp(work, W_BAG), (u32)v->pocket);
+        v->count = bag_pocket_count(work, v->pocket);
     }
     /* ITEMMENU_TaskActionMenuInput is not the action list: the game opens
      * it after a TM's "Teach [move] to a Pokemon?" (message 0x3E,
@@ -300,7 +341,7 @@ static int bag_read(BagView *v, void *work)
      * Taken for the action list, it showed USE / CANCEL without the
      * question, so the move's name never showed (#24). */
     v->popup = rdp(work, W_MENULIST) != NULL &&
-               task_is(work, ov070_ITEMMENU_HandleActionMenuChoice);
+               (task_is(work, ov070_ITEMMENU_HandleActionMenuChoice) || bag_menu_of_kinds(work));
     v->quantity = task_is(work, ov070_ITEMMENU_TaskTossQuantityInput) ||
                   task_is(work, ov070_ITEMMENU_TaskTossAskQuantity) ||
                   task_is(work, ov070_ITEMMENU_TaskSellQuantityInput);
@@ -336,6 +377,8 @@ static int bag_read(BagView *v, void *work)
                  task_is(work, ov070_ITEMMENU_TaskReturnToListFromQuantity) ||
                  task_is(work, ov070_ITEMMENU_TaskReopenListFromQuantity) ||
                  task_is(work, ov070_ITEMMENU_TaskReturnFromQuantity));
+    v->browsing = task_is(work, ov070_ITEMMENU_TaskBagMain);
+    v->moving = task_is(work, ov070_ITEMMENU_TaskListInput);
     if (rd32(work, W_TASKFN) == 0) {
         v->other = 0;       /* closing: keep the picture */
         v->dialog = 0;
@@ -358,7 +401,7 @@ static int bag_read(BagView *v, void *work)
     return 1;
 }
 
-static const char *pocket_name(int p)
+const char *bag_pocket_name(int p)
 {
     const char *name = ui_game_line(2, 0x37, (u32)p);
 
@@ -482,12 +525,7 @@ static void reg_badge(EidosUiCtx *c, int x, int y, int on, int hover)
             on ? UI_INK : UI_GREY, -1, UI_FONT_SMALL, 1);
 }
 
-static int is_registrable(u32 id)
-{
-    return ITEM_GetRegisterFlagId != NULL && ITEM_GetRegisterFlagId(id) != 0x19;
-}
-
-static int is_registered(const BagView *v, u32 id)
+int bag_registered(const BagView *v, u32 id)
 {
     void *save = rdp(v->work, W_SAVEDATA);
 
@@ -531,7 +569,7 @@ static void draw_game_pane(EidosUiCtx *c, const EidosUiFrame *in, int cw, int hi
  * each entry's rectangle is built at run time from its template, the
  * template's position being the bottom right corner when posType is not 0).
  * Every pop-up list of the Bag (actions, yes/no) is one. */
-static void menu_tap(const void *menu, int i, int n)
+void bag_menu_tap(const void *menu, int i, int n)
 {
     u32 posType = rd32(menu, TM_POSTYPE);
     u32 pk = rd32(menu, TM_CHARX);
@@ -541,6 +579,75 @@ static void menu_tap(const void *menu, int i, int n)
     int posy = posType != 0 ? cy - height * n : cy;
 
     tap_ds(posx * 8 + width * 4, posy * 8 + 8 * height * i + height * 4);
+}
+
+/* ---- what bag_page.c does to the game ---- */
+
+void bag_put_place(const BagView *v, int scroll, int row)
+{
+    const u32 s = (u32)scroll, r = (u32)row;
+
+    memcpy((u8 *)v->work + W_SCROLL, &s, sizeof s);
+    memcpy((u8 *)v->work + W_CURSORROW, &r, sizeof r);
+}
+
+void bag_tap_row(int row)    { tap_ds(ROW_TAP_X, row_tap_y(row)); }
+void bag_tap_mark(int row)   { tap_ds(REG_TAP_X, row_tap_y(row)); }
+void bag_tap_pocket(int p)   { tap_ds(k_tab_tap[p][0], k_tab_tap[p][1]); }
+
+/* The open list of choices: how many, and the one its cursor is on. */
+int bag_menu_state(const BagView *v, int *cur)
+{
+    const void *menu = rdp(v->work, W_MENULIST);
+
+    *cur = -1;
+    if (menu == NULL) {
+        return 0;
+    }
+    *cur = (int)(rd32(menu, TM_CURSOR) & 0xFFu);
+    return (int)(rd32(menu, TM_ITEMNUM) & 0xFFu);
+}
+
+void bag_menu_put(const BagView *v, int i)
+{
+    *((u8 *)rdp(v->work, W_MENULIST) + TM_CURSOR) = (u8)i;
+}
+
+void bag_menu_pick(const BagView *v, int i, int n)
+{
+    bag_menu_tap(rdp(v->work, W_MENULIST), i, n);
+}
+
+int bag_amount(const BagView *v)
+{
+    return (int)rd32(v->work, W_AMOUNT);
+}
+
+/* The Mart buys here: what it pays for so many, and the player's money. */
+int bag_sells(const BagView *v)
+{
+    return v->mode == BAG_MODE_SELL;
+}
+
+int bag_sell_total(const BagView *v, u32 id, int amount)
+{
+    return ov070_ITEMMENU_GetSellTotal != NULL
+           ? ov070_ITEMMENU_GetSellTotal((int)id, amount, rd16(v->work, W_HEAP)) : UI_NO_VALUE;
+}
+
+int bag_money(const BagView *v)
+{
+    void *save = rdp(v->work, W_SAVEDATA);
+
+    return save != NULL && GAME_DATA_GetMiscSave != NULL && MISC_GetMoney != NULL
+           ? (int)MISC_GetMoney(GAME_DATA_GetMiscSave(save)) : 0;
+}
+
+int bag_of_girl(const BagView *v)
+{
+    void *save = rdp(v->work, W_SAVEDATA);
+
+    return save != NULL && GAME_DATA_GetMyStatus != NULL && MYSTATUS_GetSex != NULL && MYSTATUS_GetSex(GAME_DATA_GetMyStatus(save)) == 1;
 }
 
 /* A stack of choice buttons for a pop-up list, from (x, y), going down. */
@@ -577,7 +684,7 @@ static void menu_buttons(EidosUiCtx *c, const BagView *v, const char *const *lab
                     ry + ui_text_y(bh, UI_FONT_LARGE), labels[i], UI_WHITE, UI_RED2, UI_FONT_LARGE, 1);
         }
         if ((st & EIDOS_UI_CLICK) && menu != NULL) {
-            menu_tap(menu, i, n);
+            bag_menu_tap(menu, i, n);
         }
     }
 }
@@ -586,20 +693,18 @@ static void menu_buttons(EidosUiCtx *c, const BagView *v, const char *const *lab
 static void draw_popup(EidosUiCtx *c, const BagView *v, int lx, int ly, int lw, int lh, int rowh)
 {
     void *menu = rdp(v->work, W_MENULIST);
-    const char *labels[4];
+    const char *labels[BAG_MENU_MAX];
     int n, i, bw = 84, bh = 20, gap = 3, x, y, total;
 
     if (menu == NULL) {
         return;
     }
     n = (int)(rd32(menu, TM_ITEMNUM) & 0xFFu);
-    if (n < 1 || n > 4) {
+    if (n < 1 || n > BAG_MENU_MAX) {
         return;
     }
+    n = bag_menu_words(v->work, n, labels);
     for (i = 0; i < n; i++) {
-        int id = (int)rd32(v->work, W_ACTIONS + 4u * (u32)i);
-
-        labels[i] = bag_msg(v->work, k_action_msg[id < 0 || id > 10 ? 10 : id]);
         bw = ui_max(bw, ui_text_w(labels[i], UI_FONT_LARGE) + 24);
     }
     {
@@ -636,7 +741,7 @@ static void draw_popup(EidosUiCtx *c, const BagView *v, int lx, int ly, int lw, 
                 }
                 ui_theme_active()->party_menu_entry(c, r.x, r.y, r.w, r.h, labels[i], hover == i || (hover < 0 && keys && cur == i), 1);
                 if (st & EIDOS_UI_CLICK) {
-                    menu_tap(menu, i, n);
+                    bag_menu_tap(menu, i, n);
                 }
             }
             return;
@@ -655,9 +760,9 @@ static void draw_popup(EidosUiCtx *c, const BagView *v, int lx, int ly, int lw, 
 }
 
 /* The text of the game's current message, as UTF-8. */
-static void message_text(const BagView *v, char *out, int max)
+void bag_said(const BagView *v, char *out, int max)
 {
-    (void)ui_strbuf_utf8(rdp(v->work, 0x528u), out, max, 0);
+    (void)ui_strbuf_utf8(rdp(v->work, W_MESSAGE), out, max, 0);
 }
 
 /* A button with a word or a symbol; returns non-zero on a click. */
@@ -680,7 +785,7 @@ static void draw_dialog(EidosUiCtx *c, const BagView *v, int mx, int my, int mw,
     int dw = ui_min(mw - 24, 300), lines, dh, dx, dy, i;
     int row_h = 20;
 
-    message_text(v, msg, (int)sizeof msg);
+    bag_said(v, msg, (int)sizeof msg);
     if (v->quantity) {
         /* the game overwrites the prompt with the count ("x3") while the
          * chooser runs: keep the prompt it printed first */
@@ -753,11 +858,11 @@ static void draw_dialog(EidosUiCtx *c, const BagView *v, int mx, int my, int mw,
                     by + ui_text_y(row_h, UI_FONT_LARGE), labels[i], UI_WHITE, UI_RED2,
                     UI_FONT_LARGE, 1);
             if ((st & EIDOS_UI_CLICK) && menu != NULL) {
-                menu_tap(menu, i, 2);
+                bag_menu_tap(menu, i, 2);
             }
         }
     } else if (v->quantity) {
-        int cnt = (int)rd32(v->work, 0x7F4u);
+        int cnt = bag_amount(v);
         char num[24];
         int bx = dx + 12, by = dy + dh - row_h - 8, nw = 64, wh;
 
@@ -786,13 +891,13 @@ static void draw_dialog(EidosUiCtx *c, const BagView *v, int mx, int my, int mw,
 
 static int match_bag(void)
 {
-    return bag_work() != NULL;
+    return ui_bag_work_now() != NULL;
 }
 
-static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+/* The Bag in the plain arrangement or in the theme's pieces. */
+static void draw_bag(EidosUiCtx *c, const EidosUiFrame *in, BagView v)
 {
-    BagView v;
-    void *work = bag_work();
+    void *work = v.work;
     int cw = c->canvas->w, ch = c->canvas->h;
     int hints_y, mx, my, mw, mh, pad = 8, hdr = 22;
     int tabs_x, tabs_w, list_x, list_w, det_x, det_w, body_y, body_h;
@@ -804,19 +909,6 @@ static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     const UiThemeOps *theme = ui_theme_active();
     int themed = theme->bag_layout != NULL, list_y;
 
-    view->mode = EIDOS_VIEW_WORLD;
-    view->zoom = 1.0f;
-    view->blur = 1;
-    view->hold_world = 1;     /* an app: the field is not running */
-    view->hide_2d = 1;
-    if (work == NULL || !bag_read(&v, work)) {
-        return;
-    }
-    if (work != g_seen_work) {
-        g_seen_work = work;
-        caches_clear();
-        g_wheel_pending = 0;
-    }
     hints_y = ch - ui_bar_h(c);
 
     /* ---- the modal ------------------------------------------------- */
@@ -870,7 +962,7 @@ static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         ui_game_key(BW_KEY_B);
     }
 
-    snprintf(title, sizeof title, "%s", pocket_name(v.pocket));
+    snprintf(title, sizeof title, "%s", bag_pocket_name(v.pocket));
     if (themed) {
         if (theme->bag_backdrop != NULL) {
             theme->bag_backdrop(c, &bl, title);
@@ -919,7 +1011,7 @@ static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         int need = 0;
 
         for (i = 0; i < POCKETS; i++) {
-            need = ui_max(need, 6 + ui_text_w(pocket_name(i), UI_FONT_LARGE) + 4 +
+            need = ui_max(need, 6 + ui_text_w(bag_pocket_name(i), UI_FONT_LARGE) + 4 +
                                   ui_text_w("99", UI_FONT_SMALL) + 8);
         }
         if (need > tabs_w && need <= tabs_w + 16 && mw >= 330) {
@@ -949,8 +1041,8 @@ static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             int ty = body_y + i * (th + 4);
             int st = eidos_ui_hit(themed ? bl.pocket[i] : ui_rect(tabs_x, ty, tabs_w, th));
             int sel = i == v.pocket;
-            int n = (int)MYITEM_SAVEDATA_CountUsedSlotsInPocket(rdp(work, W_BAG), (u32)i);
-            const char *nm = pocket_name(i);
+            int n = v.sample != NULL ? (i == v.pocket ? v.count : 0) : bag_pocket_count(work, i);
+            const char *nm = bag_pocket_name(i);
 
             if (themed) {
                 if (theme->bag_pocket != NULL) {
@@ -1054,7 +1146,7 @@ static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 int hy0 = ui_max(ry, body_y), hy1 = ui_min(ry + rowh, body_y + list_h);
                 int st = hy1 > hy0 ? eidos_ui_hit(ui_rect(list_x, hy0, rw, hy1 - hy0)) : 0;
                 int cur = i < ROWS && i == v.cursor_row, sel = cur && !dragging;
-                int reg = v.pocket == 4 && is_registrable(id);
+                int reg = v.pocket == 4 && bag_registrable(id);
                 char name[64];
 
                 if (st & EIDOS_UI_HOVER) {
@@ -1080,7 +1172,7 @@ static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                     int bx = list_x + rw - (v.pocket == 4 ? 18 : 0);
                     int bst = hy1 > hy0 ? eidos_ui_hit(ui_rect(bx, ry + (rowh - 12) / 2, 12, 12)) : 0;
 
-                    reg_badge(c, bx, ry + (rowh - 12) / 2, is_registered(&v, id), bst & EIDOS_UI_HOVER);
+                    reg_badge(c, bx, ry + (rowh - 12) / 2, bag_registered(&v, id), bst & EIDOS_UI_HOVER);
                     if (!dragging && (bst & EIDOS_UI_CLICK) && browse_input && !v.popup && i < ROWS) {
                         g_wheel_pending = 0;
                         tap_ds(REG_TAP_X, row_tap_y(i));
@@ -1142,7 +1234,7 @@ static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         if (shown != 0) {
             char name[64];
             const char *nm = ui_item_full_name((u32)shown, name, (int)sizeof name);
-            int mv = tm_move((u32)shown), ty0;
+            int mv = bag_tm_move((u32)shown), ty0;
 
             big = ui_item_icon((u16)shown);
             ix = det_x + det_w / 2;
@@ -1159,7 +1251,7 @@ static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             if (mv != 0 && WAZA_TOOL_GetParam != NULL) {
                 /* the move's type, power, accuracy and PP, as the game's
                  * bag shows them under its name */
-                int pw = (int)WAZA_TOOL_GetParam((u32)mv, 3), ac = (int)WAZA_TOOL_GetParam((u32)mv, 4);
+                int pw = (int)WAZA_TOOL_GetParam((u32)mv, 3), ac = ui_move_accuracy((u32)mv);
                 char line[48], p1[8] = "---", a1[8] = "---";
 
                 ui_type_tag(c, det_x + 8, ty0 + 18, 46, (int)WAZA_TOOL_GetParam((u32)mv, 0));
@@ -1221,7 +1313,7 @@ static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             h[n].tap_x = -1;
             h[n].tap_y = 0;
             n++;
-        } else if (v.pocket != 2 && v.pocket != 3 && v.count > 1) {
+        } else if (bag_sorts(&v)) {
             h[n].key = "START";
             h[n].what = "Sort";
             h[n].keymask = BW_KEY_START;
@@ -1264,6 +1356,59 @@ static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             ui_game_key(BW_KEY_B);
         }
     }
+}
+
+static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+{
+    BagView v;
+    void *work = ui_bag_work_now();
+
+    view->mode = EIDOS_VIEW_WORLD;
+    view->zoom = 1.0f;
+    view->blur = 1;
+    view->hold_world = 1;     /* an app: the field is not running */
+    view->hide_2d = 1;
+    if (work == NULL || !bag_read(&v, work)) {
+        return;
+    }
+    if (work != g_seen_work) {
+        g_seen_work = work;
+        caches_clear();
+        g_wheel_pending = 0;
+    }
+    if (UI_THEME_PAGE(bag)) {
+        view->sharp = 1;
+        bag_page(c, in, &v);
+        if (v.other && !v.moving) {
+            draw_game_pane(c, in, c->canvas->w, c->canvas->h - ui_bar_h(c));
+        }
+        return;
+    }
+    draw_bag(c, in, v);
+}
+
+/* The Bag of a made-up player (title/style_plain.h), its second item chosen. */
+int bag_plain(EidosUiCtx *c, const UiStyleSample *s, const StylePlainMon *mon)
+{
+    const EidosUiFrame *in = eidos_ui_frame_in();
+    BagView v;
+
+    (void)mon;
+    if (in == NULL) {
+        return -1;
+    }
+    memset(&v, 0, sizeof v);
+    v.sample = s;
+    v.pocket = s->pocket;
+    v.scroll = -1;
+    v.cursor_row = 1;
+    while (v.count < UI_SAMPLE_ITEMS && s->item[v.count].id != 0) {
+        v.count++;
+    }
+    g_last_pocket = -1;
+    draw_bag(c, in, v);
+    g_last_pocket = -1;
+    return 1;
 }
 
 static void reset_bag(void)

@@ -319,7 +319,7 @@ void bd_view(BdView *v, const G3dBackdrop *b, const BdPieces *p, int pass, unsig
     if (g_anim_frames != 0u) {
         ms = (g_anim_frames * 1000u + 59u) / 60u;       /* (rounded up, so that a step of the animations is two frames) */
     }
-    v->ms = gpu_env(GPU_ENV_ANIM_HOLD) != NULL ? 0u : ms;
+    v->ms = gpu_env(GPU_ENV_ANIM_HOLD) != NULL ? 0u : b->still_ms != 0u ? b->still_ms : ms;
     bd_matrix(b, v->r);
     for (i = 0; i < 3; i++) {
         v->fwd[i] = b->target[i] - b->eye[i];

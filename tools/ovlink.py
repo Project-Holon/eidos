@@ -104,6 +104,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import armdata          # noqa: E402  (name_address, SourceFile, exclusions)
 import overlay_table    # noqa: E402  (KNOWN_SINIT)
+import games            # noqa: E402  (the hand-kept tables of the game built)
 import closure          # noqa: E402  (listing_veneers)
 import gametree         # noqa: E402  (pair_members)
 import cartridge        # noqa: E402  (symbol_row)
@@ -363,6 +364,25 @@ def include_typedefs(path, text):
     return out
 
 
+_INC_INLINES = {}
+
+
+def include_inlines(path, text):
+    """The functions the headers `text` includes define themselves, `static
+    inline` (Black 2's sdk_gx_inline.h: GX_GetVCount).  A call of one is no
+    call of the game's function of the same name in another file."""
+    out = set()
+    for inc in _INCLUDE_RE.findall(text):
+        hp = os.path.normcase(os.path.normpath(os.path.join(os.path.dirname(path), inc)))
+        if hp not in _INC_INLINES:
+            _INC_INLINES[hp] = set()        # a cycle stops here
+            if os.path.isfile(hp):
+                sc = Scan(hp, read_text(hp))
+                _INC_INLINES[hp] = (sc.func_defs & sc.statics) | sc.header_inlines
+        out |= _INC_INLINES[hp]
+    return out
+
+
 _HEADER_SIGS = {}
 
 
@@ -397,6 +417,28 @@ def scan(path, text):
     this tool are the same."""
     return _SCANS.get(("ovlink.Scan", path, include_signature(path, text)), text,
                       lambda: Scan(path, text))
+
+
+# A host object (Link._data) ends where the next named address starts, at most
+# 0x1000 bytes on.  These are longer.
+OBJECT_SIZES = {
+    "FX_SinCosTable_": 0x4000,      # the SDK's 4096 pairs of sine and cosine
+}
+_SIZES = {}
+
+
+def object_sizes(root):
+    """OBJECT_SIZES, and the game tree's own: layout/object_sizes.tsv, `name
+    size why`, for the objects its C reads past the next name."""
+    if root not in _SIZES:
+        _SIZES[root] = dict(OBJECT_SIZES)
+        path = os.path.join(root, "layout", "object_sizes.tsv")
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as fh:
+                for line in list(fh)[1:]:
+                    c = line.rstrip("\n").split("\t")
+                    _SIZES[root][c[0]] = int(c[1], 0)
+    return _SIZES[root]
 
 
 class Scan:
@@ -445,6 +487,7 @@ class Scan:
         # Types from the headers the file includes (src/game's types.h).
         for n, t in include_typedefs(path, text).items():
             self.typedefs.setdefault(n, t)
+        self.header_inlines = include_inlines(path, text)
         self._scan(code)
         # stubs/stubs.h's BW_STUB(name, address, why) defines `name`.
         for m in re.finditer(r"\bBW_STUB\s*\(\s*([A-Za-z_]\w*)", code):
@@ -637,7 +680,8 @@ class Scan:
 
     def references(self, universe):
         """(names needed from elsewhere, implicit calls)."""
-        local = self.defined | self.statics | self.macros | set(self.typedefs) | C_RESERVED
+        local = self.defined | self.statics | self.macros | set(self.typedefs) | C_RESERVED \
+            | (self.header_inlines - set(self.symbols))
         refs = (self.declared & self.used) - local
         refs |= {n for n in self.symbols if n in self.used and n not in local}
         block = (self.block_protos & self.used) - local
@@ -800,7 +844,7 @@ def hx(v):
 # The declared hookable set: mod/declared_set.txt (docs/mod-interface.md,
 # section 1).  The overlay rows get a slot here; the arm9 rows are
 # tools/bootlink.py's.
-DECLARED_SET = os.path.join(EIDOS_ROOT, "mod", "declared_set.txt")
+DECLARED_SET = games.table("DECLARED_SET", os.path.join(EIDOS_ROOT, "mod", "declared_set.txt"))
 
 
 def read_declared_set():
@@ -1493,6 +1537,14 @@ class Aletheia:
                     out.add(last)
         return out
 
+    def data_only(self):
+        """The overlays that hold data and no code: no source names them, but
+        the game loads them all the same (Black 2's ov058 is the script
+        command table of the code in ov059)."""
+        return {oid for oid, ov in self.overlays.items()
+                if oid not in self.ov_sources
+                and armdata.load_data_objects(self.root, ov.tag)[1]}
+
     def data_object_relocs(self, oid):
         rng, objects, _ext = armdata.load_data_objects(self.root, "ov%03d" % oid)
         out = {}
@@ -1625,7 +1677,7 @@ class Link:
     def _parse_ids(self, text):
         text = (text or "").strip()
         if text.upper() == "ALL":
-            ids = sorted(self.al.ov_sources)
+            ids = sorted(set(self.al.ov_sources) | self.al.data_only())
         elif text.upper() in ("TITLE", ""):
             ids = list(TITLE_SET)
         else:
@@ -1827,6 +1879,7 @@ class Link:
                     r"\beidos_(?:settings_|sui_|opt_proc_)", text):
                 # Keep the game's own menu functions when this build has
                 # no platform settings model. Other gameplay fixes stay.
+                self.notes.append("port patch %s left out: no platform settings (--no-platform-ui)" % path)
                 continue
             m = re.search(r"^\s*\*\s*patches:\s*(\S+)\s+(.+)$", text[:4096], re.M)
             if not m:
@@ -2171,7 +2224,7 @@ class Link:
         for n in sc.called:
             if n in implicit or n in sc.declared or n in sc.block_protos:
                 continue
-            if n in sc.locals or n in sc.defined or n in sc.statics \
+            if n in sc.locals or n in sc.defined or n in sc.statics or n in sc.header_inlines \
                     or n in sc.macros or n in sc.typedefs:
                 continue
             sym = sc.symbols.get(n)
@@ -2320,8 +2373,11 @@ class Link:
                         canon = canon or n
                         if canon != n:
                             st.renames[n] = canon
-                        self.arm9_needs.setdefault(n, (addr, False))
-                        if addr is None or (addr & ~1) not in self.link_open_at:
+                        # (An alias of a function the link does define,
+                        # _ull_mul for _ll_mul, needs the name and no stub.)
+                        defined = canon in self.link_defs
+                        self.arm9_needs.setdefault(n, (addr, defined))
+                        if not defined and (addr is None or (addr & ~1) not in self.link_open_at):
                             self.arm9_stub.setdefault(canon, addr)
                         tgt = canon
                     if n in implicit:
@@ -2691,7 +2747,7 @@ class Link:
             port = self.port_object_at(a) if a >= CONST_LIMIT else None
             if n in conflicts and a >= CONST_LIMIT and port is None:
                 nxt = [b for b in bounds if b > a]
-                size = min((nxt[0] - a) if nxt else 0x100, 0x1000)
+                size = object_sizes(self.al.root).get(n) or min((nxt[0] - a) if nxt else 0x100, 0x1000)
                 e["bind"] = "OBJECT"
                 e["size"] = size
                 st.renames[n] = self.own(st, n)
@@ -3822,6 +3878,9 @@ def main(argv=None):
         print("ovlink.py: %s" % line, file=sys.stderr)
     if args.summary:
         print("\n".join(rep[:1 + len(link.ids)]))
+        for note in link.notes:         # port C that is not in this link
+            if note.startswith(("port patch ", "port reimplementation ", "obsolete port ")):
+                print("ovlink: " + note)
     return 0
 
 

@@ -99,6 +99,43 @@ A theme must answer every id it does not draw with 0. The PC changes its
 own layout when a theme has `app_frame`: the party is a tray of icon cells and
 the pane is wide.
 
+## Pages a theme draws whole
+
+A theme that needs more than its own pieces draws a whole page. It sets
+`UiThemeOps.pages` to a table of functions (`engine/ui/theme_pages.h`), one for
+each page: `hints`, `field_bar`, `field_menu`, `field_talk`, `field_list`,
+`save`, `options`, `party`, `summary`, `bag` and `shop`. A page left `NULL` is
+drawn in the arrangement above.
+
+The recipe reads the game into the page's model and keeps the keys and the
+pointer. The drawing gets the model and nothing else. It writes back where each
+thing stands (`UiSpot`), and the recipe tests the pointer against that. A spot's
+sides can lean, so a slanted button is hit where it is seen.
+
+- Texts can be long, a party has 0 to 6 Pokemon, and a value the game does not
+  show is `UI_NO_VALUE`. A drawing must hold for all of them.
+- `seen` is the number of rows the drawing shows at once, and `across` how many
+  goods of a shop stand side by side. The recipe scrolls and moves by them.
+- A page over the world sets `blur` and `sharp` in the view. It then opens and
+  closes as a modal does, and the world behind it stays as it is.
+- Fields marked `out` are the theme's answers, read by the recipe in the next
+  frame. They choose how a page works: `UiFieldBar.stays` (the top bar stands
+  through talks and scenes), `UiSummaryPage.apart` (INFO and SKILLS are two tabs),
+  `UiBagPage.seen` (rows in view), `UiBagPage.middle` (the chosen row stands still
+  and the list runs through it), `UiShopPage.across` (goods side by side),
+  `UiShopPage.room_end` and `panel` (the world moves beside the page),
+  `UiCardPage.picks_badge` (LEFT and RIGHT go through the Badges). A page that
+  leaves one at 0 works as it did before the field was there.
+- A page with much of its own has its header in `engine/ui/pages/`: `badges.h`,
+  `card.h`, `cgear.h`, `dex.h`, `habitat.h`, `medals.h`, `moves.h`, `name.h`, `note.h`,
+  `opening.h`, `pc.h`, `settings.h`, `title.h`, `townmap.h`; `say.h` is what is said on a page.
+- `engine/ui/fine.h` draws at the window's own pixels. What stands still goes into a
+  kept part (`fx_part_begin`) and is drawn again only when its key changes. A page
+  that waits for a key can draw the parts of the next choice ahead, one a frame,
+  between `fx_spare_begin` and `fx_spare_end`; a frame in which the page had a part
+  of its own to draw is left out.
+- `EIDOS_UI_PAGES=0` turns the whole pages off.
+
 ## The two Black and White themes
 
 Plasma and Harmonia share code:

@@ -3,6 +3,7 @@
  */
 
 #include "party.h"
+#include "../title/style_plain.h"
 #include "../choice_list.h"
 
 extern u32   POKEPARTY_GetCount(const void *party) BW_WEAK;
@@ -63,7 +64,6 @@ static int party_read(PartyView *v)
 extern int ov091_POKELIST_GetMoveLearnStatus(const void *work, void *mon, u8 slot) BW_WEAK;
 extern u32 ov091_POKELIST_CheckEvolution(const void *work, void *mon, u32 item) BW_WEAK;
 
-#define PA_ITEM 0x44            /* PokelistArg.itemId (u16)                  */
 
 static volatile u16 g_pl_label[6];
 static const void *volatile g_pl_label_work;
@@ -136,7 +136,7 @@ static int party_match(void)
     if (v.mode != 0 && v.mode != 1 && v.mode != 3 && v.mode != 5 && v.mode != 6 && v.mode != 7 && v.mode != 8
         && v.mode != 9 && v.mode != 10 && v.mode != 11 && v.mode != 12 && v.mode != 14
         && v.mode != 16 && v.mode != 18
-        && v.mode != 21 && v.mode != 22 && v.mode != 23 && v.mode != 25 && rds32(v.work, PL_RESTORE18) == 0) {
+        && !party_wants_egg(v.mode) && v.mode != 22 && v.mode != 23 && v.mode != 25 && rds32(v.work, PL_RESTORE18) == 0) {
         /* a mode with no screen here: named in the log once, the two screens show */
         static u32 told;
 
@@ -203,6 +203,25 @@ static u32 plate_hp(const PartyView *v, int i, void *mon)
     return pv(mon, P_HP);
 }
 
+/* A second Pokemon is being chosen: the first one, swap_src, waits for its new place. */
+int party_second_pick(int phase)
+{
+    return phase == 3;
+}
+
+/* What the game asks for then. */
+void party_second_prompt(int phase, char *out, int cap)
+{
+    (void)phase;
+    (void)msg_text(BANK_PARTY, 11, out, cap, 0);
+}
+
+/* The list asks for an Egg (the Day Care's): it cannot be left without one. */
+int party_wants_egg(int mode)
+{
+    return mode == 21;
+}
+
 /* The prompt line for the phase (the game prints it in its own window). */
 static void party_prompt(const PartyView *v, void *sel_mon, char *out, int cap)
 {
@@ -210,6 +229,10 @@ static void party_prompt(const PartyView *v, void *sel_mon, char *out, int cap)
     int idx = -1;
 
     out[0] = '\0';
+    if (party_second_pick(v->phase)) {
+        party_second_prompt(v->phase, out, cap);
+        return;
+    }
     switch (v->phase) {
     case 6: {
         const void *menu = rdp(v->work, PL_MENU);
@@ -236,10 +259,9 @@ static void party_prompt(const PartyView *v, void *sel_mon, char *out, int cap)
         }
         break;
     }
-    case 3: idx = 11; break;
     case 2:
         idx = v->mode == 5 || v->mode == 16 ? 13 : (v->mode == 9 || v->mode == 14) ? 12 : v->mode == 6 ? 14
-              : v->mode == 18 ? 16 : (v->mode == 21 ? 0xA3 : 9);
+              : v->mode == 18 ? 16 : (party_wants_egg(v->mode) ? 0xA3 : 9);
         break;
     default:
         break;
@@ -263,6 +285,13 @@ static void party_prompt(const PartyView *v, void *sel_mon, char *out, int cap)
         return;
     }
     snprintf(out, (size_t)cap, "%s", tmp);
+}
+
+void party_words(char *choose, char *nothing, char *next, int cap)
+{
+    (void)msg_text(BANK_PARTY, 9, choose, cap, 0);
+    (void)msg_text(BANK_SUMMARY, 6, nothing, cap, 0);
+    (void)msg_text(BANK_SUMMARY, 19, next, cap, 0);
 }
 
 /* For the spoken list (engine/access/menus_party.c): the prompt, and plate
@@ -355,7 +384,7 @@ static void party_mon_fill(const PartyView *v, int i, const EidosUiFrame *in, in
         m->icon = ui_mon_icon(egg ? (u16)(species == 490 ? 651 : 650) : species, egg ? 0 : (u8)pv(mon, P_FORM),
                               egg ? 2 : (int)pv(mon, P_GENDER), sel ? (int)((in->frame / 24) & 1) : 0);
         m->gender = egg ? 2 : gender_of(mon);
-        m->moving = v->phase == 3 && i == v->swap_src;
+        m->moving = party_second_pick(v->phase) && i == v->swap_src;
         if (egg) {
             return;
         }
@@ -365,7 +394,9 @@ static void party_mon_fill(const PartyView *v, int i, const EidosUiFrame *in, in
         m->status = mon_status(mon, hp);
         m->item = ui_held_kind(pv(mon, P_ITEM));
         m->shiny = mon_shiny(mon);
-        m->front = ui_mon_front(species, (u8)pv(mon, P_FORM), m->gender, m->shiny);
+        if (ui_theme_active()->party_plate != NULL) {
+            m->front = ui_mon_front(species, (u8)pv(mon, P_FORM), m->gender, m->shiny);
+        }
         m->species = species;
         m->form = (int)pv(mon, P_FORM);
         m->type1 = kit_type((int)pv(mon, P_TYPE1));
@@ -390,6 +421,34 @@ static void party_mon_fill(const PartyView *v, int i, const EidosUiFrame *in, in
     }
 }
 
+/* The same of a made-up player's. */
+static void party_mon_sample(const UiStyleSample *s, const StylePlainMon *mon, int i, const EidosUiFrame *in, int sel,
+                             UiPartyMon *m)
+{
+    const UiStyleSampleMon *p = &s->party[i];
+
+    memset(m, 0, sizeof *m);
+    m->slot = i;
+    m->status = -1;
+    m->sel = sel;
+    if (p->species == 0) {
+        return;
+    }
+    m->hp = mon[i].hp;
+    m->maxhp = mon[i].maxhp;
+    m->name = mon[i].name;
+    m->icon = ui_mon_icon(p->species, 0, p->gender, sel ? (int)((in->frame / 24) & 1) : 0);
+    m->gender = p->gender;
+    m->level = p->level;
+    if (ui_theme_active()->party_plate != NULL) {
+        m->front = ui_mon_front(p->species, 0, p->gender, 0);
+    }
+    m->species = p->species;
+    ui_species_form_types(p->species, 0, &m->type1, &m->type2);
+    m->type1 = kit_type(m->type1);
+    m->type2 = kit_type(m->type2);
+}
+
 static const char *const hints[] = { "A", "Choose", "B", "Back", ARROWS, "Move" };
 static const u32 hint_keys[] = { BW_KEY_A, BW_KEY_B, 0 };
 
@@ -402,6 +461,8 @@ typedef struct {
     int entry_y;                        /* the top of CONFIRM and CANCEL (a list to enter Pokemon from) */
     int menu_x;                         /* the menu's box */
     PartyView v;                        /* the game's list, as read */
+    const UiStyleSample *sample;        /* a made-up player's in its place (party_plain), or NULL */
+    const StylePlainMon *sample_mon;    /* ... their names and HP */
     UiPartyLayout pl;                   /* the places */
     const UiThemeOps *theme;
     int mx;                             /* the window */
@@ -473,6 +534,52 @@ static int menu_takes(const PartyFrame *pf)
     return pf->v.phase == 9 || pf->v.stage == 1;
 }
 
+/* The game's cursor goes to a place. */
+static void party_select(PartyFrame *pf, int to)
+{
+    const s32 slot = to, key_mode = 0;
+
+    memcpy((u8 *)pf->v.work + PL_SELECTED, &slot, sizeof slot);
+    memcpy((u8 *)pf->v.work + PL_TOUCHMODE, &key_mode, sizeof key_mode);
+    pf->v.selected = to;
+    pf->v.touch_mode = 0;
+}
+
+/* A page with its places in one line: `ahead` and `back` go through them in
+ * order, `down` goes to the buttons.  The game's own cursor moves in two
+ * columns, so from a place its keys are not used; on a button they are. */
+static void party_line_keys(PartyFrame *pf, u32 back, u32 ahead, u32 down)
+{
+    const u32 all = BW_KEY_UP | BW_KEY_DOWN | BW_KEY_LEFT | BW_KEY_RIGHT;
+    const u32 k = eidos_ui_keys_pressed();
+    const int at = pf->v.selected;
+    int last = 5, to;
+
+    if (at < 0 || at > 5) {
+        return;
+    }
+    eidos_ui_take_keys(all);
+    while (last > 0 && plate_mon(&pf->v, last) == NULL) {
+        last--;
+    }
+    to = (k & ahead) ? at + 1 : (k & back) ? at - 1 : at;
+    if (to != at && to >= 0 && to <= last) {
+        party_select(pf, to);
+        eidos_ui_sound(0x548);
+    } else if ((k & down) || to > last) {
+        /* The game's own DOWN (POKELIST_ReadCursorKeys) goes two places on and has buttons after the last place in
+         * two cases only: one while an item is given out (mode 1), two while who takes part is chosen (22 and 23). */
+        const int mode = pf->v.mode, from = mode == 1 ? last : last & ~1;
+
+        if (mode == 1 || mode == 22 || mode == 23) {
+            if (at != from) {
+                party_select(pf, from);
+            }
+            eidos_ui_press(BW_KEY_DOWN, 2);
+        }
+    }
+}
+
 /* The arrows where the style's places are not the game's. */
 static void party_keys(PartyFrame *pf)
 {
@@ -492,13 +599,7 @@ static void party_keys(PartyFrame *pf)
             int to = pf->v.selected + d;
 
             if (to >= 0 && to <= 5 && plate_mon(&pf->v, to) != NULL) {
-                s32 slot = to;
-                s32 key_mode = 0;
-
-                memcpy((u8 *)pf->v.work + PL_SELECTED, &slot, sizeof slot);
-                memcpy((u8 *)pf->v.work + PL_TOUCHMODE, &key_mode, sizeof key_mode);
-                pf->v.selected = to;
-                pf->v.touch_mode = 0;
+                party_select(pf, to);
                 eidos_ui_sound(0x548);
             }
         } else if (d != 0) {
@@ -539,6 +640,43 @@ static void party_keys(PartyFrame *pf)
     }
 }
 
+static int frame_mon_there(const PartyFrame *pf, int i)
+{
+    return pf->sample != NULL ? pf->sample->party[i].species != 0 : plate_mon(&pf->v, i) != NULL;
+}
+
+static void frame_mon_fill(const PartyFrame *pf, int i, int sel, UiPartyMon *m, char *nick, int nick_n, char *note, int note_n)
+{
+    if (pf->sample != NULL) {
+        party_mon_sample(pf->sample, pf->sample_mon, i, pf->in, sel, m);
+    } else {
+        party_mon_fill(&pf->v, i, pf->in, sel, pf->entry, m, nick, nick_n, note, note_n);
+    }
+}
+
+/* A Pokemon of the plain arrangement. */
+static void party_plate_plain(EidosUiCtx *c, const EidosUiRect *r, const UiPartyMon *m)
+{
+    const int x = r->x, y = r->y, w = r->w;
+
+    ui_party_row_held(m->item);         /* its mark, on the icon's feet */
+    ui_party_row(c, x, y, w, m->slot, m->name, m->gender, m->level, m->hp, m->maxhp, m->icon, m->sel);
+    if (m->status >= 0) {
+        char lv[16];
+
+        snprintf(lv, sizeof lv, "%s%d", ui_tr("Lv."), m->level);
+        ui_status_badge(c, x + w - 9 - ui_text_w(lv, UI_FONT_SMALL) - 28, y + 3, m->status);
+    }
+    if (m->moving) {
+        ui_text(c, x + w - 78, y + 3, ui_tr("MOVE"), UI_CYAN, UI_NAVY, UI_FONT_SMALL, 1);
+    }
+    if (m->note != NULL) {
+        /* the game's label in place of the HP */
+        ui_fill(c, x + 40, y + 15, w - 46, 13, m->sel ? UI_NAVY2 : UI_NAVY, 255);
+        ui_text(c, x + 40, y + 15, m->note, m->note_rgb, UI_EDGE, UI_FONT_SMALL, 1);
+    }
+}
+
 static void party_plates(PartyFrame *pf)
 {
     EidosUiCtx *c = pf->c;
@@ -546,20 +684,19 @@ static void party_plates(PartyFrame *pf)
     const UiThemeOps *theme = pf->theme;
     const int phase_pick = pf->phase_pick, menu_open = pf->menu_open;
     const void *menu = pf->menu;
-    const int entry = pf->entry;
     int i;
 
     g_party_hover = -1;
     for (i = 0; i < 6; i++) {
         int x = pf->pl.slot[i].x, y = pf->pl.slot[i].y;
-        void *mon = plate_mon(&pf->v, i);
-        int sel = 0, st;
+        const int mon = frame_mon_there(pf, i);
+        int sel = 0;
         EidosUiRect r;
         int hit = 0;
 
         pf->colw = pf->pl.slot[i].w;
         r = pf->pl.slot[i];
-        if (phase_pick && mon != NULL) {
+        if (phase_pick && mon) {
             hit = eidos_ui_hit(r);
             if (hit & EIDOS_UI_HOVER) {
                 g_party_hover = i;
@@ -578,7 +715,7 @@ static void party_plates(PartyFrame *pf)
                 pf->click_slot = i;
             }
         }
-        if (mon == NULL) {
+        if (!mon) {
             if (theme->party_plate != NULL) {
                 UiPartyMon pm;
 
@@ -590,7 +727,7 @@ static void party_plates(PartyFrame *pf)
             }
             continue;
         }
-        if (pf->v.phase == 3 && i == pf->v.swap_src) {
+        if (party_second_pick(pf->v.phase) && i == pf->v.swap_src) {
             sel = 1;
         } else if (pf->v.phase == 6 && i == pf->v.selected) {
             sel = 1;
@@ -603,7 +740,7 @@ static void party_plates(PartyFrame *pf)
             UiPartyMon pm;
             char nick[40], note[32];
 
-            party_mon_fill(&pf->v, i, in, sel, entry, &pm, nick, (int)sizeof nick, note, (int)sizeof note);
+            frame_mon_fill(pf, i, sel, &pm, nick, (int)sizeof nick, note, (int)sizeof note);
             if (pf->pl.menu_cols > 0 && menu_open && menu != NULL && i == pf->v.selected) {
                 pm.turned = (int)(in->frame - g_menu_turn_at) + 1;
             }
@@ -611,69 +748,11 @@ static void party_plates(PartyFrame *pf)
             continue;
         }
         {
-            char nick[40];
-            u32 hp = plate_hp(&pf->v, i, mon), maxhp = pv(mon, P_MAXHP);
-            u16 species = (u16)pv(mon, P_SPECIES);
-            int egg = pv(mon, P_IS_EGG) != 0;
-            const UiImage *icon = ui_mon_icon(egg ? (u16)(species == 490 ? 651 : 650) : species,
-                                              egg ? 0 : (u8)pv(mon, P_FORM), egg ? 2 : (int)pv(mon, P_GENDER),
-                                              sel ? (int)((in->frame / 24) & 1) : 0);
+            UiPartyMon pm;
+            char nick[40], note[32];
 
-            if (egg) {
-                /* the game's word for an Egg (the species bank's 650),
-                 * as its plate prints it */
-                (void)msg_text(BANK_SPECIES, 650, nick, (int)sizeof nick, 0);
-            } else {
-                mon_nick(mon, nick, (int)sizeof nick);
-            }
-            if (egg) {
-                ui_party_row(c, x, y, pf->colw, i, nick, 2, 0, 0, 0, icon, sel);
-            } else {
-                int lvw;
-                char lv[16];
-
-                ui_party_row_held(ui_held_kind(pv(mon, P_ITEM)));  /* its mark, on the icon's feet */
-                ui_party_row(c, x, y, pf->colw, i, nick, gender_of(mon), (int)pv(mon, P_LEVEL),
-                             (int)hp, (int)maxhp, icon, sel);
-                st = mon_status(mon, hp);
-                if (st >= 0) {
-                    snprintf(lv, sizeof lv, "%s%d", ui_tr("Lv."), (int)pv(mon, P_LEVEL));
-                    lvw = ui_text_w(lv, UI_FONT_SMALL);
-                    ui_status_badge(c, x + pf->colw - 9 - lvw - 28, y + 3, st);
-                }
-            }
-            if (pf->v.phase == 3 && i == pf->v.swap_src) {
-                ui_text(c, x + pf->colw - 78, y + 3, ui_tr("MOVE"), UI_CYAN, UI_NAVY, UI_FONT_SMALL, 1);
-            }
-            {
-                /* the teach and evolution lists: the game's label in place
-                 * of the HP (ABLE in blue, NOT ABLE in pink, LEARNED in grey) */
-                u16 lm = egg ? 0 : party_label(&pf->v, i, in->frame);
-                char lt[32];
-
-                if (lm != 0) {
-                    (void)msg_text(BANK_PARTY, lm, lt, (int)sizeof lt, 0);
-                    ui_fill(c, x + 40, y + 15, pf->colw - 46, 13, sel ? UI_NAVY2 : UI_NAVY, 255);
-                    ui_text(c, x + 40, y + 15, lt,
-                            lm == 0x89 || lm == 0x8C ? UI_SKY : (lm == 0x8B ? UI_GREY : UI_PINK),
-                            UI_EDGE, UI_FONT_SMALL, 1);
-                }
-            }
-            if (entry && !egg) {
-                /* the game's label in place of the HP: the entry order,
-                 * NOT ENTERED or BANNED (bank 157: 0x83 + order, 0x81, 0x82) */
-                const void *pl = rdp(pf->v.work, PL_PLATES + 4u * (u32)i);
-                int label = pl != NULL ? rds32(pl, PP_LABEL) : 8;
-                char lt[32];
-
-                if (label >= 0 && label <= 7) {
-                    (void)msg_text(BANK_PARTY, label <= 5 ? 0x83u + (u32)label : (label == 6 ? 0x81u : 0x82u),
-                                   lt, (int)sizeof lt, 0);
-                    ui_fill(c, x + 40, y + 15, pf->colw - 46, 13, sel ? UI_NAVY2 : UI_NAVY, 255);
-                    ui_text(c, x + 40, y + 15, lt, label <= 5 ? UI_SKY : (label == 6 ? UI_GREY : UI_PINK),
-                            UI_EDGE, UI_FONT_SMALL, 1);
-                }
-            }
+            frame_mon_fill(pf, i, sel, &pm, nick, (int)sizeof nick, note, (int)sizeof note);
+            party_plate_plain(c, &pf->pl.slot[i], &pm);
         }
     }
 }
@@ -683,16 +762,15 @@ static void party_detail(PartyFrame *pf)
     EidosUiCtx *c = pf->c;
     const EidosUiFrame *in = pf->in;
     const UiThemeOps *theme = pf->theme;
-    const int entry = pf->entry;
 
     if (pf->pl.detail.w > 0 && theme->party_detail != NULL) {
         int at = g_party_hover >= 0 ? g_party_hover : pf->v.selected;
 
-        if (at >= 0 && at <= 5 && plate_mon(&pf->v, at) != NULL) {
+        if (at >= 0 && at <= 5 && frame_mon_there(pf, at)) {
             UiPartyMon pm;
             char nick[40], note[32];
 
-            party_mon_fill(&pf->v, at, in, 1, entry, &pm, nick, (int)sizeof nick, note, (int)sizeof note);
+            frame_mon_fill(pf, at, 1, &pm, nick, (int)sizeof nick, note, (int)sizeof note);
             /* its cry when the choice moves to it (not as the screen opens) */
             if (g_detail_at >= 0 && g_detail_at != at && pm.species > 0 && pm.level > 0) {
                 eidos_ui_cry((u32)pm.species);
@@ -927,7 +1005,7 @@ static void party_bottom(PartyFrame *pf)
         if (eidos_ui_right_click() || party_click_outside(c, mx, my, mw, mh)) {
             back_click = 1;
         }
-        if (pf->v.mode != 21 && back_click) {
+        if (!party_wants_egg(pf->v.mode) && back_click) {
             eidos_ui_tap(236, 180, 3);
         }
         if (pf->click_slot < 0) {
@@ -993,6 +1071,407 @@ static void party_bottom(PartyFrame *pf)
     }
 }
 
+/* ---- the list as a theme's page (theme_pages.h's party) ---- */
+
+static u16 move_word(u32 mv, char *name, int name_n, char *text, int text_n)
+{
+    const char *modern;
+
+    (void)msg_text(BANK_MOVE, mv, name, name_n, 0);
+    modern = ui_move_name_modern((int)mv, name);
+    if (modern != NULL) {
+        snprintf(name, (size_t)name_n, "%s", modern);
+    }
+    text[0] = '\0';
+    (void)msg_text(BANK_MOVE_DESC, mv, text, text_n, 0);
+    return (u16)mv;
+}
+
+/* One move as a page takes it; `mv` 0: none. */
+void party_page_move(UiPageMove *m, u32 mv, int pp, int maxpp, PartyMoveWords *w)
+{
+    const UiSpot spot = m->spot;
+    MoveInfo mi;
+
+    memset(m, 0, sizeof *m);
+    m->spot = spot;
+    m->name = m->text = "";
+    if (mv == 0) {
+        return;
+    }
+    if (w->move != mv) {
+        w->move = move_word(mv, w->name, (int)sizeof w->name, w->text, (int)sizeof w->text);
+    }
+    party_move_info(mv, &mi);
+    m->there = 1;
+    m->name = w->name;
+    m->text = w->text;
+    m->type = mi.type;
+    m->kind = kit_class(mi.klass);
+    m->pp = pp;
+    m->maxpp = maxpp;
+    m->power = mi.power > 1 ? mi.power : UI_NO_VALUE;
+    m->accuracy = mi.accuracy == 0 || mi.always ? UI_NO_VALUE : mi.accuracy;
+}
+
+static void party_page_mon(const PartyView *v, int i, const EidosUiFrame *in, int lit, int entry, UiPartyPlace *p,
+                           char *name, int name_n, char *note, int note_n)
+{
+    void *mon = plate_mon(v, i);
+    UiPartyMon pm;
+    int species, egg;
+
+    party_mon_fill(v, i, in, lit, entry, &pm, name, name_n, note, note_n);
+    p->there = mon != NULL;
+    p->moving = party_second_pick(v->phase) && i == v->swap_src;
+    p->note = UI_NOTE_NONE;
+    p->note_text = "";
+    p->mon.name = mon != NULL ? name : "";
+    if (mon == NULL) {
+        return;
+    }
+    species = (int)pv(mon, P_SPECIES);
+    egg = pv(mon, P_IS_EGG) != 0;
+    p->mon.species = species;
+    p->mon.form = (int)pv(mon, P_FORM);
+    p->mon.gender = pm.gender;
+    p->mon.shiny = pm.shiny;
+    p->mon.egg = egg;
+    p->mon.level = pm.level;
+    p->mon.hp = pm.hp;
+    p->mon.maxhp = pm.maxhp;
+    p->mon.status = pm.status < 0 ? UI_NO_VALUE : pm.status;
+    p->mon.held = pm.item;
+    {
+        const u16 pic = egg ? (u16)(species == 490 ? 651 : 650) : (u16)species;
+        const u8 form = egg ? 0 : (u8)p->mon.form;
+        const int g = egg ? 2 : (int)pv(mon, P_GENDER);
+
+        p->mon.icon = ui_mon_icon(pic, form, g, 0);
+        p->mon.icon2 = ui_mon_icon(pic, form, g, 1);
+    }
+    if (pm.note != NULL) {
+        const u16 lm = party_label(v, i, in->frame);
+        const void *pl = rdp(v->work, PL_PLATES + 4u * (u32)i);
+        const int order = entry && pl != NULL ? rds32(pl, PP_LABEL) : 8;
+
+        p->note_text = pm.note;
+        p->note = order <= 5 ? UI_NOTE_ORDER : order == 6 ? UI_NOTE_OUT : order == 7 ? UI_NOTE_BANNED
+                  : lm == 0x89 || lm == 0x8C ? UI_NOTE_ABLE : lm == 0x8B ? UI_NOTE_LEARNED : UI_NOTE_UNABLE;
+    }
+}
+
+static void party_page_stats(const PartyView *v, void *mon, UiPartyPage *m, char (*name)[32])
+{
+    const u16 *ids = (const u16 *)bw_ds_try_ptr(PLIST_STAT_IDS);
+    int i;
+
+    m->stats = 0;
+    if (v->phase != 13 || v->stage < 1 || v->stage > 5 || mon == NULL || ids == NULL || rdp(v->work, PL_LVWINDOW) == NULL) {
+        return;
+    }
+    m->stats = v->stage >= 3 ? 2 : 1;
+    for (i = 0; i < UI_PARTY_STATS; i++) {
+        const u32 now = pv(mon, ids[i]);
+
+        (void)msg_text(BANK_PARTY, 0x95 + (u32)i, name[i], (int)sizeof name[i], 0);
+        m->stat[i].name = name[i];
+        m->stat[i].value = (int)(m->stats == 2 ? now : now - rd16(v->work, PL_LVSTATS + 2u * (u32)i));
+    }
+}
+
+static void party_page(PartyFrame *pf)
+{
+    static UiPartyPage m;
+    static const void *work;
+    static u32 seen, opened, cur_at, act_at;
+    static char name[6][40], note[6][32], prompt[256], label[UI_ANSWERS_MAX][48], held[48], next_l[32], next[12], clock[8], stat[UI_PARTY_STATS][32],
+        item_name[64], b_ok[32], b_no[32];
+    static PartyMoveWords words[4], item_words;
+    static int act_n;
+    const EidosUiFrame *in = pf->in;
+    const PartyView *v = &pf->v;
+    const int pick = pf->phase_pick;
+    const void *tm = pf->menu != NULL ? rdp(pf->menu, PM_TASKMENU) : NULL;
+    const int yesno = v->phase == 9;
+    int i, cur, hint, over = -1;
+    void *mon;
+
+    if (work != v->work || in->frame - seen > 2u) {
+        memset(&m, 0, sizeof m);
+        work = v->work;
+        opened = cur_at = in->frame;
+        m.cur = -1;
+        g_detail_at = -1;
+        act_n = 0;
+    }
+    seen = in->frame;
+    ui_page_in(pf->c, in, &m.in);
+    m.in.age = in->frame - opened;
+    m.in.closing = UI_NEVER;
+    ui_page_top(&m.top, pf->entry ? ui_tr("ENTRY") : ui_tr("POK\xC3\x89MON"), pf->right, clock, (int)sizeof clock);
+
+    /* the pointer on the last frame's places: the game's cursor follows it */
+    for (i = 0; pick && i < 6; i++) {
+        if (m.place[i].there && plate_mon(v, i) != NULL && (ui_spot_hit(&m.place[i].mon.spot) & EIDOS_UI_HOVER)) {
+            const s32 slot = i, key_mode = 0;
+
+            over = i;
+            if (i != v->selected || v->touch_mode != 0) {
+                memcpy((u8 *)(uintptr_t)v->work + PL_SELECTED, &slot, sizeof slot);
+                memcpy((u8 *)(uintptr_t)v->work + PL_TOUCHMODE, &key_mode, sizeof key_mode);
+                pf->v.selected = i;
+            }
+        }
+    }
+    g_party_hover = over;
+    if (pick && m.column == UI_PARTY_DOWN) {
+        party_line_keys(pf, BW_KEY_UP, BW_KEY_DOWN, 0);
+    } else if (pick && m.column == UI_PARTY_ACROSS) {
+        party_line_keys(pf, BW_KEY_LEFT, BW_KEY_RIGHT, BW_KEY_DOWN);
+    }
+    party_keys(pf);
+    cur = v->selected >= 0 && v->selected <= 5 ? v->selected : -1;
+    if (cur != m.cur) {
+        cur_at = in->frame;
+    }
+    m.cur = cur;
+    m.cur_age = in->frame - cur_at;
+    m.from = party_second_pick(v->phase) ? v->swap_src : -1;
+    for (i = 0; i < 6; i++) {
+        party_page_mon(v, i, in, i == cur, pf->entry, &m.place[i], name[i], (int)sizeof name[i], note[i], (int)sizeof note[i]);
+        m.place[i].mon.hover = i == over;
+    }
+
+    /* the side: the chosen Pokemon */
+    if (cur >= 0 && m.place[cur].there) {
+        m.detail = cur;
+    } else if (m.detail < 0 || !m.place[m.detail].there) {
+        m.detail = m.place[0].there ? 0 : -1;
+    }
+    m.front = NULL;
+    m.type1 = m.type2 = UI_NO_VALUE;
+    (void)msg_text(BANK_SUMMARY, 6, held, (int)sizeof held, 0);
+    (void)msg_text(BANK_SUMMARY, 19, next_l, (int)sizeof next_l, 0);
+    m.held = held;
+    m.held_icon = NULL;
+    m.next_label = next_l;
+    m.next = "";
+    m.exp_now = m.exp_all = 0;
+    mon = m.detail >= 0 ? plate_mon(v, m.detail) : NULL;
+    if (mon != NULL && !m.place[m.detail].mon.egg) {
+        const UiPageMon *pm = &m.place[m.detail].mon;
+        const u32 item = pv(mon, P_ITEM);
+
+        if (g_detail_at >= 0 && g_detail_at != m.detail && pm->level > 0) {
+            eidos_ui_cry((u32)pm->species);
+        }
+        m.front = ui_mon_front_form_anim((u16)pm->species, (u8)pm->form, pm->gender, pm->shiny, m.cur_age, &m.front_ox, &m.front_oy);
+        if (item != 0) {
+            m.held = ui_item_full_name(item, held, (int)sizeof held);
+            m.held_icon = ui_item_icon((u16)item);
+        }
+        snprintf(next, sizeof next, "%u", (unsigned)party_exp_bar(mon, &m.exp_now, &m.exp_all));
+        m.next = next;
+        m.type1 = kit_type((int)pv(mon, P_TYPE1));
+        m.type2 = pv(mon, P_TYPE2) != pv(mon, P_TYPE1) ? kit_type((int)pv(mon, P_TYPE2)) : UI_NO_VALUE;
+    }
+    g_detail_at = m.detail;
+    for (i = 0; i < 4; i++) {
+        const int there = mon != NULL && !m.place[m.detail].mon.egg;
+
+        party_page_move(&m.move[i], there ? pv(mon, P_MOVE1 + (u32)i) : 0, there ? (int)pv(mon, P_PP1 + (u32)i) : 0,
+                        there ? (int)pv(mon, P_MAXPP1 + (u32)i) : 0, &words[i]);
+    }
+
+    /* what is used, given or taught */
+    {
+        const u32 item = v->mode == 5 || v->mode == 6 || v->mode == 9 || v->mode == 14 || v->mode == 16 ? rd16(v->arg, PA_ITEM) : 0;
+        const u32 mv = v->mode == 6 ? rd16(v->arg, PA_MOVE) : 0;
+
+        m.item.id = (int)item;
+        m.item.name = m.item.text = "";
+        m.item.icon = NULL;
+        m.item.count = UI_NO_VALUE;
+        if (item != 0) {
+            m.item.name = ui_item_full_name(item, item_name, (int)sizeof item_name);
+            m.item.icon = ui_item_icon((u16)item);
+            m.item.text = ui_item_desc(item);
+        }
+        party_page_move(&m.item.move, mv, party_move_pp(mv), party_move_pp(mv), &item_words);
+    }
+
+    /* entering a battle */
+    m.n_order = m.order_max = 0;
+    if (pf->entry) {
+        const void *reg = rdp(v->arg, PA_REGULATION);
+
+        m.order_max = reg != NULL ? (int)rd8(reg, 3) : 6;
+        for (i = 0; i < 6; i++) {
+            const void *pl = rdp(v->work, PL_PLATES + 4u * (u32)i);
+            const int at = pl != NULL ? rds32(pl, PP_LABEL) : 8;
+
+            if (m.place[i].there && at >= 0 && at <= 5) {
+                m.order[at] = i;
+                m.n_order = at + 1 > m.n_order ? at + 1 : m.n_order;
+            }
+        }
+    }
+    {
+        const int ask = pf->entry && v->phase == 2;
+
+        (void)msg_text(BANK_PARTY, 0, b_ok, (int)sizeof b_ok, 0);
+        (void)msg_text(BANK_PARTY, 1, b_no, (int)sizeof b_no, 0);
+        m.confirm.label = b_ok;
+        m.cancel.label = b_no;
+        m.leave.label = ui_tr("EXIT");
+        m.confirm.lit = (ui_spot_hit(&m.confirm.spot) & EIDOS_UI_HOVER) != 0 || v->selected == 6;
+        m.cancel.lit = (ui_spot_hit(&m.cancel.spot) & EIDOS_UI_HOVER) != 0 || v->selected == 7;
+        m.leave.lit = (ui_spot_hit(&m.leave.spot) & EIDOS_UI_HOVER) != 0;
+        m.confirm.shown = ask;
+        m.cancel.shown = ask && v->mode != 1;       /* (a link battle has CONFIRM alone) */
+        m.leave.shown = !ask && v->switch_enabled && v->phase == 2;
+    }
+
+    /* the words at the foot */
+    party_prompt(v, pf->sel_mon, prompt, (int)sizeof prompt);
+    m.said.text = NULL;
+    if (v->phase == 7 || v->phase == 9 || v->phase == 10 || v->phase == 11) {
+        int lines = 0;
+
+        m.said.text = party_message_picture(0xFFFFFFFFu, &lines);
+        m.said.lines = lines;
+        m.said.kind = UI_SAID_SYSTEM;
+        m.said.more = pf->msg_open;
+        m.said.who_x = m.said.who_y = UI_NO_VALUE;
+        prompt[0] = '\0';
+    }
+    m.prompt = prompt;
+
+    /* the menu */
+    m.act.n = m.act.total = pf->menu != NULL ? pf->menu_n : 0;
+    m.act.first = 0;
+    m.act.longest = "";
+    if (m.act.n != act_n) {
+        act_n = m.act.n;
+        act_at = in->frame;
+    }
+    for (i = 0; i < m.act.n; i++) {
+        const int id = (int)rd16(pf->menu, PM_IDS + 2u * (u32)i);
+
+        (void)strbuf_text(rdp((const u8 *)pf->menu + PM_ENTRIES + 12u * (u32)i, 0), label[i], (int)sizeof label[i], 0);
+        m.act.label[i] = label[i];
+        m.act.icon[i] = NULL;
+        if (ui_text_w(label[i], UI_FONT_LARGE) > ui_text_w(m.act.longest, UI_FONT_LARGE)) {
+            m.act.longest = label[i];
+        }
+        m.act_kind[i] = id == 6 ? UI_ACT_BACK : id >= 16 && id <= 19 && v->mode != 5 ? UI_ACT_FIELD_MOVE : UI_ACT_PLAIN;
+        if (tm != NULL && menu_takes(pf) && (ui_spot_hit(&m.act.spot[i]) & EIDOS_UI_HOVER)) {
+            *((u8 *)(uintptr_t)tm + 0) = (u8)i;         /* the game's cursor follows the pointer */
+        }
+    }
+    i = m.act.n > 0 && tm != NULL && APP_TASKMENU_GetCursorPos != NULL ? (int)APP_TASKMENU_GetCursorPos(tm) : -1;
+    if (i != m.act.cur) {
+        act_at = in->frame;
+    }
+    m.act.cur = i;
+    m.act.cur_age = in->frame - act_at;
+    m.act.press_age = UI_NEVER;
+    party_page_stats(v, pf->sel_mon, &m, stat);
+
+    {
+        static const char *const keys[3] = { "A", "B", "Arrows" };
+        const char *go = v->phase == 3 ? "Switch" : v->mode == 6 ? "Teach" : v->mode == 9 || v->mode == 14 ? "Give"
+                         : v->mode == 5 || v->mode == 16 ? "Use" : "Choose";
+        const int across = m.column == UI_PARTY_ACROSS && pf->menu == NULL;
+        const int speaks = pf->msg_open || m.stats != 0;
+
+        for (i = 0; i < 3; i++) {
+            m.hints.hint[i].key = i == 2 && across ? "Left Right"
+                                  : i == 2 && (pf->menu != NULL || m.column == UI_PARTY_DOWN) ? ui_page_list_arrows() : keys[i];
+        }
+        m.hints.hint[0].what = ui_tr(speaks ? "Next" : pf->menu != NULL ? "Choose" : go);
+        m.hints.hint[1].what = ui_tr("Back");
+        m.hints.hint[2].what = ui_tr("Move");
+        m.hints.n = speaks ? 1 : pick || pf->menu != NULL ? 3 : 0;
+        m.hints.right = "";
+    }
+    ui_theme_pages()->party(pf->c, &m);
+    hint = ui_page_hints_input(&m.hints);
+
+    /* what was clicked */
+    if (m.stats != 0 || pf->msg_open) {
+        const EidosUiRect whole = { 0, 0, m.in.w, m.in.h };
+
+        if (hint < 0 && ((eidos_ui_hit(whole) & EIDOS_UI_CLICK) || (pf->msg_open && eidos_ui_right_click()))) {
+            eidos_ui_press(BW_KEY_A, 3);
+        }
+        return;
+    }
+    if (pf->menu != NULL && tm != NULL && menu_takes(pf)) {
+        int cancel = m.act.n - 1, on = -1;
+
+        for (i = 0; i < m.act.n; i++) {
+            if (m.act_kind[i] == UI_ACT_BACK) cancel = i;
+            if (ui_spot_hit(&m.act.spot[i]) & EIDOS_UI_CLICK) on = i;
+        }
+        if (on < 0 && (eidos_ui_right_click() || (!yesno && ui_page_beside(&m.in, &m.panel, &m.hints)))) {
+            on = cancel;
+        }
+        if (on >= 0) {
+            ui_taskmenu_tap((void *)(uintptr_t)tm, on);
+        }
+        return;
+    }
+    if (!pick) {
+        return;
+    }
+    for (i = 0; i < 6; i++) {
+        if (m.place[i].there && (ui_spot_hit(&m.place[i].mon.spot) & EIDOS_UI_CLICK)) {
+            pf->click_slot = i;
+        }
+    }
+    if (pf->click_slot < 0 && eidos_ui_scene_age() >= 20) {
+        int want;
+
+        if (eidos_ui_take_intent(EIDOS_UI_INTENT_PARTY_PICK, &want) && want >= 0 && want < 6) {
+            pf->click_slot = want;          /* the X menu's party: this one */
+        }
+    }
+    if (pf->click_slot >= 0) {
+        eidos_ui_tap(k_plate_tap[pf->click_slot][0], k_plate_tap[pf->click_slot][1], 3);
+    } else if (m.confirm.shown && (ui_spot_hit(&m.confirm.spot) & EIDOS_UI_CLICK)) {
+        eidos_ui_tap(m.cancel.shown ? 136 : 216, 180, 3);
+    } else if (m.cancel.shown && (ui_spot_hit(&m.cancel.spot) & EIDOS_UI_CLICK)) {
+        eidos_ui_tap(216, 180, 3);
+    } else if (m.leave.shown && (ui_spot_hit(&m.leave.spot) & EIDOS_UI_CLICK)) {
+        eidos_ui_tap(212, 180, 3);
+    } else if (!party_wants_egg(v->mode) && (eidos_ui_right_click() || ui_page_beside(&m.in, &m.panel, &m.hints))) {
+        eidos_ui_tap(236, 180, 3);
+    }
+}
+
+static void party_draw(PartyFrame *pf)
+{
+    const char *title = ui_tr("POK\xC3\x89MON"), *sub = pf->entry ? ui_tr("ENTRY") : ui_tr("PARTY");
+
+    party_places(pf);
+    if (pf->pl.header) {
+        draw_modal(pf->c, pf->mx, pf->my, pf->mw, pf->mh);
+        ui_header(pf->c, pf->mx + 4, pf->my + 4, pf->mw - 8, title, sub, pf->right, UI_SKY);
+    }
+    if (pf->theme->party_backdrop != NULL) {
+        pf->theme->party_backdrop(pf->c, &pf->pl, title, sub, pf->right);
+    }
+    party_keys(pf);
+    party_plates(pf);
+    party_detail(pf);
+    party_message_place(pf);
+    party_message(pf);
+    party_menu(pf);
+    party_bottom(pf);
+}
+
 static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     PartyFrame pf;
@@ -1014,7 +1493,7 @@ static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
     party_modal_rect(pf.c, &pf.mx, &pf.my, &pf.mw, &pf.mh);
 
-    pf.phase_pick = pf.v.phase == 2 || pf.v.phase == 3;
+    pf.phase_pick = pf.v.phase == 2 || party_second_pick(pf.v.phase);
     /* phase 9: a menu opened with a callback (POKELIST_OpenMenuWithCallback:
      * the question after a Rare Candy, "forget a move?"), under its message */
     pf.menu_open = pf.v.phase == 6 || pf.v.phase == 9;
@@ -1038,25 +1517,52 @@ static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     } else {
         snprintf(pf.right, sizeof pf.right, "%d/6", pf.v.count);
     }
-    party_places(&pf);
-    if (pf.pl.header) {
-        draw_modal(pf.c, pf.mx, pf.my, pf.mw, pf.mh);
-        ui_header(pf.c, pf.mx + 4, pf.my + 4, pf.mw - 8, ui_tr("POK\xC3\x89MON"), pf.entry ? ui_tr("ENTRY") : ui_tr("PARTY"), pf.right, UI_SKY);
+    if (UI_THEME_PAGE(party)) {
+        view->sharp = 1;
+        party_page(&pf);
+        return;
     }
-    if (pf.theme->party_backdrop != NULL) {
-        pf.theme->party_backdrop(pf.c, &pf.pl, ui_tr("POK\xC3\x89MON"), pf.entry ? ui_tr("ENTRY") : ui_tr("PARTY"), pf.right);
-    }
-    party_keys(&pf);
-    party_plates(&pf);
-    party_detail(&pf);
-    party_message_place(&pf);
-    party_message(&pf);
-    party_menu(&pf);
-    party_bottom(&pf);
+    party_draw(&pf);
     if (pf.msg_open && eidos_ui_right_click()) {
         eidos_ui_press(BW_KEY_A, 3);
     }
     draw_hints(pf.c, hints, hint_keys, 3);
+}
+
+/* The list of a made-up player (engine/ui/title/style_plain.h), the first
+ * Pokemon chosen, as it opens from the X menu. */
+int party_plain(EidosUiCtx *c, const UiStyleSample *s, const StylePlainMon *mon)
+{
+    const int hover = g_party_hover, detail = g_detail_at, open = g_menu_was_open;
+    PartyFrame pf;
+    int i;
+
+    memset(&pf, 0, sizeof pf);
+    pf.c = c;
+    pf.in = eidos_ui_frame_in();
+    pf.theme = ui_theme_active();
+    pf.click_slot = -1;
+    pf.sample = s;
+    pf.sample_mon = mon;
+    pf.v.phase = 2;
+    pf.v.swap_src = -1;
+    pf.v.switch_enabled = 1;
+    pf.phase_pick = 1;
+    for (i = 0; i < 6; i++) {
+        pf.v.count += s->party[i].species != 0;
+    }
+    if (pf.in == NULL) {
+        return -1;
+    }
+    party_modal_rect(c, &pf.mx, &pf.my, &pf.mw, &pf.mh);
+    snprintf(pf.right, sizeof pf.right, "%d/6", pf.v.count);
+    g_detail_at = -1;                   /* (no cry) */
+    party_draw(&pf);
+    draw_hints(c, hints, hint_keys, 3);
+    g_party_hover = hover;
+    g_detail_at = detail;
+    g_menu_was_open = open;
+    return 1;
 }
 
 static void party_reset(void)
@@ -1068,6 +1574,3 @@ static void party_reset(void)
 const EidosUiRecipe party_recipe_list = {
     "party list", party_match, party_run, party_reset, 0
 };
-#define SP_CONFIG      0x08
-/* PStaSkillWork */
-#define SK_ISMOVEHELD  0x14

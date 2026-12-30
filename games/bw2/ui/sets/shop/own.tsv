@@ -1,0 +1,3 @@
+# Functions this game has its own of: file, function, reason.
+engine/ui/recipe_shop.c	shop_state	two more states, of the move tutors: shop.c
+engine/ui/recipe_shop.c	shop_trade	listKind and currency, the move tutors take shards: shop.c

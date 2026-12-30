@@ -4,6 +4,8 @@
 
 #include "spoken.h"
 #include "menus.h"
+#include "../theme_pages.h"
+#include "link_trade.h"
 
 extern u8     UI_GetInputMode(void) MN_WEAK;
 extern const u16 *MYSTATUS_GetName(const void *status) MN_WEAK;
@@ -49,28 +51,6 @@ extern u32 POKE_TOOL_IsBoxShiny(void *boxMon) MN_WEAK;
  * (s16), cursorIndex 0x10A0, records[] 0x11FC (per slot: u16 species,
  * u8 form, u8 sex; the party first, then 30 per box).
  */
-#define UT_STEP        0x5ECu
-#define UT_MONBUF      0x5DCu
-#define UT_PARTY_BOX   0x630u
-#define UT_ORIGIN      0x63Cu
-#define UT_TASKMENU    0x64Cu
-#define UT_MSGWIN      0x71Cu
-#define UT_BOXES       0x828u
-#define UT_PEER        0x834u
-#define UT_PARTY       0x838u
-#define UT_CUR_SLOT    0xF74u
-#define UT_CUR_ROW     0xF78u
-#define UT_SEL_SLOT    0xF94u
-#define UT_SEL_BOX     0xF98u
-#define UT_OFFER_SLOT  0xFA4u
-#define UT_OFFER_BOX   0xFBCu
-#define UT_OFFER_MON   0xFD8u
-#define UT_SCROLL      0x107Cu
-#define UT_CUR_INDEX   0x10A0u
-#define UT_RECORDS     0x11FCu
-
-enum { UT_SCENE, UT_BROWSE, UT_SUMMARY, UT_CHOOSE };
-
 /* The game's steps and the screen each one shows; a step not listed is
  * the trade's own scene (the 3D demo, the questions after it). */
 #define UT_STEPS(X) \
@@ -100,6 +80,12 @@ enum { UT_SCENE, UT_BROWSE, UT_SUMMARY, UT_CHOOSE };
     X(NEGO_StepSendFinalReady, UT_BROWSE) X(NEGO_StepSendFinalAgree, UT_BROWSE) \
     X(NEGO_StepResolveFinalAgree, UT_BROWSE) X(NEGO_StepSendReady, UT_BROWSE) \
     X(NEGO_StepWaitReadySync, UT_BROWSE) \
+    X(PROC_StepSlideInSubScreen, UT_BROWSE) X(PROC_StepShowSummaryMessage, UT_BROWSE) \
+    X(PROC_StepOpenSummaryMenu, UT_BROWSE) X(PROC_StepSummaryMenuChoice, UT_BROWSE) \
+    X(PROC_StepSendStartRound, UT_KEEP) X(PROC_StepSendContinue, UT_KEEP) \
+    X(PROC_StepStartSync20, UT_KEEP) X(PROC_StepWaitSync20, UT_KEEP) \
+    X(PROC_StepIntro, UT_KEEP) X(PROC_StepShowWaitMessageA, UT_KEEP) \
+    X(PROC_StepWaitMessageThenClear, UT_KEEP) X(PROC_StepClearOffersNewRound, UT_KEEP) \
     X(PROC_StepOpenPeerSummary, UT_SUMMARY) X(PROC_StepPeerSummaryMenu, UT_SUMMARY) \
     X(PROC_ShowPeerSummary, UT_SUMMARY) \
     X(NEGO_StepWipeToBrowse, UT_CHOOSE) X(NEGO_StepWaitWipeToBrowse, UT_CHOOSE) \
@@ -145,20 +131,41 @@ static const u8 *ut_work(void)
 
 static int ut_phase(const u8 *w)
 {
+    static int last = UT_SCENE;
     uintptr_t fn = (uintptr_t)rd32(w, UT_STEP);
     u32 i;
 
     for (i = 0; i < sizeof ut_phases; i++) {
         if (ut_fns[i] != NULL && (uintptr_t)ut_fns[i] == fn) {
-            return ut_phases[i];
+            last = ut_phases[i] == UT_KEEP ? last : ut_phases[i];
+            return last;
         }
     }
+    last = UT_SCENE;
     return UT_SCENE;
 }
 
 static int ut_step_is(const u8 *w, void (*fn)(void *))
 {
     return fn != NULL && (uintptr_t)rd32(w, UT_STEP) == (uintptr_t)fn;
+}
+
+int ut_at(const u8 *w)
+{
+    static void (*const deal[])(void *) = {
+        ov119_POKETRADE_NEGO_StepOpenConfirmMenu, ov119_POKETRADE_NEGO_StepConfirmMenuChoice, ov119_POKETRADE_NEGO_StepSendReply,
+        ov119_POKETRADE_NEGO_StepWaitReplySync, ov119_POKETRADE_NEGO_StepSendCancelReply, ov119_POKETRADE_NEGO_StepWaitCancelSync,
+        ov119_POKETRADE_NEGO_StepShowWaitMessageA, ov119_POKETRADE_NEGO_StepShowWaitMessageB, ov119_POKETRADE_NEGO_StepResolveReplies,
+    };
+    u32 i;
+
+    for (i = 0; i < sizeof deal / sizeof deal[0]; i++) {
+        if (ut_step_is(w, deal[i])) {
+            return UT_AT_DEAL;
+        }
+    }
+    return ut_step_is(w, ov119_POKETRADE_PROC_StepBrowseGrid) ? UT_AT_GRID
+           : ut_step_is(w, ov119_POKETRADE_NEGO_StepBrowseOffersMain) ? UT_AT_OFFERS : UT_AT_OTHER;
 }
 
 /* A Pokemon as the window shows it. */
@@ -198,7 +205,7 @@ static int ut_mon(void *mon, int party, UtMon *m)
 }
 
 /* The Pokemon in a slot of a box (box == partyBoxId: the party, a party Pokemon). */
-static void *ut_slot_ptr(const u8 *w, int box, int slot, int *party_mon)
+void *ut_slot_ptr(const u8 *w, int box, int slot, int *party_mon)
 {
     *party_mon = box == (int)rd32(w, UT_PARTY_BOX);
     if (box < 0 || slot < 0) {
@@ -232,7 +239,7 @@ static const UiImage *ut_icon(const UtMon *m, u32 frame)
 /* The box the strip shows most of (its middle): -1 the party, else the
  * box (ov119 POKETRADE_2D_GetScrollColumn: the party's two columns, then
  * 160 pixels a box). */
-static int ut_page(const u8 *w)
+int ut_page(const u8 *w)
 {
     int origin = (int)rd32(w, UT_ORIGIN), x = (s16)rd16(w, UT_SCROLL) + 128;
 
@@ -247,7 +254,7 @@ static int ut_page(const u8 *w)
 
 /* Where the game draws a slot's icon on its strip (bottom screen pixels,
  * the icon's middle; ov119 POKETRADE_2D_UpdateBoxIconPositions). */
-static int ut_slot_x(const u8 *w, int box, int slot)
+int ut_slot_x(const u8 *w, int box, int slot)
 {
     int origin = (int)rd32(w, UT_ORIGIN), x;
 
@@ -308,6 +315,14 @@ static void ut_grab_feelings(const EidosUiFrame *in)
             g_ut_feel[i].rgba = g_ut_feel_px[i];
         }
     }
+}
+
+const UiImage *ut_feeling(const EidosUiFrame *in, int i, int grab)
+{
+    if (grab && i == 0) {
+        ut_grab_feelings(in);
+    }
+    return g_ut_feel[i].rgba != NULL ? &g_ut_feel[i] : NULL;
 }
 
 /* An offer's tile: the Pokemon's icon and level, or its number. */
@@ -417,7 +432,7 @@ static void ut_card(EidosUiCtx *c, int x, int y, int w, int h, const UtMon *m, i
 }
 
 /* "PARTY" or the box's name. */
-static void ut_page_name(const u8 *w, int page, char *name, int cap)
+void ut_page_name(const u8 *w, int page, char *name, int cap)
 {
     name[0] = '\0';
     if (page < 0) {
@@ -520,10 +535,9 @@ extern void ov119_POKETRADE_PROC_StepMenuChoice(void *p) MN_WEAK;
  * them (ov119 POKETRADE_SAVE_OpenTaskMenuAt), so its labels are read from
  * its bank (a/0/0/2 member 159; 157 on a Japanese cartridge, not read
  * here) by the entries the step opened. */
-static void ut_menu(EidosUiCtx *c, const u8 *w, void *tm, int right, int bottom)
+void ut_menu_words(const u8 *w, void *tm, const char *labels[3])
 {
     int ids[3] = { 24, 25, -1 }, i, n = ui_taskmenu_count(tm);
-    const char *labels[3];
 
     if (n == 3) {
         ids[0] = 4; ids[1] = 3; ids[2] = 5;             /* TRADE, SUMMARY, CANCEL */
@@ -539,6 +553,13 @@ static void ut_menu(EidosUiCtx *c, const u8 *w, void *tm, int right, int bottom)
     for (i = 0; i < 3; i++) {
         labels[i] = ids[i] >= 0 ? ui_game_text(2, 159, (u32)ids[i]) : "";
     }
+}
+
+static void ut_menu(EidosUiCtx *c, const u8 *w, void *tm, int right, int bottom)
+{
+    const char *labels[3];
+
+    ut_menu_words(w, tm, labels);
     ui_taskmenu_labels(c, tm, right, bottom, UI_CHOICE_SYSTEM, labels);
 }
 
@@ -555,6 +576,7 @@ static void ut_scene(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, c
 
     view->mode = EIDOS_VIEW_WORLD;
     view->hide_2d = 0;
+    view->own_fade = menu_trade_backdrop_dark();
     if (win != NULL && ui_bmpwin_bmp(win) != NULL && g2d_hw_hide_main_bgs != NULL && win[2] < 4) {
         g2d_hw_hide_main_bgs(1u << win[2]);
     }
@@ -660,6 +682,11 @@ static void ut_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     view->blur = 1;
     view->hold_world = 1;
     view->hide_2d = 1;
+    if (UI_THEME_PAGE(trade)) {
+        view->sharp = 1;
+        link_trade_page(c, in, (u8 *)(uintptr_t)w, phase);
+        return;
+    }
     msg = (const u8 *)rdp(w, UT_MSGWIN);
     tm = rdp(w, UT_TASKMENU);
     if (msg != NULL && win_bmp_of(msg) != NULL) {
@@ -787,6 +814,7 @@ int trade_ui_now(TradeUiNow *out)
         return 0;
     }
     out->phase = ut_phase(w);
+    out->feeling = out->phase == UT_BROWSE ? link_trade_feeling() : -1;
     out->list = rdp(w, UT_TASKMENU) != NULL;
     if (rdp(w, UT_PEER) != NULL && MYSTATUS_GetName != NULL) {
         (void)ui_utf8(MYSTATUS_GetName(rdp(w, UT_PEER)), 8, out->who, (int)sizeof out->who, 0);

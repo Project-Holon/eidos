@@ -13,7 +13,9 @@ A key is offered only where its place is sure: one place of that kind in a
 handler (counting the helpers it calls), with a literal value.  Two places
 of a kind in one handler are left out ("not adjustable"), never guessed.
 
-    python -I tools/handler_params.py <aletheia root> <extract dir> <out dir>
+    python -I tools/handler_params.py <aletheia root> <extract dir> <out dir> [<overlay>]
+
+<overlay>: the battle's in that game, 93 when left out (Black 2 and White 2: 167).
 
 It also decides, from the same handlers, which bases take a condition
 (`while=rain`) and which may stand twice on one line, so that eidos and
@@ -31,7 +33,9 @@ import struct
 import sys
 
 ALETHEIA, EXTRACT, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
-SRC = os.path.join(ALETHEIA, "src", "game", "ov093")
+OVERLAY = int(sys.argv[4]) if len(sys.argv) > 4 else 93
+REGION = "ov%03d" % OVERLAY
+SRC = os.path.join(ALETHEIA, "src", "game", REGION)
 FILES = ["hand_tokusei.c", "hand_item.c", "hand_waza.c", "hand_common.c"]
 
 KINDS = {  # registry symbol, rows, factor type, name
@@ -56,14 +60,14 @@ def overlay_base(ov):
     die("overlay %d not in y9.bin" % ov)
 
 
-BASE = overlay_base(93)
-BIN = open(os.path.join(EXTRACT, "overlays_dec", "y9_0093.bin"), "rb").read()
+BASE = overlay_base(OVERLAY)
+BIN = open(os.path.join(EXTRACT, "overlays_dec", "y9_%04d.bin" % OVERLAY), "rb").read()
 
 
 def u32_at(addr):
     off = addr - BASE
     if off < 0 or off + 4 > len(BIN):
-        die("address 0x%08X is outside overlay 93" % addr)
+        die("address 0x%08X is outside overlay %d" % (addr, OVERLAY))
     return struct.unpack_from("<I", BIN, off)[0]
 
 
@@ -72,13 +76,13 @@ def u32_at(addr):
 FUNC_AT = {}
 for line in open(os.path.join(ALETHEIA, "layout", "function_addrs.tsv"), encoding="utf-8"):
     f = line.rstrip("\n").split("\t")
-    if len(f) >= 3 and f[1].startswith("0x") and f[0] == "ov093":
+    if len(f) >= 3 and f[1].startswith("0x") and f[0] == REGION:
         FUNC_AT[int(f[1], 16) & ~1] = f[2]
 
 SOURCE = {}
 MATCHED = os.path.join(ALETHEIA, "src", "matched", "ov")
-for folder, keep in ((SRC, lambda n: n.endswith(".c")), (MATCHED, lambda n: n.startswith("ov093_") and n.endswith(".c"))):
-    for name in sorted(os.listdir(folder)):
+for folder, keep in ((SRC, lambda n: n.endswith(".c")), (MATCHED, lambda n: n.startswith(REGION + "_") and n.endswith(".c"))):
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else ():
         if keep(name):
             SOURCE[os.path.join(folder, name)] = open(os.path.join(folder, name), encoding="utf-8",
                                                       errors="replace").read()

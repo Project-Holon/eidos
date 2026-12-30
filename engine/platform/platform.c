@@ -19,6 +19,7 @@
 #include <stdlib.h>
 
 #include "../access/hooks.h"
+#include "../g3d/picture.h"
 #include "icon_rgba.h"
 #include "input.h"
 #if defined(__wasm__)
@@ -64,6 +65,7 @@ struct EidosPlatform {
     u32  ui_gen;                   /* the canvas generation last uploaded    */
     int  ui_gen_ok;
     int  ui_cw, ui_ch, ui_ck;      /* the canvas shown: size and scale       */
+    int  ui_csub;                  /* ... and its buffer's pixels a canvas pixel */
     u32  ui_ov_gen;                /* the same for the layer over the canvas */
     int  ui_ov_ok, ui_ov_w, ui_ov_h;   /* (eidos_platform_set_ui_over)       */
     const struct EidosUiCanvas *ui_canvas;  /* ... itself, this frame's; NULL none */
@@ -719,15 +721,16 @@ static int world_screen(const EidosPlatform *p)
 /* The world's part of the window: all of it, less the strip a phone's
  * hint bar keeps at the bottom (EidosUiView.bottom). */
 /* The box the interface asked the world to be drawn in
- * (EidosUiView.box_*), when it is a real rectangle inside the window. */
+ * (EidosUiView.box_*), when it is a real rectangle of the window. */
 static int world_box(const EidosPlatform *p, SDL_Rect *box)
 {
     const EidosUiView *v = &p->ui_view;
     int ow, oh;
 
     out_size(p, &ow, &oh);
-    if (p->layout != EIDOS_LAYOUT_ONE || v->box_w <= 0 || v->box_h <= 0 || v->box_x < 0 || v->box_y < 0
-        || v->box_x + v->box_w > ow || v->box_y + v->box_h > oh) {
+    if (p->layout != EIDOS_LAYOUT_ONE || v->box_w <= 0 || v->box_h <= 0 || v->box_x + v->box_w <= 0 || v->box_y + v->box_h <= 0
+        || v->box_x >= ow || v->box_y >= oh
+        || (v->down == 0 && v->box_y + v->box_h > oh)) {     /* (it may go on past every side: EidosUiView.side, down, ui_page_world_foot, ui_page_world_right) */
         return 0;
     }
     box->x = v->box_x;
@@ -939,11 +942,17 @@ void eidos_platform_test_finger(int id, int kind, int x, int y)
     SDL_PushEvent(&e);
 }
 
-/* The `pad` steps of a script: a gamepad SDL makes up, whose presses are SDL's own events (host/sdl.c). */
+#if defined(_WIN32) || defined(__linux__) || defined(__APPLE__)
+#include "test_pad.h"
+#endif
+
+/* The `pad` steps of a script: a gamepad SDL makes up, whose presses are SDL's own events (test_pad.h). */
 int eidos_platform_test_pad(const char *step)
 {
 #if defined(__wasm__)
     return bw_host_test_pad(step);
+#elif defined(_WIN32) || defined(__linux__) || defined(__APPLE__)
+    return test_pad_step(step);
 #else
     (void)step;
     return -1;
@@ -2018,6 +2027,18 @@ static void one_state(EidosPlatform *p, int ow, int oh)
             }
             eidos_gpu_one_box(p->gl, NULL);
         }
+        {
+            SDL_Rect to[EIDOS_VIEW_INSETS], from[EIDOS_VIEW_INSETS];
+            int i;
+
+            for (i = 0; i < p->ui_view.n_inset; i++) {
+                to[i] = (SDL_Rect){ p->ui_view.inset[i].x, p->ui_view.inset[i].y, p->ui_view.inset[i].w,
+                                    p->ui_view.inset[i].h };
+                from[i] = (SDL_Rect){ p->ui_view.inset[i].src_x, p->ui_view.inset[i].src_y, p->ui_view.inset[i].src_w,
+                                      p->ui_view.inset[i].src_h };
+            }
+            eidos_gpu_one_insets(p->gl, p->ui_view.n_inset, to, from);
+        }
         eidos_world_geometry(ww, wh, p->ui_view.zoom, &wg);
         eidos_gpu_one_bottom(p->gl, ww == ow ? oh - wh : 0);
         ds.x = wg.ds.x;
@@ -2042,7 +2063,8 @@ static void one_state(EidosPlatform *p, int ow, int oh)
                          (p->ui_view.ds_only ? 1 << 18 : 0) |
                          (p->ui_view.spare_world ? 1 << 19 : 0) |
                          (p->ui_view.held_backdrop ? (p->ui_view.held_backdrop & 3) << 20 : 0) |
-                         (p->ui_view.wide_bg ? 1 << 22 : 0));
+                         (p->ui_view.wide_bg ? 1 << 22 : 0) |
+                         (p->ui_view.ds_only == 2 ? 1 << 23 : 0));
     } else {
         eidos_gpu_one_set(p->gl, 0, 0, 0, NULL, 0, 0, 0);
     }
@@ -3208,6 +3230,25 @@ int eidos_platform_read3d_1x(EidosPlatform *p, const struct G3dSnapshot *snap,
     return eidos_gpu_read3d_1x(p->gl, snap, out, async);
 }
 
+static int picture_draw(void *ctx, const G3dSnapshot *s, int w, int h, u8 *out)
+{
+    return eidos_gpu_picture3d((EidosGpu *)ctx, s, w, h, out);
+}
+
+static void picture_end(void *ctx)
+{
+    eidos_gpu_picture_end((EidosGpu *)ctx);
+}
+
+void eidos_platform_pictures(EidosPlatform *p)
+{
+    if (eidos_platform_gpu3d(p)) {
+        const G3dPictureTo to = { picture_draw, picture_end, p->gl };
+
+        g3d_picture_frame(&to);
+    }
+}
+
 void eidos_platform_set_3d_zero(EidosPlatform *p, const u8 *zero)
 {
     if (eidos_platform_gpu3d(p)) {
@@ -3275,7 +3316,7 @@ static int render_3d_for(EidosPlatform *p, int screen, const struct G3dSnapshot 
         int ow, oh;
 
         world_size(p, &ow, &oh);
-        if (p->ui_view.ds_only) {
+        if (p->ui_view.ds_only == 1) {
             /* the DS's own frame: the 3D is the DS rectangle's size */
             EidosWorldGeometry wg;
 
@@ -3409,7 +3450,7 @@ void eidos_platform_set_ui_canvas(EidosPlatform *p, const struct EidosUiCanvas *
         r.w = c->w * c->k;
         r.h = c->h * c->k;
         if (!p->ui_gen_ok || p->ui_gen != c->generation || p->ui_cw != c->w ||
-            p->ui_ch != c->h) {
+            p->ui_ch != c->h || p->ui_csub != ui_canvas_sub(c)) {
             up = c->rgba;                       /* only when it changed */
             p->ui_gen = c->generation;
             p->ui_gen_ok = 1;
@@ -3417,8 +3458,9 @@ void eidos_platform_set_ui_canvas(EidosPlatform *p, const struct EidosUiCanvas *
         p->ui_cw = c->w;
         p->ui_ch = c->h;
         p->ui_ck = c->k;
+        p->ui_csub = ui_canvas_sub(c);
         p->ui_canvas = c;
-        eidos_gpu_one_canvas(p->gl, 0, up, c->w, c->h, &r);
+        eidos_gpu_one_canvas(p->gl, 0, up, ui_canvas_pw(c), ui_canvas_ph(c), &r);
     }
 }
 
@@ -3446,7 +3488,7 @@ void eidos_platform_set_ui_over(EidosPlatform *p, const struct EidosUiCanvas *c)
     }
     p->ui_ov_w = c->w;
     p->ui_ov_h = c->h;
-    eidos_gpu_one_canvas(p->gl, 1, up, c->w, c->h, &r);
+    eidos_gpu_one_canvas(p->gl, 1, up, ui_canvas_pw(c), ui_canvas_ph(c), &r);
 }
 
 int eidos_platform_world_active(const EidosPlatform *p)
@@ -3459,7 +3501,6 @@ static int canvas_covers(const EidosPlatform *p)
 {
     const EidosUiCanvas *c = p->ui_canvas;
     int ow = 0, oh = 0;
-    size_t i, n;
 
     if (c == NULL || c->rgba == NULL) {
         return 0;
@@ -3468,13 +3509,7 @@ static int canvas_covers(const EidosPlatform *p)
     if (c->w * c->k < ow || c->h * c->k < oh) {
         return 0;
     }
-    n = (size_t)c->w * (size_t)c->h;
-    for (i = 0; i < n; i++) {
-        if (c->rgba[i * 4u + 3u] != 255u) {
-            return 0;
-        }
-    }
-    return 1;
+    return ui_all_opaque(c->rgba, (size_t)ui_canvas_pw(c) * (size_t)ui_canvas_ph(c));
 }
 
 int eidos_platform_world_needs(const EidosPlatform *p, int only3d_screen)
@@ -3505,7 +3540,7 @@ void eidos_platform_view_scale(const EidosPlatform *p, s32 *kx, s32 *ky)
     int ow = 0, oh = 0;
 
     wg.kx = wg.ky = 4096;
-    if (world_active(p) && !p->ui_view.ds_only && !p->ui_view.stretch) {
+    if (world_active(p) && p->ui_view.ds_only != 1 && !p->ui_view.stretch) {
         world_size(p, &ow, &oh);
         eidos_world_geometry(ow, oh, p->ui_view.zoom, &wg);
     }

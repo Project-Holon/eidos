@@ -1095,7 +1095,7 @@ int title_mods_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, 
     mods_settle(&mf);
     /* on the title's own floor, dimmed, as the style chooser is */
     title_backdrop(mf.c, mf.W, mf.H, (int)mf.in->frame);
-    ui_fill(mf.c, 0, 0, mf.W, mf.H, UI_RAW(0x000000u), 150);
+    ui_fill(mf.c, 0, 0, mf.W, mf.H, UI_RAW(0x000000u), title_dim(150));
     mf.x0 = 10 + mf.c->safe_l;
     mf.y0 = 8;
     mf.ww = mf.W - 20 - mf.c->safe_l - mf.c->safe_r;

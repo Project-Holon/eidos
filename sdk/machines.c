@@ -20,6 +20,7 @@
  */
 
 #include "bw_limits.h"
+#include "game_numbers.h"
 #include "types.h"
 
 #if defined(__GNUC__) || defined(__clang__)
@@ -104,7 +105,7 @@ u16 FILE_UTIL_GetMachineMove(u16 machineId)
  * own (TM01..TM92), the TM number for a mod's (bit - 5). */
 u32 bw_machine_shop_number(u32 item)
 {
-    int bit = item > 626u ? bw_machine_bit_of_item(item) : -1;
+    int bit = item > GAME_ITEM_LAST ? bw_machine_bit_of_item(item) : -1;
 
     return bit >= 0 ? (u32)bit - 5u : item - 327u;
 }

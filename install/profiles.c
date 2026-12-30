@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "family.h"
 #include "profiles.h"
 
 static void say(char *msg, size_t n, const char *fmt, ...)
@@ -37,7 +38,7 @@ int bw_profile_dir(const char *user_dir, BwGame game, char *out, size_t n)
         || (game != BW_GAME_BLACK && game != BW_GAME_WHITE)) {
         return -1;
     }
-    w = snprintf(out, n, "%s/profiles/%s", user_dir, game == BW_GAME_WHITE ? "White" : "Black");
+    w = snprintf(out, n, "%s/profiles/%s", user_dir, bw_family.title[game == BW_GAME_WHITE]);
     return (w < 0 || (size_t)w >= n) ? -1 : 0;
 }
 
@@ -460,7 +461,7 @@ int bw_profile_prepare(const char *user_dir, BwGame game, const BwProfileOld *ol
         || join(settings, sizeof(settings), out, "settings.ini") != 0
         || bw_mkdirs_utf8(saves) != 0 || bw_mkdirs_utf8(mods) != 0) {
         say(note, note_len, "The profile folder of Pokemon %s could not be made.",
-            game == BW_GAME_WHITE ? "White" : "Black");
+            bw_family.title[game == BW_GAME_WHITE]);
         return BW_PROFILE_FAILED;
     }
     if (old != NULL && old->saves != NULL && bw_profile_has_saves(old->saves)

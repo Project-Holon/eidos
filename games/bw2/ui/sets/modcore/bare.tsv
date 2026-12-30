@@ -1,0 +1,9 @@
+# Offsets without a name.
+sdk/mod_state.c	*(void **)((u8 *)gs + 0x20)	=	GameSystem.fieldMap, the same in both games
+sdk/mod_v6.c	gs + 0x20	=	the same
+sdk/mod_event.c	addr + 0x85EBCA6Bu	=	a hash
+sdk/mod_export.c	blocks[0x80]	=	BoxPokemon.blocks
+sdk/mod_export.c	party[0x54]	=	the party part of PokemonParam
+sdk/mod_v7.c	icon[0xA00]	=	the banner of a cartridge
+sdk/mod_v7.c	header + 0x2C	=	the header of a cartridge
+sdk/mod_v7.c	header + 0x3C	=	the same

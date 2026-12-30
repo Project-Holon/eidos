@@ -17,6 +17,7 @@
 #define BW_PORT_MOD_SCRIPT_H
 
 #include "types.h"
+#include "game_numbers.h"
 #include "mod_api.h"
 
 #ifdef __cplusplus
@@ -47,8 +48,8 @@ typedef BwScriptHandler BwModScriptHandler;
 #define BW_MOD_SCRIPT_ARGS_MAX BW_SCRIPT_ARGS_MAX
 
 /* How many commands each VM's table holds. */
-#define BW_MOD_SCRIPT_FIELD_COMMANDS  609u
-#define BW_MOD_SCRIPT_BATTLE_COMMANDS  78u
+#define BW_MOD_SCRIPT_FIELD_COMMANDS  GAME_FIELD_COMMANDS
+#define BW_MOD_SCRIPT_BATTLE_COMMANDS GAME_EFFECT_COMMANDS
 
 /*
  * The game's own handler for the command, as the hook calls it: the game's

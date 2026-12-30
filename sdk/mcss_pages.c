@@ -36,6 +36,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "battle_shade.h"
 #include "dsmem.h"
 #include "g2d.h"
 #include "mcss_pages.h"
@@ -435,6 +436,7 @@ void *__wrap_MCSS_Add(void *sys, s32 x, s32 y, s32 z, const void *addWork)
     loading(sys);
     work = __real_MCSS_Add(sys, x, y, z, addWork);
     g_loading--;
+    bw_mcss_loaded(sys, work, addWork);
     return work;
 }
 
@@ -453,6 +455,7 @@ void __wrap_MCSS_ReloadResource(void *sys, void *work, const void *addWork)
     loading(sys);
     __real_MCSS_ReloadResource(sys, work, addWork);
     g_loading--;
+    bw_mcss_loaded(sys, work, addWork);
 }
 
 void __wrap_MCSS_SetMosaic(void *sys, void *work, int mosaic)

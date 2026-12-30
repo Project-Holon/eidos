@@ -1,0 +1,4 @@
+engine/ui/core/debug_game.c	ui_debug_ltrade	the link trade's test steps, not bound yet
+engine/ui/core/debug_game.c	ui_debug_beacons	made-up passers-by, not bound yet
+engine/ui/core/debug_game.c	ui_debug_open	opens single programs, not bound yet
+engine/ui/core/debug_game.c	debug_mails	made-up letters: this game's Mail has no gender (MAIL_SetGender)

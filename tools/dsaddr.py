@@ -77,6 +77,9 @@ import sys
 import time
 from collections import Counter, defaultdict
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import games
+
 DS_LO = 0x02000000
 DS_HI = 0x07FFFFFF
 
@@ -1060,10 +1063,33 @@ def analyse(src: str):
 _IOREG_ADDR_RE = re.compile(r"\bIOREG_ADDR\(\s*(0[xX][0-9A-Fa-f]+[uUlL]*)\s*\)")
 
 
+# (s32)ov190_id: the linker's overlay id symbol, its address the overlay's
+# number.  The host build reads such a symbol through a variable, which a
+# table's initializer cannot do (Black 2's ov327/wbt_download_sys.c).
+_OVERLAY_ID_RE = re.compile(r"\(\s*(?:sptr|uptr|s32|u32|int)\s*\)\s*ov(\d{3})_id\b")
+
+
+def overlay_ids_in_tables(src: str) -> str:
+    """`src` with the overlay ids of its file-scope and static initializers
+    as numbers."""
+    if not _OVERLAY_ID_RE.search(src):
+        return src
+    m = mask(src)
+    at_file_scope = _scope_map(m)
+
+    def number(h):
+        at = h.start()
+        line = m[m.rfind("\n", 0, at) + 1:at].lstrip()
+        table = m[at] == "(" and not line.startswith("#") and (at_file_scope(at) or _in_static_init(m, at))
+        return str(int(h.group(1))) if table else h.group(0)
+    return _OVERLAY_ID_RE.sub(number, src)
+
+
 def rewrite(src: str, name: str):
     """The rewritten text of `src` (identical when there is nothing to
     rewrite) and the analysis behind it."""
     src = _IOREG_ADDR_RE.sub(r"\1", src)
+    src = overlay_ids_in_tables(src)
     rewrites, residue = analyse(src)
     if not rewrites:
         return src, rewrites, residue
@@ -1626,10 +1652,16 @@ def build_report(root: str) -> str:
     return "\n".join(out)
 
 
+WIDTH_PATCHES = games.table("WIDTH_PATCHES", True)
+
+
 def _need(source: str, old: str, new: str) -> str:
     """A patch of aletheia's text that must find that text.  Without it the
     copy keeps the DS layout silently, so a change in aletheia stops the
-    build here instead."""
+    build here instead.  (These patches are for 8-byte pointers; another
+    game that has only a 32-bit build takes none: WIDTH_PATCHES.)"""
+    if not WIDTH_PATCHES:
+        return source
     if old not in source:
         raise SystemExit("dsaddr.py: the text to patch is gone; review the "
                          "patch against aletheia: %r" % old)
@@ -1638,6 +1670,8 @@ def _need(source: str, old: str, new: str) -> str:
 
 def _need_re(pattern, repl, source: str, flags: int = 0) -> str:
     """_need for a pattern."""
+    if not WIDTH_PATCHES:
+        return source
     out, count = re.subn(pattern, repl, source, flags=flags)
     if count == 0:
         raise SystemExit("dsaddr.py: the text to patch is gone; review the "
@@ -1763,7 +1797,8 @@ def main(argv=None) -> int:
                                 "(((workSize + sizeof(void *) - 1) & ~(sizeof(void *) - 1)) + sizeof(struct TcblTask))")
         source = _need(source, "tcbl->workSize = workSize;",
                                 "tcbl->workSize = (workSize + sizeof(void *) - 1) & ~(sizeof(void *) - 1);")
-        source = "#define tcbl_File sub_0203101C_File\n" + source
+        if WIDTH_PATCHES:
+            source = "#define tcbl_File sub_0203101C_File\n" + source
     if a.cut_list or a.cut_asm:
         import gamecut
         drop = set()

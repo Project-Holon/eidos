@@ -6,6 +6,8 @@
  */
 
 #include "ui.h"
+#include "title/style_cards.h"
+#include "title/light_page.h"
 
 extern const EidosUiRecipe *const ui_recipes_settings[];
 extern const u32 ui_recipes_settings_count;
@@ -73,3 +75,18 @@ const EidosUiRecipeGroup eidos_ui_groups[] = {
 };
 
 const u32 eidos_ui_group_count = sizeof(eidos_ui_groups) / sizeof(eidos_ui_groups[0]);
+
+/* What the pages on the style chooser's cards show (title/style_sample.c). */
+extern const UiStyleSample ui_style_sample;
+
+const UiStyleSample *eidos_ui_game_style_sample(void)
+{
+    return &ui_style_sample;
+}
+
+extern const UiLightSample ui_light_sample;
+
+const UiLightSample *eidos_ui_game_light_sample(void)
+{
+    return &ui_light_sample;
+}

@@ -1,0 +1,104 @@
+# Offsets without a name in the Pokedex pages: file, as the source writes the read, this game's, the member.
+engine/ui/menus/catch.c	rd32(cur, 0x04	=	Proc.overlay
+engine/ui/menus/catch.c	rdp(cur, 0x14	=	Proc.work
+engine/ui/menus/catch.c	rdp(rw, 0x40	=	EventBattleReturnWork.procSys
+engine/ui/menus/catch.c	rdp(rdp(rw, 0x40), 0x08	=	ProcSys.current
+engine/ui/menus/catch.c	rd32(inner, 0x04	=	Proc.overlay
+engine/ui/menus/catch.c	rd32(inner, 0x08	=	Proc.seq
+engine/ui/menus/catch.c	rdp(inner, 0x14	=	Proc.work
+engine/ui/menus/catch.c	rdp(rw, 0x08	=	EventBattleReturnWork.caughtMon
+engine/ui/menus/catch.c	rd32(rw, 0x0C	=	EventBattleReturnWork.catchArgs.wasAlreadyCaught
+engine/ui/menus/catch.c	rd32(tw, 0x10	=	ZukanTorokuWork.state
+engine/ui/menus/catch.c	rd32(tw, 0x14	=	ZukanTorokuWork.step
+engine/ui/menus/catch.c	rd32(tw, 0x18	=	ZukanTorokuWork.fadeLevel
+engine/ui/menus/catch.c	rdp(tw, 0x20	=	ZukanTorokuWork.menu
+engine/ui/menus/catch.c	rdp(tw, 0x24	=	ZukanTorokuWork.nickname
+engine/ui/menus/catch.c	rd32(zi, 0x54	=	ZukanInfo.animState
+engine/ui/menus/catch.c	rd32(zi, 0x68	=	ZukanInfo.windowBottom
+engine/ui/menus/catch.c	rdp(nk, 0x24	=	ZukanNicknameWork.bmpWin
+engine/ui/menus/catch.c	rd32(bi, 0x68	=	BtlvInput.flags
+engine/ui/menus/catch.c	rd32(nk, 0x4C	rd32(nk, 0x50	ZukanNicknameWork.pauseFlag (isNPokemon stands before it)
+engine/ui/menus/catch.c	rdp(nk, 0x54	rdp(nk, 0x58	ZukanNicknameWork.input
+engine/ui/menus/catch.c	rdp(bi, 0x274	rdp(bi, 0x2F8	BtlvInput.cursorVisible
+engine/ui/recipe_dex.c	static const UiSheet places = { "a/0/8/5", 8, 2, 12, 19 }, homes = { "a/1/5/9", 15, 5, 28, 45 }, plates = { "a/1/5/9", 16, 6, 29, 46 };	static const UiSheet places = { "a/0/8/4", 8, 2, 12, 19 }, homes = { "a/1/5/7", 15, 5, 29, 46 }, plates = { "a/1/5/7", 16, 6, 30, 47 };	ZUKAN_DETAIL_AREA_LoadActorResources, not Japanese
+engine/ui/recipe_dex.c	static const UiSheet sheet = { "a/1/5/9", 0x52, 0x4C, 0x55, 0x65 };	static const UiSheet sheet = { "a/1/5/7", 0x54, 0x4E, 0x57, 0x67 };	ZKNSEARCH_MAIN, charRes[3], palRes[3], cellRes[2], not Japanese
+engine/ui/recipe_dex.c	rd32(a, 0x1D8	rd32(a, 0x248	ZukanDetailArea work: blendAlpha
+engine/ui/recipe_dex.c	rd32(a, 0x1E0u + 8u * (u32)i	rd32(a, 0x250u + 8u * (u32)i	ZukanDetailArea work: markers.state
+engine/ui/recipe_dex.c	rdp(a, 0x1E4u + 8u * (u32)i	rdp(a, 0x254u + 8u * (u32)i	ZukanDetailArea work: markers.obj
+engine/ui/recipe_dex.c	rdp(a, 0xDCu + 4u * (u32)i	rdp(a, 0xECu + 4u * (u32)i	ZukanDetailArea work: townIconActor
+engine/ui/recipe_dex.c	rdp(a, 0xBCu + 4u * (u32)i	rdp(a, 0xC8u + 4u * (u32)i	ZukanDetailArea work: actor
+engine/ui/recipe_dex.c	rdp(a, 0x14u + 4u * (u32)i	=	ZukanDetailArea work: win
+engine/ui/recipe_dex.c	rdp(sw, 0x14C + 8u * (u32)i	=	ZknSearchWork.bmpWin
+engine/ui/recipe_dex.c	rdp(sw, 0x1E4 + 4u * (u32)i	=	ZknSearchWork.entries
+engine/ui/recipe_dex.c	rdp(sw, 0x000	=	ZknSearchWork.save
+engine/ui/recipe_dex.c	sw[0x2B9]	=	ZknSearchWork.listPage
+engine/ui/recipe_dex.c	rdp(sw, 0x1E0	=	ZknSearchWork.frameList
+engine/ui/recipe_dex.c	rdp(sw, 0x2B0	=	ZknSearchWork.cursorMove
+engine/ui/recipe_dex.c	rd32(sw, 0x10	=	ZknSearchWork.state
+engine/ui/recipe_dex.c	rdp(sw, 0x14C + 8u	=	ZknSearchWork.bmpWin
+engine/ui/recipe_dex.c	rdp(sw, 0x14C + 8u * (searching ? 15u : 1u)	=	ZknSearchWork.bmpWin
+engine/ui/recipe_dex.c	sw[0x2BB]	=	ZknSearchWork.searchProgress
+engine/ui/recipe_dex.c	rdp(save, 0x08	=	the search's save block: query
+engine/ui/recipe_dex.c	cm[0x0D]	=	Cursor.cur
+engine/ui/recipe_dex.c	rd16(fl, 0x5C	=	FrameList.cursor
+engine/ui/recipe_dex.c	rd16(fl, 0x5E	=	FrameList.visibleCount
+engine/ui/recipe_dex.c	rd16(fl, 0x62	=	FrameList.scrollPos
+engine/ui/recipe_dex.c	rd16(fl, 0x4C	=	FrameList.item count
+engine/ui/recipe_dex.c	rd32(v.splash, 0x0C	=	ZukanSearchWork.state
+engine/ui/recipe_dex.c	splash[0x0A]	=	ZukanSearchWork.timer
+engine/ui/recipe_dex.c	splash[0x0B]	=	ZukanSearchWork.step
+engine/ui/recipe_dex.c	rdp(zw, 0x0C	=	ZukanWork.idList
+engine/ui/recipe_dex.c	rdp(w, 0x20	=	the detail page's main work: node
+engine/ui/recipe_dex.c	rd32(node, 0x04	=	its state machine: state
+engine/ui/recipe_dex.c	rd32(node, 0x08	=	counter
+engine/ui/recipe_dex.c	rdp(node, 0x10	=	work
+engine/ui/dex_page.c	rdp(a, 0x3C8	rdp(a, 0x4F8	ZukanDetailArea work: townInfo
+engine/ui/dex_page.c	rd16(info, (u32)i * TOWN_ROW + 4u	=	TownMapInfoRow.value[2]: the place's middle, across
+engine/ui/dex_page.c	rd16(info, (u32)i * TOWN_ROW + 6u	=	TownMapInfoRow.value[3]: down
+engine/ui/dex_page.c	rd16(info, (u32)i * TOWN_ROW	=	TownMapInfoRow.value[0]: the zone
+engine/ui/dex_page.c	rdp(a, 0x94	rdp(a, 0xA0	ZukanDetailArea work: areaEntries
+engine/ui/dex_page.c	rd32(a, 0x8C	rd32(a, 0x98	ZukanDetailArea work: seasonal
+engine/ui/dex_page.c	rd8(a, 0x78	rd8(a, 0x84	ZukanDetailArea work: season
+engine/ui/dex_page.c	rd8(a, 0x3CC + (u32)i	rd8(a, 0x4FC + (u32)i	ZukanDetailArea work: townOrder
+engine/ui/dex_page.c	rdp(a, 0xDCu + 4u * (u32)i	rdp(a, 0xECu + 4u * (u32)i	ZukanDetailArea work: townIconActor
+engine/ui/dex_page.c	rd32(a, 0x6C	rd32(a, 0x78	ZukanDetailArea work: uiMode
+engine/ui/dex_page.c	rd32(a, 0x90	rd32(a, 0x9C	ZukanDetailArea work: hasAreaData
+engine/ui/dex_page.c	rdp(a, 0xCC	rdp(a, 0xDC	ZukanDetailArea work: actor[5], the cursor (actor[4] in Black)
+engine/ui/dex_page.c	rd8(a, 0x79	rd8(a, 0x85	ZukanDetailArea work: selectedTown
+engine/ui/dex_page.c	rd32(w, 0x68	=	ZukanDetailVoice.voicePlaying
+engine/ui/dex_page.c	rd16(w, 0x74	=	ZukanDetailVoice.elapsedMs
+engine/ui/dex_page.c	rds16(w, 0x30	=	ZukanDetailVoice.waveWidth
+engine/ui/dex_page.c	rdp(w, 0x2C	=	ZukanDetailVoice.waveBmp
+engine/ui/dex_page.c	rd16(w, 0x26	=	ZukanDetailVoice.shownSpecies
+engine/ui/dex_page.c	rd32(w, 0x38	=	ZukanDetailVoice.voiceLengthMs
+engine/ui/dex_page.c	rdp(bmp, 0x00	=	Bmp.pixels
+engine/ui/dex_page.c	rd32(w, 0x6B8	=	ZukanDetailForm work: state
+engine/ui/dex_page.c	rd16(w, 0x548	=	ZukanDetailForm work: count
+engine/ui/dex_page.c	rd16(w, 0x54E	=	ZukanDetailForm work: sel
+engine/ui/dex_page.c	w + 0x148	=	ZukanDetailForm work: ents
+engine/ui/dex_page.c	rdp(w, 0x59C + 4u * (rd8(e, 0x0A) == 1u ? 4u : 3u)	=	ZukanDetailForm work: str
+engine/ui/dex_page.c	rd16(w, 0x550	=	ZukanDetailForm work: sel2
+engine/ui/dex_page.c	rd32(w, 0x124	=	ZukanDetailForm work: side0Shown
+engine/ui/dex_page.c	rd32(e, 0x00	=	an entry of ents: kind
+engine/ui/dex_page.c	rd16(e, 0x0C	=	an entry of ents: form
+engine/ui/dex_page.c	rd8(e, 0x0A	=	an entry of ents: gender
+engine/ui/dex_page.c	rd8(e, 0x0B	=	an entry of ents: shiny
+engine/ui/dex_page.c	rdp(sw, 0x2B0	=	ZknSearchWork.cursorMove
+engine/ui/dex_page.c	sw[0x2B9]	=	ZknSearchWork.listPage
+engine/ui/dex_page.c	rdp(sw, 0x000	=	ZknSearchWork.save
+engine/ui/dex_page.c	rdp(sw, 0x1E0	=	ZknSearchWork.frameList
+engine/ui/dex_page.c	rd32(sw, 0x10	=	ZknSearchWork.state
+engine/ui/dex_page.c	sw[0x2BB]	=	ZknSearchWork.searchProgress
+engine/ui/dex_page.c	cm[0x0D]	=	Cursor.cur
+engine/ui/dex_page.c	rd16(fl, 0x4C	=	FrameList.item count
+engine/ui/dex_page.c	rd16(fl, 0x5E	=	FrameList.visibleCount
+engine/ui/dex_page.c	rds16(fl, 0x62	=	FrameList.scrollPos
+engine/ui/dex_page.c	*(s16 *)(fl + 0x62)	=	FrameList.scrollPos
+engine/ui/dex_page.c	*(s16 *)(fl + 0x5C)	=	FrameList.cursor
+engine/ui/dex_page.c	rds16(fl, 0x5C	=	FrameList.cursor
+engine/ui/dex_page.c	rdp(save, 0x08	=	ZknSearchSave.record
+engine/ui/dex_page.c	rdp(save, 0x04	=	ZknSearchSave.block
+engine/ui/dex_page.c	rdp(save, 0x10	=	ZknSearchSave.found
+engine/ui/dex_page.c	rd16(rdp(save, 0x10), 0	=	the first of them
+engine/ui/dex_page.c	rd16(save, 0x14	=	ZknSearchSave: how many were found
+engine/ui/recipe_dex.c	rd32(v->splash, 0x0C	=	ZukanSearchWork.state

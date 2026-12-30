@@ -170,6 +170,11 @@ its handlers refuse or let an event go on by the payload's contents, a trap
 lets the event go on, a broken module is refused, and the module loads
 again after a stop.
 
+## Black 2 and White 2
+
+The same file runs in all four games; what these two do not have yet is in
+`docs/bw2.md` ("The mods' code"), and a file that calls it is not loaded there.
+
 ## API versions
 
 Version 4 adds wasm. The port accepts a list of versions (3 and 4), so

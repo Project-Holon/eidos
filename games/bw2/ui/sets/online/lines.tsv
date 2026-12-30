@@ -1,0 +1,7 @@
+# Lines of the ONLINE page that differ.
+engine/ui/menus/online.c	        m->cur = menu != NULL ? *(const u8 *)menu != 0 : ((const u8 *)list)[0x2D] != 0;	        m->cur = menu != NULL ? *(const u8 *)menu != 0 : ((const u8 *)list)[0x29] != 0;	BmpMenu.selected (arm9/bmp_menu_types.h: the header is 4 shorter)
+engine/ui/menus/online.c	#define GS_PARTICLES 0x40F4u	#define GS_PARTICLES 0x40F8u	GsyncDispWork.particles: one actor more in front
+engine/ui/menus/online.c	    m.line = ui_game_text(2, 39, 42);	    m.line = ui_game_text(2, 44 | 0x4000, 42);	OWN_BANK: GAME SYNC's texts
+engine/ui/menus/online.c	        ui_game_text_fill(2, 0xE8, GFL_NET_ERR_GetMessageId((void *)(uintptr_t)(ew + 0x48), rd32(ew, 0x60)), slots, 1, err, (int)sizeof err);	        ui_game_text_fill(2, 0x1B7 | 0x4000, GFL_NET_ERR_GetMessageId((void *)(uintptr_t)(ew + 0x48), rd32(ew, 0x60)), slots, 1, err, (int)sizeof err);	OWN_BANK: the connection's texts
+engine/ui/menus/online.c	        m->answer[0] = ui_game_text(2, 0xE8, 28);	        m->answer[0] = ui_game_text(2, 0x1B7 | 0x4000, 28);	the same
+engine/ui/menus/online.c	        m->answer[1] = ui_game_text(2, 0xE8, 29);	        m->answer[1] = ui_game_text(2, 0x1B7 | 0x4000, 29);	the same

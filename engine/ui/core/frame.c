@@ -5,6 +5,7 @@
 
 #include "core.h"
 #include "plat_thread.h"
+#include "ui_styles.h"
 
 int eidos_ui_battle_right_free_y(void);     /* engine/ui/battle/ */
 
@@ -111,6 +112,36 @@ void eidos_ui_set_enabled(int on)
     }
 }
 
+static int theme_fine(void)
+{
+    return ui_theme_active() != NULL && ui_theme_active()->fine;
+}
+
+static int g_fine_req;          /* a page of this frame's (at its start: of the last frame's) asked for it */
+
+void eidos_ui_want_fine(void)
+{
+    g_fine_req = 1;
+}
+
+/* The buffer's pixels a canvas pixel for a canvas of w x h at scale k: 1,
+ * and with a theme that draws finer the scale itself, or the largest part
+ * of it up to 5 (a 4K window's 6 gives 3: each is shown as 2 x 2). */
+static int canvas_sub(int w, int h, int k)
+{
+    int s = 1, i;
+
+    if (!g_fine_req && (!theme_fine() || w < 640 || h < 360)) {
+        return 1;
+    }
+    for (i = 1; i <= 5 && i <= k; i++) {
+        if (k % i == 0) {
+            s = i;
+        }
+    }
+    return s;
+}
+
 int eidos_ui_scale(int win_w, int win_h)
 {
     /* The layouts are made on a canvas of 360 rows (a 1280x720 window at
@@ -126,6 +157,15 @@ int eidos_ui_scale(int win_w, int win_h)
      * scale instead of panels cut off at its sides. */
     int k = (2 * win_h + 360) / 720;
 
+    if (theme_fine()) {
+        /* its pages stand on at least 640 x 360: the largest scale that
+         * leaves them, or, where there is none, the plain arrangement */
+        const int kf = win_h / 360 < win_w / 640 ? win_h / 360 : win_w / 640;
+
+        if (kf >= 1 && kf >= k - 1) {
+            return kf;
+        }
+    }
     if (k > 1 && win_h / k < 270) {
         k--;
     }
@@ -148,12 +188,16 @@ u32 eidos_ui_data_generation(void)
 }
 
 extern void ui_assets_reset(void) __attribute__((weak));
+extern void fx_forget(void) __attribute__((weak));     /* engine/ui/fine.c */
 
 void eidos_ui_data_changed(void)
 {
     g_data_generation++;
     if (ui_assets_reset != NULL) {
         ui_assets_reset();      /* the fonts, the shared archives, the icons and the figures */
+    }
+    if (fx_forget != NULL) {
+        fx_forget();
     }
 }
 
@@ -191,6 +235,11 @@ void eidos_ui_reset(void)
 extern u8   UI_GetInputMode(void) __attribute__((weak));
 extern void UI_SetInputMode(u32 value) __attribute__((weak));
 static u32 g_modal_age = MODAL_FADE_FRAMES;
+
+void eidos_ui_fades_shown(void)
+{
+    g_modal_age = MODAL_FADE_FRAMES;
+}
 static int g_kept_zone = -1;            /* the map the platform's kept world picture shows */
 extern int eidos_ui_field_zone(void) __attribute__((weak));     /* engine/ui/field/ */
 static EidosUiView g_last_view;
@@ -292,6 +341,9 @@ static int screen_with_3d(void)
 
 static const EidosUiFrame *g_in;
 
+/* The game's own themes added (games/bw2/themes). */
+extern void eidos_ui_game_themes(void) __attribute__((weak));
+
 /* Set by a recipe's match for this frame: the canvas takes the DS scale. */
 static int g_ds_scale_req, g_ds_scale_rows = 192, g_ds_scale_cols = 256;
 
@@ -314,6 +366,14 @@ void eidos_ui_want_fit(int (*fits)(struct EidosUiCtx *c))
     g_fits = fits;
 }
 
+/* Set by a match for this frame: its recipe's round_scale does not count. */
+static int g_own_scale;
+
+void eidos_ui_want_own_scale(void)
+{
+    g_own_scale = 1;
+}
+
 void eidos_ui_want_ds_scale(void)
 {
     g_ds_scale_req = 1;
@@ -332,6 +392,12 @@ const EidosUiFrame *eidos_ui_frame_in(void)
     return g_in;
 }
 
+/* The two DS screens are shown: the interface has no frame, and the last one's is gone. */
+void ui_frame_none(void)
+{
+    g_in = NULL;
+}
+
 /* What the system covers on each side, in canvas pixels (rounded up, so
  * nothing to read or touch reaches under it). */
 static void set_safe(const EidosUiFrame *in)
@@ -343,10 +409,167 @@ static void set_safe(const EidosUiFrame *in)
     g_ui_ctx.bar_top = -1;
 }
 
+/* One step of the way there, a quarter of it. */
+static float world_step(float at, float to)
+{
+    at += (to - at) * 0.25f;
+    return at - to < 0.5f && to - at < 0.5f ? to : at;
+}
+
+extern void *GAME_DATA_GetMyPlayerWork(void *gameData) __attribute__((weak));
+extern void *GAME_DATA_GetPlayerPosition(void *playerWork) __attribute__((weak));
+extern void *bw_dsref_g_renderState __attribute__((weak));     /* NNS_G3dGlb: the projection at 0x08 (4 by 4), the camera at 0x4C (4 by 3) */
+
+int g_ui_world_foot = -1, g_ui_world_right[4] = { 0, 0, -1, 0 };
+
+/* Where the player stands in the game's own picture, in DS dots from its
+ * middle column and its top row, and the rows a dot of the sprite takes
+ * there; 0 when that is not in the picture.  The place is the middle of the
+ * sprite: its shoes are 13 of its dots below, the hair ends 14 above. */
+static int player_place(float *col, float *row, float *dot)
+{
+    const u8 *gs = (const u8 *)ui_game_system();
+    void *gd = gs != NULL ? (void *)*(const u8 *const *)(gs + 0x1C) : NULL;
+    const u8 *glb = &bw_dsref_g_renderState != NULL ? (const u8 *)bw_dsref_g_renderState : NULL;
+    const s32 *pos, *proj, *cam;
+    float eye[3], x, y, w;
+    int i;
+
+    if (gd == NULL || GAME_DATA_GetMyPlayerWork == NULL || GAME_DATA_GetPlayerPosition == NULL || glb == NULL) {
+        return 0;
+    }
+    proj = (const s32 *)(glb + 0x08);
+    cam = (const s32 *)(glb + 0x4C);
+    pos = (const s32 *)GAME_DATA_GetPlayerPosition(GAME_DATA_GetMyPlayerWork(gd));
+    if (pos == NULL) {
+        return 0;
+    }
+    /* NNS_G3dWorldPosToScrPos's sum; not the call, which uses the DS's one
+     * divider, and the game may be in the middle of a division of its own */
+    for (i = 0; i < 3; i++) {
+        eye[i] = (((float)pos[0] * (float)cam[i] + (float)pos[1] * (float)cam[3 + i] + (float)pos[2] * (float)cam[6 + i]) / 4096.f
+                  + (float)cam[9 + i]) / 4096.f;
+    }
+    x = (eye[0] * (float)proj[0] + eye[1] * (float)proj[4] + eye[2] * (float)proj[8] + (float)proj[12]) / 4096.f;
+    y = (eye[0] * (float)proj[1] + eye[1] * (float)proj[5] + eye[2] * (float)proj[9] + (float)proj[13]) / 4096.f;
+    w = (eye[0] * (float)proj[3] + eye[1] * (float)proj[7] + eye[2] * (float)proj[11] + (float)proj[15]) / 4096.f;
+    if (w <= 0.f || x > w || x < -w || y > w || y < -w) {
+        return 0;
+    }
+    *col = x / w * 128.f;
+    *row = (1.f - y / w) * 96.f;
+    *dot = (float)proj[5] / 4096.f / w * 96.f;
+    return 1;
+}
+
+/* The canvas rows the world has to go up so that the player stands whole
+ * above the page's ground (ui_page_world_foot), 0 where it does already. */
+static int world_rise(int row, int h)
+{
+    float x, y, dot;
+    int rise;
+
+    if (!player_place(&x, &y, &dot)) {
+        return 0;
+    }
+    /* the shoes, their shadow and a little room */
+    rise = (int)((y + 20.f * dot) * (float)h / 192.f) - row;
+    return rise > 0 ? rise : 0;
+}
+
+/* The canvas columns it has to go left so that the player stands whole
+ * beside the page's edge (ui_page_world_right), 0 where it does already. */
+static int world_left(const int edge[4], int w, int h)
+{
+    float x, y, dot;
+
+    return player_place(&x, &y, &dot) ? ui_world_left(edge, w, h, x, y, dot) : 0;
+}
+
+int ui_world_left(const int edge[4], int w, int h, float x, float y, float dot)
+{
+    const float k = (float)h / 192.f;
+    float room = 0.f;
+    int i, left;
+
+    for (i = 0; i < 2; i++) {
+        /* the edge beside the shoes and beside the hair */
+        float at = ((y + (i ? -16.f : 16.f) * dot) * k - (float)edge[0]) / (float)(edge[2] - edge[0]), e;
+
+        at = at < 0.f ? 0.f : at > 1.f ? 1.f : at;
+        e = (float)edge[1] + at * (float)(edge[3] - edge[1]);
+        room = i == 0 || e < room ? e : room;
+    }
+    /* half the sprite, and a little room beside it */
+    left = (int)((float)w / 2.f + (x + 15.f * dot) * k - room);
+    return left > 0 ? left : 0;
+}
+
+/* EidosUiView.side and down: the world's picture goes to the side by a box
+ * as wide again on that side, and down by one that begins lower; up by one
+ * that begins above the window, never further than the page covers its foot;
+ * left by one that begins as far again left of the window. */
+static void world_side(EidosUiView *view, const EidosUiFrame *in)
+{
+    static float at, low, up;
+    const int row = g_ui_world_foot, h = in->win_h / g_ui_k;
+    int px, py, edge[4];
+
+    memcpy(edge, g_ui_world_right, sizeof edge);
+    g_ui_world_foot = g_ui_world_right[2] = -1;
+    if (view->mode != EIDOS_VIEW_WORLD || view->box_w > 0 || view->hold_world || view->blur) {
+        at = low = up = 0.f;
+        return;
+    }
+    at = world_step(at, edge[2] > edge[0] ? -(float)world_left(edge, in->win_w / g_ui_k, h) : (float)view->side);
+    low = world_step(low, (float)view->down);
+    up = row >= 0 && row < h ? world_step(up, (float)world_rise(row, h)) : 0.f;
+    if (up > (float)(h - row)) {
+        up = (float)(h - row);
+    }
+    px = at < 0.f ? -(int)(-at * (float)g_ui_k + 0.5f) : (int)(at * (float)g_ui_k + 0.5f);
+    py = (int)(low * (float)g_ui_k + 0.5f) - (int)(up * (float)g_ui_k + 0.5f);
+    if (px != 0 || py != 0) {
+        view->box_x = px < 0 ? 2 * px : 0;
+        view->box_y = py;
+        view->box_w = in->win_w + 2 * (px < 0 ? -px : px);
+        view->box_h = in->win_h - (view->bottom > 0 && view->bottom < in->win_h / 2 ? view->bottom : 0);
+    }
+}
+
 #ifdef EIDOS_PS4
 int eidos_ps4_fps(void);     /* engine/platform/plat_sdlgpu.c */
-
 #endif
+static const char *const k_style_ids[] = { EIDOS_UI_STYLES(EIDOS_UI_STYLE_ID) };
+
+/* EIDOS_UI_THEME's style: one this game offers (ui_styles.h) or a test's own; NULL without the switch, or when there is
+ * no such style here (then the player's choice counts). */
+static const char *asked_theme(void)
+{
+    const char *id = ui_getenv("EIDOS_UI_THEME");
+    static int said;
+    int i;
+
+    if (id == NULL) {
+        return NULL;
+    }
+    for (i = 0; i < EIDOS_UI_STYLE_COUNT; i++) {
+        if (strcmp(k_style_ids[i], id) == 0) {
+            return id;
+        }
+    }
+    for (i = 1; i < ui_theme_count(); i++) {        /* (0 is the plain style, which every game holds and not every one offers) */
+        if (strcmp(ui_theme_at(i)->id, id) == 0) {
+            return id;
+        }
+    }
+    if (!said) {
+        said = 1;
+        fprintf(stderr, "eidos: EIDOS_UI_THEME: this game has no style \"%s\"\n", id);
+    }
+    return NULL;
+}
+
 void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
                     const EidosUiCanvas **canvas)
 {
@@ -361,25 +584,33 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
         static int themes_ready;
 
         if (!themes_ready) {
-            extern const UiThemeOps ui_theme_debug_outline, ui_theme_plasma, ui_theme_harmonia;
+            extern const UiThemeOps ui_theme_debug_outline;
 
             themes_ready = 1;
-            (void)ui_theme_add(&ui_theme_plasma);
-            (void)ui_theme_add(&ui_theme_harmonia);
+#if EIDOS_UI_SHARED_STYLES
+            {
+                extern const UiThemeOps ui_theme_plasma, ui_theme_harmonia;
+
+                (void)ui_theme_add(&ui_theme_plasma);
+                (void)ui_theme_add(&ui_theme_harmonia);
+            }
+#endif
             (void)ui_theme_add(&ui_theme_debug_outline);
-            if (ui_getenv("EIDOS_UI_THEME") != NULL) {
-                ui_theme_select(ui_getenv("EIDOS_UI_THEME"));
+            if (eidos_ui_game_themes != NULL) {
+                eidos_ui_game_themes();
+            }
+            if (asked_theme() != NULL) {
+                ui_theme_select(asked_theme());
             }
         }
-        if (ui_getenv("EIDOS_UI_THEME") == NULL) {
+        if (asked_theme() == NULL) {
             /* the player's choice (settings.h's EIDOS_OPT_UI_THEME) */
-            static const char *const ids[3] = { "kosmos", "plasma", "harmonia" };
             static int shown = -1;
             int want = eidos_settings_get(EIDOS_OPT_UI_THEME);
 
-            if (want != shown && want >= 0 && want < 3) {
+            if (want != shown && want >= 0 && want < EIDOS_UI_STYLE_COUNT) {
                 shown = want;
-                ui_theme_select(ids[want]);
+                ui_theme_select(k_style_ids[want]);
             }
         }
     }
@@ -390,7 +621,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
     w = (in->win_w + g_ui_k - 1) / g_ui_k;
     h = (in->win_h + g_ui_k - 1) / g_ui_k;
     ui_touchpad_restore(&g_ui_canvas);  /* the canvas's own generation back */
-    ui_begin(&g_ui_ctx, &g_ui_canvas, w, h, g_ui_k);
+    ui_begin_fine(&g_ui_ctx, &g_ui_canvas, w, h, g_ui_k, canvas_sub(w, h, g_ui_k));
     ui_hints_frame();
     set_safe(in);
     ui_read_mouse(in);
@@ -446,6 +677,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
     view->mode = EIDOS_VIEW_FALLBACK;
     view->world_screen = screen_with_3d();
     view->zoom = 1.0f;
+    g_fine_req = 0;
 
     for (i = 0; i < eidos_ui_group_count && r == NULL; i++) {
         const EidosUiRecipeGroup *g = &eidos_ui_groups[i];
@@ -464,7 +696,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
             }
         }
     }
-    if (r != NULL && (r->round_scale || g_ds_scale_req)) {
+    if (r != NULL && ((r->round_scale && !g_own_scale) || g_ds_scale_req) && !(theme_fine() && w >= 640 && h >= 360)) {
         /* round_scale: the window's height over 270, rounded; a scene that
          * shows the game's text (eidos_ui_want_ds_scale): the DS screen's
          * own scale, so the letters are as big as the game's; neither
@@ -481,7 +713,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
             g_ui_k = k;
             w = (in->win_w + g_ui_k - 1) / g_ui_k;
             h = (in->win_h + g_ui_k - 1) / g_ui_k;
-            ui_begin(&g_ui_ctx, &g_ui_canvas, w, h, g_ui_k);
+            ui_begin_fine(&g_ui_ctx, &g_ui_canvas, w, h, g_ui_k, canvas_sub(w, h, g_ui_k));
             set_safe(in);
             ui_read_mouse(in);
         }
@@ -492,11 +724,18 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
         g_ui_k--;
         w = (in->win_w + g_ui_k - 1) / g_ui_k;
         h = (in->win_h + g_ui_k - 1) / g_ui_k;
-        ui_begin(&g_ui_ctx, &g_ui_canvas, w, h, g_ui_k);
+        ui_begin_fine(&g_ui_ctx, &g_ui_canvas, w, h, g_ui_k, canvas_sub(w, h, g_ui_k));
         set_safe(in);
         ui_read_mouse(in);
     }
     g_fits = NULL;
+    if (canvas_sub(w, h, g_ui_k) != ui_canvas_sub(&g_ui_canvas)) {
+        /* a page that draws finer begins or ends (eidos_ui_want_fine) */
+        ui_begin_fine(&g_ui_ctx, &g_ui_canvas, w, h, g_ui_k, canvas_sub(w, h, g_ui_k));
+        set_safe(in);
+        ui_read_mouse(in);
+    }
+    g_own_scale = 0;
     g_ds_scale_req = 0;
     g_ds_scale_rows = 192;
     g_ds_scale_cols = 256;
@@ -518,7 +757,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
         g_ui_k = g_ui_before_k;
         w = (in->win_w + g_ui_k - 1) / g_ui_k;
         h = (in->win_h + g_ui_k - 1) / g_ui_k;
-        ui_begin(&g_ui_ctx, &g_ui_canvas, w, h, g_ui_k);
+        ui_begin_fine(&g_ui_ctx, &g_ui_canvas, w, h, g_ui_k, canvas_sub(w, h, g_ui_k));
         set_safe(in);
         ui_read_mouse(in);
     }
@@ -530,8 +769,8 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
     }
     /* the pictures kept from earlier frames, at this canvas's size (the
      * scale changed with the scene): the crossfades still find them */
-    refit(&g_ui_prev, &g_ui_prev_w, &g_ui_prev_h, w, h);
-    refit(&g_ui_fade_from, &g_ui_fade_w, &g_ui_fade_h, w, h);
+    refit(&g_ui_prev, &g_ui_prev_w, &g_ui_prev_h, ui_canvas_pw(&g_ui_canvas), ui_canvas_ph(&g_ui_canvas));
+    refit(&g_ui_fade_from, &g_ui_fade_w, &g_ui_fade_h, ui_canvas_pw(&g_ui_canvas), ui_canvas_ph(&g_ui_canvas));
     if (r != g_last) {
         if (r != NULL) {
             g_ui_leaving = 0;      /* a gap keeps it: the app is still closing */
@@ -627,7 +866,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
         if (ui_getenv("EIDOS_UI_BARE") != NULL) {
             /* For mock-ups only: the world alone, no interface and none of
              * the game's 2D, as a background to draw designs over. */
-            memset(g_ui_canvas.rgba, 0, (size_t)g_ui_canvas.w * (size_t)g_ui_canvas.h * 4);
+            memset(g_ui_canvas.rgba, 0, (size_t)ui_canvas_pw(&g_ui_canvas) * (size_t)ui_canvas_ph(&g_ui_canvas) * 4);
             view->hide_2d = 1;
         }
         if (view->hide_2d) {
@@ -657,7 +896,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
             }
             /* the last picture of the interface too: an empty canvas would
              * show the game's own DS screen under it for those frames */
-            if (g_ui_prev != NULL && g_ui_prev_w == g_ui_canvas.w && g_ui_prev_h == g_ui_canvas.h) {
+            if (g_ui_prev != NULL && g_ui_prev_w == ui_canvas_pw(&g_ui_canvas) && g_ui_prev_h == ui_canvas_ph(&g_ui_canvas)) {
                 memcpy(g_ui_canvas.rgba, g_ui_prev, (size_t)g_ui_prev_w * (size_t)g_ui_prev_h * 4);
             }
             /* the game faded its screen to white (the flash before a
@@ -672,7 +911,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
              * go): the scene it goes back to (the menu) shows at once, and
              * stays while the game rebuilds the field, over a sharp world */
             if (((g_last_view.blur && app_ending()) || g_ui_leaving) && g_ui_before != NULL &&
-                g_ui_before_w == g_ui_canvas.w && g_ui_before_h == g_ui_canvas.h) {
+                g_ui_before_w == ui_canvas_pw(&g_ui_canvas) && g_ui_before_h == ui_canvas_ph(&g_ui_canvas)) {
                 if (!g_ui_leaving) {
                     g_ui_leaving = 1;
                     g_ui_leave_frame = bw_input_frame_number();
@@ -700,6 +939,9 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
      * and showed a frame of that fade between the picture and the field. */
     const int field_zone = eidos_ui_field_zone != NULL ? eidos_ui_field_zone() : -1;
 
+    if (view->blur && view->sharp) {
+        view->no_fade = 1;      /* a blurred world hides the game's fade, a sharp one must not show it */
+    }
     if (view->blur || view->no_fade) {
         g_modal_age = 0;
     } else if (view->mode == EIDOS_VIEW_WORLD) {
@@ -733,7 +975,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
         /* the blur behind a modal eases in and out (eight frames) instead
          * of snapping on and off: view->blur becomes its strength, 1..16 */
         static int amount;
-        int target = (view->blur && view->mode == EIDOS_VIEW_WORLD) ? 16 : 0;
+        int target = (view->blur && !view->sharp && view->mode == EIDOS_VIEW_WORLD) ? 16 : 0;
 
         if (amount < target) {
             amount = amount + 2 < target ? amount + 2 : target;
@@ -746,6 +988,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
             amount = 0;
         }
     }
+    world_side(view, in);
     if (g_ui_released) {
         g_ui_down_x = g_ui_down_y = g_ui_down_wx = g_ui_down_wy = -1;
     }

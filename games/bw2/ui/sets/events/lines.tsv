@@ -1,0 +1,22 @@
+# Single lines that differ: file, Black's line, this game's, reason.
+sdk/mod_event_v6.c	static u32 g_last_roll;	static u32 g_last_roll; u32 bw_mod_encounter_roll(u32 roll); u32 bw_mod_encounter_roll(u32 roll) { g_last_roll = roll; return roll; }	the roll is drawn inside FIELD_ENCOUNT_PickSlotByWeight: ov/patch_ov036_field_encount.c hands it on
+sdk/mod_event_v6.c	{ BW_MOD_REGION_OVL(21), 0x021A9DC8u, BW_EVENT_PORT,		the same
+sdk/mod_event_v6.c	BW_EVENT_AFTER, BW_SCOPE_ANY, 0u, 0u, NULL, keep_roll, NULL, NULL },		the same
+sdk/mod_event_items.c	{ BW_MOD_REGION_OVL(18), 0x0218261Cu, (u8)BW_ITEM_FROM_PURCHASE }, /* EVENT_COMM_COMMON_ItemPurchaseEventMain */		the Entralink has no such event here
+sdk/mod_event_items.c	{ BW_MOD_REGION_OVL(18), 0x02180538u, (u8)BW_ITEM_FROM_REWARD } /* EVENT_COMM_COMMON_MissionResultEventMain */		the Entralink has no such event here
+sdk/mod_event_items.c	{ BW_MOD_REGION_OVL(18), 0x0218261Cu, (u8)BW_MONEY_PURCHASE }, /* EVENT_COMM_COMMON_ItemPurchaseEventMain */		the Entralink has no such event here
+sdk/mod_event_items.c	#define PLIST_BANK              0x9Du	#define PLIST_BANK              0xB2u	POKELIST_MSG_ARCHIVE
+sdk/mod_event_items.c	#define PLIST_LINE_MON_CURED    0x2Du       /* a game line that names the Pokemon: its tag is copied */	#define PLIST_LINE_MON_CURED    0x2Eu       /* a game line that names the Pokemon */	PLIST_MENU: result 4
+sdk/mod_event_items.c	#define PLIST_WORK_BANK         0x134u      /* PokelistWork.msgBank */	#define PLIST_WORK_BANK         0x138u      /* PokelistWork.msgBank */	PokelistWork
+sdk/mod_event_field.c	extern void ENCEFF_SelectEffectAndBgm(int species, int effectId,	extern void ENCEFF_SelectEffectAndBgm(int species, int form, int effectId,	this game gives the form too
+sdk/mod_event_field.c	ENCEFF_SelectEffectAndBgm(out->encounter_static.species, (int)call->a[4],	ENCEFF_SelectEffectAndBgm(out->encounter_static.species, (int)POKE_TOOL_GetPartyValue(lead, 0x6Fu, 0u), (int)call->a[4],	the same (EVENT_BATTLE_ProcScriptedBattle)
+sdk/mod_event_field.c	if (setup != NULL && call->a[1] != 0u && ENCEFF_SelectEffectAndBgm != NULL) {	if (setup != NULL && lead != NULL && call->a[1] != 0u && ENCEFF_SelectEffectAndBgm != NULL && POKE_TOOL_GetPartyValue != NULL) {	the same
+sdk/mod_event_field.c	song_write((u16 *)call->a[5]);	song_write((u16 *)call->a[6]);	the same
+sdk/mod_event_field.c	#define BW_ENCOUNT_SHINY 3u	#define BW_ENCOUNT_SHINY 1u	this game knows "always shiny": 1 (FIELD_ENCOUNT_CreatePersonality)
+sdk/mod_event_mon.c	extern u32 ov093_BTL_CALC_CalcDefeatExp(struct BtlPokeParam *bpp) BW_PORT_WEAK;	extern u32 ov093_BTL_CALC_CalcDefeatExp(struct BtlPokeParam *bpp, int levelDiff) BW_PORT_WEAK; int bw2_level_diff(void *btlMain);	this game asks for the level difference of the difficulty too (BTL_SERVER_FLOW_CalcPartyExpShares)
+sdk/mod_event_mon.c	base = BTL_CALC_CalcDefeatExp(defeated);	base = BTL_CALC_CalcDefeatExp(defeated, bw2_level_diff(main_module));	this game asks for the level difference of the difficulty too (BTL_SERVER_FLOW_CalcPartyExpShares)
+sdk/mod_event_mon.c	(u16)BTL_POKEPARAM_GetValue(defeated, BW_PORT_BTL_LEVEL));	(u16)(BTL_POKEPARAM_GetValue(defeated, BW_PORT_BTL_LEVEL) + (bw2_level_diff(main_module) < 0 ? -bw2_level_diff(main_module) : 0)));	this game asks for the level difference of the difficulty too (BTL_SERVER_FLOW_CalcPartyExpShares)
+sdk/mod_event_mon.c	table[j].exp = GPOWER_ApplyExpRate(exp);	exp = GPOWER_ApplyExpRate(exp); table[j].exp = exp > 100000u ? 100000u : exp;	the same function: no share is above 100000
+sdk/mod_event_field.c	2 of 2: const BwPortEncountParam *param = (const BwPortEncountParam *)call->a[1];	const BwPortEncountParam *param = (const BwPortEncountParam *)call->a[0];	FIELD_ENCOUNT_PickRoamer has no zone table before its two arguments here
+sdk/mod_event_field.c	2 of 2: out->encounter_wild.zone = (u16)call->a[2];	out->encounter_wild.zone = (u16)call->a[1];	FIELD_ENCOUNT_PickRoamer has no zone table before its two arguments here
+sdk/mod_event_field.c	4 of 7: call->ret = 0;	call->ret = -1;	field.move refused: FIELD_SKILL_BLOCKED (FieldSkillResult)

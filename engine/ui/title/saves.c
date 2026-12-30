@@ -3,6 +3,7 @@
  */
 
 #include "title.h"
+#include "../theme_pages.h"
 
 extern void bw_slots_label(char *out, u32 size) TT_WEAK;
 
@@ -219,6 +220,51 @@ const char *title_saves_folder(int out)
     return out ? g_sv_out : g_sv_in;
 }
 
+/* What stands in the two rows. */
+static const char *saves_row_note(int i)
+{
+    if (g_title_sv_folders) {
+        return i == 0 ? ui_tr("Add from the import folder.") : ui_tr("Copy to the export folder.");
+    }
+    return i == 0 ? ui_tr("Add a save file as a new save.") : ui_tr("Copy this save to a file.");
+}
+
+/* The window as the theme's page: what was pressed on it. */
+static int saves_page(EidosUiCtx *c, const EidosUiFrame *in, const char *right, const char *label, int has, int count,
+                      int busy)
+{
+    static UiSavesPage page;
+    TitleMenuNow now;
+    int act;
+
+    memset(&now, 0, sizeof now);
+    now.info = &g_title_info;
+    now.card = has ? 0 : -1;
+    now.slots = count;
+    now.slot = label;
+    now.in = in;
+    page.top.title = ui_tr("SAVES");
+    page.top.right = right;
+    page.row[UI_SAVES_IMPORT].label = ui_tr("IMPORT");
+    page.row[UI_SAVES_IMPORT].note = saves_row_note(0);
+    page.row[UI_SAVES_IMPORT].off = 0;
+    page.row[UI_SAVES_EXPORT].label = ui_tr("EXPORT");
+    page.row[UI_SAVES_EXPORT].note = saves_row_note(1);
+    page.row[UI_SAVES_EXPORT].off = !has;
+    page.cur = g_title_sv_cur;
+    page.busy = busy;
+    page.say = !busy ? g_sv_note : g_sv_job == SVJ_IMPORTING ? ui_tr("Adding the save...") : ui_tr("Waiting for the file dialog...");
+    page.say_bad = !busy && g_title_sv_bad;
+    page.n_folder = g_title_sv_folders ? 2 : 0;
+    page.folder_label[0] = ui_tr("Import folder:");
+    page.folder_label[1] = ui_tr("Export folder:");
+    page.folder[0] = g_sv_in;
+    page.folder[1] = g_sv_out;
+    act = title_saves_page(c, &page, &now);
+    g_title_sv_cur = page.cur;
+    return act;
+}
+
 /* The window in the menu's place.  1 while it is up. */
 int title_saves_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, int W, int H, int ready,
                         const void *work, int state)
@@ -227,6 +273,7 @@ int title_saves_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
     u32 hint_keys[4];
     u32 k = eidos_ui_keys_pressed();
     int bar = ui_bar_h(c), x0, y0, ww, wh, top, foot, lx, lw, px, pw, i, nh = 0, act = -1, has, busy, count;
+    int paged;
     const int chip = ui_theme_active() != NULL && ui_theme_active()->mp_part != NULL;
     const int tpad = chip ? 5 + (ui_theme_active()->mp_pad > 0 ? ui_theme_active()->mp_pad : 8) + 4 : 10;
     char right[40], label[24] = "";
@@ -267,13 +314,6 @@ int title_saves_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
         title_slots_label(label, sizeof label);
     }
 
-    title_backdrop(c, W, H, (int)in->frame);
-    ui_fill(c, 0, 0, W, H, UI_RAW(0x000000u), 150);
-    x0 = 10 + c->safe_l;
-    y0 = 8;
-    ww = W - 20 - c->safe_l - c->safe_r;
-    wh = H - bar - 16;
-    ui_panel(c, x0, y0, ww, wh, UI_CUT_TL | UI_CUT_BR, 9, UI_BODY, UI_EDGE, 246);
     if (!has || count == 0) {
         snprintf(right, sizeof right, "%s", ui_tr("NO SAVES"));
     } else if (count == 1) {
@@ -281,6 +321,26 @@ int title_saves_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
     } else {
         snprintf(right, sizeof right, ui_trf("%d SAVES"), count);
     }
+    if (!has && g_title_sv_cur == 1) {
+        g_title_sv_cur = 0;
+    }
+    if (!busy && (k & (BW_KEY_UP | BW_KEY_DOWN)) && has) {
+        g_title_sv_cur = (k & BW_KEY_UP) ? 0 : 1;
+        eidos_ui_sound(0x548);
+    }
+    paged = UI_THEME_PAGE(saves);
+    if (paged) {
+        act = saves_page(c, in, right, label, has, count, busy);
+        goto pressed;
+    }
+
+    title_backdrop(c, W, H, (int)in->frame);
+    ui_fill(c, 0, 0, W, H, UI_RAW(0x000000u), title_dim(150));
+    x0 = 10 + c->safe_l;
+    y0 = 8;
+    ww = W - 20 - c->safe_l - c->safe_r;
+    wh = H - bar - 16;
+    ui_panel(c, x0, y0, ww, wh, UI_CUT_TL | UI_CUT_BR, 9, UI_BODY, UI_EDGE, 246);
     ui_header(c, x0 + 4, y0 + 4, ww - 8, ui_tr("SAVES"), "", right, UI_CYAN);
     top = y0 + 4 + 22 + 8;
     foot = y0 + wh - 8;
@@ -307,25 +367,13 @@ int title_saves_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
     /* the two actions */
     px = lx + lw + 12;
     pw = x0 + ww - 8 - px;
-    if (!has && g_title_sv_cur == 1) {
-        g_title_sv_cur = 0;
-    }
-    if (!busy && (k & (BW_KEY_UP | BW_KEY_DOWN)) && has) {
-        g_title_sv_cur = (k & BW_KEY_UP) ? 0 : 1;
-        eidos_ui_sound(0x548);
-    }
     for (i = 0; i < 2; i++) {
         static const char *const title[2] = { "IMPORT", "EXPORT" };
-        const char *line;
+        const char *line = saves_row_note(i);
         EidosUiRect r;
         int st, sel = i == g_title_sv_cur, off = i == 1 && !has;
         char fit[200];
 
-        if (g_title_sv_folders) {
-            line = i == 0 ? ui_tr("Add from the import folder.") : ui_tr("Copy to the export folder.");
-        } else {
-            line = i == 0 ? ui_tr("Add a save file as a new save.") : ui_tr("Copy this save to a file.");
-        }
         r.x = px;
         r.y = top + i * (SAVES_ROW + 6);
         r.w = pw;
@@ -367,6 +415,7 @@ int title_saves_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
         }
     }
 
+pressed:
     /* the keys */
     if (!busy) {
         if (k & BW_KEY_A) {
@@ -415,6 +464,9 @@ int title_saves_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
         if ((k & BW_KEY_B) || eidos_ui_right_click()) {
             saves_close();
         }
+    }
+    if (paged) {
+        return 1;                   /* the page drew its own */
     }
     ui_hints(c, H - bar, W, hints, nh / 2, hint_keys);
     return 1;

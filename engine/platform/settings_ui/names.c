@@ -3,6 +3,7 @@
  */
 
 #include "sui.h"
+#include "../ui_styles.h"
 
 /* Short button names for the Controls rows (the backend labels are long). */
 static const char *const k_button_short[] = {
@@ -80,6 +81,10 @@ const char *const k_sui_option_help[EIDOS_OPT_COUNT][2] = {
     [EIDOS_OPT_SHADOWS]             = { "Soft and Sharp cast outdoor shadows",
                                         "that follow the sun and moon." },
     [EIDOS_OPT_SHADOW_INTENSITY]    = { "How dark Soft and Sharp shadows are.", "" },
+    [EIDOS_OPT_LIGHT_COLOUR]        = { "Tints battle sprites with the light",
+                                        "of the hour: all of it, or half." },
+    [EIDOS_OPT_GLOW]                = { "Flames and lamps light up the Pok\xC3\xA9mon",
+                                        "that carries them. Clearest at night." },
     [EIDOS_OPT_UPDATE_CHECK]        = { "Shows new eidos versions", "in the main menu." },
     [EIDOS_OPT_DISCORD]             = { "Shows your game on your profile:",
                                         "version, place, badges and battles." },
@@ -106,6 +111,8 @@ const char *const k_sui_option_labels[EIDOS_OPT_COUNT] = {
     [EIDOS_OPT_SHADOWS]             = "Shadows",
     [EIDOS_OPT_SHADOW_INTENSITY]    = "Shadow intensity",
     [EIDOS_OPT_FRAME_RATE]          = "Frame rate",
+    [EIDOS_OPT_LIGHT_COLOUR]        = "Light colour",
+    [EIDOS_OPT_GLOW]                = "Glow",
 #ifdef EIDOS_PS4
     [EIDOS_OPT_AA]                  = "3D anti-aliasing",
     [EIDOS_OPT_FPS]                 = "FPS counter",
@@ -162,9 +169,9 @@ int sui_game_option_text(int id, int what, char *out, int n)
 }
 
 static const ValueName k_value_names[] = {
-    { EIDOS_OPT_UI_THEME,            0, "Kosmos" },
-    { EIDOS_OPT_UI_THEME,            1, "Plasma" },
-    { EIDOS_OPT_UI_THEME,            2, "Harmonia" },
+#define STYLE_ROW(tag, id, name, caps) { EIDOS_OPT_UI_THEME, EIDOS_UI_STYLE_##tag, name },
+    EIDOS_UI_STYLES(STYLE_ROW)
+#undef STYLE_ROW
     { EIDOS_OPT_RENDERER,            0, "OpenGL" },
     { EIDOS_OPT_RENDERER,            1, "Native" },
     { EIDOS_OPT_VSYNC,               0, "Off" },
@@ -216,6 +223,11 @@ static const ValueName k_value_names[] = {
     { EIDOS_OPT_SHADOW_INTENSITY,    1, "Dark" },
     { EIDOS_OPT_FRAME_RATE,          0, "Original" },
     { EIDOS_OPT_FRAME_RATE,          1, "Display" },
+    { EIDOS_OPT_LIGHT_COLOUR,        0, "Full colour" },
+    { EIDOS_OPT_LIGHT_COLOUR,        1, "Half colour" },
+    { EIDOS_OPT_GLOW,                0, "Off" },
+    { EIDOS_OPT_GLOW,                1, "Gentle" },
+    { EIDOS_OPT_GLOW,                2, "Stronger" },
     { EIDOS_OPT_TRANSITIONS,         0, "Original" },
     { EIDOS_OPT_TRANSITIONS,         1, "Fast" },
     { EIDOS_OPT_TRANSITIONS,         2, "Seamless" },

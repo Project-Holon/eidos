@@ -134,9 +134,19 @@ def _language_condition(rest):
             py.append(" and ")
         elif t == "!":
             py.append(" not ")
+        elif t.startswith("LANGUAGE_"):
+            # Read as an unknown condition it would keep every branch, and
+            # the reader would miscount the braces of the whole unit.
+            raise ValueError("a language this tool does not know: %s" % t)
         else:
             return None
     return bool(eval("".join(py), {"__builtins__": {}}))
+
+
+# Macros no host build defines: mwcc's own, and the switch of the forms that
+# correct a mistake of the original (Black 2's tree writes both, one `if (...) {`
+# per branch).
+_NEVER_DEFINED = ("__MWERKS__", "BUGFIX")
 
 
 def host_branches(text):
@@ -144,7 +154,8 @@ def host_branches(text):
     `#ifndef __MWERKS__` blocks blanked (same length, so positions in it are positions in `text`), as
     the host compiler sees it.  aletheia writes host forms beside the DS
     ones this way (btlv_core.c gives one `if (...) {` per branch), and a
-    reader that keeps both branches miscounts the braces.  The branches of
+    reader that keeps both branches miscounts the braces.  `#ifdef BUGFIX`
+    goes the same way.  The branches of
     another cartridge language go the same way (`#if LANGUAGE ==
     LANGUAGE_JAPANESE`, btlv_core.c's BTLV_CORE_StepOpeningDemo gives one
     `if (...) {` per language).
@@ -152,11 +163,11 @@ def host_branches(text):
     The tree's per-file header pairs go too (`header_renames`): the name a
     unit renames the header's declaration of is not a macro of the unit, and
     the port renames that name itself."""
-    if "__MWERKS__" not in text and "LANGUAGE" not in text:
+    if "LANGUAGE" not in text and not any(m in text for m in _NEVER_DEFINED):
         return header_renames(text)
     lines = text.split("\n")
     # A stack of [kind, keep_current_branch, keep_outer, a_branch_taken]:
-    # kind "mw" for __MWERKS__, "lang" for LANGUAGE, None for the rest
+    # kind "mw" for one of _NEVER_DEFINED, "lang" for LANGUAGE, None for the rest
     stack = []
     keep = True
     for i, line in enumerate(lines):
@@ -164,7 +175,7 @@ def host_branches(text):
         if m:
             d, rest = m.group(1), m.group(2).strip()
             if d in ("ifdef", "ifndef", "if"):
-                mw = d in ("ifdef", "ifndef") and rest.split()[:1] == ["__MWERKS__"]
+                mw = d in ("ifdef", "ifndef") and rest.split()[:1] in [[m] for m in _NEVER_DEFINED]
                 lang = _language_condition(rest) if d == "if" else None
                 if mw:
                     branch = d == "ifndef"

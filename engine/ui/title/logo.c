@@ -8,6 +8,77 @@ u8 *g_title_logo_px;           /* LOGO_BYTES, taken at the first load (the 32-bi
 static UiImage g_logo;
 int g_title_logo_have;         /* 0 not tried, 1 loaded, -1 failed */
 
+/* The same logo for any ground (logo_edge.c), for the games that have one. */
+static UiImage g_fine;
+static int g_box[4];           /* the part of the picture g_fine is made from */
+
+/* The picture's own number: another game's logo or a changed one has another. */
+static u32 title_logo_key(void)
+{
+    u32 h = 2166136261u;
+    int i;
+
+    for (i = 0; i < LOGO_W * LOGO_H; i++) {
+        const u8 *q = g_title_logo_px + (size_t)i * 4;
+        u32 v = 0;
+
+        if (q[3] != 0) {
+            v = 0x8000u | ((u32)q[0] * 31u + 127u) / 255u | ((u32)q[1] * 31u + 127u) / 255u << 5
+              | ((u32)q[2] * 31u + 127u) / 255u << 10;
+        }
+        h = (h ^ (v & 0xFFu)) * 16777619u;
+        h = (h ^ (v >> 8)) * 16777619u;
+    }
+    return h;
+}
+
+/* A test switch: EIDOS_DEBUG_LOGO_EDGE=FILE takes the numbers from a file (tools/logo_edge.py --test), one line
+ * each: the ground, the outline's, the exact part's. */
+static int title_logo_test(UiLogoEdge *e)
+{
+    static char line[3][16384];
+    const char *name = getenv("EIDOS_DEBUG_LOGO_EDGE");
+    FILE *f = name != NULL ? fopen(name, "rb") : NULL;
+    int i, n = 0;
+
+    if (f == NULL) {
+        return 0;
+    }
+    for (i = 0; i < 3 && fgets(line[i], (int)sizeof line[i], f) != NULL; i++) {
+        line[i][strcspn(line[i], "\r\n")] = '\0';
+        n++;
+    }
+    fclose(f);
+    e->ground = atoi(line[0]);
+    e->outline = line[1];
+    e->exact = n > 2 ? line[2] : "";
+    return n >= 2;
+}
+
+/* Without numbers for this very picture there is only the logo as it is. */
+static void title_logo_refine(void)
+{
+    UiLogoEdge e;
+
+    free((void *)(uintptr_t)g_fine.rgba);
+    memset(&g_fine, 0, sizeof g_fine);
+    if ((bw_logo_edge == NULL || !bw_logo_edge(title_logo_key(), &e)) && !title_logo_test(&e)) {
+        return;
+    }
+    if (!title_logo_bounds(&g_box[0], &g_box[1], &g_box[2], &g_box[3])) {
+        return;
+    }
+    g_fine.rgba = title_logo_edge(g_title_logo_px, g_box, e.outline, e.exact, e.ground);
+    g_fine.w = (g_box[2] - g_box[0] + 2 * UI_LOGO_EDGE) * UI_LOGO_SUB;
+    g_fine.h = (g_box[3] - g_box[1] + 2 * UI_LOGO_EDGE) * UI_LOGO_SUB;
+}
+
+const UiImage *title_logo_fine(void)
+{
+    title_logo_load();
+    return g_title_logo_have == 1 && g_fine.rgba != NULL ? &g_fine : NULL;
+}
+
 void title_logo_load(void)
 {
     BwArcFile arc;
@@ -67,6 +138,7 @@ void title_logo_load(void)
         g_logo.w = LOGO_W;
         g_logo.h = LOGO_H;
         g_title_logo_have = 1;
+        title_logo_refine();
     }
     if (have_ncgr) {
         g2d_ncgr_free(&ncgr);
@@ -143,11 +215,18 @@ int title_logo_draw(EidosUiCtx *c, int x, int y, int w, int alpha)
     }
     if (c_bx0 != bx0 || c_by0 != by0 || c_sw != sw || c_sh != sh
         || c_dw != dw || c_dh != dh || c_alpha != alpha || c_gen != eidos_ui_data_generation()) {
+        const UiImage *fine = title_logo_fine();
+        const u8 *from = fine != NULL ? fine->rgba : g_title_logo_px;
+        const int pitch = fine != NULL ? fine->w : LOGO_W;
+        /* (in the picture that is read: the logo's box) */
+        const int fx = fine != NULL ? UI_LOGO_EDGE * UI_LOGO_SUB : bx0, fy = fine != NULL ? UI_LOGO_EDGE * UI_LOGO_SUB : by0;
+        const int fw = fine != NULL ? sw * UI_LOGO_SUB : sw, fh = fine != NULL ? sh * UI_LOGO_SUB : sh;
+
         c_gen = eidos_ui_data_generation();
         for (oy = 0; oy < dh; oy++) {
             for (ox = 0; ox < dw; ox++) {
-                int sx0 = bx0 + ox * sw / dw, sx1 = bx0 + (ox + 1) * sw / dw;
-                int sy0 = by0 + oy * sh / dh, sy1 = by0 + (oy + 1) * sh / dh;
+                int sx0 = fx + ox * fw / dw, sx1 = fx + (ox + 1) * fw / dw;
+                int sy0 = fy + oy * fh / dh, sy1 = fy + (oy + 1) * fh / dh;
                 int xx, yy, n = 0, na = 0, r = 0, g = 0, b = 0;
                 u8 *q = out + ((size_t)oy * (size_t)dw + (size_t)ox) * 4;
 
@@ -155,14 +234,14 @@ int title_logo_draw(EidosUiCtx *c, int x, int y, int w, int alpha)
                 if (sy1 <= sy0) sy1 = sy0 + 1;
                 for (yy = sy0; yy < sy1; yy++) {
                     for (xx = sx0; xx < sx1; xx++) {
-                        const u8 *p = g_title_logo_px + ((size_t)yy * LOGO_W + (size_t)xx) * 4;
+                        const u8 *p = from + ((size_t)yy * (size_t)pitch + (size_t)xx) * 4;
 
                         n++;
                         if (p[3] != 0) {
-                            na++;
-                            r += p[0];
-                            g += p[1];
-                            b += p[2];
+                            na += p[3];
+                            r += p[0] * p[3];
+                            g += p[1] * p[3];
+                            b += p[2] * p[3];
                         }
                     }
                 }
@@ -172,7 +251,7 @@ int title_logo_draw(EidosUiCtx *c, int x, int y, int w, int alpha)
                     q[0] = (u8)(r / na);
                     q[1] = (u8)(g / na);
                     q[2] = (u8)(b / na);
-                    q[3] = (u8)(255 * na / n * alpha / 255);
+                    q[3] = (u8)(na / n * alpha / 255);
                 }
             }
         }

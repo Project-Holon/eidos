@@ -4,10 +4,13 @@
  */
 
 #include "field.h"
+#include "cgear_page.h"
 
 extern u32   ZONEDATA_GetPlaceNameId(u32 id) WEAK;
+extern void *GAMESYSTEM_GetGameData(const void *gs) WEAK;
+extern void *GAME_DATA_GetMiscSave(void *gd) WEAK;
+extern u32   MISC_GetMoney(void *misc) WEAK;
 extern void  GF_STANDARD_GetCachedTime(u32 *time) WEAK;
-#define P_STATUS     0x9Du
 
 int field_now(FieldNow *f)
 {
@@ -188,6 +191,12 @@ extern int GAMESYSTEM_IsEventActive(void *gameSystem) __attribute__((weak));
 #define NAME_OUT 16u
 #define NAME_IN  24u
 static char g_bar_name[64], g_bar_prev[64];
+
+const char *ui_page_place(void)
+{
+    return g_bar_name;
+}
+
 static u32 g_bar_fade = NAME_OUT + NAME_IN;
 
 static int banner_shown(const FieldNow *f)
@@ -223,6 +232,7 @@ static int field_match(void)
         u8 *list, *win;
 
         field_logf_scene("field");
+        cgear_page_want();
         /* the game's text at the game's own size (not while the C-Gear's
          * start-up shows on the bar: the bar keeps its size until it goes) */
         if (!field_intro_showing() && ((ui_textbox_field_active(f.fm) && text_holds(&f)) || field_choices_now(&f, &list, &win)
@@ -341,6 +351,82 @@ void field_world_place(const EidosUiCtx *c, float *s, float *ox, float *oy)
     }
 }
 
+/* The bar a theme draws (theme_pages.h).  Its spots are the last frame's
+ * until it is drawn again: the pointer's light comes from them. */
+static UiFieldBar g_bar_page;
+static char g_bar_clock[8];
+
+static int page_bar_h(void)
+{
+    return g_bar_page.height > 0 ? g_bar_page.height : ui_top_bar_h();
+}
+
+/* What is said, when the theme draws it (theme_pages.h's field_talk):
+ * field_text reads the windows, field_talk_page draws them with the answers. */
+static UiFieldTalk g_talk;
+static u32 g_talk_open, g_talk_seen;
+static int g_talk_hint;                 /* the key hint tapped on it, -1 none  */
+
+/* The clerk's question, "Buy" and "Sell": only Black and White open a window
+ * with the money beside it. */
+static int talk_of_shop(const UiAnswers *a)
+{
+    enum { TEXT_SCRIPT = 3, BANK_SHOP = 424, LINE_BUY = 5, LINE_SELL = 6 };
+
+    return a->n >= 2 && a->first == 0 && a->label[0] != NULL && a->label[1] != NULL && a->label[0][0] != '\0'
+        && strcmp(a->label[0], ui_game_line(TEXT_SCRIPT, BANK_SHOP, LINE_BUY)) == 0
+        && strcmp(a->label[1], ui_game_line(TEXT_SCRIPT, BANK_SHOP, LINE_SELL)) == 0;
+}
+
+/* `keys`: it waits for the player (a passer-by's words do not). */
+/* The first row the words take now, or the canvas's end. */
+int field_talk_top(const EidosUiCtx *c)
+{
+    return (g_talk.n > 0 || g_talk.ask.n > 0) && g_talk.top > 0 ? g_talk.top : c->canvas->h;
+}
+
+void field_talk_page(EidosUiCtx *c, const EidosUiFrame *in, int keys)
+{
+    UiPageHints *h = &g_talk.hints;
+
+    g_talk_hint = -1;
+    if (g_talk.n == 0 && g_talk.ask.n == 0 && g_talk.money == NULL) {
+        return;
+    }
+    if (in->frame - g_talk_seen > 2u) {
+        g_talk_open = in->frame;
+    }
+    g_talk_seen = in->frame;
+    ui_page_in(c, in, &g_talk.in);
+    g_talk.in.age = in->frame - g_talk_open;
+    g_talk.in.closing = UI_NEVER;
+    g_talk.bar = g_bar_slide > page_bar_h() ? 0 : page_bar_h() - g_bar_slide;
+    h->n = 0;
+    h->right = "";
+    h->right_button = 0;
+    if (g_talk.ask.n > 0) {
+        h->hint[0].key = "A";
+        h->hint[0].what = ui_tr("Choose");
+        h->hint[1].key = "B";
+        h->hint[1].what = ui_tr("Back");
+        h->hint[2].key = "Up Down";
+        h->hint[2].what = ui_tr("Move");
+        h->n = 3;
+    } else if (keys) {
+        h->hint[0].key = "A";
+        h->hint[0].what = ui_tr("Next");
+        h->n = 1;
+    }
+    {
+        void *gd = GAMESYSTEM_GetGameData != NULL && ui_game_system() != NULL ? GAMESYSTEM_GetGameData(ui_game_system()) : NULL;
+
+        g_talk.purse = (g_talk.money != NULL || talk_of_shop(&g_talk.ask)) && gd != NULL && GAME_DATA_GetMiscSave != NULL && MISC_GetMoney != NULL
+                     ? (int)MISC_GetMoney(GAME_DATA_GetMiscSave(gd)) : UI_NO_VALUE;
+    }
+    ui_theme_pages()->field_talk(c, &g_talk);
+    g_talk_hint = ui_page_hints_input(h);
+}
+
 int field_text(EidosUiCtx *c, const FieldNow *f)
 {
     u8 *list = NULL, *win = NULL;
@@ -353,7 +439,11 @@ int field_text(EidosUiCtx *c, const FieldNow *f)
         bw_ui_text_set_own(1);
     }
     (void)field_choices_now(f, &list, &win);
-    hide = ui_textbox_field(c, f->fm, ox, oy, s, win);
+    if (UI_THEME_PAGE(field_talk)) {
+        hide = ui_textbox_field_said(f->fm, ox, oy, s, win, g_talk.said, UI_SAID_MAX, &g_talk.n, &g_talk.money);
+    } else {
+        hide = ui_textbox_field(c, f->fm, ox, oy, s, win);
+    }
     if (win != NULL && win[2] < 4) {
         hide |= 1u << win[2];           /* an open list's window: ours shows */
     }
@@ -394,6 +484,38 @@ int field_text(EidosUiCtx *c, const FieldNow *f)
  * that moment until the message closes.
  */
 
+/* The registered items as the theme's page; 0: there is no list yet. */
+static int items_page(EidosUiCtx *c, const EidosUiFrame *in, const void *list, u32 age)
+{
+    static UiFieldList m;
+    int i;
+
+    if (!ui_answers_read(list, in, &m.list)) {
+        return 0;
+    }
+    for (i = 0; i < m.list.n; i++) {
+        m.list.icon[i] = field_shortcut_icon(m.list.label[i]);
+    }
+    ui_page_in(c, in, &m.in);
+    m.in.age = age;
+    m.in.closing = UI_NEVER;
+    m.title = ui_tr("REGISTERED");
+    m.from = g_bar_page.button[UI_BAR_ITEM].spot;
+    m.bar = page_bar_h();
+    m.hints.hint[0].key = "A";
+    m.hints.hint[0].what = ui_tr("Use");
+    m.hints.hint[1].key = "B";
+    m.hints.hint[1].what = ui_tr("Close");
+    m.hints.hint[2].key = "SELECT";
+    m.hints.hint[2].what = ui_tr("Reorder");
+    m.hints.n = 3;
+    m.hints.right = "";
+    ui_theme_pages()->field_list(c, &m);
+    (void)ui_page_hints_input(&m.hints);
+    ui_answers_input(list, in, &m.list);
+    return 1;
+}
+
 static int field_choices(EidosUiCtx *c, const EidosUiFrame *in, const FieldNow *f)
 {
     u8 *list, *win;
@@ -417,6 +539,16 @@ static int field_choices(EidosUiCtx *c, const EidosUiFrame *in, const FieldNow *
                 g_field_shortcut_since = in->frame;
             }
             age = in->frame - g_field_shortcut_since;
+            if (UI_THEME_PAGE(field_list)) {
+                if (items_page(c, in, rdp(sm, 4), age)) {
+                    g_field_shortcut_open = 1;
+                    if (field_right_click(in)) {
+                        eidos_ui_press(BW_KEY_B, 2);
+                    }
+                    return 1;
+                }
+                return 0;
+            }
             ui_push(c, 0, 0, &saved);
             if (age < 8u) {
                 /* a sheet that grows down from the button: its foot comes
@@ -438,6 +570,23 @@ static int field_choices(EidosUiCtx *c, const EidosUiFrame *in, const FieldNow *
                 return 1;
             }
         }
+    }
+    if (UI_THEME_PAGE(field_talk)) {
+        const int open = field_choices_now(f, &list, &win) && ui_answers_read(list, in, &g_talk.ask);
+
+        if (!open) {
+            g_talk.ask.n = 0;
+            ui_choice_list_idle();
+        }
+        field_talk_page(c, in, open || text_holds(f));
+        field_note_page(c, in, field_talk_top(c));
+        if (open) {
+            ui_answers_input(list, in, &g_talk.ask);
+            if (field_right_click(in)) {
+                eidos_ui_press(BW_KEY_B, 2);
+            }
+        }
+        return open;
     }
     if (!field_choices_now(f, &list, &win)) {
         ui_choice_list_idle();
@@ -516,8 +665,29 @@ static int encounter_effect(void)
     return fm != NULL && ov021_FIELDMAP_GetDrawMode != NULL && ov021_FIELDMAP_GetDrawMode(fm) == 2;
 }
 
+/* The button unfolds the Tracker's sheet, and folds it again. */
+static void tracker_button(void)
+{
+    g_show_tracker = !g_show_tracker;
+    if (g_show_tracker) {
+        g_field_show_cgear = 0;
+        ui_tracker_open();
+        eidos_ui_sound(0x54C);
+    } else {
+        eidos_ui_sound(0x551);
+    }
+}
+
+/* What the bar tells: the place, the time, the links. */
 #define GEAR_LIGHT  0x26C          /* u16: the colours the infrared, online and wireless hexagons glow in */
 #define GEAR_GLOW   0x44A          /* u8: how they glow, 0 not yet */
+
+typedef struct BarNow {
+    char place[64];
+    int hour, minute, second;
+    int radio;                      /* the C-Gear's radio is on */
+    int infrared, online, wireless; /* and hears something of the kind */
+} BarNow;
 
 /*
  * A lamp of the bar is on while the C-Gear's hexagons of its kind glow for something heard: people or a connection
@@ -529,14 +699,165 @@ static int gear_hears(const u8 *gear, int kind)
     return gear[0x45A] != 0 && gear[GEAR_GLOW + kind] != 0 && rd16(gear, GEAR_LIGHT + 2 * kind) < 5;
 }
 
-void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+static void bar_read(const FieldNow *f, const EidosUiFrame *in, BarNow *b)
+{
+    const u32 zone = rd16(f->fm, 0xD8);
+    u32 t3[3] = { 0, 0, 0 };
+    int have_time = 0;
+
+    memset(b, 0, sizeof *b);
+    if (ZONEDATA_GetPlaceNameId != NULL) {
+        msg_text(0x59, ZONEDATA_GetPlaceNameId(zone), b->place, (int)sizeof(b->place));
+        if (getenv("EIDOS_UI_FIELD_DEBUG") != NULL && (in->frame % 100) == 0) {
+            fprintf(stderr, "eidos: ui field: zone %u place id %u '%s'\n", zone,
+                    ZONEDATA_GetPlaceNameId(zone), b->place);
+        }
+    }
+    if (GF_STANDARD_GetCachedTime != NULL) {
+        GF_STANDARD_GetCachedTime(t3);
+        have_time = t3[0] < 24 && t3[1] < 60;
+    }
+    if (!have_time) {
+        time_t tt = time(NULL);
+        struct tm tmb;
+        struct tm *tmv = bw_localtime((long long)tt, &tmb) == 0 ? &tmb : NULL;
+
+        if (tmv != NULL) {
+            t3[0] = (u32)tmv->tm_hour;
+            t3[1] = (u32)tmv->tm_min;
+            t3[2] = (u32)tmv->tm_sec;
+        }
+    }
+    b->hour = (int)(t3[0] % 100u);
+    b->minute = (int)(t3[1] % 100u);
+    b->second = (int)t3[2];
+    g_field_cgear_panel = f->mode == 0 ? (void *)f->panel : NULL;
+    if (f->panel != NULL && (f->mode == 0 || f->mode == 8)) {
+        b->radio = f->panel[0x45A] != 0;
+        b->infrared = gear_hears((const u8 *)f->panel, 0);
+        b->online = gear_hears((const u8 *)f->panel, 1);
+        b->wireless = gear_hears((const u8 *)f->panel, 2);
+    }
+}
+
+/* The bar's name is `place` from now on: another one than before fades in. */
+static void bar_name(const char *place)
+{
+    if (strcmp(place, g_bar_name) != 0) {
+        if (g_bar_name[0] != '\0') {
+            snprintf(g_bar_prev, sizeof g_bar_prev, "%s", g_bar_name);
+            g_bar_fade = 0;
+        }
+        snprintf(g_bar_name, sizeof g_bar_name, "%s", place);
+    }
+}
+
+static void bar_fill(const EidosUiCtx *c, const EidosUiFrame *in, const FieldNow *f, int slide)
+{
+    UiFieldBar *m = &g_bar_page;
+    static const char *const lamps[UI_BAR_LAMPS] = { "IR", "ONLINE", "WIRELESS" };
+    static u32 since, last;
+    UiSpot was[UI_BAR_BUTTONS];
+    BarNow now;
+    int i;
+
+    bar_read(f, in, &now);
+    bar_name(now.place);
+    if (in->frame - last > 2u) {
+        since = in->frame;
+    }
+    last = in->frame;
+    snprintf(g_bar_clock, sizeof g_bar_clock, "%02d:%02d", now.hour, now.minute);
+    ui_page_in(c, in, &m->in);
+    m->in.age = in->frame - since;
+    m->in.closing = UI_NEVER;
+    m->away = slide * 256 / (page_bar_h() + 1);
+    m->bare = g_field_bar_bare;
+    m->place = g_bar_name;
+    m->place_before = g_bar_prev;
+    m->place_mix = (int)(g_bar_fade * 256u / (NAME_OUT + NAME_IN));
+    if (g_bar_fade < NAME_OUT + NAME_IN) {
+        g_bar_fade++;
+    }
+    m->clock = g_bar_clock;
+    m->colon = (now.second & 1) == 0;
+    for (i = 0; i < UI_BAR_BUTTONS; i++) {
+        UiFieldBarButton *b = &m->button[i];
+
+        was[i] = b->spot;
+        memset(b, 0, sizeof *b);
+        b->key = "";
+        b->shown = !g_field_bar_bare;
+        b->lit = b->shown && (ui_spot_hit(&was[i]) & EIDOS_UI_HOVER) != 0;
+    }
+    m->button[UI_BAR_GEAR].label = ui_tr("C-GEAR");
+    m->button[UI_BAR_GEAR].shown = !g_field_bar_bare && (f->mode == 0 || f->mode == 8);     /* this save has a C-Gear */
+    m->button[UI_BAR_GEAR].lit |= g_field_show_cgear != 0;
+    m->button[UI_BAR_ITEM].label = ui_tr("Item");
+    m->button[UI_BAR_ITEM].key = "Y";
+    /* with the Dowsing Machine on, X puts it away and no menu opens */
+    m->button[UI_BAR_MENU].label = ui_tr(f->mode == 6 ? "Close" : "Menu");
+    m->button[UI_BAR_MENU].key = "X";
+    m->button[UI_BAR_TRACKER].label = ui_tr("Tracker");
+    m->button[UI_BAR_TRACKER].shown = !g_field_bar_bare && ui_tracker_available();
+    m->button[UI_BAR_TRACKER].lit |= g_show_tracker != 0;
+    for (i = 0; i < UI_BAR_LAMPS; i++) {
+        m->lamp[i].name = ui_tr(lamps[i]);
+    }
+    m->lamp[UI_LAMP_WIRELESS].on = now.wireless;
+    m->lamp[UI_LAMP_ONLINE].on = now.online;
+    m->lamp[UI_LAMP_INFRARED].on = now.infrared;
+    m->battery = 3;
+}
+
+UiFieldBar *ui_page_field_bar(const EidosUiCtx *c, const EidosUiFrame *in)
+{
+    FieldNow f;
+    int i;
+
+    if (!field_now(&f)) {
+        return NULL;
+    }
+    bar_fill(c, in, &f, 0);
+    for (i = 0; i < UI_BAR_BUTTONS; i++) {
+        g_bar_page.button[i].off = 1;
+        g_bar_page.button[i].lit = 0;
+    }
+    return &g_bar_page;
+}
+
+const UiFieldBar *field_bar_page(EidosUiCtx *c, const EidosUiFrame *in, const FieldNow *f, int slide, FieldBarHits *hit)
+{
+    UiFieldBar *m = &g_bar_page;
+    EidosUiRect whole = { 0, 0, 0, 0 };
+    int i;
+
+    bar_fill(c, in, f, slide);
+    ui_theme_pages()->field_bar(c, m);
+
+    memset(hit, 0, sizeof *hit);
+    whole.w = m->in.w;
+    whole.h = m->height;
+    hit->bar = slide == 0 && !g_field_bar_bare ? eidos_ui_hit(whole) : 0;
+    for (i = 0; i < UI_BAR_BUTTONS && hit->bar != 0; i++) {
+        hit->button[i] = m->button[i].shown && !m->button[i].off ? ui_spot_hit(&m->button[i].spot) : 0;
+    }
+    for (i = 0; i < UI_BAR_BUTTONS; i++) {
+        if (hit->button[i] != 0) {
+            hit->bar = 0;               /* a click on a button is not one on the bar */
+        }
+    }
+    return m;
+}
+
+static void field_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     FieldNow f;
     int cw = c->canvas->w, ch = c->canvas->h;
-    const int bh = ui_top_bar_h();
+    const int paged = UI_THEME_PAGE(field_bar), bh = paged ? page_bar_h() : ui_top_bar_h();
+    int held = 0;                   /* the bar stands, but something holds the game */
     char place[64], clock[8], s_m[4];
-    u32 zone = 0, t3[3] = { 0, 0, 0 };
-    int have_time = 0, radio = 0, infrared = 0, online = 0, wireless = 0;     /* what the C-Gear hears */
+    BarNow now;
     EidosUiRect bar;
     int st_bar, x, open_menu = 0, use_item = 0, st, choosing;
     int wide = cw >= 400, tab_w, tab_l, tab_r, tracker_w = 0;
@@ -652,11 +973,24 @@ void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     view->cap_mix = capture_mix();
     view->stretch = encounter_effect() && !g3d_hw_wide_capture();
 
+    if (g_field_show_cgear == 2) {
+        /* the page of the C-Gear's colours, over the field; an event ends it */
+        if (f.mode != 0 || (GAMESYSTEM_IsEventActive != NULL && GAMESYSTEM_IsEventActive(f.gs) != 0)) {
+            g_field_show_cgear = 0;
+        } else {
+            if (cgear_page_custom(c, view, in)) {
+                g_field_show_cgear = 1;     /* back to the menu it was opened from */
+            }
+            return;
+        }
+    }
+
     /* While an event runs, the bar slides up out of the way and comes back
      * after.  It stays through the game's place-name banner: its own name
      * changes instead. */
     g_field_text_up = 0;
     g_field_item_card_drawn = 0;
+    g_talk_hint = -1;
     if (!view->hide_2d) {
         field_weather(c, &f);           /* (under everything of ours) */
     }
@@ -681,8 +1015,8 @@ void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
          * list slides in before ours shows, out after B, and while the field fades to a chosen screen (#72) */
         view->hide_2d = 1;
     }
-    if (choosing) {
-        /* a choice list is open: its own clicks (field_choices) */
+    if (choosing || g_talk_hint != -1) {
+        /* a choice list is open: its own clicks (field_choices); or a key hint was tapped */
     } else if (GAMESYSTEM_IsEventActive != NULL && GAMESYSTEM_IsEventActive(f.gs) != 0) {
         /* An event (a talk, a scene): the game's speech bubbles go on
          * with A or B only (FIELD_MSGBG_KeyWaitCheckAdvance), so a click
@@ -708,8 +1042,11 @@ void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                                                                    && GAMESYSTEM_IsEventActive(f.gs) != 0)) {
         /* a list or a text box (the Union Room's talks run with no
          * event; its battle rule card stands at the top of the screen):
-         * the bar makes room for them too, but stays for a passer-by's balloon */
-        g_bar_slide = g_bar_slide + 3 < bh + 1 ? g_bar_slide + 3 : bh + 1;
+         * the bar makes room for them too, but stays for a passer-by's balloon,
+         * and where the theme's bar stands through a talk */
+        held = paged && g_bar_page.stays && (f.mode == 0 || f.mode == 5 || f.mode == 8     /* the C-Gear, none yet, off */
+                                             || (f.mode == 9 && field_power_want()));      /* its power's question, a page */
+        g_bar_slide = held ? 0 : g_bar_slide + 3 < bh + 1 ? g_bar_slide + 3 : bh + 1;
     } else {
         g_bar_slide = g_bar_slide > 2 ? g_bar_slide - 2 : 0;
     }
@@ -717,39 +1054,36 @@ void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         return;
     }
 
-    /* The place and the time, from the game. */
-    zone = rd16(f.fm, 0xD8);
-    place[0] = '\0';
-    if (ZONEDATA_GetPlaceNameId != NULL) {
-        msg_text(0x59, ZONEDATA_GetPlaceNameId(zone), place, (int)sizeof(place));
-        if (getenv("EIDOS_UI_FIELD_DEBUG") != NULL && (in->frame % 100) == 0) {
-            fprintf(stderr, "eidos: ui field: zone %u place id %u '%s'\n", zone,
-                    ZONEDATA_GetPlaceNameId(zone), place);
-        }
-    }
-    if (GF_STANDARD_GetCachedTime != NULL) {
-        GF_STANDARD_GetCachedTime(t3);
-        have_time = t3[0] < 24 && t3[1] < 60;
-    }
-    if (!have_time) {
-        time_t tt = time(NULL);
-        struct tm tmb;
-        struct tm *tmv = bw_localtime((long long)tt, &tmb) == 0 ? &tmb : NULL;
+    bar_read(&f, in, &now);
+    snprintf(place, sizeof place, "%s", now.place);
+    snprintf(clock, sizeof(clock), "%02d", now.hour);
+    snprintf(s_m, sizeof(s_m), "%02d", now.minute);
+    if (paged) {
+        /* the theme draws the bar: what was pressed on it */
+        FieldBarHits hit;
+        const UiFieldBar *m = field_bar_page(c, in, &f, g_bar_slide, &hit);
 
-        if (tmv != NULL) {
-            t3[0] = (u32)tmv->tm_hour;
-            t3[1] = (u32)tmv->tm_min;
-            t3[2] = (u32)tmv->tm_sec;
+        if (held) {
+            memset(&hit, 0, sizeof hit);
         }
-    }
-    snprintf(clock, sizeof(clock), "%02u", t3[0] % 100u);
-    snprintf(s_m, sizeof(s_m), "%02u", t3[1] % 100u);
-    g_field_cgear_panel = f.mode == 0 ? (void *)f.panel : NULL;
-    if (f.panel != NULL && (f.mode == 0 || f.mode == 8)) {
-        radio = f.panel[0x45A] != 0;
-        infrared = gear_hears((const u8 *)f.panel, 0);
-        online = gear_hears((const u8 *)f.panel, 1);
-        wireless = gear_hears((const u8 *)f.panel, 2);
+        g_field_item_btn_x = m->button[UI_BAR_ITEM].spot.r.x;
+        g_field_item_btn_bh = bh;
+        g_field_cgear_btn_x = m->button[UI_BAR_GEAR].spot.r.x;
+        st_bar = hit.bar;
+        if (g_field_bar_bare) {
+            g_field_show_cgear = 0;
+            g_show_tracker = 0;
+        }
+        open_menu = (hit.button[UI_BAR_MENU] & EIDOS_UI_CLICK) != 0;
+        use_item = (hit.button[UI_BAR_ITEM] & EIDOS_UI_CLICK) != 0;
+        if (hit.button[UI_BAR_TRACKER] & EIDOS_UI_CLICK) {
+            tracker_button();
+        }
+        if (hit.button[UI_BAR_GEAR] & EIDOS_UI_CLICK) {
+            g_field_show_cgear = !g_field_show_cgear;
+            g_show_tracker = 0;             /* one sheet at a time */
+        }
+        goto drawn;
     }
 
     /* The bar. */
@@ -800,15 +1134,7 @@ void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         x = tab_r + 6 + small_button_w("Menu", "X") + tracker_w;
         tst = field_small_button(c, &x, 0, "Tracker", bh, NULL);
         if (tst & EIDOS_UI_CLICK) {
-            /* the button unfolds the sheet, and folds it again */
-            g_show_tracker = !g_show_tracker;
-            if (g_show_tracker) {
-                g_field_show_cgear = 0;
-                ui_tracker_open();
-                eidos_ui_sound(0x54C);
-            } else {
-                eidos_ui_sound(0x551);
-            }
+            tracker_button();
         }
         if (tst & EIDOS_UI_HOVER) {
             st_bar = 0;
@@ -831,9 +1157,9 @@ void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         if (x - need < tab_r + 6 + small_button_w("Menu", "X") + tracker_w + 8) {
             named = 0;
         }
-        lit[0] = wireless;
-        lit[1] = online;
-        lit[2] = infrared;
+        lit[0] = now.wireless;
+        lit[1] = now.online;
+        lit[2] = now.infrared;
         for (i = 0; i < 3; i++) {
             int tw = named ? ui_text_w(ui_tr(names[i]), UI_FONT_SMALL) : 0;
             int ty = ui_text_y(bh, UI_FONT_SMALL);
@@ -889,13 +1215,7 @@ void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         for (i = 0; i < 4; i++) {
             ui_fill(c, 5 + c->safe_l + i, 4 + i, 1, 9 - 2 * i, UI_CYAN, 255);
         }
-        if (strcmp(place, g_bar_name) != 0) {
-            if (g_bar_name[0] != '\0') {
-                snprintf(g_bar_prev, sizeof g_bar_prev, "%s", g_bar_name);
-                g_bar_fade = 0;
-            }
-            snprintf(g_bar_name, sizeof g_bar_name, "%s", place);
-        }
+        bar_name(place);
         if (x - 2 > px) {
             const char *shown = place;
             int a = 255;
@@ -931,13 +1251,14 @@ void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 
         ui_text(c, h_x, cy, clock, UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
         ui_text(c, m_x, cy, s_m,   UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
-        if ((t3[2] & 1u) == 0) {
+        if ((now.second & 1) == 0) {
             ui_text(c, colon_x, cy, ":", UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
         }
     }
     ui_pop(c, 0, -g_bar_slide, &saved_clip);
-    if (g_bar_slide > 0) {
-        return;                             /* no clicks while it moves     */
+drawn:
+    if (g_bar_slide > 0 || held) {
+        return;                             /* no clicks while it moves or rests */
     }
     if (g_show_tracker) {
         /* the Tracker: a sheet unfolding from the bar, the keys its own
@@ -957,7 +1278,18 @@ void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (g_field_show_cgear == 1) {
         static u32 prev_b;
         int b = (in->buttons & BW_KEY_B) != 0;
-        int what = field_cgear_drop(c, in, cw, bh, wireless, online, radio ? 15 : 0);
+        int what;
+
+        if (cgear_page_on()) {
+            const CgearLinks l = { now.wireless, now.online, now.radio ? 15 : 0 };
+
+            what = cgear_page_menu(c, in, bh, &l);
+            if (what != 0) {
+                g_field_show_cgear = what == 2 ? 2 : 0;
+            }
+            return;                         /* the bar's clicks wait        */
+        }
+        what = field_cgear_drop(c, in, cw, bh, now.wireless, now.online, now.radio ? 15 : 0);
 
         if (what == 1 || field_right_click(in) || (b && !prev_b)) {
             g_field_show_cgear = 0;
@@ -973,8 +1305,16 @@ void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
 }
 
+void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+{
+    field_draw(c, view, in);
+    field_menu_tail(c, in);
+    cgear_page_tail(c, in);
+}
+
 static void field_reset(void)
 {
+    cgear_page_reset();
     g_field_show_cgear = 0;
     g_show_tracker = 0;
     g_field_intro_t = -1;

@@ -1,0 +1,4 @@
+# Single lines of the battle pages that differ: file, Black's line, this game's, reason.
+engine/ui/battle/gauges.c	slot = work + 0x40 + (u32)gauge_index(b, vp) * 0x80u;	slot = work + 0x40 + (u32)gauge_index(b, vp) * 0x84u;	sizeof BtlvGaugeSlot (one member more, at the end)
+engine/ui/battle/shell.c	u32 fl = gptr_ok(gw) ? rd32(gw + 0x40 + (u32)gauge_index(b, vp) * 0x80u, GAUGE_SLOT_FLAGS) : 0xFFFFFFFFu;	u32 fl = gptr_ok(gw) ? rd32(gw + 0x40 + (u32)gauge_index(b, vp) * 0x84u, GAUGE_SLOT_FLAGS) : 0xFFFFFFFFu;	sizeof BtlvGaugeSlot
+engine/ui/battle/scene.c	m->gender = m->species == 29 || m->species == 32 ? 2 : poke[0xFA];	m->gender = POKE_TOOL_GetPartyValue != NULL && gptr_ok(rdp(poke, 0x00)) && POKE_TOOL_GetPartyValue((struct PokemonParam *)rdp(poke, 0x00), 0xAD, 0) == 0 ? 2 : poke[0xFA];	BTLV_GAUGE_InitSlotFromBattlePoke asks the Pokemon (NICKNAME_NOT_DEFAULT_NIDORAN), not its species

@@ -1,0 +1,6 @@
+# Single lines of the PC boxes that differ: file, Black's line, this game's, reason.
+engine/ui/pc_box.c	#define OVL_SUMMARY     131             /* gPokeStatusProcData */	#define OVL_SUMMARY     207             /* gPokeStatusProcData */	ov207
+engine/ui/pc_box.c	#define OVL_BAG         70              /* gItemMenuProcData */	#define OVL_BAG         142              /* gItemMenuProcData */	the Bag's overlay
+engine/ui/pc_box.c	#define OVL_NAME        194             /* gNameInProcData */	#define OVL_NAME        280             /* gNameInProcData */	ov280
+engine/ui/pc_box.c	#define OVL_BOX         170u	#define OVL_BOX         255u	ov255
+engine/ui/pc_box.c	#define BAGPARAM_ITEM   0x38        /* BagParam.itemId (src/game/arm9/bag_param_types.h) */	#define BAGPARAM_ITEM   0x48        /* BagParam.itemId (src/game/arm9/bag_param_types.h) */	three members more

@@ -3,6 +3,8 @@
  */
 
 #include "title.h"
+#include "../theme_pages.h"
+#include "style_plain.h"
 
 extern void  *SYSTEM_DATA_GetPlayTime(void *save) TT_WEAK;
 extern const u16 *MYSTATUS_GetName(const void *status) TT_WEAK;
@@ -13,6 +15,14 @@ extern u32    MISC_CountBadges(void *misc) TT_WEAK;
 extern void  *ZUKAN_SAVE_GetBlock(void *save) TT_WEAK;
 extern u32    ZUKAN_SAVE_CountSeen(void *zukan, u32 heap) TT_WEAK;
 extern u32    ZONEDATA_CheckEventFlag(void *ev, s32 flag) TT_WEAK;
+extern void  *PLAYER_LOCATION_GetData(void *save) TT_WEAK;
+extern void  *PLAYER_LOCATION_GetLocationA(void *data) TT_WEAK;
+extern void   PLAYER_LOCATION_CopyRecord(void *save, void *record) TT_WEAK;
+extern u32    PLAYTIME_GetStampYear(const void *t) TT_WEAK;
+extern u32    PLAYTIME_GetStampMonth(const void *t) TT_WEAK;
+extern u32    PLAYTIME_GetStampDay(const void *t) TT_WEAK;
+extern u32    PLAYTIME_GetStampHour(const void *t) TT_WEAK;
+extern u32    PLAYTIME_GetStampMinute(const void *t) TT_WEAK;
 extern void  *POKEPARTY_GetSaveData(void *save) TT_WEAK;
 extern u32    POKEPARTY_GetCount(const void *party) TT_WEAK;
 extern void  *POKEPARTY_GetMember(void *party, u32 pos) TT_WEAK;
@@ -50,6 +60,25 @@ static char g_info_key[32];
 static u32 g_info_frame;
 static void *g_info_work;
 
+/* The event flag that says the place of the save is where the player goes next (STARTMENU_PrintSaveInfo). */
+#define FLAG_NEXT_PLACE 0x966
+
+/* The zone the save's card names, as the game chooses it. */
+static int save_zone(void *save, void *ev)
+{
+    u32 record[16];                 /* LocationRecord, 0x1C bytes: the zone comes first */
+
+    if (ev == NULL || ZONEDATA_CheckEventFlag == NULL || PLAYER_LOCATION_CopyRecord == NULL
+        || PLAYER_LOCATION_GetData == NULL || PLAYER_LOCATION_GetLocationA == NULL) {
+        return -1;
+    }
+    if (ZONEDATA_CheckEventFlag(ev, FLAG_NEXT_PLACE) == 1u) {
+        return rd16(PLAYER_LOCATION_GetLocationA(PLAYER_LOCATION_GetData(save)), 4);
+    }
+    PLAYER_LOCATION_CopyRecord(save, record);
+    return rd16(record, 0);
+}
+
 static void info_read(void *work)
 {
     void *save = rdp(work, SM_SAVE), *player = rdp(work, SM_PLAYER);
@@ -60,6 +89,7 @@ static void info_read(void *work)
     u32 i, n;
 
     memset(s, 0, sizeof *s);
+    s->zone = -1;
     if (save == NULL || player == NULL || MYSTATUS_GetName == NULL) {
         return;
     }
@@ -74,8 +104,18 @@ static void info_read(void *work)
         if (t != NULL) {
             s->hours = PLAYTIME_GetHours(t);
             s->minutes = PLAYTIME_GetMinutes(t);
+            if (PLAYTIME_GetStampYear != NULL && PLAYTIME_GetStampMonth != NULL && PLAYTIME_GetStampDay != NULL
+                && PLAYTIME_GetStampHour != NULL && PLAYTIME_GetStampMinute != NULL) {
+                s->saved[0] = (int)PLAYTIME_GetStampMonth(t);
+                s->saved[1] = (int)PLAYTIME_GetStampDay(t);
+                s->saved[2] = (int)PLAYTIME_GetStampYear(t);
+                s->saved[3] = (int)PLAYTIME_GetStampHour(t);
+                s->saved[4] = (int)PLAYTIME_GetStampMinute(t);
+            }
         }
     }
+    s->zone = save_zone(save, ev);
+    s->nkey = title_keys_read != NULL ? title_keys_read(work, s->key) : 0;
     if (MISC_CountBadges != NULL && misc != NULL) {
         s->badges = (int)MISC_CountBadges(misc);
     }
@@ -213,6 +253,9 @@ static int menu_match(void)
         bw_mod_title_settings_on() && bw_mod_title_in_settings()) {
         return 0;
     }
+    if (g_title_style_open && style_cards_there()) {
+        eidos_ui_want_fine();           /* (the pages on the cards are small: at the window's own pixels) */
+    }
     return 1;
 }
 
@@ -312,6 +355,7 @@ typedef struct {
     int across;                         /* the style's: so many rows side by side */
     char label[24];
     int logo_x;
+    const TitleWay *way;                /* NULL: the menu stands */
 } MenuFrame;
 
 static void keys_across(MenuFrame *mf)
@@ -584,7 +628,7 @@ static int menu_question(MenuFrame *mf)
         int lift = 0;
 
         title_backdrop(c, W, H, (int)in->frame);
-        ui_fill(c, 0, 0, W, H, 0x000000u, 150);
+        ui_fill(c, 0, 0, W, H, 0x000000u, title_dim(150));
         by = H - ui_bar_h(c) - 4 - 42;
         if (msgw != NULL && (*(const u16 *)msgw & 0x7FFFu) == 0x7FB2u) {
             by = H - ui_bar_h(c) - 4 - (msgw[6] * 8 + 10);
@@ -898,19 +942,14 @@ int title_quit_on(void)
 #endif
 }
 
-/* `used`: how far the bar's other keys reach.  The button leaves its key out where it is short of room, and stays away
- * where there is none: START asks all the same. */
-static void menu_quit(MenuFrame *mf, int used)
+/* The question's clock: 1 while the menu has the button.  START is then its own, `*k`: the keys of this frame. */
+static int quit_there(const EidosUiFrame *in, int state, u32 *k)
 {
-    EidosUiCtx *c = mf->c;
-    const u32 now = mf->in->frame != 0u ? mf->in->frame : 1u;
-    int bh, top = ui_bottom_bar(c, mf->H - ui_bar_h(c), 17, &bh);
-    int tx = mf->W - 4 - c->safe_r, by = top + (bh - 17) / 2, yes, no = 0;
-    u32 k;
+    const u32 now = in->frame != 0u ? in->frame : 1u;
 
-    if (!title_quit_on() || mf->state != SM_STATE_SELECT || eidos_ui_try_state() != 0) {
+    if (!title_quit_on() || state != SM_STATE_SELECT || eidos_ui_try_state() != 0) {
         g_quit.asked = 0;
-        return;
+        return 0;
     }
     if (now - g_quit.last > 20u) {
         g_quit.asked = 0;               /* (the menu was away) */
@@ -919,32 +958,68 @@ static void menu_quit(MenuFrame *mf, int used)
     if (g_quit.asked != 0u && now - g_quit.asked >= 180u) {
         g_quit.asked = 0;
     }
-    k = eidos_ui_keys_pressed();
+    *k = eidos_ui_keys_pressed();
     eidos_ui_take_keys(BW_KEY_START);
-    if (g_quit.asked == 0u) {
-        const int w = ui_text_w(ui_tr("Quit"), UI_FONT_SMALL) + 12, key = ui_keycap_w("START") + 3;
+    return 1;
+}
 
-        yes = tx - w < used ? 0 : field_small_button(c, &tx, by, "Quit", 17, tx - w - key < used ? NULL : "START");
-        if ((yes & EIDOS_UI_CLICK) || (k & BW_KEY_START)) {
+/* What the keys and a click on the button, or on the question's two, do. */
+static void quit_answer(const EidosUiFrame *in, u32 k, int yes, int no)
+{
+    const u32 now = in->frame != 0u ? in->frame : 1u;
+
+    if (g_quit.asked == 0u) {
+        if (yes || (k & BW_KEY_START)) {
             g_quit.asked = now;
             eidos_ui_sound(0x54C);
         }
-    } else {
-        no = field_small_button(c, &tx, by, "Cancel", 17, "B");
-        yes = field_small_button(c, &tx, by, "Quit the game?", 17, "A");
-        if ((no & EIDOS_UI_CLICK) || (k & BW_KEY_B)) {
-            g_quit.asked = 0;
-            g_quit.quiet = now + 20u;
-            eidos_ui_sound(0x551);
-        } else if ((yes & EIDOS_UI_CLICK) || (k & BW_KEY_A)) {
-            g_quit.asked = 0;
-            g_quit.quiet = now + 60u;
-            eidos_platform_ask_quit();
-        }
+    } else if (no || (k & BW_KEY_B)) {
+        g_quit.asked = 0;
+        g_quit.quiet = now + 20u;
+        eidos_ui_sound(0x551);
+    } else if (yes || (k & BW_KEY_A)) {
+        g_quit.asked = 0;
+        g_quit.quiet = now + 60u;
+        eidos_platform_ask_quit();
     }
     if (g_quit.asked != 0u || (s32)(g_quit.quiet - now) > 0) {
         eidos_ui_take_keys(BW_KEY_A | BW_KEY_B);
     }
+}
+
+/* For the menu as a theme's page, whose hints press their keys: 1 while it has the button. */
+int title_quit_keys(const EidosUiFrame *in, int state)
+{
+    u32 k;
+
+    if (!quit_there(in, state, &k)) {
+        return 0;
+    }
+    quit_answer(in, k, 0, 0);
+    return 1;
+}
+
+/* `used`: how far the bar's other keys reach.  The button leaves its key out where it is short of room, and stays away
+ * where there is none: START asks all the same. */
+static void menu_quit(MenuFrame *mf, int used)
+{
+    EidosUiCtx *c = mf->c;
+    int bh, top = ui_bottom_bar(c, mf->H - ui_bar_h(c), 17, &bh);
+    int tx = mf->W - 4 - c->safe_r, by = top + (bh - 17) / 2, yes, no = 0;
+    u32 k;
+
+    if (!quit_there(mf->in, mf->state, &k)) {
+        return;
+    }
+    if (g_quit.asked == 0u) {
+        const int w = ui_text_w(ui_tr("Quit"), UI_FONT_SMALL) + 12, key = ui_keycap_w("START") + 3;
+
+        yes = tx - w < used ? 0 : field_small_button(c, &tx, by, "Quit", 17, tx - w - key < used ? NULL : "START");
+    } else {
+        no = field_small_button(c, &tx, by, "Cancel", 17, "B");
+        yes = field_small_button(c, &tx, by, "Quit the game?", 17, "A");
+    }
+    quit_answer(mf->in, k, (yes & EIDOS_UI_CLICK) != 0, (no & EIDOS_UI_CLICK) != 0);
 }
 
 static void menu_foot(MenuFrame *mf)
@@ -1053,9 +1128,138 @@ static void menu_foot(MenuFrame *mf)
     }
 }
 
+/* The rows one under the other with the card first: LEFT and RIGHT choose the save, the game's own keys. */
+static void keys_list(MenuFrame *mf)
+{
+    const u32 k = mf->state == SM_STATE_SELECT ? eidos_ui_keys_pressed() : 0;
+    int to = mf->cursor;
+
+    eidos_ui_take_keys(BW_KEY_UP | BW_KEY_DOWN);
+    if (k & (BW_KEY_UP | BW_KEY_DOWN)) {
+        to += (k & BW_KEY_UP) != 0 ? -1 : 1;
+    }
+    if (to >= 0 && to < mf->n && to != mf->cursor) {
+        *((u8 *)mf->work + SM_CURSOR) = (u8)to;
+        mf->cursor = to;
+        eidos_ui_sound(0x548);
+    }
+}
+
+/* What the theme's page is told of the menu. */
+static void page_now(MenuFrame *mf, TitleMenuNow *now)
+{
+    int i;
+
+    if (bw_slots_label != NULL) {
+        title_slots_label(mf->label, sizeof mf->label);
+    }
+    memset(now, 0, sizeof *now);
+    now->n = mf->n;
+    for (i = 0; i < mf->n; i++) {
+        now->kinds[i] = mf->kinds[i];
+    }
+    now->cursor = mf->cursor;
+    now->state = mf->state;
+    now->card = mf->card;
+    now->info = mf->info;
+    now->slots = mf->slots;
+    now->slot = mf->label;
+    now->in = mf->in;
+    now->way = mf->way;
+}
+
+static const MenuFrame *g_menu_now;     /* the menu of this frame, for title_menu_card */
+
+/* The menu as it stands (menu_read), over its floor. */
+static void menu_draw(MenuFrame *mf)
+{
+    if (bw_slots_label != NULL) {
+        title_slots_label(mf->label, sizeof mf->label);
+    }
+    menu_layout(mf);
+    menu_places(mf);
+    menu_card(mf);
+    menu_rows(mf);
+    menu_foot(mf);
+}
+
+int title_menu_card(EidosUiCtx *c)
+{
+    TitleMenuNow now;
+    MenuFrame mf;
+
+    if (!UI_THEME_PAGE(title_menu)) {
+        return -1;
+    }
+    if (g_menu_now == NULL || g_menu_now->state != SM_STATE_SELECT) {
+        return 0;
+    }
+    mf = *g_menu_now;
+    mf.c = c;
+    mf.W = c->canvas->w;
+    mf.H = c->canvas->h;
+    mf.way = NULL;                  /* (as it stands, also while the title still turns into the menu) */
+    menu_read(&mf);
+    if (mf.n == 0 || (mf.card >= 0 && mf.info == NULL)) {
+        return 0;
+    }
+    page_now(&mf, &now);
+    now.still = 1;
+    title_menu_page(c, &now);
+    return 1;
+}
+
+/* The same in the plain arrangement or the theme's pieces, without its
+ * floor (style_plain.h). */
+int title_menu_plain(EidosUiCtx *c)
+{
+    MenuFrame mf;
+
+    if (g_menu_now == NULL || g_menu_now->state != SM_STATE_SELECT) {
+        return 0;
+    }
+    mf = *g_menu_now;
+    mf.c = c;
+    mf.way = NULL;
+    mf.theme = ui_theme_active();       /* (the card's, not the one the menu itself is in) */
+    menu_read(&mf);
+    if (mf.n == 0 || (mf.card >= 0 && mf.info == NULL)) {
+        return 0;
+    }
+    menu_draw(&mf);
+    return 1;
+}
+
+/* The menu as the theme's page. */
+static void menu_page(MenuFrame *mf)
+{
+    TitleMenuNow now;
+
+    menu_read(mf);
+    if (title_menu_page_list()) {
+        g_title_keys = 0;
+        keys_list(mf);
+    } else if (mf->card >= 0) {
+        g_title_keys = 1;
+        keys_columns(mf);
+    } else {
+        g_title_keys = 0;
+        keys_list(mf);
+    }
+    page_now(mf, &now);
+    title_menu_page(mf->c, &now);
+    if (mf->way == NULL || !mf->way->back) {
+        menu_wheel(mf);
+        menu_carry(mf);
+    }
+}
+
 static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     MenuFrame mf;
+    const int paged = UI_THEME_PAGE(title_menu);
+    TitleWay way;
+    int on_way, i;
 
     memset(&mf, 0, sizeof mf);
     mf.c = c;
@@ -1069,20 +1273,40 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     mf.view->zoom = title_zoom(mf.in);
     mf.view->blur = 0;
     mf.view->hide_2d = 1;
-    mf.view->black_world = 1;
+    mf.view->black_world = !paged || !title_scene_behind();     /* a page leaves the title's scene in sight */
     title_scene(&mf.p);
     mf.work = mf.p != NULL ? mf.p->work : NULL;
+    on_way = title_way(&way, view);
+    if (on_way) {
+        mf.way = &way;
+        mf.view->black_world = 0;
+    }
     if (mf.work == NULL || mf.p->seq < 2) {
         g_title_info.ok = 0;        /* the menu starts, maybe in the memory of the one before: after a save, a reset */
+        title_way_keys(&way, 0);
+        if (on_way) {               /* (the title's last picture stands) */
+            int x, y, w;
+
+            title_logo_place(mf.W, &x, &y, &w);
+            title_logo_draw(c, x, y, w, 255);
+            return;
+        }
         title_backdrop(mf.c, mf.W, mf.H, (int)mf.in->frame);
         return;
     }
     mf.state = *(const int *)((const char *)mf.work + SM_STATE);
+    title_way_keys(&way, mf.state == SM_STATE_SELECT && !way.back);
+    if (way.back && mf.state == SM_STATE_SELECT) {
+        mf.state = SM_STATE_READY;  /* it goes: nothing is taken any more */
+    }
     mf.all.x = 0;
     mf.all.y = 0;
     mf.all.w = mf.W;
     mf.all.h = mf.H - ui_bar_h(mf.c);
-    if (menu_windows(&mf)) {
+    g_menu_now = &mf;
+    i = menu_windows(&mf);
+    g_menu_now = NULL;
+    if (i) {
         return;
     }
     /* the game's own questions and notices (states 7 to 10): its windows stay
@@ -1100,6 +1324,10 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (menu_question(&mf)) {
         return;
     }
+    if (paged) {
+        menu_page(&mf);
+        return;
+    }
     title_backdrop(mf.c, mf.W, mf.H, (int)mf.in->frame);
     menu_read(&mf);
     g_title_keys = mf.across ? 2 : mf.card >= 0 && mf.W * 10 >= mf.H * 15 && !mf.stacked ? 1 : 0;
@@ -1112,16 +1340,9 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (mf.card >= 0 && mf.W * 10 >= mf.H * 15 && !mf.stacked) {
         keys_columns(&mf);
     }
-    if (bw_slots_label != NULL) {
-        title_slots_label(mf.label, sizeof mf.label);
-    }
-    menu_layout(&mf);
-    menu_places(&mf);
-    menu_card(&mf);
-    menu_rows(&mf);
+    menu_draw(&mf);
     menu_wheel(&mf);
     menu_carry(&mf);
-    menu_foot(&mf);
     mf.dbg = getenv("EIDOS_TITLE_DEBUG");
     if (mf.dbg != NULL && (mf.in->frame % 30) == 0) {
         fprintf(stderr, "menu: frame %u state %d cursor %d n %d card %d target %d\n", mf.in->frame,

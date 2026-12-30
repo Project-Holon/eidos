@@ -1,0 +1,2 @@
+# Functions the copies call another one for.
+MOVE_POKEMON_SAVE_SetEntryField	bw2_roamer_set	this game has no setter for a roamer's record: games/bw2/ui/sets/events/roamer.c

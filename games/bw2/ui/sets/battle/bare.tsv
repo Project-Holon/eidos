@@ -1,0 +1,185 @@
+# The battle pages' reads without a name: file, Black's read, this game's (`=`: the same), the member.
+engine/ui/battle/action.c	aux[0x8B]	=	BtlvAuxView.canBack
+engine/ui/battle/action.c	rdp(b->core, 0xBC	=	BtlvCore.pokeParam
+engine/ui/battle/bag.c	p[0x530]	=	BagWork.state
+engine/ui/battle/bag.c	rdp(p, 0	=	BagWork.owner
+engine/ui/battle/bag.c	rdp(p, 0x144	=	BagWork.cursor
+engine/ui/battle/bag.c	p[0x532]	=	BagWork.page
+engine/ui/battle/bag.c	p[0x533]	=	BagWork.pocket
+engine/ui/battle/bag.c	cm[0x0D]	=	Cursor.cur
+engine/ui/battle/bag.c	rds16(menu, 0x38 + 2 * (u32)v->pocket	=	the Bag's host: list page by pocket
+engine/ui/battle/bag.c	rds16(menu, 0x30 + 2 * (u32)v->pocket	=	the Bag's host: slot by pocket
+engine/ui/battle/bag.c	rd16(p, 0x540	=	BagWork.last used item
+engine/ui/battle/bag.c	p[0x542]	=	BagWork.its pocket
+engine/ui/battle/bag.c	rdp(b.bag, 0x144	=	BagWork.cursor
+engine/ui/battle/bag.c	rd16(v->p, off + 2	=	BagWork items: count
+engine/ui/battle/bag.c	rdp(v->p, 0x144	=	BagWork.cursor
+engine/ui/battle/bag.c	cm[0x0E]	=	Cursor.prev
+engine/ui/battle/battle.h	rd32(b->in, 0x68	=	BtlvInput.flags
+engine/ui/battle/battle.h	rdp(b->in, 0x274	rdp(b->in, 0x2F8	BtlvInput.cursorVisible
+engine/ui/battle/battle.h	cm[0x0C]	=	Cursor.inputEnabled
+engine/ui/battle/battle.h	rd32(cm, 4	=	Cursor.state
+engine/ui/battle/battle.h	cm[0x0E]	=	Cursor.prev
+engine/ui/battle/battle.h	cm[0x0F]	=	Cursor.saved
+engine/ui/battle/choice.c	rdp(b.core, 0x2C	=	BtlvCore.task.work
+engine/ui/battle/choice.c	rdp(b.core, 0x30	=	BtlvCore.task.work
+engine/ui/battle/choice.c	rdp(b.core, 0xAC	=	BtlvCore.msgBuffer
+engine/ui/battle/gauges.c	rdp(poke, 0	=	BtlPokeParam.mon
+engine/ui/battle/gauges.c	poke[0x18]	=	BtlPokeParam.level
+engine/ui/battle/gauges.c	rd32(poke, 0x08	=	BtlPokeParam.exp
+engine/ui/battle/gauges.c	poke[0x141]	=	BtlPokeParam.form
+engine/ui/battle/gauges.c	rd16(poke, 0x0C	=	BtlPokeParam.species
+engine/ui/battle/gauges.c	rdp(b->core, 0x17C	rdp(b->core, 0x1C0	BtlvCore.sceneUnit
+engine/ui/battle/gauges.c	rdp(b->eff, 0x1A4	=	BtlvEff.gauge
+engine/ui/battle/gauges.c	work + 0x40	=	BtlvGaugeWork.slots
+engine/ui/battle/gauges.c	rd32(slot, 0x48	=	BtlvGaugeSlot.hp
+engine/ui/battle/gauges.c	rd32(slot, 0x4C	=	BtlvGaugeSlot.maxHp
+engine/ui/battle/gauges.c	rd32(slot, 0x68	=	BtlvGaugeSlot.hpDelta
+engine/ui/battle/gauges.c	rd32(slot, 0x54	=	BtlvGaugeSlot.exp
+engine/ui/battle/gauges.c	rd32(slot, 0x58	=	BtlvGaugeSlot.expMax
+engine/ui/battle/gauges.c	rd32(slot, 0x60	=	BtlvGaugeSlot.expDelta
+engine/ui/battle/gauges.c	rd32(slot, 0x50	=	BtlvGaugeSlot.hpShown
+engine/ui/battle/gauges.c	rd32(slot, 0x64	=	BtlvGaugeSlot.expShown
+engine/ui/battle/gauges.c	slot[0x6C]	=	BtlvGaugeSlot.level
+engine/ui/battle/gauges.c	slot[0x6F]	=	BtlvGaugeSlot.caught
+engine/ui/battle/gauges.c	slot[0x6D]	=	BtlvGaugeSlot.gender
+engine/ui/battle/gauges.c	rd32(b->core, 0x20	=	BtlvCore.task.mainProc
+engine/ui/battle/levelup.c	rd16(scu, 0x170	=	BtlvScu.levelUp.level
+engine/ui/battle/levelup.c	rd16(scu, 0x172 + i * 2	=	BtlvScu.levelUp, the six gains
+engine/ui/battle/levelup.c	rdp(b->core, 0x17C	rdp(b->core, 0x1C0	BtlvCore.sceneUnit
+engine/ui/battle/levelup.c	scu + 0x90	=	BtlvScu.abilityPlates (Black: namePlates)
+engine/ui/battle/levelup.c	rdp(pl, 0x04	=	BtlvScuAbilityPlate.bmp
+engine/ui/battle/levelup.c	rdp(pl, 0x10	=	BtlvScuAbilityPlate.templatePixels
+engine/ui/battle/levelup.c	pl[0x22]	=	BtlvScuAbilityPlate.isShown
+engine/ui/battle/levelup.c	pl[0x0D]	=	BtlvScuAbilityPlate.phase
+engine/ui/battle/levelup.c	rdp(bmp, 0	=	Bmp.pixels
+engine/ui/battle/levelup.c	rd32(scu, 0xE4	=	BtlvScu.mainProc
+engine/ui/battle/levelup.c	rd32(scu, 0xEC	=	BtlvScu.procState
+engine/ui/battle/levelup.c	rdp(scu, 0x16C	=	BtlvScu.levelUpMon (Black: partySource)
+engine/ui/battle/message.c	rdp(state, MSG_WORDSET	=	BtlMsgState.wordSet
+engine/ui/battle/message.c	rdp(state, MSG_TEMPLATE	=	BtlMsgState.msgBuf
+engine/ui/battle/message.c	rd32(set, 0x00	=	WordSet.count
+engine/ui/battle/message.c	rdp(set, 0x08	=	WordSet.words
+engine/ui/battle/message.c	rd16(tmpl, 0x02	=	Strbuf: length and characters
+engine/ui/battle/message.c	rd16(tmpl, 0x08 + i * 2u	=	Strbuf: length and characters
+engine/ui/battle/message.c	rd16(tmpl, 0x08 + (i + 1u) * 2u	=	Strbuf: length and characters
+engine/ui/battle/message.c	rd16(tmpl, 0x08 + (i + 3u) * 2u	=	Strbuf: length and characters
+engine/ui/battle/message.c	rd16(tmpl, 0x08 + (i + 2u) * 2u	=	Strbuf: length and characters
+engine/ui/battle/message.c	rdp(slots, slot * 12u + 8u	=	WordSet word: 12 bytes, its Strbuf last
+engine/ui/battle/message.c	rdp(b->core, 0x0AC	=	BtlvCore.msgBuffer
+engine/ui/battle/message.c	rdp(b->core, 0x17C	rdp(b->core, 0x1C0	BtlvCore.sceneUnit
+engine/ui/battle/message.c	rdp(scu, 0x004	=	BtlvScu.msgWinChars
+engine/ui/battle/message.c	rdp(bmp, 0x00	=	Bmp.pixels
+engine/ui/battle/message.c	rd16(bmp, 0x04	=	Bmp.width
+engine/ui/battle/message.c	rd16(bmp, 0x06	=	Bmp.height
+engine/ui/battle/message.c	rdp(m->scu, 0x034	=	BtlvScu.textBuf
+engine/ui/battle/message.c	scu[0x13E]	=	BtlvScu.msgKeepText
+engine/ui/battle/message.c	scu[0x13F]	=	BtlvScu.msgStep
+engine/ui/battle/move.c	poke[0x141]	=	BtlPokeParam.form
+engine/ui/battle/move.c	poke[0x19]	=	BtlPokeParam.pokeId
+engine/ui/battle/move.c	rd16(poke, 0x0C	=	BtlPokeParam.species
+engine/ui/battle/move.c	rd16(poke, 0x12	=	BtlPokeParam.item
+engine/ui/battle/move.c	poke[0x1B]	=	BtlPokeParam bits: Transform 5, Illusion 6
+engine/ui/battle/move.c	rd32(b.in, 0x68	=	BtlvInput.flags
+engine/ui/battle/move.c	rdp(b.in, 0x2A4 + (u32)slot * 4u	rdp(b.in, 0x330 + (u32)slot * 4u	BtlvInput.pokeParam
+engine/ui/battle/move.c	rdp(b.core, 0xBC	=	BtlvCore.pokeParam
+engine/ui/battle/move.c	rd32(b.in, 0x220	=	BtlvInput.struggle
+engine/ui/battle/move.c	rdp(b.in, 0x2A4 + (u32)rot_slot * 4u	rdp(b.in, 0x330 + (u32)rot_slot * 4u	BtlvInput.pokeParam
+engine/ui/battle/move.c	poke + 0x104	=	BtlPokeParam.moves
+engine/ui/battle/move.c	rd16(use, 0	=	BattleMoveSlot.move
+engine/ui/battle/move.c	rd32(b->in, 0x220	=	BtlvInput.struggle
+engine/ui/battle/move.c	rd32(b->in, 0x68	=	BtlvInput.flags
+engine/ui/battle/move.c	rdp(b->core, 0xBC	=	BtlvCore.pokeParam
+engine/ui/battle/move.c	rdp(b->in, 0x2A4 + (u32)slot * 4u	rdp(b->in, 0x330 + (u32)slot * 4u	BtlvInput.pokeParam
+engine/ui/battle/page.c	rdp(b->core, 0xBC	=	BtlvCore.pokeParam
+engine/ui/battle/party.c	rd16(s, 0x10	=	B_PlistSlot.hp
+engine/ui/battle/party.c	rd16(s, 0x12	=	B_PlistSlot.maxHp
+engine/ui/battle/party.c	s[0x16]	=	B_PlistSlot.level, egg bit 7
+engine/ui/battle/party.c	rd16(s, 4	=	B_PlistSlot.species
+engine/ui/battle/party.c	rdp(s, 0	=	B_PlistSlot.mon
+engine/ui/battle/party.c	rd32(s, 0x28	=	B_PlistSlot.form
+engine/ui/battle/party.c	s[0x17]	=	B_PlistSlot.gender, status anim
+engine/ui/battle/party.c	rd16(s, 0x18	=	B_PlistSlot.abilityId
+engine/ui/battle/party.c	rd16(s, 0x1A	=	B_PlistSlot.heldItem
+engine/ui/battle/party.c	rd32(s, 0x1C	=	B_PlistSlot.expCurrent
+engine/ui/battle/party.c	rd32(s, 0x20	=	B_PlistSlot.expMin
+engine/ui/battle/party.c	rd32(s, 0x24	=	B_PlistSlot.expMax
+engine/ui/battle/party.c	host[0x4B]	=	B_PlistHost.order[3]
+engine/ui/battle/party.c	rd16(v->host, 0x26	=	B_PlistHost.moveId
+engine/ui/battle/party.c	rdp(p, 0x2184	=	B_PlistWork.cursor
+engine/ui/battle/party.c	rdp(p, 0	=	B_PlistWork.owner
+engine/ui/battle/party.c	p[0x2180]	=	B_PlistWork.page
+engine/ui/battle/party.c	host[0x1F]	=	B_PlistHost.listType
+engine/ui/battle/party.c	cm[0x0D]	=	Cursor.cur
+engine/ui/battle/party.c	host[0x20]	=	B_PlistHost.row
+engine/ui/battle/party.c	rdp(plist, 0x2184	=	B_PlistWork.cursor
+engine/ui/battle/party.c	plist[0x2193]	=	B_PlistWork.message flag
+engine/ui/battle/party.c	rd32(plist, 0x2178	=	B_PlistWork.state
+engine/ui/battle/party.c	rdp(plist, 0x1EA8	=	B_PlistWork.text buffer
+engine/ui/battle/party.c	host[0x22]	=	B_PlistHost.inBattleCount
+engine/ui/battle/party.c	rd32(plist, 0x217C	=	B_PlistWork.next state
+engine/ui/battle/party.c	rdp(v.p, 0x2184	=	B_PlistWork.cursor
+engine/ui/battle/party.c	cm[0x0E]	=	Cursor.prev
+engine/ui/battle/party.c	p[0x2178]	=	B_PlistWork.state
+engine/ui/battle/party.c	s + 0x2C	=	B_PlistSlot.moves
+engine/ui/battle/party.c	rd16(mv, 0	=	B_PlistSlot move: id
+engine/ui/battle/party.c	rdp(v->p, 0x2184	=	B_PlistWork.cursor
+engine/ui/battle/party.c	p[0x2193]	=	B_PlistWork.message flag
+engine/ui/battle/party.c	rd32(v->p, 0x2178	=	B_PlistWork.state
+engine/ui/battle/party.c	rdp(v->p, 0x1EA8	=	B_PlistWork.text buffer
+engine/ui/battle/plain.c	rdp(b.core, 0x17C	rdp(b.core, 0x1C0	BtlvCore.sceneUnit
+engine/ui/battle/plain.c	rdp(scu, 0x16C	=	BtlvScu.levelUpMon (Black: partySource)
+engine/ui/battle/scene.c	rdp(main, 0x004	=	BtlMain.viewCore
+engine/ui/battle/scene.c	rd32(eff, 0x1BC	=	BtlvEff.mode
+engine/ui/battle/scene.c	rdp(core, 0x180	rdp(core, 0x1C4	BtlvCore.auxView
+engine/ui/battle/scene.c	rdp(aux, 0xB0	rdp(aux, 0xBC	BtlvAuxView.input
+engine/ui/battle/scene.c	rd32(in, 0x58	=	BtlvInput.screen
+engine/ui/battle/scene.c	core + 0xC8	=	BtlvCore.bag
+engine/ui/battle/scene.c	core + 0x10C	=	BtlvCore.plist
+engine/ui/battle/scene.c	core[0x174]	core[0x1B4]	BtlvCore.subStep
+engine/ui/battle/scene.c	rd32(core, 0x14	=	BtlvCore.stepFn
+engine/ui/battle/scene.c	main[0x46D]	=	BtlMain.ownFirstSlot
+engine/ui/battle/scene.c	main + 0xC8	=	BtlMain.sides
+engine/ui/battle/scene.c	slotobj[0x18]	=	BtlMain.sides: count
+engine/ui/battle/scene.c	rdp(slotobj, nth * 4	=	BtlMain.sides: the Pokemon
+engine/ui/battle/scene.c	rdp(poke, 0x04	=	BtlPokeParam.illusionMon
+engine/ui/battle/scene.c	poke[0x1B]	=	BtlPokeParam bits: Transform 5, Illusion 6
+engine/ui/battle/scene.c	rdp(poke, 0x00	=	BtlPokeParam.mon
+engine/ui/battle/scene.c	rd16(poke, 0x0C	=	BtlPokeParam.species
+engine/ui/battle/scene.c	rd16(poke, 0x0E	=	BtlPokeParam.maxHp
+engine/ui/battle/scene.c	rd16(poke, 0x10	=	BtlPokeParam.hp
+engine/ui/battle/scene.c	poke[0x18]	=	BtlPokeParam.level
+engine/ui/battle/scene.c	poke[0x141]	=	BtlPokeParam.form
+engine/ui/battle/scene.c	poke[0xFA]	=	BtlPokeParam.gender
+engine/ui/battle/scene.c	rdp(eff, 0	=	BtlvEff.tcbSystem
+engine/ui/battle/scene.c	sys + 0x08	=	TcbSystem: its first task
+engine/ui/battle/scene.c	rdp(sentinel, 0x08	=	TcbTask.next
+engine/ui/battle/scene.c	rdp(t, 0x10	=	TcbTask.work
+engine/ui/battle/scene.c	rd32(w, 0	=	a task work's first word
+engine/ui/battle/scene.c	rdp(t, 0x08	=	TcbTask.next
+engine/ui/battle/scene.c	rdp(eff, 0x1E4	=	BtlvEff.setup.battle
+engine/ui/battle/shell.c	rdp(b->eff, 0x1A4	=	BtlvEff.gauge
+engine/ui/battle/shell.c	gw + 0x40	=	BtlvGaugeWork.slots
+engine/ui/battle/shell.c	rdp(b->core, 0xBC	=	BtlvCore.pokeParam
+engine/ui/battle/target.c	rd16(pk, 0x10	=	BtlPokeParam.hp
+engine/ui/battle/target.c	rd32(b->aux, 0x70	=	BtlvAuxView.action
+engine/ui/battle/target.c	rd32(rdp(b->aux, 0x70), 0	=	the action, a word
+engine/ui/battle/target.c	rdp(b->aux, 0x70	=	BtlvAuxView.action
+engine/ui/battle/target.c	b->aux + 0x80	=	BtlvAuxView.targets
+engine/ui/battle/tiles.c	b->in + 0x242	b->in + 0x2C6	BtlvInput.lastChoice
+engine/ui/battle/tiles.c	rd32(b->in, 0x27C	rd32(b->in, 0x300	BtlvInput.partyIdx
+engine/ui/battle/tiles.c	rd32(b->in, 0x68	=	BtlvInput.flags
+engine/ui/battle/tiles.c	b->in + 0x68	=	BtlvInput.flags
+engine/ui/battle/tiles.c	rdp(b->in, 0x274	rdp(b->in, 0x2F8	BtlvInput.cursorVisible
+engine/ui/battle/action.c	in[0x25A + i]	in[0x2DE + i]	BtlvInput.enabled
+engine/ui/battle/battle.h	in[0x25A + i]	in[0x2DE + i]	BtlvInput.enabled
+engine/ui/battle/move.c	in[0x25A + i]	in[0x2DE + i]	BtlvInput.enabled
+engine/ui/battle/move.c	in[0x25A + 5 + k2]	in[0x2DE + 5 + k2]	BtlvInput.enabled
+engine/ui/battle/move.c	in[0x25A + 5 + k]	in[0x2DE + 5 + k]	BtlvInput.enabled
+engine/ui/battle/bag.c	p[0x539 + v->pocket]	=	BagWork.pagePerPocket
+engine/ui/battle/bag.c	p[0x535 + i]	=	BagWork.countPerPocket
+engine/ui/battle/move.c	b.in + 0x68	=	BtlvInput.flags
+engine/ui/battle/party.c	p[0x1CC + r]	=	B_PlistWork.order
+engine/ui/battle/scene.c	main[0x428 + slot]	=	BtlMain.slotClientIds
+engine/ui/battle/scene.c	main[0x428 + i]	=	BtlMain.slotClientIds
+engine/ui/battle/party.c	rd16(v->p, PL_PICKED + 4	=	B_PlistWork.selPair[1]: the second choice

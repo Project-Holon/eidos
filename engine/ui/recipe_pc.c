@@ -62,6 +62,9 @@
 #include "input.h"
 #include "port.h"
 #include "pc_box.h"
+#include "pc_page.h"
+#include "pc_filter.h"
+#include "dex_data.h"
 #include "spoken.h"
 
 #if defined(__GNUC__) || defined(__clang__)
@@ -73,6 +76,8 @@
 extern u32 POKE_TOOL_GetBoxValue(void *boxMon, u32 paramId, uintptr_t arg) PC_WEAK;
 extern u32 POKE_TOOL_GetPartyValue(void *partyMon, u32 paramId, uintptr_t arg) PC_WEAK;
 extern u32 POKE_TOOL_IsBoxShiny(void *boxMon) PC_WEAK;
+extern void *ZUKAN_SAVE_GetFromGameData(void *gameData) PC_WEAK;
+extern u32 ZUKAN_SAVE_IsNationalDexEnabled(void *save) PC_WEAK;
 
 #define SLOT_PARTY0 PCB_SLOT_PARTY0
 #define SLOT_COUNT  PCB_SLOT_COUNT
@@ -81,9 +86,9 @@ extern u32 POKE_TOOL_IsBoxShiny(void *boxMon) PC_WEAK;
 /* The game's texts (message archive a/0/0/2)                           */
 /* ------------------------------------------------------------------ */
 
-enum { TXT_SPECIES, TXT_MOVE, TXT_ABILITY, TXT_ITEM, TXT_BOX, TXT_PROMPT, TXT_PARTY, TXT_COUNT };
+enum { TXT_SPECIES, TXT_MOVE, TXT_ABILITY, TXT_ITEM, TXT_BOX, TXT_PROMPT, TXT_PARTY, TXT_NATURE, TXT_COUNT };
 
-static const u32 k_bank_member[TXT_COUNT] = { 70, 203, 182, 54, 9, 10, 157 };
+static const u32 k_bank_member[TXT_COUNT] = { 70, 203, 182, 54, 9, 10, 157, 24 };
 
 /* bank 157 (TXT_PARTY, the party list's): what the list says for the same */
 enum { BP_DO_WHAT = 0x12, BP_HEALTHY = 0x33, BP_CHOOSE = 0x57 };
@@ -92,11 +97,13 @@ enum { BP_DO_WHAT = 0x12, BP_HEALTHY = 0x33, BP_CHOOSE = 0x57 };
 enum {
     B9_BOX1 = 6, B9_SWITCH_BOX = 31, B9_WALLPAPER = 32, B9_NAME = 33, B9_CANCEL = 34,
     B9_WALL0 = 41, B9_WALL_SPECIAL0 = 58, B9_SUMMARY = 74, B9_HELD_ITEMS = 75, B9_MARKING = 76,
-    B9_RELEASE = 77, B9_TUCK_IN = 83, B9_BAG = 92, B9_GIVE = 93, B9_MOVE = 94
+    B9_RELEASE = 77, B9_TUCK_IN = 83, B9_BAG = 92, B9_GIVE = 93, B9_MOVE = 94,
+    B9_NATURE_L = 100, B9_ABILITY_L = 101, B9_ITEM_L = 102, B9_NONE = 105, B9_UNKNOWN = 106, B9_LEVEL = 107,
+    B9_NUMBER = 108, B9_MOVES_L = 109
 };
 enum {
-    B10_RELEASE_Q = 2, B10_RELEASED = 3, B10_BYE = 4, B10_PARTY_FULL = 5, B10_LAST = 6,
-    B10_JUMP = 8, B10_WALLPAPER = 10, B10_BOX_FULL = 12, B10_BAG_FULL = 13, B10_TOOK = 14,
+    B10_SELECTED = 0, B10_RELEASE_Q = 2, B10_RELEASED = 3, B10_BYE = 4, B10_PARTY_FULL = 5, B10_LAST = 6,
+    B10_BOX_WHAT = 7, B10_JUMP = 8, B10_WALLPAPER = 10, B10_BOX_FULL = 12, B10_BAG_FULL = 13, B10_TOOK = 14,
     B10_HELD = 15, B10_MAIL_NO_TAKE = 22, B10_CAN_HOLD = 26, B10_REMOVE_MAIL = 27,
     B10_EGG_RELEASE = 28, B10_EGG_ITEM = 31, B10_TOUCH_MARK = 32, B10_TITLE0 = 37,
     B10_MAIL_NO_MOVE = 43, B10_MAIL_HERE = 48, B10_EGG_SELECT = 49, B10_TUCK_Q = 50,
@@ -133,7 +140,7 @@ typedef struct PcMon {
     int  species, form, gender, level;
     int  shiny;
     int  hp, maxhp;         /* party only                                 */
-    int  item, ability, mark;
+    int  item, ability, mark, nature;
     int  moves[4];
     int  type1, type2;
     char nick[48];
@@ -173,6 +180,7 @@ static int pc_mon(int slot, int box, int full, PcMon *m)
     }
     if (full) {
         m->ability = (int)POKE_TOOL_GetBoxValue(bm, 0x0A, 0);
+        m->nature = (int)POKE_TOOL_GetBoxValue(bm, 0x70, 0);
         for (i = 0; i < 4; i++) {
             m->moves[i] = (int)POKE_TOOL_GetBoxValue(bm, 0x36u + (u32)i, 0);
         }
@@ -720,14 +728,14 @@ static void mini_box(EidosUiCtx *c, int x, int y, int w, int h, const char *name
 /* The state of the screen                                              */
 /* ------------------------------------------------------------------ */
 
-enum { FOC_BOX_PREV = 100, FOC_BOX_NAME, FOC_BOX_NEXT, FOC_CHIP0 = 110, FOC_PIP0 = 120 };
-enum { OV_NONE, OV_BOXES, OV_LIST, OV_MARK };
+enum { FOC_BOX_PREV = 100, FOC_BOX_NAME, FOC_BOX_NEXT, FOC_ACT0, FOC_CHIP0 = 110, FOC_PIP0 = 120 };
+enum { OV_NONE, OV_BOXES, OV_LIST, OV_MARK, OV_FILTER, OV_CHOICE };
 
 /* what a list entry or a button does */
 enum {
     LA_NONE, LA_SUMMARY, LA_ITEM, LA_MARK, LA_RELEASE, LA_TUCK_IN, LA_CANCEL,
     LA_SWITCH_BOX, LA_WALLPAPER, LA_NAME, LA_GIVE, LA_TAKE, LA_ITEM_MOVE,
-    LA_YES, LA_NO, LA_RESTORE, LA_MORE, LA_CONFIRM, LA_WALL0 = 100, LA_MON0 = 1000
+    LA_YES, LA_NO, LA_RESTORE, LA_MORE, LA_CONFIRM, LA_FILTER, LA_WALL0 = 100, LA_MON0 = 1000
 };
 
 /* what a question answers */
@@ -753,6 +761,8 @@ static int g_boxes_place;       /* the box list places the hand's Pokemon    */
 static int g_list_n, g_list_act[LIST_MAX], g_list_en[LIST_MAX];
 static char g_list_label[LIST_MAX][40];
 static char g_list_title[160];
+static char g_list_words[160];                    /* what a page a theme draws says over it: the DS's line */
+static int g_list_first;                          /* such a page shows a part of a long list: its first row */
 static int g_list_slot, g_list_box, g_q;
 static int g_list_x = -1, g_list_y = -1;    /* where it opens, -1 centred */
 static int g_egg_first, g_egg_pick;         /* a Bad Egg's species: the first listed, the one picked */
@@ -771,6 +781,14 @@ static int g_req_kind, g_req_slot, g_req_box;
 static char g_req_name[48], g_req_item[48];
 static u32 g_subs_seen, g_session_seen;
 static int g_give_slot = -1, g_give_box, g_give_before;
+
+static int g_marks_were;        /* the marks before they were opened: CANCEL */
+
+/* The page the theme draws (pages/pc.h), or NULL: the plain arrangement. */
+static UiPcPage *g_page;
+static UiPcPage *g_fp;          /* the filter's fields: the same page, also where no theme draws it */
+#define MISSED     0x0C1828u    /* over what the filter does not find */
+#define MISSED_BOX 0x061020u
 
 static u32 g_vkey;              /* a hint the player clicked                 */
 static u32 g_wheel_at, g_step_at;
@@ -1010,6 +1028,8 @@ static void list_begin(const char *title, int slot, int box)
 {
     g_list_n = 0;
     snprintf(g_list_title, sizeof(g_list_title), "%s", title);
+    snprintf(g_list_words, sizeof(g_list_words), "%s", title);
+    g_list_first = 0;
     g_list_slot = slot;
     g_list_box = box;
     g_q = Q_NONE;
@@ -1071,6 +1091,7 @@ static const char *act_label(int act)
     case LA_RESTORE:    return ui_tr("RESTORE");
     case LA_MORE:       return ui_tr("MORE");
     case LA_CONFIRM:    return ui_tr("CONFIRM");
+    case LA_FILTER:     return ui_tr("FILTER POK\xC3\x89MON");
     default:            return "";
     }
 }
@@ -1107,6 +1128,7 @@ static void open_menu(int slot)
         return;
     }
     list_begin(mon_name(&m), slot, box_of(slot));
+    (void)prompt(g_list_words, sizeof(g_list_words), B10_SELECTED, mon_name(&m), "");
     for (i = 0; i < 4; i++) {
         int act = chip_act(i);
 
@@ -1173,15 +1195,33 @@ static void open_item_menu(int slot, u32 frame)
     (void)mail;
 }
 
+extern int ui_pc_start_filters(void) PC_WEAK;     /* there in a game whose own PC opens its search with START */
+
+/* The filter, where the PC moves things about. */
+static int filter_here(void)
+{
+    return g_fp != NULL && (g_v.mode == PCB_MODE_MOVE || g_v.mode == PCB_MODE_ITEMS || g_v.mode == PCB_MODE_BATTLE_BOX);
+}
+
+static void open_filter(int cur)
+{
+    g_ov = OV_FILTER;
+    g_ov_cur = cur;
+}
+
 static void open_box_menu(void)
 {
     char nm[48];
 
     box_title(cur_box(), nm, (int)sizeof(nm));
     list_begin(nm, -1, cur_box());
+    (void)prompt(g_list_words, sizeof(g_list_words), B10_BOX_WHAT, "", "");
     list_add(act_label(LA_SWITCH_BOX), LA_SWITCH_BOX, 1);
     list_add(act_label(LA_WALLPAPER), LA_WALLPAPER, 1);
     list_add(act_label(LA_NAME), LA_NAME, 1);
+    if (filter_here()) {
+        list_add(act_label(LA_FILTER), LA_FILTER, 1);
+    }
     list_add(act_label(LA_CANCEL), LA_CANCEL, 1);
     list_open();
 }
@@ -1242,6 +1282,7 @@ static void act_on(int act, int slot, u32 frame)
         eidos_ui_sound(SE_DECIDE);
         g_ov = OV_MARK;
         g_ov_cur = 0;
+        g_marks_were = m.mark;
         g_list_slot = slot;
         g_list_box = box;
         break;
@@ -1352,6 +1393,10 @@ static void list_choose(int i, u32 frame)
         eidos_ui_sound(SE_DECIDE);
         (void)send(PCB_REQ_NAME, box, 0, 0, 0, frame);
         break;
+    case LA_FILTER:
+        eidos_ui_sound(SE_DECIDE);
+        open_filter(0);
+        break;
     case LA_GIVE:
         eidos_ui_sound(SE_DECIDE);
         g_give_slot = slot;
@@ -1372,6 +1417,16 @@ static void list_choose(int i, u32 frame)
         act_on(act, slot, frame);
         break;
     }
+}
+
+/* One of the open box's own buttons (UiPcPage.act): the first entries of its menu. */
+#define BOX_ACTS 3
+static const int k_box_act[BOX_ACTS] = { LA_SWITCH_BOX, LA_WALLPAPER, LA_NAME };
+
+static void box_act(int i, u32 frame)
+{
+    open_box_menu();
+    list_choose(i, frame);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1584,7 +1639,9 @@ static void pc_nav(int key)
     int f = g_focus, limit = g_v.box_limit > 0 ? g_v.box_limit : 24;
     int pips = l->show_strip ? (limit < 24 ? limit : 24) : 0;
 
-    if (f >= 0 && f < SLOT_PARTY0) {
+    if (g_page != NULL) {
+        f = pc_page_step(g_page, f, (u32)key);
+    } else if (f >= 0 && f < SLOT_PARTY0) {
         int r = f / 6, c = f % 6;
 
         if (key == BW_KEY_UP) {
@@ -1760,10 +1817,18 @@ static int pc_fits(EidosUiCtx *c)
 static int pc_match(void)
 {
     pcbox_view(&g_v);
+    if (!g_v.active) {
+        pc_page_free();
+        pc_filter_end();
+    }
     if (!g_v.active || g_v.sub) {
         return 0;
     }
     eidos_ui_want_fit(pc_fits);
+    if (UI_THEME_PAGE(pc)) {
+        eidos_ui_want_own_scale();      /* the page is drawn for 640 x 360, or takes the large canvas */
+        ui_page_want_large(UI_LARGE_PC);
+    }
     return 1;
 }
 
@@ -1788,6 +1853,7 @@ typedef struct {
     int mouse_live;                     /* and was used last */
     int over_prev;                      /* the box's two arrows and its name are under it */
     int hover_chip;                     /* the command under it, or -1 */
+    int hover_act;                      /* the box's own button under it, or -1 */
     int items;                          /* the item mode */
     int keys_on;                        /* the keys' cursor shows */
     int busy;                           /* the game is still answering */
@@ -1799,6 +1865,29 @@ typedef struct {
     char line[160];                     /* what the carried one would do */
     char boxname[48];
 } PcFrame;
+
+/* The page's side (below) */
+static void page_under(PcFrame *pf);
+static void page_menus(PcFrame *pf);
+static void plain_filter_pointer(PcFrame *pf);
+
+/* The pointer over the box, where the wheel turns it. */
+static int over_box(const PcFrame *pf)
+{
+    const PcLay *l = pf->l;
+
+    return g_page != NULL ? pc_page_has(&g_page->grid, pf->mouse.x, pf->mouse.y)
+                          : in_rect(pf->mouse.x, pf->mouse.y, l->bx, l->by, l->bw, l->bh);
+}
+
+/* Over the screen beside everything, where a click puts the hand's Pokemon back. */
+static int over_ground(const PcFrame *pf)
+{
+    const PcLay *l = pf->l;
+
+    return g_page != NULL ? pf->mouse.y < pf->ch - ui_bar_h(pf->c)
+                          : in_rect(pf->mouse.x, pf->mouse.y, l->px, l->y0, pf->cw, l->y1 - l->y0);
+}
 
 /* (research) Where the controls are, in canvas pixels, for scripted pointers. */
 static void log_layout(PcFrame *pf)
@@ -1825,8 +1914,7 @@ static void log_layout(PcFrame *pf)
 /* The button let go: what was dragged is put down, else a click. */
 static void pointer_up(PcFrame *pf)
 {
-    PcLay *l = pf->l;
-    const int cw = pf->cw, hover = pf->hover, hover_pip = pf->hover_pip, limit = pf->limit;
+    const int hover = pf->hover, hover_pip = pf->hover_pip, limit = pf->limit;
     const int mouse_in = pf->mouse_in, over_prev = pf->over_prev, over_next = pf->over_next;
     const int over_name = pf->over_name, hover_chip = pf->hover_chip, items = pf->items;
     const u32 f = pf->f;
@@ -1842,7 +1930,10 @@ static void pointer_up(PcFrame *pf)
             put_back();
         }
     } else if (mouse_in) {
-        if (over_prev || over_next) {
+        if (g_fp != NULL && g_hand < 0 && pc_page_has(&g_fp->filter.sign.spot, pf->mouse.x, pf->mouse.y)) {
+            eidos_ui_sound(SE_DECIDE);
+            open_filter(0);
+        } else if (over_prev || over_next) {
             pcbox_set_current_box((cur_box() + (over_prev ? limit - 1 : 1)) % limit);
             eidos_ui_sound(SE_CURSOR);
             g_focus = over_prev ? FOC_BOX_PREV : FOC_BOX_NEXT;
@@ -1856,6 +1947,11 @@ static void pointer_up(PcFrame *pf)
             g_focus = FOC_CHIP0 + hover_chip;
             if (g_hand < 0) {
                 act_on(chip_act(hover_chip), g_sel, f);
+            }
+        } else if (pf->hover_act >= 0) {
+            g_focus = FOC_ACT0 + pf->hover_act;
+            if (g_hand < 0) {
+                box_act(pf->hover_act, f);
             }
         } else if (hover_pip >= 0) {
             if (g_hand >= 0 && !g_hand_item) {
@@ -1877,7 +1973,7 @@ static void pointer_up(PcFrame *pf)
                 g_focus = g_sel = hover;
                 eidos_ui_sound(SE_CURSOR);
             }
-        } else if (g_hand >= 0 && in_rect(pf->mouse.x, pf->mouse.y, l->px, l->y0, cw, l->y1 - l->y0)) {
+        } else if (g_hand >= 0 && over_ground(pf)) {
             put_back();
         }
     }
@@ -1889,12 +1985,13 @@ static void keys_boxes(PcFrame *pf)
 {
     const int limit = pf->limit;
     const u32 keys = pf->keys, f = pf->f;
+    const int across = g_page != NULL && g_page->across_boxes > 0 ? g_page->across_boxes : 6;
     int step = 0;
 
     if (keys & BW_KEY_LEFT) { step = -1; }
     if (keys & BW_KEY_RIGHT) { step = 1; }
-    if (keys & BW_KEY_UP) { step = -6; }
-    if (keys & BW_KEY_DOWN) { step = 6; }
+    if (keys & BW_KEY_UP) { step = -across; }
+    if (keys & BW_KEY_DOWN) { step = across; }
     if (step != 0 && g_ov_cur + step >= 0 && g_ov_cur + step < limit) {
         g_ov_cur += step;
     }
@@ -1915,11 +2012,32 @@ static void keys_list(PcFrame *pf)
 {
     const u32 keys = pf->keys, f = pf->f;
     int cols = g_list_n > 16 ? 3 : g_list_n > 8 ? 2 : 1, rows = (g_list_n + cols - 1) / cols;
+    const int across = g_page != NULL ? g_page->across_rows : 0;
 
-    if ((keys & BW_KEY_UP) && g_ov_cur % rows > 0) { g_ov_cur--; }
-    if ((keys & BW_KEY_DOWN) && g_ov_cur % rows < rows - 1 && g_ov_cur + 1 < g_list_n) { g_ov_cur++; }
-    if ((keys & BW_KEY_LEFT) && g_ov_cur >= rows) { g_ov_cur -= rows; }
-    if ((keys & BW_KEY_RIGHT) && g_ov_cur + rows < g_list_n) { g_ov_cur += rows; }
+    if (across > 1) {
+        /* a menu in a row keeps UP one back and DOWN one on; a grid is walked as it stands */
+        const int up = g_list_n > 8 ? across : 1;
+        const int step = (keys & BW_KEY_UP) ? -up : (keys & BW_KEY_DOWN) ? up : (keys & BW_KEY_LEFT) ? -1
+                         : (keys & BW_KEY_RIGHT) ? 1 : 0;
+
+        if (g_ov_cur + step >= 0 && g_ov_cur + step < g_list_n) {
+            g_ov_cur += step;
+        }
+        rows = cols = 0;
+    } else if (g_page != NULL) {
+        /* one column: LEFT and RIGHT still jump what a column of the plain list has */
+        const int step = (keys & BW_KEY_UP) ? -1 : (keys & BW_KEY_DOWN) ? 1 : cols < 2 ? 0
+                         : (keys & BW_KEY_LEFT) ? -rows : (keys & BW_KEY_RIGHT) ? rows : 0;
+
+        if (g_ov_cur + step >= 0 && g_ov_cur + step < g_list_n) {
+            g_ov_cur += step;
+        }
+        rows = cols = 0;
+    }
+    if ((keys & BW_KEY_UP) && rows > 0 && g_ov_cur % rows > 0) { g_ov_cur--; }
+    if ((keys & BW_KEY_DOWN) && rows > 0 && g_ov_cur % rows < rows - 1 && g_ov_cur + 1 < g_list_n) { g_ov_cur++; }
+    if ((keys & BW_KEY_LEFT) && rows > 0 && g_ov_cur >= rows) { g_ov_cur -= rows; }
+    if ((keys & BW_KEY_RIGHT) && rows > 0 && g_ov_cur + rows < g_list_n) { g_ov_cur += rows; }
     if (keys & BW_KEY_A) {
         list_choose(g_ov_cur, f);
     } else if (keys & (BW_KEY_B | BW_KEY_X)) {
@@ -1932,23 +2050,124 @@ static void keys_list(PcFrame *pf)
     }
 }
 
+/* An entry of the markings: a mark is set or taken at once; 6 closes them,
+ * and 7, a theme's page has it, puts back what was there before. */
+static void mark_choose(int i, u32 f)
+{
+    const int now = (int)pcbox_mon_value(g_list_slot, g_list_box, 0x0B);
+
+    if (i < 6) {
+        (void)send(PCB_REQ_MARK, g_list_slot, g_list_box, now ^ (1 << i), 0, f);
+        return;
+    }
+    if (i == 7 && now != g_marks_were && !send(PCB_REQ_MARK, g_list_slot, g_list_box, g_marks_were, 0, f)) {
+        return;
+    }
+    g_ov = OV_NONE;
+}
+
 /* The keys in the markings. */
 static void keys_mark(PcFrame *pf)
 {
     const u32 keys = pf->keys, f = pf->f;
 
     if ((keys & BW_KEY_LEFT) && g_ov_cur > 0) { g_ov_cur--; }
-    if ((keys & BW_KEY_RIGHT) && g_ov_cur < 6) { g_ov_cur++; }
+    if ((keys & BW_KEY_RIGHT) && g_ov_cur < (g_page != NULL ? 7 : 6)) { g_ov_cur++; }
     if (keys & BW_KEY_A) {
-        if (g_ov_cur == 6) {
-            g_ov = OV_NONE;
-        } else {
-            (void)send(PCB_REQ_MARK, g_list_slot, g_list_box,
-                       (int)pcbox_mon_value(g_list_slot, g_list_box, 0x0B) ^ (1 << g_ov_cur), 0, f);
-        }
+        mark_choose(g_ov_cur, f);
     } else if (keys & (BW_KEY_B | BW_KEY_X)) {
         g_ov = OV_NONE;
     }
+}
+
+/* A condition of the filter opens its choices; ON, OFF and RESET do what they say. */
+static void filter_choose(int i)
+{
+    g_ov_cur = i;
+    if (i < UI_PC_CONDITIONS) {
+        pc_filter_open(i);
+        g_ov = OV_CHOICE;
+        g_ov_cur = pc_filter_choice_now();
+        eidos_ui_sound(SE_DECIDE);
+    } else if (i == UI_PC_RESET) {
+        pc_filter_reset();
+        eidos_ui_sound(SE_DECIDE);
+    } else if (pc_filter_turn(!pc_filter_on())) {
+        g_ov = OV_NONE;
+        eidos_ui_sound(SE_DECIDE);
+    } else {
+        eidos_ui_sound(SE_REFUSE);
+    }
+}
+
+static void filter_take(int i)
+{
+    const int of = g_fp->filter.cur;
+    const int done = pc_filter_take(i);
+
+    eidos_ui_sound(done == PC_FILTER_REFUSED ? SE_REFUSE : SE_DECIDE);
+    if (done == PC_FILTER_NAMES) {
+        g_ov_cur = pc_filter_choice_now();
+    } else if (done == PC_FILTER_DONE) {
+        open_filter(of);
+    }
+}
+
+static void filter_back(void)
+{
+    eidos_ui_sound(SE_CANCEL);
+    if (g_ov == OV_FILTER) {
+        g_ov = OV_NONE;
+    } else if (pc_filter_back()) {
+        g_ov_cur = pc_filter_choice_now();
+    } else {
+        open_filter(g_fp->filter.cur);
+    }
+}
+
+/* The keys on the filter's page and in its lists. */
+static void keys_filter(PcFrame *pf)
+{
+    const u32 keys = pf->keys, dir = keys & BW_KEY_UP ? BW_KEY_UP : keys & BW_KEY_DOWN ? BW_KEY_DOWN
+                                     : keys & BW_KEY_LEFT ? BW_KEY_LEFT : keys & BW_KEY_RIGHT ? BW_KEY_RIGHT : 0;
+
+    if (g_ov == OV_FILTER) {
+        if (dir != 0) {
+            g_ov_cur = pc_page_filter_step(g_fp, g_ov_cur, dir);
+        }
+        if (keys & BW_KEY_A) {
+            filter_choose(g_ov_cur);
+        } else if (keys & BW_KEY_B) {
+            filter_back();
+        }
+    } else {
+        const int across = ui_max(1, g_fp->choice.across), seen = ui_max(1, g_fp->choice.seen);
+        const int step = dir == BW_KEY_UP ? -across : dir == BW_KEY_DOWN ? across : across < 2 ? 0
+                         : dir == BW_KEY_LEFT ? -1 : dir == BW_KEY_RIGHT ? 1 : 0;
+        const int n = pc_filter_choices();
+
+        if (g_ov_cur + step >= 0 && g_ov_cur + step < n) {
+            g_ov_cur += step;
+        }
+        if (keys & (BW_KEY_L | BW_KEY_R)) {
+            g_ov_cur = ui_clamp(g_ov_cur + (keys & BW_KEY_L ? -seen : seen), 0, n - 1);
+        }
+        if (keys & BW_KEY_SELECT) {
+            filter_take(0);
+        } else if (keys & BW_KEY_A) {
+            filter_take(g_ov_cur);
+        } else if (keys & BW_KEY_B) {
+            filter_back();
+        }
+    }
+}
+
+/* L and R: the next box; with the filter on the next one it finds something in. */
+static void turn_box(int way, int limit)
+{
+    const int hit = pc_filter_on() && g_hand < 0 ? pc_filter_next(cur_box(), way, limit) : -1;
+
+    pcbox_set_current_box(hit >= 0 ? hit : (cur_box() + way + limit) % limit);
 }
 
 /* The keys on the screen itself. */
@@ -1961,13 +2180,18 @@ static void keys_main(PcFrame *pf)
             : (keys & BW_KEY_LEFT) ? BW_KEY_LEFT : (keys & BW_KEY_RIGHT) ? BW_KEY_RIGHT : 0;
 
     if (keys & BW_KEY_L) {
-        pcbox_set_current_box((cur_box() + limit - 1) % limit);
+        turn_box(-1, limit);
     }
     if (keys & BW_KEY_R) {
-        pcbox_set_current_box((cur_box() + 1) % limit);
+        turn_box(1, limit);
     }
     if (keys & BW_KEY_SELECT) {
         open_boxes(g_hand >= 0);
+    }
+    if ((keys & BW_KEY_START) && g_hand < 0 && filter_here() && ui_pc_start_filters != NULL) {
+        eidos_ui_sound(SE_DECIDE);
+        open_filter(0);
+        return;
     }
     if ((keys & BW_KEY_X) && g_hand < 0) {
         if (focus_slot() >= 0 && pc_mon(focus_slot(), box_of(focus_slot()), 0, &det)) {
@@ -2003,6 +2227,8 @@ static void keys_main(PcFrame *pf)
             }
         } else if (g_focus >= FOC_CHIP0 && g_focus < FOC_CHIP0 + 4 && g_hand < 0) {
             act_on(chip_act(g_focus - FOC_CHIP0), g_sel, f);
+        } else if (g_focus >= FOC_ACT0 && g_focus < FOC_ACT0 + BOX_ACTS && g_hand < 0) {
+            box_act(g_focus - FOC_ACT0, f);
         } else if (g_focus >= FOC_PIP0 && g_focus < FOC_PIP0 + 24) {
             if (g_hand >= 0 && !g_hand_item) {
                 put_down(-1, g_focus - FOC_PIP0, f);
@@ -2110,6 +2336,9 @@ static void panel_boxes(PcFrame *pf)
             }
         }
         mini_box(c, tx, ty, mw, mh, nm, pcbox_box_count(i), i == cur_box(), i == g_ov_cur, hov);
+        if (g_fp->filter.shows && pc_filter_box_hits(i) == 0) {
+            ui_fill(c, tx + 1, ty + 12, mw - 2, mh - 13, MISSED_BOX, 170);
+        }
     }
     if (g_hand >= 0) {
         ghost(c, x + bw - 20, y + 14, &g_hand_mon, g_hand_item, frame);
@@ -2165,6 +2394,125 @@ static void panel_list(PcFrame *pf)
     }
 }
 
+/* A row of the filter's page: a plate with a word on it, in its middle. */
+static void plain_plate(EidosUiCtx *c, int x, int y, int w, int h, const char *label, int font, int lit, int off,
+                        UiSpot *spot)
+{
+    char fit[64];
+
+    ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 3, lit ? UI_CYAN2 : UI_BODY2, lit ? UI_CYAN_EDGE : UI_EDGE, 255);
+    label = ui_text_fit(fit, sizeof fit, label, w - 6, font);
+    ui_text(c, x + (w - ui_text_w(label, font)) / 2, y + ui_text_y(h, font), label, off ? UI_EDGE2 : UI_WHITE,
+            off ? -1 : (s32)UI_EDGE, font, 1);
+    memset(spot, 0, sizeof *spot);
+    spot->r = ui_rect(x, y, w, h);
+}
+
+/* The filter's page: the conditions, how many are found, ON and RESET. */
+static void plain_conditions(PcFrame *pf, int x, int y, int w, int h)
+{
+    EidosUiCtx *c = pf->c;
+    UiPcPage *m = g_fp;
+    const int step = ui_clamp((h - 24 - 24 - 24) / UI_PC_CONDITIONS, 14, 20), half = (w - 15) / 2;
+    char fit[64];
+    int i;
+
+    for (i = 0; i < UI_PC_CONDITIONS; i++) {
+        UiPcCondition *r = &m->filter.row[i];
+        const int ry = y + 24 + step * i, lit = i == g_ov_cur, ty = ry + ui_text_y(step - 3, UI_FONT_LARGE);
+        const char *value;
+        int left;
+
+        plain_plate(c, x + 6, ry, w - 12, step - 3, "", UI_FONT_LARGE, lit, 0, &r->spot);
+        left = ui_text(c, x + 12, ty, r->label, lit ? UI_WHITE : UI_LIGHT, UI_EDGE, UI_FONT_LARGE, 1);
+        value = ui_text_fit(fit, sizeof fit, r->value, x + w - 18 - left, UI_FONT_LARGE);
+        ui_text(c, x + w - 12 - ui_text_w(value, UI_FONT_LARGE), ty, value, UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
+    }
+    i = y + 24 + step * UI_PC_CONDITIONS;
+    if (m->filter.found_brief[0] != '\0') {
+        ui_text(c, x + 8, i + 3, ui_text_fit(fit, sizeof fit, m->filter.found_brief, w - 16, UI_FONT_LARGE), UI_SKY,
+                UI_EDGE, UI_FONT_LARGE, 1);
+    }
+    plain_plate(c, x + 6, i + 24, half, 18, m->filter.turn.label, UI_FONT_LARGE, g_ov_cur == UI_PC_TURN, m->filter.turn.off,
+                &m->filter.turn.spot);
+    plain_plate(c, x + 9 + half, i + 24, half, 18, m->filter.reset.label, UI_FONT_LARGE, g_ov_cur == UI_PC_RESET,
+                m->filter.reset.off, &m->filter.reset.spot);
+    /* DOWN from the last condition comes to ON, not to RESET: its middle is the nearer one, however wide the page is */
+    m->filter.turn.spot.r.w += 4;
+    m->filter.reset.spot.r.x += 2;
+    m->filter.reset.spot.r.w -= 2;
+}
+
+/* The choices of a condition: letters four side by side, types and natures two, the others under each other. */
+static void plain_choices(PcFrame *pf, int x, int y, int w, int h)
+{
+    EidosUiCtx *c = pf->c;
+    UiPcPage *m = g_fp;
+    const int letters = m->choice.letters && (m->choice.of == UI_PC_BY_NAME || m->choice.of == UI_PC_BY_ABILITY);
+    const int across = letters ? 4 : m->choice.of == UI_PC_BY_TYPE || m->choice.of == UI_PC_BY_NATURE ? 2 : 1;
+    const int note = m->choice.of == UI_PC_BY_ABILITY && !letters ? 38 : m->choice.of == UI_PC_BY_NATURE ? 20 : 4;
+    const int step = letters ? 24 : m->choice.of == UI_PC_BY_TYPE ? ui_clamp((h - 28) / 9, 16, 21)
+                     : m->choice.of == UI_PC_BY_NATURE ? 13 : 18;
+    const int rows = ui_clamp((h - 24 - note) / step, 1, UI_PC_CHOICES / across), seen = rows * across;
+    const int more = m->choice.n > seen, wide = (w - 12 - (more ? 8 : 0) - 3 * (across - 1)) / across;
+    int i;
+
+    m->choice.across = across;
+    m->choice.seen = seen;
+    m->choice.paged = 0;
+    for (i = 0; i < seen && m->choice.first + i < m->choice.n; i++) {
+        UiPcChoice *r = &m->choice.row[i];
+        const int rx = x + 6 + (wide + 3) * (i % across), ry = y + 24 + step * (i / across);
+        const int high = step - (step < 15 ? 1 : 2) - (letters ? 1 : 0), lit = m->choice.first + i == g_ov_cur;
+
+        plain_plate(c, rx, ry, wide, high, r->type >= 0 ? "" : r->label, UI_FONT_LARGE, lit, r->off, &r->spot);
+        if (r->type >= 0) {
+            ui_type_tag(c, rx + (wide - 46) / 2, ry + (high - 12) / 2, 46, r->type);
+        } else if (r->set && m->choice.of == UI_PC_BY_MARK && m->choice.first + i > 0) {
+            ui_text(c, rx + (wide - ui_text_w(r->label, UI_FONT_LARGE)) / 2, ry + ui_text_y(high, UI_FONT_LARGE),
+                    r->label, UI_HP_R, UI_EDGE, UI_FONT_LARGE, 1);
+        }
+    }
+    if (more) {
+        ui_scrollbar(c, x + w - 10, y + 24, rows * step - 2, m->choice.first / across, rows,
+                     (m->choice.n + across - 1) / across, UI_SKY);
+    }
+    if (m->choice.note[0] != '\0') {
+        (void)ui_text_wrapped(c, x + 8, y + h - note + 2, w - 16, 16, note / 16, m->choice.note, UI_LIGHT, UI_EDGE,
+                              UI_FONT_LARGE);
+    }
+}
+
+/* The filter where no theme draws the page: in the place of the details. */
+static void panel_filter(PcFrame *pf)
+{
+    EidosUiCtx *c = pf->c;
+    const PcLay *l = pf->l;
+    UiPcPage *m = g_fp;
+    const int x = l->dx, y = l->y0, w = l->dw, h = l->y1 - l->y0;
+    const char *title = g_ov == OV_FILTER ? act_label(LA_FILTER) : m->filter.row[m->choice.of].label;
+    char head[96];
+
+    ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 6, UI_BODY, UI_SKY, 255);
+    snprintf(head, sizeof head, g_ov == OV_CHOICE && m->choice.letter[0] != '\0' ? "%s: %s" : "%s", title, m->choice.letter);
+    ui_text(c, x + 8, y + 5, head, UI_WHITE, UI_EDGE,
+            ui_text_w(head, UI_FONT_LARGE) <= w - 14 ? UI_FONT_LARGE : UI_FONT_SMALL, 1);
+    if (g_ov == OV_FILTER) {
+        plain_conditions(pf, x, y, w, h);
+    } else {
+        plain_choices(pf, x, y, w, h);
+    }
+    memset(&m->panel, 0, sizeof m->panel);
+    m->panel.r = ui_rect(x, y, w, h);
+}
+
+/* What the filter says, for the plain drawing. */
+static void plain_filter_fill(void)
+{
+    g_fp->open = g_ov == OV_FILTER ? UI_PC_FILTER : g_ov == OV_CHOICE ? UI_PC_CHOICE : UI_PC_LOOK;
+    pc_filter_fill(g_fp, g_ov_cur);
+}
+
 /* The markings. */
 static void panel_mark(PcFrame *pf)
 {
@@ -2197,13 +2545,8 @@ static void panel_mark(PcFrame *pf)
             ui_text(c, bx + 5, my + 22, "x", UI_WHITE, UI_EDGE, UI_FONT_SMALL, 1);
         }
         if (hov && pf->mouse.up) {
-            if (i == 6) {
-                g_ov = OV_NONE;
-                eidos_ui_sound(SE_CANCEL);
-            } else {
-                eidos_ui_sound(SE_DECIDE);
-                (void)send(PCB_REQ_MARK, g_list_slot, g_list_box, marks ^ (1 << i), 0, f);
-            }
+            eidos_ui_sound(i == 6 ? SE_CANCEL : SE_DECIDE);
+            mark_choose(i, f);
         }
     }
     ui_text(c, mx + 6, my + 41, g_ov_cur < 6 ? ui_tr(nm[g_ov_cur]) : pc_text(TXT_BOX, B9_CANCEL),
@@ -2221,6 +2564,9 @@ static void look_under(PcFrame *pf)
 
     /* what is under the pointer */
     if (mouse_live && g_ov == OV_NONE) {
+        if (g_page != NULL) {
+            page_under(pf);
+        } else {
         pf->hover = pc_slot_at(l, pf->mouse.x, pf->mouse.y);
         pf->hover_pip = pc_pip_at(l, limit, pf->mouse.x, pf->mouse.y);
         pf->over_prev = in_rect(pf->mouse.x, pf->mouse.y, pf->hd.hx, pf->hd.hy, 16, 18);
@@ -2233,6 +2579,7 @@ static void look_under(PcFrame *pf)
                 pf->hover_chip = i;
             }
         }
+        }
         /* several devices at once share one cursor: the pointer moving onto
          * a control puts the keys' focus there (a key pressed next starts
          * from it), not the selection, which only a click or a key step
@@ -2240,7 +2587,8 @@ static void look_under(PcFrame *pf)
         {
             static int last_over = -1;
             int over = pf->hover >= 0 ? pf->hover : pf->hover_pip >= 0 ? FOC_PIP0 + pf->hover_pip : pf->over_prev ? FOC_BOX_PREV
-                     : pf->over_next ? FOC_BOX_NEXT : pf->over_name ? FOC_BOX_NAME : pf->hover_chip >= 0 ? FOC_CHIP0 + pf->hover_chip : -1;
+                     : pf->over_next ? FOC_BOX_NEXT : pf->over_name ? FOC_BOX_NAME : pf->hover_chip >= 0 ? FOC_CHIP0 + pf->hover_chip
+                     : pf->hover_act >= 0 ? FOC_ACT0 + pf->hover_act : -1;
 
             if (over >= 0 && over != last_over) {
                 g_focus = over;
@@ -2252,12 +2600,19 @@ static void look_under(PcFrame *pf)
 
 static void take_pointer(PcFrame *pf)
 {
-    PcLay *l = pf->l;
     const int hover = pf->hover, limit = pf->limit, mouse_in = pf->mouse_in, over_prev = pf->over_prev;
     const int over_next = pf->over_next, items = pf->items, busy = pf->busy;
     const u32 f = pf->f;
     PcMon det;
 
+    if (g_page != NULL && g_ov != OV_NONE) {
+        page_menus(pf);
+        return;
+    }
+    if (g_ov == OV_FILTER || g_ov == OV_CHOICE) {
+        plain_filter_pointer(pf);
+        return;
+    }
     /* the pointer: a click selects, a click on the selection picks up, a
      * drag carries at once */
     if (g_ov == OV_NONE && !busy) {
@@ -2271,7 +2626,7 @@ static void take_pointer(PcFrame *pf)
                 g_list_y = pf->mouse.y;
             }
         }
-        if (pf->mouse.wheel != 0 && mouse_in && in_rect(pf->mouse.x, pf->mouse.y, l->bx, l->by, l->bw, l->bh) &&
+        if (pf->mouse.wheel != 0 && mouse_in && over_box(pf) &&
             f >= g_wheel_at + 12) {
             g_wheel_at = f;
             pcbox_set_current_box((cur_box() + (pf->mouse.wheel > 0 ? limit - 1 : 1)) % limit);
@@ -2321,6 +2676,8 @@ static void take_keys(PcFrame *pf)
         keys_list(pf);
     } else if (g_ov == OV_MARK) {
         keys_mark(pf);
+    } else if (g_ov == OV_FILTER || g_ov == OV_CHOICE) {
+        keys_filter(pf);
     } else if (keys != 0) {
         keys_main(pf);
     }
@@ -2328,15 +2685,21 @@ static void take_keys(PcFrame *pf)
      * the cursor moving in it or on the screen */
     if (keys != 0) {
         if (g_ov != was_ov) {
-            if (g_ov != OV_NONE) {
+            if (g_ov != OV_NONE && g_ov < OV_FILTER && was_ov < OV_FILTER) {
                 eidos_ui_sound(SE_DECIDE);
             }
-        } else if (g_ov != OV_NONE && g_ov_cur != was_cur) {
+        } else if (g_ov != OV_NONE && g_ov_cur != was_cur && !(keys & (BW_KEY_A | BW_KEY_B | BW_KEY_SELECT))) {
             eidos_ui_sound(SE_CURSOR);
         } else if (g_focus != was_focus || (keys & (BW_KEY_L | BW_KEY_R))) {
             eidos_ui_sound(SE_CURSOR);
         }
     }
+}
+
+/* The filter does not find what is there, and says so. */
+static int missed(int slot, int box)
+{
+    return g_fp->filter.shows && !pc_filter_hit(slot, box);
 }
 
 static void draw_party(PcFrame *pf)
@@ -2356,6 +2719,9 @@ static void draw_party(PcFrame *pf)
                    hover == slot, g_hand == slot && !g_hand_item, frame);
         if (pf->mon[slot].exists && pf->mon[slot].item > 0 && !(g_hand == slot && g_hand_item)) {
             item_dot(c, l->px + 26, y + l->row_h / 2 + 4);
+        }
+        if (pf->mon[slot].exists && missed(slot, 0)) {
+            ui_fill(c, l->px + 2, y + 2, l->pw - 4, l->row_h - 4, MISSED, 105);
         }
         if (g_hand >= 0 && tgt == slot) {
             ui_cursor_corners(c, l->px - 1, y - 1, l->pw + 2, l->row_h + 2, tgt_bad ? UI_HP_R : UI_LIME);
@@ -2398,6 +2764,19 @@ static void draw_box_head(PcFrame *pf)
     }
 }
 
+/* The sign that the filter is on, under the box's name; a click on it opens the filter. */
+static void draw_filter_sign(PcFrame *pf)
+{
+    UiPcButton *s = &g_fp->filter.sign;
+    const int w = ui_max(48, ui_text_w(s->label, UI_FONT_SMALL) + 12);
+    const int x = pf->hd.hx + (pf->hd.hw - w) / 2, y = pf->hd.hy + 11;
+
+    if (pf->hd.hw < w + 80 || !g_fp->filter.on || !filter_here()) {
+        return;
+    }
+    plain_plate(pf->c, x, y, w, 12, s->label, UI_FONT_SMALL, 1, 0, &s->spot);
+}
+
 /* The box's thirty cells. */
 static void draw_cells(PcFrame *pf)
 {
@@ -2425,6 +2804,9 @@ static void draw_cells(PcFrame *pf)
         }
         if (pf->mon[i].exists && pf->mon[i].item > 0 && !(hide && g_hand_item)) {
             item_dot(c, cx + p - 10, cy + p - 10);
+        }
+        if (pf->mon[i].exists && !hide_mon && missed(i, cur_box())) {
+            ui_fill(c, cx + 1, cy + 1, p - 4, p - 4, MISSED, 140);
         }
         if (g_hand >= 0 && tgt == i) {
             ui_cursor_corners(c, cx - 1, cy - 1, p, p, tgt_bad ? UI_HP_R : UI_LIME);
@@ -2456,6 +2838,9 @@ static void draw_strip(PcFrame *pf)
             ui_fill(c, x, yy, pw - 1, 7, i == cur_box() ? 0x0E3A5Cu : 0x08243Eu, 255);
             if (fw > 0) {
                 ui_fill(c, x + 1, yy + 1, fw, 5, n >= 30 ? UI_HP_Y : UI_CYAN2, 255);
+            }
+            if (g_fp->filter.shows && pc_filter_box_hits(i) == 0) {
+                ui_fill(c, x, yy, pw - 1, 7, MISSED_BOX, 190);
             }
             if (i == cur_box()) {
                 rect_outline(c, x - 1, yy - 1, pw + 1, 9, UI_WHITE, 255);
@@ -2540,12 +2925,9 @@ static void draw_hand(PcFrame *pf)
     }
 }
 
-static void draw_footer(PcFrame *pf)
+/* The key hints of what is open: the pairs of key and word, and what each presses. */
+static const char *const *footer_rows(int items, const u32 **keys, int *n)
 {
-    EidosUiCtx *c = pf->c;
-    PcLay *l = pf->l;
-    const int cw = pf->cw, items = pf->items;
-    /* the footer */
     static const char *const h_main[] = { "A", "Pick up", "B", "Leave", "X", "Menu", "Y", "Summary",
                                           "L", "Prev", "R", "Next", "SELECT", "Boxes" };
     static const u32 k_main[] = { BW_KEY_A, BW_KEY_B, BW_KEY_X, BW_KEY_Y, BW_KEY_L, BW_KEY_R, BW_KEY_SELECT };
@@ -2558,15 +2940,469 @@ static void draw_footer(PcFrame *pf)
     static const u32 k_carry[] = { BW_KEY_A, BW_KEY_B, BW_KEY_L, BW_KEY_R, BW_KEY_SELECT };
     static const char *const h_ov[] = { "A", "Choose", "B", "Close" };
     static const u32 k_ov[] = { BW_KEY_A, BW_KEY_B };
+    static const char *const h_filter[] = { "A", "Choose", "B", "Back", "SELECT", "Clear" };
+    static const u32 k_filter[] = { BW_KEY_A, BW_KEY_B, BW_KEY_SELECT };
 
-    if (g_ov != OV_NONE) {
-        pc_hints(c, l->hint_y, cw, h_ov, k_ov, 2, &pf->mouse);
-    } else if (g_hand >= 0) {
-        pc_hints(c, l->hint_y, cw, h_carry, k_carry, 5, &pf->mouse);
-    } else {
-        pc_hints(c, l->hint_y, cw, items ? h_items : g_v.mode == PCB_MODE_TUCK_IN ? h_tuck : h_main, k_main, 7,
-                 &pf->mouse);
+    if (g_ov == OV_FILTER || g_ov == OV_CHOICE) {
+        *keys = k_filter;
+        *n = g_ov == OV_FILTER ? 2 : 3;
+        return h_filter;
     }
+
+    *keys = g_ov != OV_NONE ? k_ov : g_hand >= 0 ? k_carry : k_main;
+    *n = g_ov != OV_NONE ? 2 : g_hand >= 0 ? 5 : 7;
+    return g_ov != OV_NONE ? h_ov : g_hand >= 0 ? h_carry : items ? h_items
+           : g_v.mode == PCB_MODE_TUCK_IN ? h_tuck : h_main;
+}
+
+static void draw_footer(PcFrame *pf)
+{
+    EidosUiCtx *c = pf->c;
+    PcLay *l = pf->l;
+    const int cw = pf->cw;
+    int n;
+    const u32 *keys;
+    const char *const *pairs = footer_rows(pf->items, &keys, &n);
+
+    pc_hints(c, l->hint_y, cw, pairs, keys, n, &pf->mouse);
+}
+
+/* ------------------------------------------------------------------ */
+/* The page a theme draws (pages/pc.h)                                  */
+/* ------------------------------------------------------------------ */
+
+#if defined(__GNUC__) || defined(__clang__)
+_Static_assert((int)UI_PC_AT_PREV == FOC_BOX_PREV && (int)UI_PC_AT_NEXT == FOC_BOX_NEXT && (int)UI_PC_AT_BUTTON == FOC_CHIP0
+               && (int)UI_PC_AT_ACT == FOC_ACT0 && BOX_ACTS <= UI_PC_ACTS
+               && (int)UI_PC_AT_BOX == FOC_PIP0 && (int)UI_PC_PARTY == SLOT_PARTY0 && (int)UI_PC_ROWS == LIST_MAX,
+               "the page's numbers are the recipe's");
+#endif
+
+/* What is under the pointer: the spots of the page as last drawn. */
+static void page_under(PcFrame *pf)
+{
+    const int x = pf->mouse.x, y = pf->mouse.y;
+    int i;
+
+    for (i = 0; i < UI_PC_PLACES; i++) {
+        if (pc_page_has(&g_page->place[i].spot, x, y)) {
+            pf->hover = i;
+        }
+    }
+    for (i = 0; i < pf->limit && i < UI_PC_BOXES; i++) {
+        if (pc_page_has(&g_page->boxes[i].spot, x, y)) {
+            pf->hover_pip = i;
+        }
+    }
+    for (i = 0; i < UI_PC_BUTTONS; i++) {
+        if (pc_page_has(&g_page->button[i].spot, x, y)) {
+            pf->hover_chip = i;
+        }
+    }
+    for (i = 0; i < BOX_ACTS; i++) {
+        if (pc_page_has(&g_page->act[i].spot, x, y)) {
+            pf->hover_act = i;
+        }
+    }
+    pf->over_prev = pc_page_has(&g_page->prev, x, y);
+    pf->over_next = pc_page_has(&g_page->next, x, y);
+    pf->over_name = pc_page_has(&g_page->name, x, y);
+}
+
+/* The pointer on an entry of what is open: it takes the cursor there; 1: a click on it. */
+static int page_entry(const UiSpot *s, int i)
+{
+    const int hit = ui_spot_hit(s);
+
+    if ((hit & EIDOS_UI_HOVER) && eidos_ui_hover_live() && g_ov_cur != i) {
+        g_ov_cur = i;
+        eidos_ui_sound(SE_CURSOR);
+    }
+    if (hit & EIDOS_UI_CLICK) {
+        g_ov_cur = i;
+        return 1;
+    }
+    return 0;
+}
+
+/* The pointer on the filter's page and in its lists; 1: something was taken. */
+static int page_filter(const PcFrame *pf, UiPcPage *m)
+{
+    int i;
+
+    if (g_ov == OV_FILTER) {
+        for (i = 0; i <= UI_PC_RESET; i++) {
+            if (page_entry(i < UI_PC_CONDITIONS ? &m->filter.row[i].spot : i == UI_PC_TURN ? &m->filter.turn.spot
+                                                                                           : &m->filter.reset.spot, i)) {
+                filter_choose(i);
+                return 1;
+            }
+        }
+        return 0;
+    }
+    for (i = 0; i < UI_PC_CHOICES && m->choice.first + i < m->choice.n; i++) {
+        if (page_entry(&m->choice.row[i].spot, m->choice.first + i)) {
+            filter_take(m->choice.first + i);
+            return 1;
+        }
+    }
+    if (m->choice.paged) {
+        const int wheel = pf->mouse.wheel, seen = ui_max(1, m->choice.seen);
+        const int by = (ui_spot_hit(&m->choice.back) & EIDOS_UI_CLICK) || wheel > 0 ? -seen
+                       : (ui_spot_hit(&m->choice.on) & EIDOS_UI_CLICK) || wheel < 0 ? seen : 0;
+
+        if (by != 0 && m->choice.first + by >= 0 && m->choice.first + by < m->choice.n) {
+            g_ov_cur = m->choice.first + by;
+            eidos_ui_sound(SE_CURSOR);
+            return 1;
+        }
+    } else if (m->choice.seen > 0 && m->choice.n > m->choice.seen) {
+        static int px, was = -1;
+        const int across = ui_max(1, m->choice.across), pitch = ui_max(1, m->choice.row[0].spot.r.h);
+        const int last = (m->choice.n - m->choice.seen + across - 1) / across;
+
+        if (was != m->choice.first / across) {
+            px = m->choice.first / across * pitch;
+        }
+        (void)eidos_ui_scroll_px(ui_spot_box(&m->panel), pitch, &px, last * pitch);
+        was = px / pitch;
+        if (was != m->choice.first / across) {
+            pc_filter_scrolled(was * across);
+            g_ov_cur = ui_clamp(g_ov_cur, was * across, ui_min(was * across + m->choice.seen, m->choice.n) - 1);
+        }
+    }
+    return 0;
+}
+
+/* The pointer on the plain filter; a click beside it goes back. */
+static void plain_filter_pointer(PcFrame *pf)
+{
+    const EidosUiRect r = ui_spot_box(&g_fp->panel);
+
+    if (page_filter(pf, g_fp)) {
+        return;
+    }
+    if ((pf->mouse.up && pf->mouse_in && pf->mouse.y < pf->l->hint_y && !in_rect(pf->mouse.x, pf->mouse.y, r.x, r.y, r.w, r.h))
+        || (pf->mouse.right && pf->mouse_in)) {
+        filter_back();
+    }
+}
+
+/* The pointer while something is open: its entries, and a click beside it closes it. */
+static void page_menus(PcFrame *pf)
+{
+    UiPcPage *m = g_page;
+    const u32 f = pf->f;
+    int i, n;
+
+    if (g_ov == OV_BOXES && (ui_spot_hit(&m->close.spot) & EIDOS_UI_CLICK)) {
+        g_ov = OV_NONE;
+        eidos_ui_sound(SE_CANCEL);
+        return;
+    }
+    if ((g_ov == OV_FILTER || g_ov == OV_CHOICE) && page_filter(pf, m)) {
+        return;
+    }
+    if (g_ov == OV_BOXES) {
+        for (i = 0; i < pf->limit && i < UI_PC_BOXES; i++) {
+            if (page_entry(&m->boxes[i].file, i)) {
+                g_ov = OV_NONE;
+                if (g_hand >= 0 && g_boxes_place && !g_hand_item) {
+                    put_down(-1, i, f);
+                } else {
+                    pcbox_set_current_box(i);
+                    eidos_ui_sound(SE_DECIDE);
+                }
+                return;
+            }
+        }
+    } else if (g_ov == OV_MARK) {
+        for (i = 0; i < UI_PC_MARKS; i++) {
+            if (page_entry(&m->mark[i].spot, i)) {
+                eidos_ui_sound(i < 6 ? SE_DECIDE : SE_CANCEL);
+                mark_choose(i, f);
+                return;
+            }
+        }
+    } else if (g_ov == OV_LIST) {
+        for (i = 0; i < g_list_n; i++) {
+            if (page_entry(&m->row[i].spot, i)) {
+                list_choose(i, f);
+                return;
+            }
+        }
+        /* a list longer than its window: the wheel, a finger, the bar */
+        for (i = 0, n = 0; i < g_list_n; i++) {
+            n += m->row[i].spot.r.w > 0;
+        }
+        i = ui_spot_hit(&m->row_back) & EIDOS_UI_CLICK ? -1 : ui_spot_hit(&m->row_on) & EIDOS_UI_CLICK ? 1 : 0;
+        if (i != 0 && n > 0) {
+            i = (g_ov_cur / n + i) * n;     /* page by page: the first of that page */
+            if (i >= 0 && i < g_list_n) {
+                g_ov_cur = i;
+                eidos_ui_sound(SE_CURSOR);
+            }
+            return;
+        }
+        if (n > 0 && n < g_list_n && m->across_rows <= 1) {
+            static int px, was = -1;
+            const int pitch = ui_max(1, m->row[g_list_first].spot.r.h);
+
+            if (was != g_list_first) {
+                px = g_list_first * pitch;
+            }
+            (void)eidos_ui_scroll_px(ui_spot_box(&m->panel), pitch, &px, (g_list_n - n) * pitch);
+            was = px / pitch;
+            if (was != g_list_first) {
+                g_list_first = was;
+                g_ov_cur = ui_clamp(g_ov_cur, was, was + n - 1);
+            }
+        }
+    }
+    if (ui_page_beside(&m->in, &m->panel, &m->hints)) {
+        if (g_ov == OV_FILTER || g_ov == OV_CHOICE) {
+            filter_back();
+        } else if (g_ov == OV_LIST && g_q != Q_NONE) {
+            g_ov = OV_NONE;
+            list_choose(-1, f);
+        } else {
+            g_ov = OV_NONE;
+            eidos_ui_sound(SE_CANCEL);
+        }
+    }
+    if (pf->mouse.right && pf->mouse_in) {
+        g_vkey |= BW_KEY_B;
+    }
+}
+
+/* The Pokemon shown. */
+static void page_who(UiPcPage *m, int slot, int frame)
+{
+    static char name[48], number[24], level[24];
+    static PcMon det;
+    int i, no;
+
+    memset(&det, 0, sizeof det);
+    if (slot >= 0 && slot < SLOT_COUNT) {
+        (void)pc_mon(slot, box_of(slot), 1, &det);
+    }
+    memset(&m->who, 0, sizeof m->who);
+    m->who.there = det.exists;
+    m->who.egg = det.egg;
+    m->who.name = m->who.number = m->who.level = m->who.nature = m->who.ability = m->who.item = m->who.item_text = m->who.met = "";
+    m->who.gender = 2;
+    for (i = 0; i < 4; i++) {
+        m->who.move[i] = "";
+    }
+    if (!det.exists) {
+        return;
+    }
+    snprintf(name, sizeof name, "%s", mon_name(&det));
+    m->who.name = name;
+    m->who.icon = icon_of(&det, (frame / 24) & 1);
+    if (det.egg) {
+        return;
+    }
+    /* the number as the DS's box prints it: the Unova Pokedex's until the player has the National one */
+    no = det.species;
+    if (g_v.game_data != NULL && ZUKAN_SAVE_GetFromGameData != NULL && ZUKAN_SAVE_IsNationalDexEnabled != NULL
+        && ZUKAN_SAVE_IsNationalDexEnabled(ZUKAN_SAVE_GetFromGameData(g_v.game_data)) == 0) {
+        no = bw_dex_regional((u32)det.species);
+    }
+    number[0] = '\0';
+    if (no >= 0 && no != 999) {
+        snprintf(number, sizeof number, "%s%03d", pc_text(TXT_BOX, B9_NUMBER), no);
+    }
+    snprintf(level, sizeof level, "%s%d", pc_text(TXT_BOX, B9_LEVEL), det.level);
+    m->who.number = number;
+    m->who.level = level;
+    m->who.gender = det.gender;
+    m->who.type[0] = det.type1;
+    m->who.type[1] = det.type2;
+    m->who.picture = ui_mon_front((u16)det.species, (u8)det.form, det.gender, det.shiny);
+    m->who.nature = pc_text(TXT_NATURE, (u32)det.nature);
+    m->who.ability = pc_text(TXT_ABILITY, (u32)det.ability);
+    m->who.item = det.item > 0 ? pc_text(TXT_ITEM, (u32)det.item) : pc_text(TXT_BOX, B9_NONE);
+    m->who.item_picture = det.item > 0 ? ui_item_icon((u16)det.item) : NULL;
+    m->who.item_text = det.item > 0 ? ui_item_desc((u32)det.item) : "";
+    for (i = 0; i < 4; i++) {
+        m->who.move[i] = det.moves[i] > 0 ? pc_text(TXT_MOVE, (u32)det.moves[i]) : "";
+    }
+    m->who.marks = det.mark;
+}
+
+/* What is open, and what it says. */
+static void page_open(PcFrame *pf, UiPcPage *m)
+{
+    static char words[160];
+    int i;
+
+    m->open = UI_PC_LOOK;
+    m->words = "";
+    m->words_bad = 0;
+    m->n_row = 0;
+    if (g_ov == OV_LIST) {
+        m->open = g_q != Q_NONE ? UI_PC_ASK : g_list_n > 0 && g_list_act[0] == LA_WALL0 ? UI_PC_WALLPAPERS : UI_PC_MENU;
+        m->words = g_list_words;
+        m->n_row = g_list_n;
+        m->row_cur = g_ov_cur;
+        for (i = 0; i < g_list_n; i++) {
+            const int wall = g_list_act[i] >= LA_WALL0 && g_list_act[i] < LA_MON0 ? g_list_act[i] - LA_WALL0 : -1;
+
+            m->row[i].label = g_list_label[i];
+            m->row[i].off = !g_list_en[i];
+            m->row[i].marked = wall >= 0 && wall == pcbox_wallpaper(g_list_box);
+            m->row[i].wall = wall >= 0 ? pc_page_wall(wall) : NULL;
+        }
+        /* the chosen one stays in sight */
+        if (g_ov_cur < g_list_first) {
+            g_list_first = g_ov_cur;
+        }
+        if (m->rows_seen > 0 && g_ov_cur >= g_list_first + m->rows_seen) {
+            g_list_first = g_ov_cur - m->rows_seen + 1;
+        }
+        m->row_first = g_list_first;
+    } else if (g_ov == OV_MARK) {
+        m->open = UI_PC_MARK;
+        m->words = pc_text(TXT_BOX, B9_MARKING);
+        m->marks = (int)pcbox_mon_value(g_list_slot, g_list_box, 0x0B);
+        m->mark_cur = g_ov_cur;
+        for (i = 0; i < 6; i++) {
+            m->mark[i].label = "";
+        }
+        m->mark[6].label = ui_tr("OK");
+        m->mark[7].label = pc_text(TXT_BOX, B9_CANCEL);
+    } else if (g_ov == OV_BOXES) {
+        m->open = UI_PC_BOXLIST;
+        m->box_cur = g_ov_cur;
+        m->words = prompt(words, sizeof words, g_hand >= 0 && g_boxes_place ? B10_PLACE : B10_JUMP, "", "");
+        if (pf->tgt_bad) {
+            m->words = pf->carry;
+            m->words_bad = 1;
+        }
+    } else if (g_ov == OV_FILTER || g_ov == OV_CHOICE) {
+        m->open = g_ov == OV_FILTER ? UI_PC_FILTER : UI_PC_CHOICE;
+    } else if (pf->carry != NULL) {
+        m->words = pf->carry;
+        m->words_bad = pf->tgt_bad;
+    } else if (g_msg[0] != '\0' && pf->f < g_msg_until) {
+        m->words = g_msg;
+        m->words_bad = g_msg_bad;
+    }
+    pc_filter_fill(m, g_ov_cur);
+    if (m->open == UI_PC_FILTER) {
+        m->words = m->filter.found;
+    } else if (m->open == UI_PC_CHOICE) {
+        m->words = m->choice.note[0] != '\0' ? m->choice.note : m->choice.ask;
+    }
+    m->open_age = m->open == m->open_was ? m->open_age + 1u : 0u;
+    m->open_was = m->open;
+}
+
+static void page_fill(PcFrame *pf)
+{
+    static char box_name[UI_PC_BOXES][48], clock[8];
+    UiPcPage *m = g_page;
+    const int icon_frame = (pf->frame / 24) & 1;
+    const u32 *keys;
+    const char *const *pairs;
+    const int peek = g_ov == OV_BOXES ? g_ov_cur : g_ov == OV_NONE && g_focus >= FOC_PIP0 ? g_focus - FOC_PIP0 : -1;
+    int i, k;
+
+    ui_page_top(&m->top, m->open == UI_PC_FILTER || m->open == UI_PC_CHOICE ? ui_tr("FILTER POK\xC3\x89MON")
+                         : g_v.mode >= 0 && g_v.mode <= 5 ? pc_text(TXT_PROMPT, (u32)(B10_TITLE0 + g_v.mode)) : "", "",
+                clock, (int)sizeof clock);
+    m->at = g_focus;
+    m->at_lit = pf->keys_on;
+    m->chosen = g_hand < 0 ? g_sel : UI_NO_VALUE;
+    for (i = 0; i < UI_PC_PLACES; i++) {
+        UiPcPlace *p = &m->place[i];
+        PcMon *mon = &pf->mon[i];
+        const int away = hand_here(i);
+
+        (void)pc_mon(i, box_of(i), 0, mon);
+        p->icon = away && !g_hand_item ? NULL : icon_of(mon, icon_frame);
+        p->held = p->icon != NULL && mon->item > 0 && !(away && g_hand_item) ? ui_held_kind((u32)mon->item) : 0;
+        p->name = mon->exists ? mon_name(mon) : "";
+        p->level = mon->exists && !mon->egg ? mon->level : 0;
+        p->gender = mon->exists && !mon->egg ? mon->gender : 2;
+        p->item = p->held ? ui_item_icon((u16)mon->item) : NULL;
+        p->hp = mon->hp;
+        p->hp_max = i >= SLOT_PARTY0 && mon->exists && !mon->egg ? mon->maxhp : 0;
+    }
+    m->box = cur_box();
+    m->n_box = ui_min(pf->limit, UI_PC_BOXES);
+    m->wall = pc_page_wall(g_ov == OV_LIST && g_list_n > 0 && g_list_act[0] == LA_WALL0 && g_ov_cur < g_list_n - 1
+                               ? g_list_act[g_ov_cur] - LA_WALL0 : pcbox_wallpaper(m->box));
+    for (i = 0; i < m->n_box; i++) {
+        UiPcBox *b = &m->boxes[i];
+
+        box_title(i, box_name[i], (int)sizeof box_name[i]);
+        b->name = box_name[i];
+        b->n = pcbox_box_count(i);
+        b->wall = pc_page_wall(pcbox_wallpaper(i));
+        b->wall_name = wallpaper_name(pcbox_wallpaper(i));
+        b->hue = pc_page_wall_hue(pcbox_wallpaper(i));
+        if (g_ov == OV_BOXES) {
+            b->taken = 0;
+            for (k = 0; k < SLOT_PARTY0; k++) {
+                b->taken |= (u32)(pcbox_mon(k, i) != NULL) << k;
+            }
+        }
+    }
+    for (k = 0; k < UI_PC_PARTY; k++) {
+        PcMon in_it;
+
+        m->peek[k] = peek >= 0 && pc_mon(k, peek, 0, &in_it) ? icon_of(&in_it, icon_frame) : NULL;
+    }
+    memset(&m->hand, 0, sizeof m->hand);
+    m->hand.name = m->hand.text = "";
+    m->hand.from = m->hand.over = UI_NO_VALUE;
+    if (g_hand >= 0) {
+        m->hand.on = 1;
+        m->hand.item = g_hand_item;
+        m->hand.name = g_hand_item ? pc_text(TXT_ITEM, (u32)g_hand_mon.item) : mon_name(&g_hand_mon);
+        m->hand.text = g_hand_item ? ui_item_desc((u32)g_hand_mon.item) : "";
+        m->hand.icon = g_hand_item ? ui_item_icon((u16)g_hand_mon.item) : icon_of(&g_hand_mon, (pf->frame / 12) & 1);
+        m->hand.from = hand_here(g_hand) ? g_hand : UI_NO_VALUE;
+        m->hand.over = pf->tgt >= 0 ? pf->tgt : UI_NO_VALUE;
+        m->hand.bad = pf->tgt_bad;
+        m->hand.follows = g_dragging && pf->mouse_in;
+        m->hand.x = pf->mouse.x;
+        m->hand.y = pf->mouse.y;
+    }
+    page_who(m, pf->ds, pf->frame);
+    m->label.nature = pc_text(TXT_BOX, B9_NATURE_L);
+    m->label.ability = pc_text(TXT_BOX, B9_ABILITY_L);
+    m->label.item = pc_text(TXT_BOX, B9_ITEM_L);
+    m->label.moves = pc_text(TXT_BOX, B9_MOVES_L);
+    m->label.met = "";
+    for (i = 0; i < UI_PC_BUTTONS; i++) {
+        m->button[i].label = act_label(chip_act(i));
+        m->button[i].off = g_hand >= 0 || !act_enabled(chip_act(i), g_sel);
+    }
+    m->n_act = BOX_ACTS;
+    for (i = 0; i < BOX_ACTS; i++) {
+        m->act[i].label = act_label(k_box_act[i]);
+        m->act[i].off = g_hand >= 0;
+    }
+    m->filter.here = filter_here();
+    m->close.label = pc_text(TXT_BOX, B9_CANCEL);
+    m->pointer = pc_page_pointer();
+    page_open(pf, m);
+    for (i = 0; i < UI_PC_PLACES; i++) {
+        m->place[i].miss = m->filter.shows && m->place[i].icon != NULL && !pc_filter_hit(i, box_of(i));
+    }
+    for (i = 0; i < m->n_box; i++) {
+        m->boxes[i].miss = m->filter.shows && pc_filter_box_hits(i) == 0;
+    }
+    pairs = footer_rows(pf->items, &keys, &m->hints.n);
+    for (i = 0; i < m->hints.n; i++) {
+        m->hints.hint[i].key = pairs[2 * i];
+        m->hints.hint[i].what = ui_tr(pairs[2 * i + 1]);
+        m->hints.hint[i].off = 0;
+    }
+    m->hints.right = "";
 }
 
 static void pc_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
@@ -2584,7 +3420,7 @@ static void pc_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     pf.hover = -1;
     pf.hover_pip = -1;
     pf.frame = (int)in->frame;
-    pf.hover_chip = -1;
+    pf.hover_chip = pf.hover_act = -1;
     pf.ov_start = g_ov;
     pf.f = in->frame;
     pf.view->mode = EIDOS_VIEW_WORLD;
@@ -2612,6 +3448,9 @@ static void pc_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         was_down = pf.mouse.down;
     }
     head_geom(pf.l, &pf.hd);
+    g_fp = pc_page_begin(c, in);
+    g_page = UI_THEME_PAGE(pc) ? g_fp : NULL;
+    pf.view->sharp = g_page != NULL;
     pf.limit = g_v.box_limit > 0 ? g_v.box_limit : 24;
     pf.mouse_in = pf.mouse.x >= 0 && pf.mouse.y >= 0;
     /* the keys used last: the pointer resting over the screen marks nothing
@@ -2642,9 +3481,11 @@ static void pc_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     /* ------------------------------ drawing ------------------------------ */
     pf.keys_on = eidos_ui_keys_lit() && g_ov == OV_NONE;
     box_title(cur_box(), pf.boxname, (int)sizeof(pf.boxname));
-    (void)ui_part_at(pf.c, "pc", 0, 0, pf.cw, pf.ch - ui_bar_h(pf.c));
-    ui_header(pf.c, 6, 5, pf.cw - 12, ui_tr("POKEMON STORAGE"),
-              g_v.mode >= 0 && g_v.mode <= 5 ? pc_text(TXT_PROMPT, (u32)(B10_TITLE0 + g_v.mode)) : "", NULL, UI_SKY);
+    if (g_page == NULL) {
+        (void)ui_part_at(pf.c, "pc", 0, 0, pf.cw, pf.ch - ui_bar_h(pf.c));
+        ui_header(pf.c, 6, 5, pf.cw - 12, ui_tr("POKEMON STORAGE"),
+                  g_v.mode >= 0 && g_v.mode <= 5 ? pc_text(TXT_PROMPT, (u32)(B10_TITLE0 + g_v.mode)) : "", NULL, UI_SKY);
+    }
     pf.carry_from_box = g_hand >= 0 && g_hand < SLOT_PARTY0 && cur_box() == g_hand_box;
     pf.tgt = pf.hover >= 0 ? pf.hover : (!pf.mouse_in || eidos_ui_keys_lit()) ? focus_slot() : -1;
     pf.ds = pf.hover >= 0 ? pf.hover : g_sel;
@@ -2658,12 +3499,29 @@ static void pc_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         snprintf(g_carry, sizeof g_carry, "%s", pf.carry != NULL ? pf.carry : "");
         g_carry_bad = pf.tgt_bad;
     }
+    if (g_page != NULL) {
+        pc_filter_watch(pf.limit);
+        page_fill(&pf);
+        pc_page_draw(c, g_page);
+        if (g_ov == OV_CHOICE && pc_filter_window(g_page, g_ov_cur)) {
+            page_fill(&pf);     /* the page has said how many it shows: now those round the cursor */
+            pc_page_draw(c, g_page);
+        }
+        (void)ui_page_hints_input(&g_page->hints);
+        return;
+    }
+    pc_filter_watch(pf.limit);
+    plain_filter_fill();
+    pc_page_clear(g_fp);
     draw_party(&pf);
     draw_box_head(&pf);
     draw_cells(&pf);
+    draw_filter_sign(&pf);
     draw_strip(&pf);
     draw_message(&pf);
-    draw_details(&pf);
+    if (g_ov != OV_FILTER && g_ov != OV_CHOICE) {
+        draw_details(&pf);
+    }
     draw_hand(&pf);
     /* the overlays (the click that opened one is not a click in it) */
     if (g_ov != pf.ov_start) {
@@ -2675,6 +3533,13 @@ static void pc_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         panel_list(&pf);
     } else if (g_ov == OV_MARK) {
         panel_mark(&pf);
+    } else if (g_ov == OV_FILTER || g_ov == OV_CHOICE) {
+        plain_filter_fill();
+        panel_filter(&pf);
+        if (g_ov == OV_CHOICE && pc_filter_window(g_fp, g_ov_cur)) {
+            plain_filter_fill();        /* it has said how many it shows: now those round the cursor */
+            panel_filter(&pf);
+        }
     }
     draw_footer(&pf);
 }
@@ -2704,6 +3569,7 @@ int pc_ui_now(PcUiNow *o)
     o->boxes_place = g_hand >= 0 && g_boxes_place;
     o->list_title = g_list_title;
     o->list_label = entry >= 0 ? g_list_label[entry] : "";
+    o->list_value = "";
     o->list_n = g_list_n;
     o->list_enabled = entry >= 0 && g_list_en[entry];
     o->list_marked = entry >= 0 && g_list_act[entry] >= LA_WALL0 && g_list_act[entry] < LA_MON0
@@ -2716,7 +3582,36 @@ int pc_ui_now(PcUiNow *o)
     o->message = g_msg;
     o->carry = g_carry;
     o->carry_bad = g_carry_bad;
+    o->filter = pc_filter_on();
+    o->found = pc_filter_set() ? pc_filter_found() : -1;
+    if (g_ov == OV_FILTER && g_fp != NULL) {
+        o->list_title = act_label(LA_FILTER);
+        o->list_n = UI_PC_RESET + 1;
+        o->list_enabled = 1;
+        o->list_label = g_ov_cur < UI_PC_CONDITIONS ? pc_filter_name(g_ov_cur)
+                        : g_ov_cur == UI_PC_TURN ? g_fp->filter.turn.label : g_fp->filter.reset.label;
+        o->list_value = g_ov_cur < UI_PC_BY_MARK ? pc_filter_value(g_ov_cur) : "";
+        o->list_marks = g_ov_cur == UI_PC_BY_MARK ? pc_filter_marks() : 0;
+    } else if (g_ov == OV_CHOICE && g_fp != NULL) {
+        o->list_title = g_fp->choice.ask;
+        o->list_n = pc_filter_choices();
+        o->list_enabled = !pc_filter_choice_off(g_ov_cur);
+        o->list_marked = pc_filter_choice_set(g_ov_cur);
+        o->list_label = pc_filter_choice(g_ov_cur);
+        o->list_value = g_fp->choice.note;
+        o->list_marks = g_fp->choice.of == UI_PC_BY_MARK && g_ov_cur > 0 ? 1 << (g_ov_cur - 1) : 0;
+    }
     return 1;
+}
+
+int pc_ui_box_found(int box)
+{
+    return pc_filter_box_hits(box);
+}
+
+int pc_ui_missed(int slot, int box)
+{
+    return pc_filter_on() && pcbox_mon(slot, box) != NULL && !pc_filter_hit(slot, box);
 }
 
 static const EidosUiRecipe recipe_pc = {

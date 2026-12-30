@@ -39,6 +39,17 @@ int ui_utf8_tags(const u16 *u, int n, char *out, int cap, unsigned flags, const 
 
 /* A string buffer's text (STRBUF, arm9/strbuf.c); 0 and "" without one. */
 int ui_strbuf_utf8(const void *strbuf, char *out, int cap, unsigned flags);
+/* The same in pieces: a new one after each line break and after each gap the
+ * text keeps free (a picture word's place).  Returns how many. */
+typedef struct UiTextPiece {
+    char s[64];
+    int line;                   /* 0: the first                                */
+    int gap;                    /* dots left free before it                    */
+} UiTextPiece;
+int ui_strbuf_pieces(const void *strbuf, UiTextPiece *out, int max);
+/* The page of it that the game's printer (a TextPrinter, or NULL) shows now;
+ * the last one once it is done. */
+int ui_strbuf_page(const void *strbuf, const void *printer, char *out, int cap, unsigned flags);
 
 /* String `index` of a message bank the game has open (MSGDATA). */
 int ui_open_bank_text(void *bank, u32 index, char *out, int cap, unsigned flags);

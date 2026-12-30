@@ -27,7 +27,7 @@
  * from +0x28), members 1 to 6 are the cell and animation data of the
  * icons (not needed here: the kit draws the frames itself), and from member
  * 7 the characters, two members per icon.  The member of an icon is the
- * game's POKE_TOOL_CalcGraphicIndex: species * 2 + 7, or for an alternate
+ * game's POKE_TOOL_CalcGraphicIndex (MON_ICON_* below): species * 2 + 7, or for an alternate
  * form (first + form - 1) * 2 + 1311, with first the u16 at +0x1E of the
  * species' personal record (a/0/1/6) and the form count the byte at +0x20
  * (a form past the count is form 0; bit 7 of the byte at +0x21 says the
@@ -64,6 +64,7 @@
 #include "port.h"
 #include "g2d.h"
 #include "bw_limits.h"
+#include "game_numbers.h"
 
 #define ITEM_MAX        627
 #define ITEM_TABLE_ADDR GA_ITEM_GFX_MEMBER
@@ -210,6 +211,32 @@ const UiImage *ui_item_icon(u16 item)
     return o != NULL ? &o->im : NULL;
 }
 
+#define RIBBONS        80
+#define RIBBON_COLOURS 6        /* the summary's archive: the ribbons' palette */
+
+const UiImage *ui_ribbon_icon(int no, int member, int bank)
+{
+    static UiOwned *made[RIBBONS];
+    u8 *chr, *pal;
+    u32 chr_size = 0, pal_size = 0;
+    u16 p16[16];
+
+    if (no < 0 || no >= RIBBONS || bank < 0 || bank > 15) {
+        return NULL;
+    }
+    if (made[no] != NULL) {
+        return &made[no]->im;
+    }
+    chr = ui_arc_member(UI_ARC_SUMMARY, (u32)member, &chr_size);
+    pal = ui_arc_member(UI_ARC_SUMMARY, RIBBON_COLOURS, &pal_size);
+    if (chr != NULL && pal != NULL && chr_size >= 0x30 + 512 && read_pal16(pal, pal_size, (u32)bank, p16) == 0) {
+        made[no] = make_image(ui_decode_4bpp(chr + 0x30, 4, 4, p16, 32, 32), 32, 32);
+    }
+    free(chr);
+    free(pal);
+    return made[no] != NULL ? &made[no]->im : NULL;
+}
+
 /* ------------------------------------------------------------------ */
 /* The interface's own icons                                           */
 /* ------------------------------------------------------------------ */
@@ -332,6 +359,15 @@ const UiImage *ui_held_icon(int kind, const u32 *swap)
 /* Pokemon icons                                                       */
 /* ------------------------------------------------------------------ */
 
+/* Where the game's counting puts them: an icon is the pair of members
+ * FIRST + slot * 2, its palette a row of the table. */
+#define MON_ICON_FIRST      7u      /* the member of slot 0 */
+#define MON_ICON_LAST       651u    /* the last species number with an icon (650, 651: the eggs) */
+#define MON_ICON_EGG        650u    /* the slot of the Egg, Manaphy's Egg behind it */
+#define MON_ICON_FORMS      652u    /* the slot of the game's first form */
+#define MON_PALETTE_EGG     650u    /* the palette rows of the same */
+#define MON_PALETTE_FORMS   652u
+
 /* The form block of a species: first index, count, shared flag. */
 static int personal_forms(u16 species, u32 *first, u32 *count, int *shared)
 {
@@ -360,24 +396,28 @@ const UiImage *ui_mon_icon(u16 species, u8 form, int gender, int frame)
     UiOwned *o;
     int slot;
 
-    /* 650 and 651: the Egg and Manaphy's Egg (members 1307, 1309); from
-     * 715 to the species limit a mod's species */
+    /* 650 and 651: the Egg and Manaphy's Egg; from 715 to the species
+     * limit a mod's species */
     if (species == 0 || frame < 0 || frame > 1
-        || (species > 651 && (species < 715 || species > bw_limit_get(BW_PORT_LIMIT_SPECIES_LAST)))) {
+        || (species > MON_ICON_LAST && (species < GAME_FIRST_SLOT || species > bw_limit_get(BW_PORT_LIMIT_SPECIES_LAST)))) {
         return NULL;
     }
-    member = (u32)species * 2 + 7;
+    member = (u32)species * 2 + MON_ICON_FIRST;
     pal_index = species;
+    if (species == 650 || species == 651) {
+        member = (MON_ICON_EGG + species - 650u) * 2 + MON_ICON_FIRST;
+        pal_index = MON_PALETTE_EGG + species - 650u;
+    }
     if (form != 0 && personal_forms(species, &first, &count, &shared) == 0) {
         if (form >= count) {
             form = 0;
         }
-        if (!shared && form != 0 && first >= 715u) {
-            member = (first + form - 1u) * 2 + 7;      /* (a mod's form: its slot's icon) */
+        if (!shared && form != 0 && first >= GAME_FIRST_SLOT) {
+            member = (first + form - 1u) * 2 + MON_ICON_FIRST;      /* (a mod's form: its slot's icon) */
             pal_index = first + form - 1u;
         } else if (!shared && form != 0) {
-            member = (first + form - 1u) * 2 + 1311;
-            pal_index = first + form + 651u;
+            member = (MON_ICON_FORMS + first + form - 1u) * 2 + MON_ICON_FIRST;
+            pal_index = MON_PALETTE_FORMS + first + form - 1u;
         }
     }
     female = gender == 1 && ui_arc_member_size(UI_ARC_MON, member + 1u) != 0u;
@@ -468,7 +508,7 @@ const UiImage *ui_mon_icon(u16 species, u8 form, int gender, int frame)
 #define RIG_PAL      18u
 #define RIG_FORMS    0x32F0u        /* the game's first form picture: slot 652 */
 #define RIG_FORM_PAL 0x37ADu        /* the game's palettes of colour-only forms */
-#define RIG_MOD_SLOT 715u           /* a mod's slots start here */
+#define RIG_MOD_SLOT GAME_FIRST_SLOT    /* a mod's slots start here */
 
 static BwArcFile g_rig_arc;
 static int       g_rig_arc_state;           /* 0 not tried, 1 open, -1 failed */
@@ -598,6 +638,10 @@ static FrontSlot *rig_use_form(u16 species, u8 form, int gender, int shiny)
         return NULL;
     }
     rig_members(species, form, shiny, &block, &pal);
+    if ((gender & UI_MON_BACK) != 0) {
+        block += RIG_FRONT;             /* the back's members stand behind the front's */
+        gender &= ~UI_MON_BACK;
+    }
     if (g2d_rig_load(&sl->rig, &g_rig_arc, block, RIG_FRONT) != 0) {
         memset(&sl->rig, 0, sizeof sl->rig);
         return NULL;
@@ -767,6 +811,21 @@ int ui_mon_front_form_size(u16 species, u8 form, int gender, int shiny, int *w, 
     return 0;
 }
 
+const UiImage *ui_mon_front_form_stand(u16 species, u8 form, int gender, int shiny, u32 t, int *dx, int *dy, int *w, int *h)
+{
+    FrontSlot *sl = rig_use_form(species, form, gender, shiny);
+    const FrontPic *f;
+
+    if (sl == NULL || slot_measure(sl) != 0 || (f = slot_pic(sl, t)) == NULL) {
+        return NULL;
+    }
+    *w = sl->m_w;
+    *h = sl->m_h;
+    *dx = sl->m_ox - sl->m_x0 - sl->m_w / 2 - f->ox;
+    *dy = sl->m_oy - sl->m_y0 - sl->m_h - f->oy;
+    return &f->im;
+}
+
 /* scale 0: the largest whole one that fits, 2 at most */
 static void mon_front_draw(EidosUiCtx *c, u16 species, u8 form, int gender, int shiny, u32 t, int x, int y, int w, int h, int scale)
 {
@@ -812,9 +871,9 @@ void ui_mon_front_form_draw_at(EidosUiCtx *c, u16 species, u8 form, int gender, 
 
 /* One cell of a cell bank as a picture the size of the cell's own box: its
  * OBJs from the last (the farthest back) to the first, each a run of 4-bit
- * tiles from its tile number (one-dimensional mapping, a tile a number),
- * in the palette row it names past `row0`. */
-static UiOwned *cell_image(const G2dNcgr *g, const G2dCell *cell, const G2dPalette *pal, u32 row0)
+ * tiles from its tile number (one-dimensional mapping, 1 << shift tiles a
+ * number), in the palette row it names past `row0`. */
+static UiOwned *cell_image(const G2dNcgr *g, const G2dCell *cell, const G2dPalette *pal, u32 shift, u32 row0)
 {
     int o, x0 = 1 << 20, y0 = 1 << 20, x1 = -(1 << 20), y1 = -(1 << 20), w, h;
     u8 *rgba;
@@ -842,7 +901,7 @@ static UiOwned *cell_image(const G2dNcgr *g, const G2dCell *cell, const G2dPalet
 
         for (ty = 0; ty < oam->h / 8u; ty++) {
             for (tx = 0; tx < oam->w / 8u; tx++) {
-                u32 t = ((u32)oam->tile_idx + ty * (oam->w / 8u) + tx) * 32u;
+                u32 t = (((u32)oam->tile_idx << shift) + ty * (oam->w / 8u) + tx) * 32u;
                 int px, py;
 
                 if (t + 32u > g->tile_data_size) {
@@ -895,9 +954,10 @@ u8 *ui_path_member(const char *path, u32 member, u32 *size)
 }
 
 /* The picture of cell `cell_no` (or, with an animation, of the first frame
- * of its sequence `seq`) from three or four members a caller read. */
+ * of its sequence `seq`) from three or four members a caller read.
+ * mapped: the bank's own mapping says how many tiles a tile number counts. */
 static UiOwned *members_image(const u8 *chr, u32 cs, const u8 *cer, u32 es, const u8 *clr, u32 ps, const u8 *anr, u32 as,
-                              u32 seq, u32 cell_no, u32 row0)
+                              u32 seq, u32 cell_no, u32 row0, int mapped)
 {
     G2dNcgr g;
     G2dNcer e;
@@ -930,7 +990,7 @@ static UiOwned *members_image(const u8 *chr, u32 cs, const u8 *cer, u32 es, cons
             cell_no = g2d_nanr_frame_data(&a, seq, 0, &fr) == 0 ? fr.cell_idx : e.num_cells;
         }
         if (cell_no < e.num_cells) {
-            o = cell_image(&g, &e.cells[cell_no], &pal, row0);
+            o = cell_image(&g, &e.cells[cell_no], &pal, mapped && e.mapping_type <= 3u ? e.mapping_type : 0u, row0);
         }
     }
     if (have_g == 1) {
@@ -946,6 +1006,67 @@ static UiOwned *members_image(const u8 *chr, u32 cs, const u8 *cer, u32 es, cons
     return o;
 }
 
+const UiImage *ui_member_cell(const char *path, u32 chr, u32 pal, u32 bank, u32 cell, u32 row)
+{
+    u32 cs, ps, es;
+    u8 *c = path_member(path, chr, &cs), *p = path_member(path, pal, &ps), *e = path_member(path, bank, &es);
+    UiOwned *o = members_image(c, cs, e, es, p, ps, NULL, 0, 0, cell, row, 1);
+
+    free(c);
+    free(p);
+    free(e);
+    return o != NULL ? &o->im : NULL;
+}
+
+const UiImage *ui_member_tiles(const char *path, u32 chr, u32 pal, u32 row, u32 first, int wide, int high)
+{
+    return ui_member_tiles_own(path, chr, pal, row, first, wide, high, NULL, 0);
+}
+
+const UiImage *ui_member_tiles_own(const char *path, u32 chr, u32 pal, u32 row, u32 first, int wide, int high,
+                                   const u16 *own, u32 own_n)
+{
+    u32 cs, ps, i;
+    u8 *c = path_member(path, chr, &cs), *p = path_member(path, pal, &ps), *px = NULL;
+    G2dNcgr g;
+    G2dPalette colours;
+
+    memset(&colours, 0, sizeof colours);
+    if (c != NULL && p != NULL && g2d_ncgr_parse(&g, c, cs) == 0) {
+        const u32 need = (first + (u32)wide * (u32)high) * 32u;
+
+        if (g2d_palette_append_nclr(&colours, p, ps) == 0 && g.tile_data_size >= need && colours.count >= row * 16u + 16u) {
+            u16 pal16[16];
+
+            for (i = 0; i < 16u; i++) {
+                pal16[i] = (u16)((colours.colors[row * 16u + i].r >> 3) | ((colours.colors[row * 16u + i].g >> 3) << 5)
+                                 | ((colours.colors[row * 16u + i].b >> 3) << 10));
+            }
+            for (i = 0; i < own_n && i < 15u; i++) {
+                pal16[i + 1u] = own[i];
+            }
+            px = ui_decode_4bpp(g.tile_data + first * 32u, wide, high, pal16, wide * 8, high * 8);
+        }
+        g2d_ncgr_free(&g);
+    }
+    g2d_palette_free(&colours);
+    free(c);
+    free(p);
+    {
+        UiOwned *o = px != NULL ? make_image(px, wide * 8, high * 8) : NULL;
+
+        return o != NULL ? &o->im : NULL;
+    }
+}
+
+void ui_picture_free(const UiImage *im)
+{
+    if (im != NULL) {
+        free((void *)im->rgba);
+        free((void *)im);               /* (UiOwned's first field) */
+    }
+}
+
 /*
  * A trainer class's still picture, the one the game's 2D screens show
  * (POKEGRA_LoadTrainerGraphics, src/game/arm9/pokegra.c): archive a/0/7/2,
@@ -957,7 +1078,7 @@ static UiOwned *members_image(const u8 *chr, u32 cs, const u8 *cer, u32 es, cons
 extern u32 POKEGRA_GetTrainerCgrArcIndex(u32 trType, u32 flags) __attribute__((weak));
 extern u32 POKEGRA_GetTrainerPalArcIndex(u32 trType, u32 flags) __attribute__((weak));
 
-#define TRAINER_KEPT 6
+#define TRAINER_KEPT 10     /* a page may ask for nine in a frame (the Gym Leaders and the player) */
 
 static struct {
     int used;
@@ -999,7 +1120,7 @@ const UiImage *ui_trainer_front(u16 trainer_class)
     chr = path_member("a/0/7/2", POKEGRA_GetTrainerCgrArcIndex(trainer_class, 0), &cs);
     clr = path_member("a/0/7/2", POKEGRA_GetTrainerPalArcIndex(trainer_class, 0), &ps);
     cer = ui_arc_member(UI_ARC_APP, 0xA6, &es);
-    g_trainer[at].im = members_image(chr, cs, cer, es, clr, ps, NULL, 0, 0, 0, 0);
+    g_trainer[at].im = members_image(chr, cs, cer, es, clr, ps, NULL, 0, 0, 0, 0, 0);
     free(chr);
     free(clr);
     free(cer);
@@ -1059,7 +1180,7 @@ const UiImage *ui_beacon_mark(int seq)
     chr = path_member("a/1/7/3", 25, &cs);
     cer = path_member("a/1/7/3", 26, &es);
     anr = path_member("a/1/7/3", 27, &as);
-    g_beacon_mark[seq] = members_image(chr, cs, cer, es, clr, ps, anr, as, (u32)seq, 0, 0);
+    g_beacon_mark[seq] = members_image(chr, cs, cer, es, clr, ps, anr, as, (u32)seq, 0, 0, 0);
     free(chr);
     free(clr);
     free(cer);
@@ -1159,6 +1280,25 @@ static struct {
     UiOwned *im;
 } g_cell[CELL_KEPT];
 static int g_cell_next;
+
+int ui_cell_frame(const UiSheet *sheet, int seq, u32 age)
+{
+    /* the sequences last asked for: they point into the file */
+    static struct { const char *path; int anr; u8 *file; G2dNanr a; int ok; } last;
+    u32 size = 0;
+
+    if (last.path == NULL || last.anr != sheet->anr || strcmp(last.path, sheet->path) != 0) {
+        if (last.ok) {
+            g2d_nanr_free(&last.a);
+        }
+        free(last.file);
+        last.path = sheet->path;
+        last.anr = sheet->anr;
+        last.file = path_member(sheet->path, (u32)sheet->anr, &size);
+        last.ok = last.file != NULL && g2d_nanr_parse(&last.a, last.file, size) == 0;
+    }
+    return last.ok && seq >= 0 && seq < (int)last.a.num_sequences ? (int)g2d_nanr_frame_at_time(&last.a, (u32)seq, age) : 0;
+}
 
 const UiImage *ui_cell_picture(const UiSheet *sheet, int seq, int frame, s32 zoom, int *ox, int *oy)
 {
@@ -1284,4 +1424,79 @@ static void cell_pictures_drop(void)
 const UiImage *ui_mon_front(u16 species, u8 form, int gender, int shiny)
 {
     return ui_mon_front_form_anim(species, form, gender, shiny, 0, NULL, NULL);
+}
+
+u8 *ui_arc_member_unpacked(int slot, u32 member, u32 *size)
+{
+    u32 n = 0, plain_n = 0;
+    u8 *packed = ui_arc_member(slot, member, &n), *plain;
+
+    if (packed == NULL) {
+        return NULL;
+    }
+    plain = g2d_decompress(packed, n, &plain_n);
+    if (plain == NULL) {
+        *size = n;
+        return packed;
+    }
+    free(packed);
+    *size = plain_n;
+    return plain;
+}
+
+UiImage ui_arc_screen(int slot, u32 chars, u32 screen, u32 palette, int w, int h)
+{
+    return ui_arc_screen_row(slot, chars, screen, palette, w, h, 0);
+}
+
+UiImage ui_arc_screen_row(int slot, u32 chars, u32 screen, u32 palette, int w, int h, int row)
+{
+    u32 cs = 0, ss = 0, ps = 0, x, y;
+    u8 *chr = ui_arc_member_unpacked(slot, chars, &cs), *scr = ui_arc_member_unpacked(slot, screen, &ss),
+       *pal = ui_arc_member_unpacked(slot, palette, &ps);
+    G2dNcgr ncgr;
+    G2dNscr nscr;
+    G2dPalette colors = { NULL, 0 };
+    const int have_g = chr != NULL && g2d_ncgr_parse(&ncgr, chr, cs) == 0;
+    const int have_s = scr != NULL && g2d_nscr_parse(&nscr, scr, ss) == 0;
+    UiImage im = { 0, 0, NULL };
+
+    if (have_g && have_s && pal != NULL && g2d_palette_append_nclr(&colors, pal, ps) == 0 && (ncgr.bytes_per_tile == 64 || ncgr.bytes_per_tile == 32)) {
+        im.rgba = calloc((size_t)w * (size_t)h, 4);
+        im.w = w;
+        im.h = h;
+    }
+    for (y = 0; im.rgba != NULL && y < (u32)h / 8u && y < nscr.tiles_high; y++) {
+        for (x = 0; x < (u32)w / 8u && x < nscr.tiles_wide; x++) {
+            /* a screen of 64 x 32 tiles holds its left half first, as the DS's own memory does */
+            const u16 e = nscr.entries[nscr.tiles_wide == 64u && nscr.tiles_high == 32u ? x / 32u * 1024u + y * 32u + x % 32u
+                                                                                       : y * nscr.tiles_wide + x];
+            const u32 bank = ncgr.bytes_per_tile == 32 ? 16u * (G2D_SCR_PAL(e) + (u32)row) : 0;
+            u8 px[64];
+            u32 i;
+
+            g2d_bg_tile(&ncgr, G2D_SCR_TILE(e), G2D_SCR_HFLIP(e), G2D_SCR_VFLIP(e), px);
+            for (i = 0; i < 64; i++) {
+                u8 *q = (u8 *)im.rgba + ((size_t)(y * 8 + i / 8) * (u32)w + x * 8 + i % 8) * 4;
+
+                if (bank + px[i] < colors.count) {
+                    q[0] = colors.colors[bank + px[i]].r;
+                    q[1] = colors.colors[bank + px[i]].g;
+                    q[2] = colors.colors[bank + px[i]].b;
+                    q[3] = px[i] != 0 ? 255 : 0;
+                }
+            }
+        }
+    }
+    if (have_g) {
+        g2d_ncgr_free(&ncgr);
+    }
+    if (have_s) {
+        g2d_nscr_free(&nscr);
+    }
+    g2d_palette_free(&colors);
+    free(chr);
+    free(scr);
+    free(pal);
+    return im;
 }

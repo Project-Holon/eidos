@@ -241,10 +241,11 @@ void bmap_place_prepare(BmapScene *s, int field)
                 continue;
             }
             dh = dh < 0.0f ? 0.0f : dh;
-            if (!lf && !wfg && !lgt && (d->translucent || !bmap_tile_encounter(s, cx, cz)
+            if (!lf && !wfg && !lgt && (d->translucent || !still_pic(s, d) || !bmap_tile_encounter(s, cx, cz)
                                         || bmap_tile(s, cx, cz) == BMAP_TILE_WATER)) {
-                continue;               /* (no grass on water, where wild Pokemon appear too: Undella Bay's dark
-                                         * round over the ruins, a sheet on the sea's bed) */
+                continue;               /* (no grass sheet moves: a cave's water does, whose film grew into tufts; no
+                                         * grass on water, where wild Pokemon appear too: Undella Bay's dark round
+                                         * over the ruins, a sheet on the sea's bed) */
             }
             {
                 /* a sheet the game walks the player on (a walk tile's height at it) is a floor, not grass: Route

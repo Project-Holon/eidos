@@ -14,8 +14,15 @@ static const char *const k_tree_names[] = {
     "ki00a2", "ki00b2", "ki00d2", "ki02ax", "ki02bx", "ki02dx", "ki03ax", "ki03bx", "ki03dx",
     "wf_tree_a", "wf_tree_a2", "wf_tree_b", "wf_tree_c", "wf_tree_k",
     "dtree_01_01", "dtree_02_01", "dtree_02_02", "stump_01_01", "stump_01_02", "stump_02_01", "stump_02_02",
+    /* Black 2 and White 2 only: the palms, the round trees (green and in autumn), the trees in the ice, those of map01_21 */
+    "ki04ax", "ki04bx", "ki04dx", "54ki02ax", "54ki02ay", "54ki02bx", "54ki02by", "54ki02dx", "54ki02dy",
+    "2c8_ki02ax", "2c8_ki02bx", "2c8_ki02dx", "c8k_ki02ax", "c8k_ki02bx", "c8k_ki02dx",
+    "out52_ki03", "out52_ki03_f", "out52_ki03_r", "C12_ki01",
 };
-static const char *const k_tree_shadow_names[] = { "ki00c2", "ki02c" };
+static const char *const k_tree_shadow_names[] = {
+    "ki00c2", "ki02c",
+    "ki04c", "54ki02c", "2c8_ki02c", "c8k_ki02c", "out52_ki03_g", "C12_ki02",   /* (Black 2 and White 2) */
+};
 
 /* The trees of the placed scene, for the camera's clearance (battle_view.c).
  *

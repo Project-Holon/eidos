@@ -3,6 +3,7 @@
  */
 
 #include "sui.h"
+#include "mod_check.h"
 
 /*
  * The port's own network settings (engine/platform/settings.c): the
@@ -183,7 +184,7 @@ int eidos_sui_tab_count(void)
     return g_sui_mp_only ? 0 : sui_strip_count();
 }
 
-static void option_value_of(int id, int v, char *out, int n)
+void sui_option_value_of(int id, int v, char *out, int n)
 {
     const EidosOption *o = eidos_settings_option(id);
 
@@ -206,14 +207,58 @@ static void option_value_of(int id, int v, char *out, int n)
         /* a choice's name is the interface's word; a number is a number */
         char tmp[64];
 
+        if (o != NULL && o->kind == EIDOS_OPTKIND_CHOICE && o->choices != NULL && v >= o->min && v <= o->max) {
+            put(out, n, ui_tr(o->choices[v]));
+            return;
+        }
         eidos_settings_value_text(id, tmp, sizeof tmp);
-        put(out, n, o != NULL && o->kind == EIDOS_OPTKIND_CHOICE ? ui_tr(tmp) : tmp);
+        put(out, n, tmp);
+    }
+}
+
+/* The row and the help line of a mod that is not for the game loaded, by the
+ * games it is for (bw_mod_menu_needs_game_at). */
+static const char *mod_games_label(int games)
+{
+    return games == BW_MOD_GAME_BLACK ? "%s (Black only)" : games == BW_MOD_GAME_WHITE ? "%s (White only)"
+         : games == BW_MOD_GAME_BW ? "%s (Black and White only)" : games == BW_MOD_GAME_BLACK2 ? "%s (Black 2 only)"
+         : games == BW_MOD_GAME_WHITE2 ? "%s (White 2 only)" : games == BW_MOD_GAME_BW2 ? "%s (Black 2 and White 2 only)"
+         : "%s (unknown game)";
+}
+
+static const char *mod_games_help(int games)
+{
+    return games == BW_MOD_GAME_BLACK ? HELP_MOD_FOR_BLACK : games == BW_MOD_GAME_WHITE ? HELP_MOD_FOR_WHITE
+         : games == BW_MOD_GAME_BW ? HELP_MOD_FOR_BW : games == BW_MOD_GAME_BLACK2 ? HELP_MOD_FOR_BLACK2
+         : games == BW_MOD_GAME_WHITE2 ? HELP_MOD_FOR_WHITE2 : games == BW_MOD_GAME_BW2 ? HELP_MOD_FOR_BW2 : HELP_MOD_FOR_NONE;
+}
+
+/* Why a mod does not work in this game, two lines for the player: the files
+ * say enough alone, else a sentence for each of the first two reasons. */
+static void mod_parts_help(unsigned int parts, const char *l[2])
+{
+    static const struct { unsigned int bit; const char *say; } k_parts[] = {
+        { BW_MOD_PART_CODE, HELP_MOD_CODE_OFF }, { BW_MOD_PART_RULES, HELP_MOD_RULES_OFF },
+        { BW_MOD_PART_TABLES, HELP_MOD_TABLES_OFF }, { BW_MOD_PART_WORDS, HELP_MOD_WORDS_OFF },
+    };
+    unsigned int i, n = 0;
+
+    l[0] = l[1] = "";
+    if ((parts & BW_MOD_PART_FILES) != 0u) {
+        l[0] = HELP_MOD_FILES_OFF1;
+        l[1] = HELP_MOD_FILES_OFF2;
+        return;
+    }
+    for (i = 0; i < sizeof k_parts / sizeof k_parts[0] && n < 2u; i++) {
+        if ((parts & k_parts[i].bit) != 0u) {
+            l[n++] = k_parts[i].say;
+        }
     }
 }
 
 static void option_value(int id, char *out, int n)
 {
-    option_value_of(id, eidos_settings_get(id), out, n);
+    sui_option_value_of(id, eidos_settings_get(id), out, n);
 }
 
 static void pad_short(int kind, int index, char *out, int n)
@@ -351,14 +396,18 @@ void eidos_sui_row_text(int row, char *label, int nl, char *value, int nv)
             put(label, nl, buf);
             put(value, nv, ui_tr(STR_UNAVAILABLE));
             break;
+        } else if (bw_mod_menu_parts_off_at((u32)r->arg) != 0u) {
+            /* Not all of it works in this game: the port does not load it,
+             * and its switch does nothing (what does not work: the help
+             * line). */
+            put(label, nl, bw_mod_menu_name_at((u32)r->arg));
+            put(value, nv, ui_tr(STR_UNAVAILABLE));
+            break;
         } else if (bw_mod_menu_unavailable_at((u32)r->arg)) {
             /* A mod made for the other game: the port does not load it.
              * The row says which game it needs, and its switch does
              * nothing. */
-            const int g_sui = bw_mod_menu_needs_game_at((u32)r->arg);
-
-            snprintf(buf, sizeof buf, ui_trf(g_sui == BW_MOD_GAME_WHITE ? "%s (White only)" : g_sui == BW_MOD_GAME_BLACK ? "%s (Black only)"
-                                                                                                             : "%s (unknown game)"),
+            snprintf(buf, sizeof buf, ui_trf(mod_games_label(bw_mod_menu_needs_game_at((u32)r->arg))),
                      bw_mod_menu_name_at((u32)r->arg));
             put(label, nl, buf);
             put(value, nv, ui_tr(STR_UNAVAILABLE));
@@ -717,7 +766,7 @@ int eidos_sui_row_choices(int row, int *active, char names[3][20])
         if (name != NULL) {
             put(names[i], 20, ui_tr(name));
         } else {
-            option_value_of(r->arg, o->min + i, names[i], 20);
+            sui_option_value_of(r->arg, o->min + i, names[i], 20);
         }
     }
     if (active != NULL) {
@@ -809,11 +858,14 @@ void eidos_sui_help_line(int i, char *out, int n)
                 l[1] = HELP_MOD_UPDATE_EIDOS;
                 break;
             }
+            if (bw_mod_menu_parts_off_at((u32)r->arg) != 0u) {
+                /* (not all of it works here: why it has no switch) */
+                mod_parts_help(bw_mod_menu_parts_off_at((u32)r->arg), l);
+                break;
+            }
             if (bw_mod_menu_unavailable_at((u32)r->arg)) {
                 /* (made for the other game: why it has no switch) */
-                const int g_ = bw_mod_menu_needs_game_at((u32)r->arg);
-
-                l[0] = g_ == BW_MOD_GAME_WHITE ? HELP_MOD_FOR_WHITE : g_ == BW_MOD_GAME_BLACK ? HELP_MOD_FOR_BLACK : HELP_MOD_FOR_NONE;
+                l[0] = mod_games_help(bw_mod_menu_needs_game_at((u32)r->arg));
                 l[1] = HELP_MOD_NOT_LOADED;
                 break;
             }

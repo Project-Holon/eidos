@@ -37,6 +37,7 @@
  */
 
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "dsmem.h"
@@ -138,6 +139,31 @@ static void bw_dma_run(uintptr_t src, uintptr_t dest, u32 ctrl)
 
     if (count == 0) {
         count = 0x200000u;          /* 0 means the maximum */
+    }
+    if (src < 0x10000u) {
+        /* A NULL source.  Address 0 is the ARM9's ITCM, which a DMA cannot
+         * reach: on the DS the units read as zero and the game goes on.
+         * Black 2's word input does it when it is left: its layers' buffers
+         * go free in the frame that marked a layer for the copy at the
+         * vertical blank (BG_SYS_CommitLayers).
+         * On the DS all of 0 to 0x01FFFFFF is tightly coupled memory, out of
+         * a DMA's reach.  A source here is a host address, though, and the
+         * program's own data lies below 0x02000000: only the first 64 KB
+         * can be told apart, which no system gives a program (Windows'
+         * lowest address and Linux' mmap_min_addr are 0x10000). */
+        static const u32 zero;
+        static int said;
+
+        if (!said) {
+            said = 1;
+            fprintf(stderr, "mi_dma: a copy from address %08x to %08x, %u units: zeros, as on the DS\n", (unsigned)src,
+                    (unsigned)dest, (unsigned)count);
+        }
+        for (i = 0; i < count; i++) {
+            memcpy(bw_dma_pointer(dest), &zero, unit);
+            dest = (uintptr_t)((intptr_t)dest + ds);
+        }
+        return;
     }
     if (((bw_dma_lcdc_fold(dest) >> 24) == 0x06u) || ((bw_dma_lcdc_fold(src) >> 24) == 0x06u)) {
         /* VRAM: the banks are separate host blocks, and a copy can run

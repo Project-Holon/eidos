@@ -418,6 +418,9 @@ const char *boot_switch(BootSwitch *s, const char *name);
 void boot_flash_watch(BootRun *run, u64 frame);
 void boot_slow_log(const char *what, unsigned long long *t);
 
+/* speed.c */
+void boot_speed_step(BootRun *run);
+
 /* audio.c */
 void boot_audio_silent(u32 n, int speed);
 void boot_window_open(BootRun *run);
@@ -447,6 +450,7 @@ extern int g_boot_profile_game;
 void boot_share_reference(const char *name);
 void boot_profile_use(int game);
 void boot_crash_folder(int settled);
+int boot_user_dir(char *out, size_t n);        /* user_dir.c */
 void boot_profile_first(int argc, char **argv);
 void boot_game_note(int game);
 void boot_game_switch_now(void);

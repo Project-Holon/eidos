@@ -59,6 +59,9 @@
  * 0 on success, -1 if none of them gives a folder.
  */
 int  bw_setup_home(char *out, size_t n);
+/* The home every eidos program shares; bw_setup_home is this pair of games'
+ * place in it (BwFamily.home). */
+int  bw_setup_shared_home(char *out, size_t n);
 void bw_setup_set_home(const char *dir);   /* NULL forgets it */
 
 /* <home>/extract and <home>/config.txt. */

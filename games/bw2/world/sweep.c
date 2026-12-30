@@ -1,0 +1,268 @@
+/*
+ * games/bw2/world/sweep.c -- every battle place of the spot table built and
+ * placed one after another, and what a battle there would show measured (the
+ * live step `spots`, games/bw2/debug.c).
+ *
+ *     spots FILE [FIRST [LAST [SEASON [HOUR]]]]
+ *
+ * Runs on a thread of its own while the player stands still in the field, so
+ * the field must not build maps ahead (EIDOS_BMAP_NO_AHEAD=1,
+ * EIDOS_BMAP_NO_WARM=1).  FILE gets a line a place, written before the next
+ * one starts: the last line without its numbers is the place that crashed.
+ * FILE.rgb gets a small picture a place (W x H, three bytes a pixel): the
+ * command menu's camera over the placed map, drawn here with a depth buffer,
+ * the two Pokemon as boxes, without the trees, objects and walls the battle
+ * leaves out (the renderers' rules: BD_TREES_OUT and the camera's clearance,
+ * engine/platform/plat_gl3d.c).  The columns:
+ *
+ *   index, id, label, 0 or bmap_build's fault, milliseconds
+ *   void     the part of the picture no surface covers, in percent
+ *   own, foe the part of a Pokemon's box a surface stands before, percent: the
+ *            worst one of the side, all places of the battle's rule counted
+ *   lens     the part of the picture covered by something within 4 units of
+ *            the camera, percent
+ *   wall     1: a Pokemon of yours stands on a blocked tile, 2: a foe does, 3 both
+ *   step     the two grounds' difference (battle units)
+ *   moved    tiles from the player's place, and the turn in degrees
+ *   rule     0 single, 1 double, 2 triple, 3 rotation; how far the foe stands back
+ *
+ * BMAP_SPOT_TRY=LIST: the lines of LIST instead of the whole table, each a row's index and a place tried for it as if
+ * it were set by hand: INDEX X Z ANGLE [FOE_DZ] (map units, degrees), one line and one picture each, in that order.
+ */
+
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include "bmap.h"
+#include "bmap_place.h"
+#include "bmap_spots.h"
+#include "plat_thread.h"
+#include "still.h"
+
+#include "sweep.h"
+
+#define W 320
+#define H 180
+#define TAN_HALF 0.231f                 /* the battle camera's 13 degrees up and down */
+#define NEAR_Z 0.5f
+#define GROUND STILL_GROUND
+#define OWN_Z 7.0f                      /* the own Pokemon of a single battle: the place's point */
+#define MAX_SPOTS 2048
+
+extern const float k_bmap_cmd_eye[3];
+extern const float k_bmap_cmd_target[3];
+extern const float k_bmap_slots[4][6][2];       /* place/sight.c: the places of a rule, the player's side first */
+extern const int k_bmap_nslots[4];
+extern int ov012_EVENT_TRAINER_GetBattleType(int trainer);
+
+static struct {
+    char file[200];
+    unsigned first, last, season, hour;
+    int busy;
+} g_sweep;
+
+static unsigned char g_rule[MAX_SPOTS];         /* each row's rule, read on the game's own thread */
+static float g_z[W * H];
+static unsigned char g_rgb[W * H * 3], g_hit[W * H];
+
+/* The part of a Pokemon's box (its middle at the foot x, y, z) a surface stands before, in percent; its outline drawn. */
+static float covered(const StillCam *c, float x, float y, float z, float wide, float tall, const unsigned char col[3])
+{
+    float foot[3] = { x, y, z }, o[3];
+    int x0, x1, y0, y1, px, py, n = 0, hid = 0;
+
+    still_point(c, foot, o);
+    if (o[2] < NEAR_Z) {
+        return 100.0f;
+    }
+    x0 = (int)((float)W * 0.5f + (o[0] - wide * 0.5f) / o[2] * c->sx);
+    x1 = (int)((float)W * 0.5f + (o[0] + wide * 0.5f) / o[2] * c->sx);
+    y1 = (int)((float)H * 0.5f - o[1] / o[2] * c->sy);
+    y0 = (int)((float)H * 0.5f - (o[1] + tall) / o[2] * c->sy);
+    for (py = y0 < 0 ? 0 : y0; py < y1 && py < H; py++) {
+        for (px = x0 < 0 ? 0 : x0; px < x1 && px < W; px++) {
+            int at = py * W + px;
+
+            /* (the feet stand in the ground's own picture: its lowest sixth is not counted) */
+            if (py < y1 - (y1 - y0) / 6) {
+                n++;
+                hid += g_z[at] < o[2] - 0.5f;
+            }
+            if (px == x0 || px == x1 - 1 || py == y0 || py == y1 - 1) {
+                memcpy(&g_rgb[3 * at], col, 3);
+            }
+        }
+    }
+    return n > 0 ? 100.0f * (float)hid / (float)n : 0.0f;
+}
+
+/* The tile's class under the battle point (x, z) of the placed scene. */
+static int tile_at(const BmapScene *s, float x, float z)
+{
+    float X = x / s->place_k, Z = (z - OWN_Z) / s->place_k, ca = cosf(s->place_a), sa = sinf(s->place_a);
+
+    return bmap_tile(s, s->place_x + ca * X + sa * Z, s->place_z - sa * X + ca * Z);
+}
+
+static void one(const BmapSpot *r, unsigned i, FILE *out, FILE *pic)
+{
+    static const unsigned char blue[3] = { 40, 90, 255 }, red[3] = { 255, 60, 40 };
+    BmapScene *base = (BmapScene *)calloc(1, sizeof *base), *s = (BmapScene *)calloc(1, sizeof *s);
+    BmapPlaceSpec sp;
+    const StillPic to = { W, H, g_z, g_rgb, g_hit };
+    StillCam c;
+    StillOut out_of;
+    float eye[3], at[3], y, part[2] = { 0.0f, 0.0f }, dx, dz, turn;
+    unsigned gap = 0, lens = 0, k;
+    int rc, wall = 0, rule = i < MAX_SPOTS ? g_rule[i] : 0, m;
+    clock_t t0 = clock();
+
+    fprintf(out, "%u\t%s\t%s", i, r->id, r->label);
+    fflush(out);
+    if (base == NULL || s == NULL) {
+        fprintf(out, "\t-99\n");
+        free(base);
+        free(s);
+        return;
+    }
+    bmap_set_wfbc(NULL);
+    bmap_set_field_matrix(NULL);
+    bmap_set_rider(r->px, r->pz, 0.0f, 0);
+    bmap_set_weather(-1);
+    rc = bmap_build(base, r->zone, r->px, r->pz, (int)g_sweep.season, (int)g_sweep.hour, 0);
+    memset(g_rgb, 0, sizeof g_rgb);
+    if (rc != 0) {
+        fprintf(out, "\t%d\n", rc);
+        fwrite(g_rgb, 1, sizeof g_rgb, pic);
+        free(base);
+        free(s);
+        return;
+    }
+    if (bmap_tile_height(base, r->px, r->pz, &y)) {
+        bmap_set_ref(base, y);
+    }
+    bmap_take(s, base);
+    bmap_spots_spec(r, r->px, r->pz, (unsigned)(r->pf * 65536 / 360) & 0xFFFFu, &sp);
+    sp.doubles = rule;
+    bmap_place_spec(s, &sp);
+    memcpy(eye, k_bmap_cmd_eye, sizeof eye);
+    memcpy(at, k_bmap_cmd_target, sizeof at);
+    bmap_battle_camera(eye, at, s);
+    still_cam(&c, &to, eye, at, TAN_HALF);
+    still_out(&out_of, s, eye, rule);
+    for (k = 0; k < W * H; k++) {       /* (no surface: magenta) */
+        g_rgb[3 * k] = g_rgb[3 * k + 2] = 255;
+        g_rgb[3 * k + 1] = 0;
+    }
+    still_draw(s, &c, &to, &out_of, 0);
+    for (k = 0; k < W * H; k++) {
+        gap += !g_hit[k];
+        lens += g_z[k] < 4.0f;
+    }
+    for (m = 0; m < k_bmap_nslots[rule]; m++) {
+        const int foe = m >= k_bmap_nslots[rule] / 2;
+        const float x = k_bmap_slots[rule][m][0], z = k_bmap_slots[rule][m][1] - (foe ? s->foe_dz : 0.0f);
+        const float hid = covered(&c, x, GROUND + (foe ? s->foe_dy : 0.0f), z, 3.6f, 3.6f, foe ? red : blue);
+
+        part[foe] = hid > part[foe] ? hid : part[foe];
+        wall |= tile_at(s, x, z) == BMAP_TILE_BLOCKED ? 1 << foe : 0;
+    }
+    dx = (s->place_x - r->px) / 16.0f;
+    dz = (s->place_z - r->pz) / 16.0f;
+    turn = fmodf(s->place_a * 57.29578f - (float)r->pf + 900.0f, 360.0f) - 180.0f;
+    fprintf(out, "\t0\t%.0f\t%.1f\t%.0f\t%.0f\t%.1f\t%d\t%.2f\t%.1f\t%.0f\t%d\t%.1f\n",
+            1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC, 100.0 * gap / (W * H), (double)part[0], (double)part[1],
+            100.0 * lens / (W * H), wall, (double)((s->place_g[1] - s->place_g[0]) * s->place_k),
+            (double)sqrtf(dx * dx + dz * dz), (double)turn, rule, (double)s->foe_dz);
+    fwrite(g_rgb, 1, sizeof g_rgb, pic);
+    bmap_free(s);
+    bmap_free(base);
+    free(s);
+    free(base);
+}
+
+static void sweep_main(void *arg)
+{
+    char name[220];
+    FILE *out, *pic;
+    unsigned i;
+
+    (void)arg;
+    snprintf(name, sizeof name, "%s.rgb", g_sweep.file);
+    out = fopen(g_sweep.file, g_sweep.first > 0 ? "a" : "w");
+    pic = fopen(name, g_sweep.first > 0 ? "ab" : "wb");
+    if (out != NULL && pic != NULL) {
+        const char *list = getenv("BMAP_SPOT_TRY");
+        FILE *in = list != NULL ? fopen(list, "r") : NULL;
+        char l[120];
+
+        while (in != NULL && fgets(l, sizeof l, in) != NULL) {
+            float x, z, a, dz = 0.0f;
+            const BmapSpot *row;
+            BmapSpot t;
+
+            if (sscanf(l, "%u %f %f %f %f", &i, &x, &z, &a, &dz) >= 4 && (row = bmap_spots_get((int)i)) != NULL) {
+                t = *row;
+                t.mode = BMAP_SPOT_FIXED;
+                t.sx = x;
+                t.sz = z;
+                t.angle = a;
+                t.foe_dz = dz;
+                one(&t, i, out, pic);
+                fflush(out);
+                fflush(pic);
+            }
+        }
+        if (in != NULL) {
+            fclose(in);
+        }
+        for (i = g_sweep.first; list == NULL && i < (unsigned)bmap_spots_count() && i <= g_sweep.last; i++) {
+            const BmapSpot *r = bmap_spots_get((int)i);
+
+            if (r != NULL && r->view == 0) {
+                one(r, i, out, pic);
+                fflush(out);
+                fflush(pic);
+            }
+        }
+        fprintf(out, "done\n");
+    }
+    if (out != NULL) {
+        fclose(out);
+    }
+    if (pic != NULL) {
+        fclose(pic);
+    }
+    printf("live: the places are through\n");
+    g_sweep.busy = 0;
+}
+
+void bw2_spots_sweep(const char *s)
+{
+    unsigned first = 0, last = 0xFFFFFFFFu, season = 0, hour = 12;
+    int i;
+
+    if (g_sweep.busy || sscanf(s, "%199s %u %u %u %u", g_sweep.file, &first, &last, &season, &hour) < 1) {
+        printf("live: spots: a sweep is running, or no file\n");
+        return;
+    }
+    g_sweep.first = first;
+    g_sweep.last = last;
+    g_sweep.season = season;
+    g_sweep.hour = hour;
+    for (i = 0; i < bmap_spots_count() && i < MAX_SPOTS; i++) {
+        const BmapSpot *r = bmap_spots_get(i);
+        int rule = r != NULL && r->trainer_id >= 0 ? ov012_EVENT_TRAINER_GetBattleType(r->trainer_id) : 0;
+
+        g_rule[i] = (unsigned char)(rule == 0 && r != NULL ? (r->doubles != 0) : rule > 0 && rule <= 3 ? rule : 0);
+    }
+    g_sweep.busy = 1;
+    if (bw_thread_start(sweep_main, NULL) == NULL) {
+        g_sweep.busy = 0;
+        printf("live: spots: no thread\n");
+    }
+}

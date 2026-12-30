@@ -1,0 +1,13 @@
+# Offsets without a name: file, the read, this game's (`=`: the same), what it is.
+engine/ui/recipe_shop.c	rd16(s->t, T_ITEMS + 8u * (u32)i	=	ShopItem, the same struct
+engine/ui/recipe_shop.c	rd16(t, T_ITEMS + 8u * (u32)idx	=	ShopItem, the same struct
+engine/ui/recipe_shop.c	rd16(t, T_ITEMS + 8u * (u32)k	=	ShopItem, the same struct
+engine/ui/recipe_shop.c	rd16(t, T_ITEMS + 8u * (u32)s.cursor	=	ShopItem, the same struct
+engine/ui/recipe_shop.c	rd32(cand, 0x00	=	ScriptWork.magic, the same struct
+engine/ui/recipe_shop.c	rd32(s->t, T_ITEMS + 8u * (u32)i + 4u	=	ShopItem, the same struct
+engine/ui/recipe_shop.c	rd32(t, T_ITEMS + 8u * (u32)idx + 4u	=	ShopItem, the same struct
+engine/ui/recipe_shop.c	rd32(t, T_ITEMS + 8u * (u32)k + 4u	=	ShopItem, the same struct
+engine/ui/recipe_shop.c	rdp(ev, 0x0C	=	GameEvent.work
+engine/ui/recipe_shop.c	rdp(ew, 4u * (u32)i	=	ScriptEventWork, the two pointers
+engine/ui/recipe_shop.c	rdp(gs, 0x18	=	GameSystem.event
+engine/ui/recipe_shop.c	rdp(sw, 0x3C	=	ScriptWork.userWork, the same struct

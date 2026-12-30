@@ -131,6 +131,17 @@ static const char *k_fs =
     "    color = vec4(sharp(tex, uv, texsize, dstsize), 1.0);\n"
     "}\n";
 
+/* The sentinel colour as `tex` shows it at full weight: the master brightness, down or up, takes the same share of
+ * every difference between two pictures.  (Left out, a blended 3D layer was faded twice.) */
+static void sent_colour(GLfloat out[3], int bmode, float bfac)
+{
+    const float left = bmode == 0 ? 1.f : bfac < 0.98f ? 1.f - bfac : 0.02f;
+
+    out[0] = 84.f / 255.f * left;
+    out[1] = 168.f / 255.f * left;
+    out[2] = 52.f / 255.f * left;
+}
+
 /*
  * A screen whose 3D layer the GPU drew.  `tex` is the screen composed with
  * the software 3D, `behind` the same screen with the 3D layer off, both at DS
@@ -319,6 +330,30 @@ static const char *k_fsw =
     "in vec2 uv;\n"
     "out vec4 color;\n"
     SHARP_FN
+    /* the DS screen's 2D at x, y of its rectangle (0 to 1), without the 3D */
+    "vec3 shown(float x, float y) {\n"
+    "    ivec2 s = textureSize(behind, 0);\n"
+    "    return texelFetch(behind, clamp(ivec2(floor(vec2(x, y) * vec2(s))), ivec2(0), s - 1), 0).rgb;\n"
+    "}\n"
+    /* the ground beside the DS screen (crop 2): the row's pattern goes on, the game's checks of 16 dots or the same
+     * drawn at 256 to 300, when that side's edge shows it twice (one colour does too); else as the other edge shows
+     * it; else the edge's own colour */
+    "vec3 beside(float x, float y) {\n"
+    "    for (int k = 0; k < 4; k++) {\n"
+    "        float p = (k & 1) == 0 ? 16.0 / 256.0 : 16.0 / 300.0;\n"
+    "        bool right = (x >= 1.0) == (k < 2);\n"
+    "        bool same = true;\n"
+    "        for (int i = 0; i < 5; i++) {\n"
+    "            float t = (0.5 + 2.5 * float(i)) / 256.0;\n"
+    "            float a = right ? 1.0 - t : t, b = right ? a - p : a + p;\n"
+    "            if (any(greaterThan(abs(shown(a, y) - shown(b, y)), vec3(0.008)))) { same = false; }\n"
+    "        }\n"
+    "        float at = right ? x - 1.0 : x;\n"
+    "        at -= p * floor(at / p);\n"
+    "        if (same) { return shown(right ? 1.0 - p + at : at, y); }\n"
+    "    }\n"
+    "    return shown(x < 0.0 ? 0.5 / dsr.z : 1.0 - 0.5 / dsr.z, y);\n"
+    "}\n"
     "void main() {\n"
     /* the place in the world's own pixels: gl_FragCoord counts from the
      * window's bottom left, the world's viewport starts vpx columns in and
@@ -327,8 +362,8 @@ static const char *k_fsw =
     "    vec2 fc = gl_FragCoord.xy - vec2(vpx, vpy);\n"
     "    vec2 f = vec2(fc.x, win.y - fc.y);\n"
     "    vec2 duv = (f - dsr.xy) / dsr.zw;\n"
-    /* a cropped world's 3D was rendered at the DS rectangle's size */
-    "    vec4 g = texture(g3d, crop != 0 ? vec2(duv.x, 1.0 - duv.y) : fc / win);\n"
+    /* a cropped world's 3D was rendered at the DS rectangle's size (crop 1), 3: there is none */
+    "    vec4 g = crop == 3 ? vec4(0.0) : texture(g3d, crop == 1 ? vec2(duv.x, 1.0 - duv.y) : fc / win);\n"
     "    vec3 P = g.rgb;\n"
     "    float A = g.a;\n"
     "    if (bmode == 1) { P = (1.0 - bfac) * P + bfac * A; }\n"
@@ -341,6 +376,10 @@ static const char *k_fsw =
     "    vec4 res = vec4(0.0, 0.0, 0.0, 1.0);\n"
     /* A scene drawn for the DS's own frame: nothing outside its rectangle. */
     "    bool done = crop != 0 && (duv.x < 0.0 || duv.y < 0.0 || duv.x >= 1.0 || duv.y >= 1.0);\n"
+    /* crop 2 and 3: its ground goes on to the sides, under the 3D that is there */
+    "    if (done && crop > 1 && hide2d == 0 && rows) {\n"
+    "        res = vec4(P + (1.0 - A) * beside(duv.x, duv.y), 1.0);\n"
+    "    }\n"
     /* A move's effect background (BG3 with the move's picture, the other
      * 2D layers left out) continues past the DS screen's left and right
      * edges as the hardware wraps its map: BG3's map is 512 pixels wide
@@ -501,6 +540,8 @@ static struct {
      * y down): ds is then from the box's top-left corner. */
     int has_box;
     SDL_Rect box;
+    int n_inset;
+    SDL_Rect inset[EIDOS_GL_INSETS], inset_src[EIDOS_GL_INSETS];
 } g_one;
 
 /* The world's viewport in the window: g_vp_x from the left and g_vp_y up
@@ -1545,8 +1586,9 @@ static void draw_frame(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
             g->glUniform1f(g->u3_bfac, g->bfac);
             GL_SWITCH(g, g->u3_dil, g->dilate);
             {
-                static const GLfloat sent[3] = { 84.f / 255.f, 168.f / 255.f, 52.f / 255.f };
+                GLfloat sent[3];
 
+                sent_colour(sent, g->bmode, g->bfac);
                 g->glUniform1i(g->u3_zero, 3);
                 GL_SWITCH(g, g->u3_hasz, g->has_zero);
                 g->glUniform3fv(g->u3_sent, 1, sent);
@@ -1614,7 +1656,7 @@ void eidos_gl_one_set(EidosGl *g, int on, int world, int screen,
     g_one.world = on && world && ds != NULL && screen >= 0 && screen < 2;
     g_one.screen = screen;
     g_one.hide2d = hide_2d != 0;
-    g_one.crop = (no_fade & (1 << 18)) != 0;
+    g_one.crop = (no_fade & (1 << 18)) != 0 ? 1 + ((no_fade >> 23) & 1) : 0;
     g_one.blur = blur < 0 ? 0 : blur > 16 ? 16 : blur;
     g_one.no_fade = (no_fade & 1) != 0;
     g_one.hold = (no_fade & 2) != 0;
@@ -1642,6 +1684,18 @@ void eidos_gl_one_box(EidosGl *g, const SDL_Rect *box)
     g_one.has_box = box != NULL && box->w > 0 && box->h > 0;
     if (g_one.has_box) {
         g_one.box = *box;
+    }
+}
+
+void eidos_gl_one_insets(EidosGl *g, int n, const SDL_Rect *dst, const SDL_Rect *src)
+{
+    int i;
+
+    (void)g;
+    g_one.n_inset = n < 0 ? 0 : n > EIDOS_GL_INSETS ? EIDOS_GL_INSETS : n;
+    for (i = 0; i < g_one.n_inset; i++) {
+        g_one.inset[i] = dst[i];
+        g_one.inset_src[i] = src[i];
     }
 }
 
@@ -1856,8 +1910,12 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
     const int only = g->s3d_from2d == 2 && g_one.hide2d;
     const int use_w = g_one.progw != 0 && g->prog3 != 0 && s != g->cap_screen &&
                       (only || (g->tw[s] != 0 && g->behind_w == g->tw[s] && g->behind_h == g->th[s])) &&
-                      eidos_gl_3d_matches(g, s, g_one.crop ? g_one.ds.w : out_w,
-                                          g_one.crop ? g_one.ds.h : out_h);
+                      eidos_gl_3d_matches(g, s, g_one.crop == 1 ? g_one.ds.w : out_w,
+                                          g_one.crop == 1 ? g_one.ds.h : out_h);
+    /* a scene for the DS's own frame whose ground goes on to the sides (crop 2), without 3D: the world's program shows
+     * the screen as it is, with the screen itself for the one that has no 3D */
+    const int plain = !use_w && g_one.crop > 1 && !g_one.hide2d && !g_one.keep && !g_one.hold && !g_one.blur &&
+                      g_one.progw != 0 && s != g->cap_screen && g->tw[s] != 0;
     int blur = g_one.blur && g_one.progb != 0;
     int frozen = g_one.frozen_ok && g_one.fw == out_w && g_one.fh == out_h;
     int dark = g->bmode != 0 && g->bfac > 0.f;
@@ -1916,8 +1974,8 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
          * kept picture of the field is out of date from here */
         g_one.frozen_ok = 0;
     }
-    if (use_w) {
-        static const GLfloat sent[3] = { 84.f / 255.f, 168.f / 255.f, 52.f / 255.f };
+    if (use_w || plain) {
+        GLfloat sent[3];
 
         /* The field's world is kept each frame for a later modal.  It is drawn into the kept picture and that is copied
          * to the window: a copy taken from the window in the middle of its frame made a phone's GPU write the window
@@ -1946,22 +2004,23 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
         g->glUniform2f(g_one.w_win, (float)out_w, (float)out_h);
         GL_SWITCH(g, g_one.w_bmode, g_one.no_fade ? 0 : g->bmode);
         g->glUniform1f(g_one.w_bfac, g->bfac);
-        GL_SWITCH(g, g_one.w_dil, g->dilate);
-        GL_SWITCH(g, g_one.w_hasz, g->has_zero);
+        GL_SWITCH(g, g_one.w_dil, plain ? 0 : g->dilate);
+        GL_SWITCH(g, g_one.w_hasz, plain ? 0 : g->has_zero);
         GL_SWITCH(g, g_one.w_hide2d, g_one.hide2d);
-        GL_SWITCH(g, g_one.w_crop, g_one.crop);
+        GL_SWITCH(g, g_one.w_crop, plain ? 3 : g_one.crop);
         {
             static const GLfloat none[3] = { 0.f, 0.f, 0.f };
 
             g->glUniform3fv(g_one.w_bd, 1, g_one.no_fade ? none : g_one.bd);
         }
+        sent_colour(sent, g_one.no_fade ? 0 : g->bmode, g->bfac);
         g->glUniform3fv(g_one.w_sent, 1, sent);
         g->glUniform1i(g_one.w_held, 4);
         GL_SWITCH(g, g_one.w_under, (g_one.under && frozen && g_one.frozen != 0) ? g_one.under : 0);
         g->glUniform1f(g_one.w_vpy, (float)(blur || kept ? 0 : g_vp_y));
         g->glUniform1f(g_one.w_vpx, (float)(blur || kept ? 0 : g_vp_x));
         g->glUniform1i(g_one.w_side, 5);
-        GL_SWITCH(g, g_one.w_wide, g->side_want && g->has_side);
+        GL_SWITCH(g, g_one.w_wide, !plain && g->side_want && g->has_side);
         g->glActiveTexture(GL_TEXTURE5);
         glBindTexture(GL_TEXTURE_2D, g->side_tex);
         g->glActiveTexture(GL_TEXTURE4);
@@ -1971,7 +2030,7 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
         g->glActiveTexture(GL_TEXTURE2);
         glBindTexture(GL_TEXTURE_2D, g->fb[0].color);
         g->glActiveTexture(GL_TEXTURE1);
-        glBindTexture(GL_TEXTURE_2D, g->behind_tex);
+        glBindTexture(GL_TEXTURE_2D, plain ? g->tex[s] : g->behind_tex);
         g->glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, g->tex[s]);
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
@@ -2070,6 +2129,31 @@ static void one_world(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
     if (blur) {
         one_blur(g, out_w, out_h);
     }
+}
+
+/* The small copies of the world: the window at half its size first (each pixel the mean of four), then a part of that
+ * in every rectangle.  Without glBlitFramebuffer (OpenGL ES 2.0) there are none, and the world shows there as it is. */
+static void one_insets(EidosGl *g, int out_w, int out_h)
+{
+    const int hw = out_w / 2, hh = out_h / 2;
+    int i;
+
+    if (g_one.n_inset == 0 || g->glBlitFramebuffer == NULL || hw < 1 || hh < 1 || one_bind_target(g, 0, hw, hh) != 0) {
+        return;
+    }
+    g->glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    g->glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_one.fbo);
+    g->glBlitFramebuffer(0, 0, out_w, out_h, 0, 0, hw, hh, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    g->glBindFramebuffer(GL_READ_FRAMEBUFFER, g_one.fbo);
+    g->glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+    for (i = 0; i < g_one.n_inset; i++) {
+        const SDL_Rect *d = &g_one.inset[i], *s = &g_one.inset_src[i];
+
+        /* (GL's rows count from the bottom) */
+        g->glBlitFramebuffer(s->x / 2, hh - (s->y + s->h) / 2, (s->x + s->w) / 2, hh - s->y / 2,
+                             d->x, out_h - d->y - d->h, d->x + d->w, out_h - d->y, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    }
+    g->glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
 static void one_canvas(EidosGl *g, int n, int out_w, int out_h)
@@ -2178,8 +2262,8 @@ static void draw_scene(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
             glClearColor(0.f, 0.f, 0.f, 1.f);
             glClear(GL_COLOR_BUFFER_BIT);
         }
-        if (g_one.has_box && !g_one.blur && g_one.box.x + g_one.box.w <= out_w && g_one.box.y + g_one.box.h <= out_h) {
-            /* the world in its box: GL's rows count from the bottom */
+        if (g_one.has_box && !g_one.blur && g_one.box.x < out_w && g_one.box.y < out_h) {
+            /* the world in its box: GL's rows count from the bottom (below 0 where the box goes on past it: EidosUiView.down) */
             g_vp_x = g_one.box.x;
             g_vp_y = out_h - g_one.box.y - g_one.box.h;
             g_one.frozen_ok = 0;        /* (the kept picture is the whole window's) */
@@ -2189,6 +2273,7 @@ static void draw_scene(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[2])
             one_world(g, out_w, out_h - b, dst);
         }
         g_vp_x = g_vp_y = 0;
+        one_insets(g, out_w, out_h);
     } else if (!eidos_gl_has3d(g) && g_one.hold) {
         one_held(g, out_w, out_h);
     } else {

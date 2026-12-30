@@ -1,0 +1,7 @@
+# Offsets without a name (games/bw2/ui/bare.tsv says what the columns are).
+sdk/mod_event_battle.c	pad5C[0x20]	=	a gap's length in a copy the compiler compares
+sdk/mod_event_battle.c	pad82[0x12]	=	the same
+sdk/mod_event_mon.c	fieldMoveParam[0x14]	=	the bytes of the member, in both games
+sdk/mod_event_items.c	*(const u8 *const *)(work + 0x280)	*(const u8 *const *)(work + 0x28C)	PokelistWork.arg
+sdk/mod_event_items.c	arg + 0x44	arg + 0x54	PokelistArg.itemId
+sdk/mod_event_items.c	work + 0x02C	work + 0x030	PokelistWork.selectedSlot

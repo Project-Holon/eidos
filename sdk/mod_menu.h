@@ -179,8 +179,8 @@ int bw_mod_menu_running_at(u32 index);
 int bw_mod_menu_present_at(u32 index);
 
 /* 0 when the mod works on the game that is loaded.  Else the game it is made
- * for (BW_MOD_GAME_BLACK or BW_MOD_GAME_WHITE, sdk/vfs.h), or -1 when its
- * `game` line names neither: the mod stays in the list and the port does not
+ * for (BW_MOD_GAME_* bits, sdk/vfs.h), or -1 when its `games` or `game` line
+ * names none this eidos knows: the mod stays in the list and the port does not
  * load it, whatever its switch says. */
 int bw_mod_menu_needs_game_at(u32 index);
 
@@ -191,6 +191,11 @@ const char *bw_mod_menu_needs_eidos_at(u32 index);
 /* 1 when the port does not load the mod whatever its switch says (made for
  * the other game, or for a newer eidos). */
 int bw_mod_menu_unavailable_at(u32 index);
+
+/* The parts of a mod for the loaded game that do not work in it
+ * (BW_MOD_PART_*, sdk/mod_check.h): the mod is not loaded then.  0 in Black
+ * and White. */
+unsigned int bw_mod_menu_parts_off_at(u32 index);
 
 /* A line of the mod's manifest for a mod list: what 0 its `description`
  * (`description.<lang>` for the game's language first), 1 its `author`, 2

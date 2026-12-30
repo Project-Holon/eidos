@@ -52,6 +52,19 @@ int bt_held_view(EidosUiView *view)
     return 1;
 }
 
+/* The battle with nothing to choose, for a theme that draws it whole. */
+void bt_say_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, const Bt *b)
+{
+    UiBattle *m = bt_page_begin(c, in, b, UI_BTL_SAY);
+
+    bt_page_level(m, b);
+    bt_page_hint(m, "A", "Next");
+    bt_page_draw(c, view, m, ui_theme_pages()->battle);
+    if (hit(c, 0, 0, c->canvas->w, c->canvas->h - m->foot_h) & EIDOS_UI_CLICK) {
+        eidos_ui_press(BW_KEY_A, 2);
+    }
+}
+
 static void plain_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     static const char *const hints[] = { "A", "Next" };
@@ -75,6 +88,10 @@ static void plain_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         view->hide_2d = 1;
         if (!bt_held_view(view)) {
             effect_background_view(view);
+        }
+        if (UI_THEME_PAGE(battle)) {
+            bt_say_page(c, view, in, &b);
+            return;
         }
         lv = bt_levelup_phase(&b);
         if (ui_theme_active_has_frame()) {

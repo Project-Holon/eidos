@@ -82,7 +82,11 @@ void ui_theme_select(const char *id)
     for (i = 0; id != NULL && i < g_count; i++) {
         if (strcmp(g_list[i]->id, id) == 0) {
             g_active = g_list[i];
+            return;
         }
+    }
+    if (id != NULL && id[0] != '\0') {
+        fprintf(stderr, "eidos: interface style \"%s\" is not there: %s is used\n", id, g_active->name);
     }
 }
 

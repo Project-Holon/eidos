@@ -1,0 +1,4 @@
+# the Pokedex, and the registration and the nickname question after a catch
+engine/ui/recipe_dex.c
+engine/ui/dex_page.c
+engine/ui/menus/catch.c

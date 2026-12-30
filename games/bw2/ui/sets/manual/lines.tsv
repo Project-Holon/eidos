@@ -1,0 +1,5 @@
+# Lines of the Help program that differ in this game (ov319/manual_common.c, manual_data.c).
+engine/ui/menus/manual.c	#define PICTURE_NONE 72u            /* the plain one the game shows for a page without */	#define PICTURE_NONE 85u            /* the plain one the game shows for a page without */	MANUAL_COMMON_GetDefaultId
+engine/ui/menus/manual.c	#define BANK_OWN    61              /* a/0/0/2: the program's own words */	#define BANK_OWN    (72 | 0x4000)   /* OWN_BANK */	MANUAL_COMMON_CreateData
+engine/ui/menus/manual.c	#define BANK_TOPICS 62              /* categories, topics and pages */	#define BANK_TOPICS (ui_version_bank(73, 74) | 0x4000)     /* OWN_BANK */	MANUAL_MSG_ARCHIVE_1: White 2 has its own
+engine/ui/menus/manual.c	#define LIST_MAX 96	extern int ui_version_bank(int black2, int white2); enum { LIST_MAX = 96 };	unbound.c

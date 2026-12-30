@@ -55,6 +55,17 @@ static void fps_frame(void)
  * layer (engine/boot/'s boot_sentinel; plat_gl.c's `sent`). */
 static const float k_sent[3] = { 84.f / 255.f, 168.f / 255.f, 52.f / 255.f };
 
+/* That colour as a screen shows it at full weight under the master brightness (plat_gl.c's sent_colour). */
+static void sent_colour(float out[3], int bmode, float bfac)
+{
+    const float left = bmode == 0 ? 1.f : bfac < 0.98f ? 1.f - bfac : 0.02f;
+    int k;
+
+    for (k = 0; k < 3; k++) {
+        out[k] = k_sent[k] * left;
+    }
+}
+
 static SdlGpu *sg(EidosGpu *g) { return (SdlGpu *)g; }
 static const SdlGpu *sgc(const EidosGpu *g) { return (const SdlGpu *)g; }
 
@@ -295,6 +306,7 @@ static void op_destroy(EidosGpu *g)
         if (s->scene != NULL) SDL_ReleaseGPUTexture(s->dev, s->scene);
         if (s->frozen != NULL) SDL_ReleaseGPUTexture(s->dev, s->frozen);
         if (s->wide != NULL) SDL_ReleaseGPUTexture(s->dev, s->wide);
+        if (s->half != NULL) SDL_ReleaseGPUTexture(s->dev, s->half);
         if (s->p_present != NULL) SDL_ReleaseGPUGraphicsPipeline(s->dev, s->p_present);
         if (s->p_blur != NULL) SDL_ReleaseGPUGraphicsPipeline(s->dev, s->p_blur);
         if (s->p_canvas != NULL) SDL_ReleaseGPUGraphicsPipeline(s->dev, s->p_canvas);
@@ -449,9 +461,7 @@ static void draw_screens(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t, const S
             m[2] = s->has_zero;
             m[3] = 0;
             u[8] = s->bfac;
-            u[9] = k_sent[0];
-            u[10] = k_sent[1];
-            u[11] = k_sent[2];
+            sent_colour(&u[9], s->bmode, s->bfac);
             quad_n(cmd, pass, s->p_comp3d, tb, 4, dst[i], t.w, t.h, u, sizeof u);
             continue;
         }
@@ -505,8 +515,9 @@ static void draw_world(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
     const int sc = s->which;
     /* the world's rectangle: the window's top wh rows, or the box the
      * interface asked for (op_one_box; ds is then from the box's corner,
-     * and the shader works in window pixels: the corner is added) */
-    const int boxed = s->has_box && !(s->blur_amount > 0) && s->box.x + s->box.w <= t.w && s->box.y + s->box.h <= t.h;
+     * and the shader works in window pixels: the corner is added; it may
+     * go on past the right side and the bottom, EidosUiView.side, down) */
+    const int boxed = s->has_box && !(s->blur_amount > 0) && s->box.x < t.w && s->box.y < t.h;
     const int wx = boxed ? s->box.x : 0, wy = boxed ? s->box.y : 0, ww = boxed ? s->box.w : t.w;
     int wh = boxed ? s->box.h : t.h - (s->bottom > 0 && s->bottom < t.h / 2 ? s->bottom : 0);
     /* (the 3D alone, its 2D hidden: the screen's own pictures are bound and not read; ones never made, as in a game
@@ -515,7 +526,10 @@ static void draw_world(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
     int use_w = s->p_world != NULL && sc != s->cap_screen &&
                 (only || (s->screen[sc].tex != NULL && s->behind.tex != NULL &&
                           s->behind.w == s->screen[sc].w && s->behind.h == s->screen[sc].h)) &&
-                matches_3d(s, sc, s->crop ? s->ds.w : ww, s->crop ? s->ds.h : wh);
+                matches_3d(s, sc, s->crop == 1 ? s->ds.w : ww, s->crop == 1 ? s->ds.h : wh);
+    /* a scene for the DS's own frame whose ground goes on to the sides (crop 2), without 3D (plat_gl.c one_world) */
+    int plain = !use_w && s->crop > 1 && !s->hide2d && !s->keep && !s->hold && s->blur_amount <= 0 &&
+                s->p_world != NULL && sc != s->cap_screen && s->screen[sc].tex != NULL;
     int blur = s->blur_amount > 0 && s->p_blur != NULL;
     int frozen = s->frozen_ok && s->frozen != NULL && s->frozen_w == t.w && s->frozen_h == wh;
     int dark = s->bmode != 0 && s->bfac > 0.f;
@@ -562,23 +576,23 @@ static void draw_world(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
              * of date from here */
             s->frozen_ok = 0;
         }
-        if (use_w) {
+        if (use_w || plain) {
             /* (round a boxed world, the window takes the screen's backdrop
              * as the brightness has it, white through a fade from white:
              * the interface's picture of the room fades in over it) */
             SDL_GPURenderPass *pass = boxed && !s->no_fade ? begin(cmd, dst, 1, s->bd[0], s->bd[1], s->bd[2])
                                                            : begin(cmd, dst, 1, 0, 0, 0);
             SDL_GPUTextureSamplerBinding tb[6];
-            SDL_GPUTexture *behind = s->behind.tex != NULL ? s->behind.tex : s->fb[0].color;
+            SDL_GPUTexture *behind = plain ? s->screen[sc].tex : s->behind.tex != NULL ? s->behind.tex : s->fb[0].color;
             float u[24];
             int *m = (int *)&u[8], *m2 = (int *)&u[12];
-            int wide = s->side_want && s->has_side && s->side.tex != NULL;
+            int wide = !plain && s->side_want && s->has_side && s->side.tex != NULL;
 
             memset(u, 0, sizeof u);
             tb[0].texture = s->screen[sc].tex != NULL ? s->screen[sc].tex : behind;
             tb[1].texture = behind;
-            tb[2].texture = s->fb[0].color;
-            tb[3].texture = s->has_zero && s->zero.tex != NULL ? s->zero.tex : behind;
+            tb[2].texture = plain ? behind : s->fb[0].color;
+            tb[3].texture = !plain && s->has_zero && s->zero.tex != NULL ? s->zero.tex : behind;
             /* the kept picture beyond the DS screen (a cut-in: the VS) */
             tb[4].texture = frozen ? s->frozen : behind;
             /* the screen's continuation past its right edge (wide_bg) */
@@ -596,19 +610,17 @@ static void draw_world(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
             u[6] = (float)ww;
             u[7] = (float)wh;
             m[0] = s->no_fade ? 0 : s->bmode;
-            m[1] = s->dilate;
-            m[2] = s->has_zero;
+            m[1] = plain ? 0 : s->dilate;
+            m[2] = plain ? 0 : s->has_zero;
             m[3] = s->hide2d;
-            m2[0] = s->crop;
+            m2[0] = plain ? 3 : s->crop;
             if (!s->no_fade) {
                 u[16] = s->bd[0];
                 u[17] = s->bd[1];
                 u[18] = s->bd[2];
             }
             u[19] = s->bfac;
-            u[20] = k_sent[0];
-            u[21] = k_sent[1];
-            u[22] = k_sent[2];
+            sent_colour(&u[20], s->no_fade ? 0 : s->bmode, s->bfac);
             quad_n(cmd, pass, s->p_world, tb, 6, world, dst.w, dst.h, u, sizeof u);
             if (s->mix > 0 && frozen && !blur && g_p_mix != NULL) {
                 /* a scene change blends the old picture out over the new
@@ -806,6 +818,52 @@ static void draw_held(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
     }
 }
 
+/* The small copies of the world (EidosUiView.inset): the window at half its size first (each pixel the mean of four),
+ * then a part of that in every rectangle. */
+static void draw_insets(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
+{
+    const int hw = t.w / 2, hh = t.h / 2;
+    SDL_GPUBlitInfo bi;
+    int i;
+
+    if (s->n_inset == 0 || hw < 1 || hh < 1) {
+        return;
+    }
+    sg_ensure_target(s, &s->half, &s->half_w, &s->half_h, hw, hh);
+    if (s->half == NULL) {
+        return;
+    }
+    memset(&bi, 0, sizeof bi);
+    bi.source.texture = t.tex;
+    bi.source.w = (Uint32)t.w;
+    bi.source.h = (Uint32)t.h;
+    bi.destination.texture = s->half;
+    bi.destination.w = (Uint32)hw;
+    bi.destination.h = (Uint32)hh;
+    bi.load_op = SDL_GPU_LOADOP_DONT_CARE;
+    bi.filter = SDL_GPU_FILTER_LINEAR;
+    bi.cycle = true;
+    SDL_BlitGPUTexture(cmd, &bi);
+    for (i = 0; i < s->n_inset; i++) {
+        const SDL_Rect *d = &s->inset[i], *f = &s->inset_src[i];
+
+        memset(&bi, 0, sizeof bi);
+        bi.source.texture = s->half;
+        bi.source.x = (Uint32)(f->x / 2);
+        bi.source.y = (Uint32)(f->y / 2);
+        bi.source.w = (Uint32)(f->w / 2);
+        bi.source.h = (Uint32)(f->h / 2);
+        bi.destination.texture = t.tex;
+        bi.destination.x = (Uint32)d->x;
+        bi.destination.y = (Uint32)d->y;
+        bi.destination.w = (Uint32)d->w;
+        bi.destination.h = (Uint32)d->h;
+        bi.load_op = SDL_GPU_LOADOP_LOAD;
+        bi.filter = SDL_GPU_FILTER_LINEAR;
+        SDL_BlitGPUTexture(cmd, &bi);
+    }
+}
+
 /* The interface canvases over the scene, combined into one LOADOP_LOAD pass
  * to avoid a second full-screen tile DRAM load+store on mobile GPUs. */
 static void draw_canvases(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Target t)
@@ -860,6 +918,7 @@ static Target draw_scene(SdlGpu *s, SDL_GPUCommandBuffer *cmd, int out_w, int ou
     t.h = out_h;
     if (s->on && s->world) {
         draw_world(s, cmd, t);
+        draw_insets(s, cmd, t);
     } else if (s->on && !s->have3d && s->hold) {
         draw_held(s, cmd, t);
     } else {
@@ -1017,7 +1076,7 @@ static void op_one_set(EidosGpu *g, int on, int world, int screen, const SDL_Rec
     s->world = on && world && ds != NULL && screen >= 0 && screen < 2;
     s->which = screen >= 0 && screen < 2 ? screen : 0;
     s->hide2d = hide_2d != 0;
-    s->crop = (no_fade & (1 << 18)) != 0;
+    s->crop = (no_fade & (1 << 18)) != 0 ? 1 + ((no_fade >> 23) & 1) : 0;
     s->blur_amount = blur < 0 ? 0 : blur > 16 ? 16 : blur;
     s->no_fade = (no_fade & 1) != 0;
     s->hold = (no_fade & 2) != 0;
@@ -1055,6 +1114,18 @@ static void op_one_box(EidosGpu *g, const SDL_Rect *box)
     s->has_box = box != NULL && box->w > 0 && box->h > 0;
     if (s->has_box) {
         s->box = *box;
+    }
+}
+
+static void op_one_insets(EidosGpu *g, int n, const SDL_Rect *dst, const SDL_Rect *src)
+{
+    SdlGpu *s = sg(g);
+    int i;
+
+    s->n_inset = n < 0 ? 0 : n > SG_INSETS ? SG_INSETS : n;
+    for (i = 0; i < s->n_inset; i++) {
+        s->inset[i] = dst[i];
+        s->inset_src[i] = src[i];
     }
 }
 
@@ -1367,17 +1438,21 @@ static void op_view_draw_fx(EidosGpu *g, unsigned tex, int x, int y, int w, int 
 static int op_view_read(EidosGpu *g, unsigned char *rgba) { (void)g; (void)rgba; return -1; }
 static void op_view_end(EidosGpu *g) { (void)g; }
 
+static int op_picture3d(EidosGpu *g, const struct G3dSnapshot *snap, int w, int h, unsigned char *out)
+{ return sg3d_picture3d(sg(g), snap, w, h, out); }
+static void op_picture_end(EidosGpu *g) { sg3d_picture_end(sg(g)); }
+
 static const EidosGpuOps g_sdlgpu_ops = {
     "SDL3 GPU",
     op_destroy,
     op_upload, op_present, op_grab, op_upload_panel, op_present_panel,
-    op_one_set, op_one_canvas, op_one_bottom, op_one_box, op_matches_3d,
+    op_one_set, op_one_canvas, op_one_bottom, op_one_box, op_one_insets, op_matches_3d,
     op_compose_2d, op_ready_2d, op_pixels_2d,
     op_view_keep3d, op_view_upload, op_view_free, op_view_begin, op_view_draw, op_view_draw_fx,
     op_view_read, op_view_end,
     op_has3d, op_capture, op_show_capture, op_render3d, op_set_edges, op_set_3d, op_set_3d2d,
     op_set_3d_from2d, op_set_3d2d_shown, op_set_world_backdrop, op_set_3d_zero, op_set_3d_side,
-    op_read3d, op_read3d_1x,
+    op_read3d, op_read3d_1x, op_picture3d, op_picture_end,
     op_set_vsync,
     op_set_screen_fill,
 };

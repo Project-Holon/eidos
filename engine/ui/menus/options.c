@@ -3,6 +3,8 @@
  */
 
 #include "menus.h"
+#include "../theme_pages.h"
+#include "ui_styles.h"
 
 /* The overlay functions the Options screen's state is compared with
  * (the overlay link's names: ovNNN_<function>). */
@@ -34,8 +36,8 @@ typedef struct OptRow {
     int option;                 /* settings.h option id (port pages)       */
     int kind;
     int count;                  /* choices; OPT_STEP: 0 a number, else that many names (the value is the place) */
-    const char *names[4];
-    int values[4];
+    const char *names[8];
+    int values[8];
     int min, max, step;
     const char *zero;
     char unit;
@@ -82,7 +84,9 @@ static const OptRow k_extras[] = {
       EIDOS_OPT_TRANSITIONS, OPT_CHOICE, 3, { "ORIGINAL", "FAST", "SEAMLESS" }, { 0, 1, 2 }, 0, 0, 0, 0, 0, 1 },
     /* (here, not on DISPLAY: the game's pages hold five rows, #37) */
     { "INTERFACE STYLE", "Applies to one-screen\nmenus and battles.",
-      EIDOS_OPT_UI_THEME, OPT_CHOICE, 3, { "KOSMOS", "PLASMA", "HARMONIA" }, { 0, 1, 2 }, 0, 0, 0, 0, 0, 1 },
+      EIDOS_OPT_UI_THEME, EIDOS_UI_STYLE_COUNT > 3 ? OPT_STEP : OPT_CHOICE, EIDOS_UI_STYLE_COUNT,
+      { EIDOS_UI_STYLES(EIDOS_UI_STYLE_CAPS) }, { EIDOS_UI_STYLES(EIDOS_UI_STYLE_VALUE) },
+      0, EIDOS_UI_STYLE_COUNT - 1, 1, 0, 0, 1 },
     { "BATTLE BACKDROP", "Overworld map or original\nbattle backgrounds.",
       EIDOS_OPT_BATTLE_BACKDROP, OPT_CHOICE, 2, { "REAL MAP", "ORIGINAL", 0 }, { 0, 1, 0 }, 0, 0, 0, 0, 0, 0 },
 };
@@ -209,6 +213,234 @@ static void step_text(const OptRow *row, int v, char *out, int max)
 #define OPT_ROW_STEP  21
 #define OPT_CELL_W    52
 
+/* The options as a theme's page (theme_pages.h's options).  What a tap
+ * reaches is the game's, or the overlay patch's, as in options_run. */
+static void options_page_run(EidosUiCtx *c, const EidosUiFrame *in, void *work, int page, int nrows, const OptRow *prow,
+                             int prompt)
+{
+    static UiOptionsPage m;
+    static u32 seen, opened, cur_at;
+    static char words[UI_OPTION_ROWS][UI_OPTION_VALUES][40], label[UI_OPTION_ROWS][64], title[40], ok[32], quit[32], help[256],
+        clock[8], question[200], yes[32], no[32];
+    const int scroll_y = (int)rd32(work, OW_LIST + OL_SCROLLY), raw = (int)rd32(work, OW_LIST + OL_CURSOR);
+    void *cb = rdp(work, OW_RUNNER_CB);
+    const u32 rs = !prompt && ov068_OPTION_MENU_StateMain != NULL && cb == (void *)ov068_OPTION_MENU_StateMain
+                   ? rd32(work, OW_RUNNER_STATE) : 0u;
+    const int open = !prompt && rs == 0u;       /* the rows can be used */
+    struct tm tmb, *tm = ui_page_clock(&tmb) ? &tmb : NULL;
+    int r, i, cur, hint;
+
+    if (in->frame - seen > 2u) {
+        memset(&m, 0, sizeof m);
+        opened = cur_at = in->frame;
+    }
+    if (m.tab != page) {
+        memset(m.row, 0, sizeof m.row);
+    }
+    seen = in->frame;
+    ui_page_in(c, in, &m.in);
+    m.in.age = in->frame - opened;
+    m.in.closing = UI_NEVER;
+    snprintf(title, sizeof title, "%s", ui_game_text(2, 29, 0)[0] != '\0' ? ui_game_text(2, 29, 0) : ui_tr("OPTIONS"));
+    m.top.title = title;
+    m.top.right = "";
+    m.top.clock = clock;
+    clock[0] = '\0';
+    if (tm != NULL) {
+        snprintf(clock, sizeof clock, "%02d:%02d", tm->tm_hour, tm->tm_min);
+        m.top.colon = (tm->tm_sec & 1) == 0;
+    }
+    m.n_tab = PAGE_COUNT;
+    m.tab = page;
+    for (i = 0; i < PAGE_COUNT; i++) {
+        m.tab_label[i] = ui_tr(k_page_name[i]);
+    }
+
+    /* the pointer on the last frame's places: the game's cursor follows it */
+    cur = raw < 0 ? 0 : raw >= nrows ? nrows : raw;
+    for (r = 0; open && r < m.n_row; r++) {
+        if ((ui_spot_hit(&m.row[r].spot) & EIDOS_UI_HOVER) && r < nrows && r != cur) {
+            const s32 row = r;
+
+            memcpy((u8 *)work + OW_LIST + OL_CURSOR, &row, sizeof row);
+            cur = r;
+        }
+    }
+    if (open && (ui_spot_hit(&m.confirm_spot) & EIDOS_UI_HOVER)) cur = nrows;
+    if (open && (ui_spot_hit(&m.quit_spot) & EIDOS_UI_HOVER)) cur = nrows + 1;
+    m.n_row = nrows;
+    for (r = 0; r < nrows; r++) {
+        UiOptionRow *o = &m.row[r];
+
+        o->hover = -1;
+        if (page == PAGE_GAME) {
+            const GameRow *g = &k_game_row[r];
+
+            snprintf(label[r], sizeof label[r], "%s", ui_game_text(2, 29, (u32)g->label));
+            o->n = g->count;
+            for (i = 0; i < g->count; i++) {
+                snprintf(words[r][i], sizeof words[r][i], "%s", ui_game_text(2, 29, (u32)k_game_choice_msg[g->first + i]));
+                if ((int)rd8(work, OW_LIST + OL_VALUES + (u32)r) == k_game_choice_val[g->first + i]) {
+                    o->cur = i;
+                }
+            }
+        } else {
+            const int v = eidos_settings_get(prow[r].option);
+
+            snprintf(label[r], sizeof label[r], "%s", ui_tr(prow[r].label));
+            if (prow[r].kind == OPT_STEP) {
+                o->n = 1;
+                o->cur = 0;
+                step_text(&prow[r], v, words[r][0], (int)sizeof words[r][0]);
+            } else {
+                o->n = prow[r].count;
+                o->cur = -1;
+                for (i = 0; i < o->n; i++) {
+                    snprintf(words[r][i], sizeof words[r][i], "%s", ui_tr(prow[r].names[i]));
+                    if (v == prow[r].values[i]) {
+                        o->cur = i;
+                    }
+                }
+            }
+        }
+        o->label = label[r];
+        for (i = 0; i < o->n; i++) {
+            o->value[i] = words[r][i];
+            if (open && (ui_spot_hit(&o->value_spot[i]) & EIDOS_UI_HOVER)) {
+                o->hover = i;
+            }
+        }
+    }
+    if (cur != m.cur) {
+        cur_at = in->frame;
+    }
+    m.cur = cur;
+    m.cur_age = in->frame - cur_at;
+    r = cur < nrows ? cur : -1;
+    m.help_title = r >= 0 ? label[r] : "";
+    snprintf(help, sizeof help, "%s", r < 0 ? "" : page == PAGE_GAME ? ui_game_text(2, 29, (u32)k_game_row[r].help)
+                                                                   : opt_help(prow[r].help));
+    m.help = help;
+    snprintf(ok, sizeof ok, "%s", ui_game_text(2, 29, 8));
+    snprintf(quit, sizeof quit, "%s", ui_game_text(2, 29, 9));
+    m.confirm = ok[0] != '\0' ? ok : ui_tr("CONFIRM");
+    m.quit = quit[0] != '\0' ? quit : ui_tr("QUIT");
+
+    /* the question, or a message that waits for a key */
+    question[0] = '\0';
+    m.ask.n = m.ask.total = prompt ? 2 : 0;
+    if (prompt) {
+        const void *menu = rdp(work, 0x210);
+        int at = menu != NULL && rd8(menu, 0) != 0 ? 1 : 0;
+
+        snprintf(question, sizeof question, "%s", ui_game_text(2, 29, 33)[0] != '\0'
+                 ? ui_game_text(2, 29, 33) : ui_tr("Would you like to make these changes?"));
+        snprintf(yes, sizeof yes, "%s", ui_game_text(2, 29, 34));
+        snprintf(no, sizeof no, "%s", ui_game_text(2, 29, 35));
+        m.ask.label[0] = yes[0] != '\0' ? yes : ui_tr("YES");
+        m.ask.label[1] = no[0] != '\0' ? no : ui_tr("NO");
+        m.ask.longest = m.ask.label[0];
+        for (i = 0; i < 2; i++) {
+            if (ui_spot_hit(&m.ask.spot[i]) & EIDOS_UI_HOVER) {
+                at = i;
+            }
+        }
+        m.ask.cur = at;
+        m.ask.cur_age = m.cur_age;
+        m.ask.press_age = UI_NEVER;
+    } else if (rs != 0u) {
+        const char *msg = rs == 4u ? ui_game_text(2, 29, 36) : rs == 2u || rs == 3u ? ui_game_text(3, 0x9E, 22)
+                                                                                    : ui_game_text(2, 29, 32);
+
+        snprintf(question, sizeof question, "%s", msg);
+    }
+    m.question = question;
+
+    {
+        static const char *const keys[4] = { "A", "B", "L R", "Left Right" };
+        const char *const what[4] = { "Confirm", prompt ? "Back" : "Quit", "Tabs", "Change" };     /* B is the game's QUIT */
+
+        m.hints.n = prompt ? 2 : rs != 0u ? 1 : 4;
+        for (i = 0; i < m.hints.n; i++) {
+            m.hints.hint[i].key = keys[i];
+            m.hints.hint[i].what = ui_tr(rs != 0u ? "OK" : what[i]);
+        }
+        m.hints.right = "";
+    }
+    ui_theme_pages()->options(c, &m);
+    hint = ui_page_hints_tapped(&m.hints);
+
+    if (prompt) {
+        for (i = 0; i < 2; i++) {
+            if (ui_spot_hit(&m.ask.spot[i]) & EIDOS_UI_CLICK) {
+                tap(204, i == 0 ? 60 : 84);
+            }
+        }
+        if (hint == 0) {
+            tap(204, m.ask.cur == 0 ? 60 : 84);
+        } else if (hint == 1 || eidos_ui_right_click()) {
+            menu_press_key(BW_KEY_B);
+        }
+        return;
+    }
+    if (rs != 0u) {
+        const EidosUiRect whole = { 0, 0, m.in.w, m.in.h };
+
+        if ((eidos_ui_hit(whole) & EIDOS_UI_CLICK) != 0 && rs == 5u) {
+            menu_press_key(BW_KEY_A);
+        }
+        return;
+    }
+    for (i = 0; i < PAGE_COUNT; i++) {
+        if ((ui_spot_hit(&m.tab_spot[i]) & EIDOS_UI_CLICK) && i != page) {
+            eidos_ui_opt_page_request = i;
+        }
+    }
+    if (hint == 2) {
+        eidos_ui_opt_page_request = (page + PAGE_COUNT + ui_page_hint_side(&m.hints.hint[2])) % PAGE_COUNT;
+    }
+    if (hint == 0 || (ui_spot_hit(&m.confirm_spot) & EIDOS_UI_CLICK)) {
+        tap(148, 180);
+        return;
+    }
+    if (ui_spot_hit(&m.quit_spot) & EIDOS_UI_CLICK) {
+        tap(220, 180);
+        return;
+    }
+    if (hint == 1 || eidos_ui_right_click()) {
+        menu_press_key(BW_KEY_B);
+        return;
+    }
+    for (r = 0; r < nrows; r++) {
+        UiOptionRow *o = &m.row[r];
+        const int tapy = scroll_y + 24 * r + 12, step = page != PAGE_GAME && prow[r].kind == OPT_STEP;
+        int to = -1;
+
+        for (i = 0; !step && i < o->n; i++) {
+            if (ui_spot_hit(&o->value_spot[i]) & EIDOS_UI_CLICK) {
+                to = i;
+            }
+        }
+        if (hint == 3 && r == cur && !step) {
+            to = (o->cur + 1) % o->n;                   /* the chosen row's next value */
+        }
+        if (step && ((ui_spot_hit(&o->less) & EIDOS_UI_CLICK) != 0)) {
+            tap(136, tapy);
+        } else if (step && ((ui_spot_hit(&o->more) & EIDOS_UI_CLICK) != 0 || (hint == 3 && r == cur))) {
+            tap(232, tapy);
+        } else if (to >= 0 && page != PAGE_GAME && prow[r].direct) {
+            if (to != o->cur && eidos_settings_set(prow[r].option, prow[r].values[to]) == 0) {
+                (void)eidos_settings_commit();
+                eidos_ui_sound(0x548);                  /* (options_run) */
+            }
+        } else if (to >= 0) {
+            tap(choice_tap_x(o->n, to), tapy);
+        } else if (ui_spot_hit(&o->spot) & EIDOS_UI_CLICK) {
+            tap(60, tapy);
+        }
+    }
+}
+
 static void options_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     int max_rows = 5;
@@ -263,6 +495,11 @@ static void options_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
                 rd16(work, OW_MSGBOX_PHASE));
     }
 
+    if (UI_THEME_PAGE(options)) {
+        view->sharp = 1;
+        options_page_run(c, in, work, page, nrows, prow, prompt);
+        return;
+    }
     /* the modal */
     /* a canvas too short for the help box shows the rows alone */
     compact = c->canvas->h - ui_bar_h(c) - 6 < 193;

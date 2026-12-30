@@ -365,8 +365,7 @@ int bw_mod_catalog_parse_mod(const char *text, size_t size, const BwCatalogEntry
         /* a game this eidos does not know (a later one's mod) is passed
          * over; with no game left the mod fits none */
         if (bw_json_string(item, game, sizeof(game)) == 0) {
-            out->games |= strcmp(game, "black") == 0 ? BW_MOD_GAME_BLACK
-                : strcmp(game, "white") == 0 ? BW_MOD_GAME_WHITE : 0;
+            out->games |= bw_mod_games_list(game, strlen(game));
         }
     }
     if (bw_json_member(root, "api", &v) && bw_json_kind(v) != BW_JSON_NULL) {

@@ -1,0 +1,4 @@
+# Names of the battle this game spells in another way.
+ov093_BTLV_SCU_StepBallWindowOpen	ov167_BTLV_SCU_StepLevelUpWindowOpen	the same step under its better name
+ov093_BTLV_SCU_StepBallWindowRefresh	ov167_BTLV_SCU_StepLevelUpWindowStats	the same
+ov093_BTLV_SCU_StepBallWindowClose	ov167_BTLV_SCU_StepLevelUpWindowClose	the same

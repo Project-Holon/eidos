@@ -95,6 +95,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import closure  # noqa: E402
+import games  # noqa: E402  (the hand-kept tables of the game built)
 import gametree  # noqa: E402  (pair_members)
 import ovlink    # noqa: E402  (the prototype normaliser, tools/ovlink.py)
 
@@ -948,7 +949,7 @@ class Unit:
 # The declared hookable set: mod/declared_set.txt (docs/mod-interface.md,
 # section 1).  The arm9 rows get a slot here; the overlay rows are
 # tools/ovlink.py's.
-DECLARED_SET = os.path.join(closure.EIDOS_ROOT, "mod", "declared_set.txt")
+DECLARED_SET = games.table("DECLARED_SET", os.path.join(closure.EIDOS_ROOT, "mod", "declared_set.txt"))
 
 
 def read_declared_set(region=None):

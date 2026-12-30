@@ -76,6 +76,12 @@ typedef struct SdlGpu {
     int bottom;                 /* window pixels the world leaves free   */
     int has_box;                /* the world in `box`, not the window    */
     SDL_Rect box;               /* (window pixels; ds is from its corner) */
+    /* small copies of the world over it (op_one_insets), cut from the window at half its size */
+#define SG_INSETS 3
+    int n_inset;
+    SDL_Rect inset[SG_INSETS], inset_src[SG_INSETS];
+    SDL_GPUTexture *half;
+    int half_w, half_h;
     float bd[3];                /* the backdrop beyond the DS screen     */
     float fill[2];              /* around a DS rectangle, by screen      */
     SDL_Rect prect;             /* the panel's rectangle, w 0: none      */
@@ -154,6 +160,8 @@ int sg3d_render(SdlGpu *s, SDL_GPUCommandBuffer *cmd, int fbi, const struct G3dS
 int sg3d_render3d(SdlGpu *s, const struct G3dSnapshot *snap, int w, int h);
 int sg3d_read3d(SdlGpu *s, unsigned char *out, int w, int h);
 int sg3d_read3d_1x(SdlGpu *s, const struct G3dSnapshot *snap, unsigned char *out, int async);
+int sg3d_picture3d(SdlGpu *s, const struct G3dSnapshot *snap, int w, int h, unsigned char *out);
+void sg3d_picture_end(SdlGpu *s);
 
 /* plat_sdlgpu2d.c */
 struct G2dGpuFrame;

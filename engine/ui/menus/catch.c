@@ -5,6 +5,7 @@
 
 #include "menus.h"
 #include "dex_data.h"
+#include "theme_pages.h"
 
 extern u32    POKE_TOOL_GetPartyValue(void *pp, u32 param, u32 arg) MN_WEAK;
 /* (a party Pokemon starts with its box record: the box's test reads both) */
@@ -188,13 +189,29 @@ static u32 g_reg_from;          /* the frame the registration began (0: not begu
 static u32 g_reg_close;         /* the frame the Pokedex began to close (0: it has not) */
 static int g_reg_gone;          /* it has closed: the question's ground shows */
 
+/* The facts that are known by now (kit.h's bits), and whether the species counts as owned. */
+static int catch_facts(const u8 *zi, int *owned)
+{
+    const u32 as = rd32(zi, 0x54);
+    const int reveal = as <= 1u ? 0 : as == 2u ? (0x88 - (int)rd32(zi, 0x68)) * 256 / (0x88 - 16) : 256;
+    int facts = 0;
+
+    facts |= reveal >= 96 ? 1 : 0;      /* the category */
+    facts |= reveal >= 128 ? 2 : 0;     /* the type */
+    facts |= reveal >= 160 ? 4 : 0;     /* the height */
+    facts |= reveal >= 192 ? 8 : 0;     /* the weight */
+    facts |= reveal >= 224 ? 16 : 0;    /* the entry */
+    *owned = reveal >= 240;
+    return facts;
+}
+
 /* 1 when the Pokedex drew this frame (the registration's own screen); 0: the question's ground is to be drawn. */
 static int catch_registration(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, const u8 *tw, int species,
                               int form, int gender, int shiny)
 {
     const u8 *zi = (const u8 *)rdp(tw, 0x20);
     u32 as, e;
-    int open, reveal, facts = 0;
+    int open, facts, owned;
 
     if (rd32(tw, 0x10) != 0u || zi == NULL || species <= 0) {
         return 0;
@@ -205,12 +222,7 @@ static int catch_registration(EidosUiCtx *c, EidosUiView *view, const EidosUiFra
     }
     e = in->frame - g_reg_from;
     open = e < 26u ? (int)e * 200 / 26 : e < 36u ? 200 + (int)(e - 26u) * 56 / 10 : 256;
-    reveal = as <= 1u ? 0 : as == 2u ? (0x88 - (int)rd32(zi, 0x68)) * 256 / (0x88 - 16) : 256;
-    facts |= reveal >= 96 ? 1 : 0;      /* the category */
-    facts |= reveal >= 128 ? 2 : 0;     /* the type */
-    facts |= reveal >= 160 ? 4 : 0;     /* the height */
-    facts |= reveal >= 192 ? 8 : 0;     /* the weight */
-    facts |= reveal >= 224 ? 16 : 0;    /* the entry */
+    facts = catch_facts(zi, &owned);
     if (as >= 4u) {
         u32 d;
 
@@ -227,8 +239,45 @@ static int catch_registration(EidosUiCtx *c, EidosUiView *view, const EidosUiFra
         }
         open = d < 10u ? 256 - (int)d * 56 / 10 : 200 - (int)(d - 10u) * 200 / 26;
     }
-    ui_dex_registration(c, view, in, species, form, gender, shiny, open, facts, reveal >= 240, catch_takes_key(tw));
+    ui_dex_registration(c, view, in, species, form, gender, shiny, open, facts, owned, catch_takes_key(tw));
     return 1;
+}
+
+/* The registration and the question on the theme's own Pokedex page: it stands from the one to the other. */
+static void catch_page(EidosUiCtx *c, const EidosUiFrame *in, const u8 *rw, const u8 *tw, const u8 *nk, int species, int form,
+                       int gender, int shiny)
+{
+    static const int tap_y[2] = { 56, 104 };
+    const u8 *zi = (const u8 *)rdp(tw, 0x20);
+    UiDexCatch k;
+    int taken;
+
+    memset(&k, 0, sizeof k);
+    k.species = species;
+    k.form = form;
+    k.gender = gender;
+    k.shiny = shiny;
+    k.fresh = rd32(rw, 0x0C) == 0u;
+    k.question = rd32(tw, 0x10) != 0u;
+    k.answer = -2;
+    k.facts = 31;
+    k.owned = 1;
+    k.takes_key = catch_takes_key(tw);
+    if (!k.question && zi != NULL) {
+        k.facts = catch_facts(zi, &k.owned);
+    } else if (k.question) {
+        const void *win = rdp(nk, 0x24);
+
+        k.asks = win != NULL && ui_textbox_h(win) > 0 ? ui_bmpwin_bmp(win) : NULL;
+        if (k.asks != NULL && catch_asking(nk)) {
+            k.answer = catch_lit(nk);
+        }
+    }
+    taken = ui_dex_new(c, in, &k);
+    if (taken >= 0) {
+        catch_take(taken);
+        eidos_ui_tap(127, tap_y[taken], 3);
+    }
 }
 
 static void catch_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
@@ -282,6 +331,10 @@ static void catch_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         form = (int)POKE_TOOL_GetPartyValue(mon, 0x6F, 0);      /* (arm9 poke_tool_param.h POKE_TOOL_PARAM_FORM) */
         gender = (int)POKE_TOOL_GetPartyValue(mon, PARAM_GENDER, 0);
         shiny = POKE_TOOL_IsBoxShiny != NULL && POKE_TOOL_IsBoxShiny(mon) != 0;
+    }
+    if (species > 0 && UI_THEME_PAGE(dex)) {
+        catch_page(c, in, rw, tw, nk, species, form, gender, shiny);
+        return;
     }
     if (catch_registration(c, view, in, tw, species, form, gender, shiny)) {
         return;

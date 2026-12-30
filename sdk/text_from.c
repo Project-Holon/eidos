@@ -39,6 +39,7 @@
 #include "port.h"
 #include "type_icons.h"
 #include "types.h"
+#include "game_numbers.h"
 #include "vfs.h"
 #include "vfs_msg.h"
 
@@ -47,22 +48,22 @@ extern int bw_lang_language(void) __attribute__((weak));
 
 #define TEXT_ARCHIVE "a/0/0/2"
 
-#define GAME_MOVES  560u            /* moves 0..559 are the game's */
-#define GAME_ITEMS  627u            /* items 0..626 */
-#define BANK_USED   13u             /* "{poke} used\n<move>!", three a move */
-#define BANK_MNAME  203u            /* move names */
-#define BANK_MCAPS  286u            /* move names in capitals */
-#define BANK_INAME  54u             /* item names */
-#define BANK_ARTICLE 279u           /* "a <item>" (English) */
-#define BANK_PLURAL 280u            /* "<items>" */
+#define GAME_MOVES  (GAME_MOVE_LAST + 1u)
+#define GAME_ITEMS  (GAME_ITEM_LAST + 1u)
+#define BANK_USED   GAME_TEXT_MOVE_USED             /* "{poke} used\n<move>!", three a move */
+#define BANK_MNAME  GAME_TEXT_MOVES            /* move names */
+#define BANK_MCAPS  GAME_TEXT_MOVES_CAPS            /* move names in capitals */
+#define BANK_INAME  GAME_TEXT_ITEMS             /* item names */
+#define BANK_ARTICLE GAME_TEXT_ITEM_ARTICLES           /* "a <item>" (English) */
+#define BANK_PLURAL GAME_TEXT_ITEM_PLURALS            /* "<items>" */
 #define SRC_POUND   1u
 #define SRC_TM95    620u
 #define SRC_PLATE   298u            /* Flame Plate */
 #define SRC_DRIVE   116u            /* Douse Drive */
-#define BANK_HEIGHT 245u            /* a Pokedex record's height, "2'04\"" or "0,7 m" */
-#define BANK_WEIGHT 268u            /* its weight, "15.2 lbs." or "6,9 kg" */
-#define GAME_RECORDS 727u           /* Pokedex records 0..726 are the game's */
-#define FIRST_SLOT  715u            /* the first stats slot a mod adds: record 727 */
+#define BANK_HEIGHT GAME_TEXT_DEX_HEIGHTS            /* a Pokedex record's height, "2'04\"" or "0,7 m" */
+#define BANK_WEIGHT GAME_TEXT_DEX_WEIGHTS            /* its weight, "15.2 lbs." or "6,9 kg" */
+#define GAME_RECORDS GAME_DEX_RECORDS   /* Pokedex records below are the game's */
+#define FIRST_SLOT  GAME_FIRST_SLOT     /* the first stats slot a mod adds: record GAME_RECORDS */
 #define HEIGHT_AT   0x24u           /* a stats record's height (0.1 m) */
 #define WEIGHT_AT   0x26u           /* and weight (0.1 kg) */
 #define MAX_UNITS   400u
@@ -138,7 +139,7 @@ static void read_text_from(void)
         if (root == NULL || strlen(root) + 40 > sizeof path) {
             continue;
         }
-        snprintf(path, sizeof path, "%s/eidos/tables/text_from.txt", root);
+        (void)bw_mod_table_path(path, sizeof path, root, "text_from.txt");
         if ((f = fopen(path, "rb")) == NULL) {
             continue;
         }
@@ -197,7 +198,7 @@ static void mod_lang(const char *root, char out[3])
 /* A mod's line file (`<bank>.msg` or `<bank>.<lang>.msg`), 0 when read. */
 static int read_lines(const char *root, u32 bank, const char *lang, BwMsgLines *out)
 {
-    char path[1200];
+    char path[1200], rel[64];
     FILE *f;
     long size;
     char *text;
@@ -205,11 +206,11 @@ static int read_lines(const char *root, u32 bank, const char *lang, BwMsgLines *
 
     memset(out, 0, sizeof *out);
     if (lang != NULL) {
-        snprintf(path, sizeof path, "%s/a/0/0/2/%u.%s.msg", root, (unsigned)bank, lang);
+        snprintf(rel, sizeof rel, "a/0/0/2/%u.%.8s.msg", (unsigned)bank, lang);
     } else {
-        snprintf(path, sizeof path, "%s/a/0/0/2/%u.msg", root, (unsigned)bank);
+        snprintf(rel, sizeof rel, "a/0/0/2/%u.msg", (unsigned)bank);
     }
-    if ((f = fopen(path, "rb")) == NULL) {
+    if (bw_mod_game_path(path, sizeof path, root, rel) != 0 || (f = fopen(path, "rb")) == NULL) {
         return -1;
     }
     fseek(f, 0, SEEK_END);
@@ -350,7 +351,7 @@ static int g_stats_open;
  * it), or -1 when no mod ships a record for it. */
 static int slot_size(u32 bank, u32 slot)
 {
-    u8 rec[0x3C];
+    u8 rec[GAME_STATS_BYTES];
     u32 at = bank == BANK_HEIGHT ? HEIGHT_AT : WEIGHT_AT;
 
     if (!g_stats_open || slot >= g_stats.count

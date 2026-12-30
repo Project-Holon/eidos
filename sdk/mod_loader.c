@@ -121,6 +121,7 @@
 #include "battle_code.h"
 #include "mod_api.h"
 #include "mod_avatar.h"
+#include "mod_check.h"
 #include "mod_event.h"
 #include "mod_export.h"
 #include "mod_frame.h"
@@ -962,9 +963,8 @@ static void loader_ui_text(u32 slot, const char *label, const char *base, const 
     char *buf = NULL;
     long len = -1;
     int there;
-    int n = snprintf(path, sizeof path, "%s/%s", base, rel);
 
-    if (n <= 0 || (size_t)n >= sizeof path) {
+    if (bw_mod_own_path(path, sizeof path, base, rel) != 0) {
         return;
     }
     f = fopen(path, "rb");
@@ -1071,17 +1071,11 @@ static int loader_load(u32 index)
             const BwModRule *table =
                 (const BwModRule *)bw_mod_manifest_table_at(manifest, t);
             char path[1024];
-            int n;
 
             if (table == NULL || table->event == NULL || table->path == NULL) {
                 continue;
             }
-            if (root != NULL && *root != '\0') {
-                n = snprintf(path, sizeof path, "%s/%s", root, table->path);
-            } else {
-                n = snprintf(path, sizeof path, "%s/%s", dir_name, table->path);
-            }
-            if (n > 0 && (size_t)n < sizeof path) {
+            if (bw_mod_own_path(path, sizeof path, *root != '\0' ? root : dir_name, table->path) == 0) {
                 (void)bw_mod_table_load(m->ns, table->event, path, m->name);
             }
         }
@@ -1156,7 +1150,7 @@ static int loader_load(u32 index)
         return 0;
     }
     if (root != NULL && *root != '\0') {
-        snprintf(m->path, sizeof(m->path), "%s/%s", root, code);
+        (void)bw_mod_own_path(m->path, sizeof(m->path), root, code);
     } else {
         snprintf(m->path, sizeof(m->path), "%s", code);
     }
@@ -1504,6 +1498,9 @@ int bw_mod_loader_load_all(void)
 
     for (i = 0; i < count; i++) {
         loaded += loader_load(i);
+    }
+    for (i = 0; i < count; i++) {
+        bw_mod_check_say(bw_mod_root_at(i), bw_mod_name_at(i));
     }
     return loaded;
 }
