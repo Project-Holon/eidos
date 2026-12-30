@@ -156,6 +156,9 @@ int bmap_add_live(Ctx *c, unsigned zone, float px, float pz)
 
                 bmap_model_pose(&md, ab, fr);
                 pose = (pose ^ (u32)(a + 1u) ^ ((u32)fr << 8)) * 16777619u;   /* (which animation at which frame) */
+            } else if (ab.p != NULL && ab.n >= 4u && memcmp(ab.p, "BTP0", 4) == 0) {
+                bmap_pat_hold(&md, ab, live[i].anim[a].frame);
+                pose = (pose ^ (u32)(a + 1u) ^ ((u32)live[i].anim[a].frame << 8)) * 16777619u;
             }
         }
         memcpy(place.t, live[i].t, sizeof place.t);

@@ -788,13 +788,14 @@ static void bd_front_clear(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPa
     rect[3] = fminf(rect[3] + 4.0f / (float)h, 1.0f);
     u[0] = cdepth;
     SDL_BindGPUGraphicsPipeline(pass, s->p_dclear);
-    SDL_PushGPUVertexUniformData(cmd, 0, rect, sizeof rect);
-    SDL_PushGPUFragmentUniformData(cmd, 0, u, sizeof u);
-    SDL_DrawGPUPrimitives(pass, 4, 1, 0, 0);
+    sg_push_vs(s, cmd, rect, sizeof rect);
+    sg_push_fs(s, cmd, u, sizeof u);
+    sg_draw(s, pass, 4, 0);
 }
 
 /* A range of a leaf pass's draw (bd_leaves), at its own depth or whole at one. */
 typedef struct LeafTo {
+    SdlGpu *s;
     SDL_GPURenderPass *pass;
     float w, h;
 } LeafTo;
@@ -805,7 +806,7 @@ static void bd_leaf_range(void *ctx, unsigned first, unsigned count, float at)
     SDL_GPUViewport vp;
 
     if (at < 0.0f) {
-        SDL_DrawGPUPrimitives(to->pass, count, 1, first, 0);
+        sg_draw(to->s, to->pass, count, first);
         return;
     }
     memset(&vp, 0, sizeof vp);
@@ -813,7 +814,7 @@ static void bd_leaf_range(void *ctx, unsigned first, unsigned count, float at)
     vp.h = to->h;
     vp.min_depth = vp.max_depth = at;
     SDL_SetGPUViewport(to->pass, &vp);
-    SDL_DrawGPUPrimitives(to->pass, count, 1, first, 0);
+    sg_draw(to->s, to->pass, count, first);
     vp.min_depth = 0.0f;
     vp.max_depth = 1.0f;
     SDL_SetGPUViewport(to->pass, &vp);
@@ -914,9 +915,9 @@ static void bd_draw(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pas
             fu.flags[0] = 1;
             fu.cut[0] = alpha;
             fu.cut[2] = 2.0f;
-            SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof vu);
-            SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof fu);
-            SDL_DrawGPUPrimitives(pass, sc->sky_count, 1, sc->sky_first, 0);
+            sg_push_vs(s, cmd, &vu, sizeof vu);
+            sg_push_fs(s, cmd, &fu, sizeof fu);
+            sg_draw(s, pass, sc->sky_count, sc->sky_first);
         }
         fu.sky[0] = 0.0f;
     }
@@ -961,26 +962,27 @@ static void bd_draw(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pas
             fu.cut[2] = st.cut_hi;
             fu.cut[3] = st.d->grass ? 1.0f : 0.0f;  /* (tall grass: no camera clearance) */
             if (!have_vu || memcmp(&vu, &sent_vu, sizeof vu) != 0) {
-                SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof vu);
+                sg_push_vs(s, cmd, &vu, sizeof vu);
                 sent_vu = vu;
                 have_vu = 1;
             }
             if (!have_fu || memcmp(&fu, &sent_fu, sizeof fu) != 0) {
-                SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof fu);
+                sg_push_fs(s, cmd, &fu, sizeof fu);
                 sent_fu = fu;
                 have_fu = 1;
             }
             if (st.leaves) {
                 LeafTo to;
 
+                to.s = s;
                 to.pass = pass;
                 to.w = (float)w;
                 to.h = (float)h;
                 bd_leaves(&v, &st, bd_leaf_range, &to);
             } else if (st.sorted) {
-                SDL_DrawGPUIndexedPrimitives(pass, st.count, 1, st.first, 0, 0);
+                sg_draw_indexed(s, pass, st.count, st.first);
             } else {
-                SDL_DrawGPUPrimitives(pass, st.count, 1, st.first, 0);
+                sg_draw(s, pass, st.count, st.first);
             }
         }
     }
@@ -1208,15 +1210,15 @@ static void draw_run(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pa
             u->a[3] = 1;
             SDL_BindGPUGraphicsPipeline(pass, p1);
             SDL_SetGPUStencilReference(pass, (Uint8)STENCIL_GAME);
-            SDL_PushGPUFragmentUniformData(cmd, 0, u, sizeof *u);
-            SDL_DrawGPUPrimitives(pass, verts, 1, first, 0);
+            sg_push_fs(s, cmd, u, sizeof *u);
+            sg_draw(s, pass, verts, first);
         }
         if (p2 != NULL) {
             u->a[3] = 2;
             SDL_BindGPUGraphicsPipeline(pass, p2);
             SDL_SetGPUStencilReference(pass, (Uint8)(xid | STENCIL_GAME));
-            SDL_PushGPUFragmentUniformData(cmd, 0, u, sizeof *u);
-            SDL_DrawGPUPrimitives(pass, verts, 1, first, 0);
+            sg_push_fs(s, cmd, u, sizeof *u);
+            sg_draw(s, pass, verts, first);
         }
         u->a[3] = 0;
         return;
@@ -1232,8 +1234,8 @@ static void draw_run(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pa
         u->a[3] = 0;
         SDL_BindGPUGraphicsPipeline(pass, p);
         SDL_SetGPUStencilReference(pass, opaque ? (Uint8)STENCIL_GAME : (Uint8)(xid | STENCIL_GAME));
-        SDL_PushGPUFragmentUniformData(cmd, 0, u, sizeof *u);
-        SDL_DrawGPUPrimitives(pass, verts, 1, first, 0);
+        sg_push_fs(s, cmd, u, sizeof *u);
+        sg_draw(s, pass, verts, first);
     }
 }
 
@@ -1262,8 +1264,8 @@ static void post_pass(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *f, SDL_GPUGrap
     tb[0].sampler = tb[1].sampler = tb[2].sampler = s->nearest;
     SDL_BindGPUGraphicsPipeline(pass, p);
     SDL_BindGPUFragmentSamplers(pass, 0, tb, 3);
-    SDL_PushGPUFragmentUniformData(cmd, 0, u, usize);
-    SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    sg_push_fs(s, cmd, u, usize);
+    sg_draw(s, pass, 3, 0);
     SDL_EndGPURenderPass(pass);
     t = f->color;
     f->color = f->color2;
@@ -1582,7 +1584,7 @@ int sg3d_render(SdlGpu *s, SDL_GPUCommandBuffer *cmd, int fbi, const G3dSnapshot
             bi.load_op = SDL_GPU_LOADOP_DONT_CARE;
             bi.filter = SDL_GPU_FILTER_LINEAR;
             bi.cycle = true;
-            SDL_BlitGPUTexture(cmd, &bi);
+            sg_blit(s, cmd, &bi);
             rc = 0;
         }
     } else {
@@ -1616,7 +1618,7 @@ int sg3d_render3d(SdlGpu *s, const G3dSnapshot *snap, int w, int h)
         return 0;
     }
     t_acq = bw_clock_ns();
-    cmd = SDL_AcquireGPUCommandBuffer(s->dev);
+    cmd = sg_cmd(s);
 
     gpu_slow("3D command buffer acquired (a wait for the GPU)", &t_acq);
     if (cmd == NULL) {
@@ -1627,7 +1629,7 @@ int sg3d_render3d(SdlGpu *s, const G3dSnapshot *snap, int w, int h)
 
         rc = sg3d_render(s, cmd, 0, snap, w, h);
         gpu_slow("3D render (sg3d_render3d)", &t_slow);
-        SDL_SubmitGPUCommandBuffer(cmd);
+        sg_submit(s, cmd);
         gpu_slow("3D commands submitted", &t_slow);
     }
     return rc;
@@ -1703,14 +1705,14 @@ int sg3d_read3d(SdlGpu *s, unsigned char *out, int w, int h)
     ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
     ti.size = (Uint32)(w * h * 4);
     s->down = SDL_CreateGPUTransferBuffer(s->dev, &ti);
-    cmd = SDL_AcquireGPUCommandBuffer(s->dev);
+    cmd = sg_cmd(s);
     if (s->down == NULL || cmd == NULL || start_read(s, cmd, &s->fb[0], w, h) != 0) {
         if (cmd != NULL) SDL_CancelGPUCommandBuffer(cmd);
         if (s->down != NULL) SDL_ReleaseGPUTransferBuffer(s->dev, s->down);
         s->down = keep;
         return SG_FAIL();
     }
-    s->down_fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+    s->down_fence = sg_submit_fence(s, cmd);
     rc = finish_read(s, out, w, h);
     SDL_ReleaseGPUTransferBuffer(s->dev, s->down);
     s->down = keep;
@@ -1735,14 +1737,14 @@ int sg3d_read3d_1x(SdlGpu *s, const G3dSnapshot *snap, unsigned char *out, int a
         got = finish_read(s, out, 256, 192) == 0 ? 0 : -1;
         s->down_pending = 0;
     }
-    cmd = SDL_AcquireGPUCommandBuffer(s->dev);
+    cmd = sg_cmd(s);
     if (cmd == NULL || sg3d_render(s, cmd, 1, snap, 256, 192) != 0 ||
         start_read(s, cmd, &s->fb[1], 256, 192) != 0) {
-        if (cmd != NULL) SDL_SubmitGPUCommandBuffer(cmd);
+        if (cmd != NULL) sg_submit(s, cmd);
         s->read_valid = 0;
         return SG_FAIL();
     }
-    s->down_fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+    s->down_fence = sg_submit_fence(s, cmd);
     if (async) {
         s->down_pending = 1;
     } else {
@@ -1828,7 +1830,7 @@ static int pic_draw(SdlGpu *s, const G3dSnapshot *snap, int w, int h)
             return SG_FAIL();
         }
     }
-    cmd = SDL_AcquireGPUCommandBuffer(s->dev);
+    cmd = sg_cmd(s);
     if (cmd == NULL) {
         return SG_FAIL();
     }
@@ -1836,7 +1838,7 @@ static int pic_draw(SdlGpu *s, const G3dSnapshot *snap, int w, int h)
         cp = SDL_BeginGPUCopyPass(cmd);
         (void)bd_upload(s, b, cp, sc, snap->backdrop.scene_gen, PIC_NS);
         SDL_EndGPUCopyPass(cp);
-        SDL_SubmitGPUCommandBuffer(cmd);
+        sg_submit(s, cmd);
         return 1;                       /* (it is drawn in a frame of its own) */
     }
     s->tex_serial_valid = 0;
@@ -1846,7 +1848,7 @@ static int pic_draw(SdlGpu *s, const G3dSnapshot *snap, int w, int h)
     s->tex_serial = serial;
     s->tex_serial_valid = valid;
     if (rc != 0) {
-        SDL_SubmitGPUCommandBuffer(cmd);
+        sg_submit(s, cmd);
         return -1;
     }
     cp = SDL_BeginGPUCopyPass(cmd);
@@ -1861,7 +1863,7 @@ static int pic_draw(SdlGpu *s, const G3dSnapshot *snap, int w, int h)
     to.rows_per_layer = (Uint32)h;
     SDL_DownloadFromGPUTexture(cp, &from, &to);
     SDL_EndGPUCopyPass(cp);
-    g_pic.fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+    g_pic.fence = sg_submit_fence(s, cmd);
     g_pic.drawn = 1;
     return g_pic.fence != NULL ? 1 : SG_FAIL();
 }

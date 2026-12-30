@@ -568,6 +568,7 @@ int bmap_model_pose(Model *md, Buf bca, int frame);
 /* pattern.c */
 extern const BldAnim *g_bmap_made_anim;      /* the animations of the model bmap_done_get is asked for */
 int bmap_pat_play(const BldAnim *an, const Mat *mt, PatPlay *out);
+void bmap_pat_hold(Model *md, Buf f, int frame);
 unsigned short bmap_pat_add(Ctx *c, const char *key, const PatPlay *p, const int *tex);
 unsigned short bmap_pat_anim(Ctx *c, const PatPlay *p, const Mat *mt, const char *setkey, Buf set);
 
