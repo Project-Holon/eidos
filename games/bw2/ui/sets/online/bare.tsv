@@ -14,6 +14,7 @@ engine/ui/menus/online.c	rdp(w, program == 3 ? 0x30 : 0x00	=	GsyncMenuWork, Gsyn
 engine/ui/menus/online.c	rd32(msg, 0x54	=	WifiloginMsg, the same struct
 engine/ui/menus/online.c	rdp(msg, 0x74	=	WifiloginMsg, the same struct
 engine/ui/menus/online.c	rd32(msg, 0x7C	=	WifiloginMsg, the same struct
+engine/ui/menus/online.c	((const u8 *)list)[0x2D]	((const u8 *)list)[0x29]	BmpMenu.selected (arm9/bmp_menu_types.h: the header is 4 shorter)
 engine/ui/menus/online.c	rdp(msg, 0x78	=	WifiloginMsg, the same struct
 engine/ui/menus/online.c	rd32(disp, 0x08	=	WifiloginDisp, the same struct
 engine/ui/menus/online.c	rdp(disp, 0x99C	=	WifiloginDisp, the same struct

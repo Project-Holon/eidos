@@ -1,6 +1,6 @@
 # Offsets without a name in the title: file, as the source writes the read, this game's, the member.
 engine/ui/title/title.h	*(TtProc **)((char *)sys + 0x08)	=	ProcSys: the top proc
-engine/ui/title/backdrop.c	menu[0x2D]	=	BmpMenu.selected
+engine/ui/title/backdrop.c	menu[0x2D]	menu[0x29]	BmpMenu.selected (arm9/bmp_menu_types.h: the header is 4 shorter)
 engine/ui/title/backdrop.c	*(const u8 *const *)(items + 8 * i)	=	BmpMenuItem
 engine/ui/title/boot.c	*(u8 **)(ngw + 0x30)	*(u8 **)(ngw + 0x34)	NewGameIntroWork.procSys
 engine/ui/title/boot.c	*(TtProc **)(sys + 0x08)	=	ProcSys: the top proc
