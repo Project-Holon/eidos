@@ -183,6 +183,9 @@ typedef struct BmapScene {
     int weather;              /* the weather the scene was built with (the game's weather id), -1 none */
     float fog_dist;           /* fog_on: the field camera's distance from the player (map units): fog_start +
                                  fog_dist is the depth from that camera where the fog begins */
+    float dark[4];            /* a dark cave (Flash not used): the light round the Pokemon, in battle units: its
+                                 middle (x, z), where it begins to fade and where only dark_least is left; [3] 0: none */
+    float dark_least;
     int fog_sprites;          /* the battle's own sprites (the Pokemon, the trainers) take the fog of their
                                  place (bmap_fog_at): the setting Extras > Weather haze, a weather's fog only */
     int fog_two;              /* a weather's fog: measured from the battle's own camera too, along its line of

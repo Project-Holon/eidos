@@ -1140,6 +1140,13 @@ static void backdrop_hook(G3dBackdrop *out)
     camera_clearance(out);
     if (g_cur != NULL && out->scene != NULL) {
         memcpy(out->sky, g_cur->s.clear, sizeof(out->sky));
+        if (g_cur->s.dark[3] > 0.0f) {      /* (what lies beyond a dark cave's walls is as dark) */
+            unsigned c;
+
+            for (c = 0; c < 3u; c++) {
+                out->sky[c] = (unsigned char)((float)out->sky[c] * g_cur->s.dark_least);
+            }
+        }
         if (g_sun.valid) {
             sky_disc(out);
             g3d_hw_snapshot_set_sun(&g_sun);
@@ -2814,11 +2821,43 @@ static int sun_battle_same(uintptr_t eff)
     return g_sun_battle[0] != 0 && eff == g_sun_battle[0] && gptr_ok(bm) && rd32(bm, 0) == g_sun_battle[1];
 }
 
+static int g_dark;      /* the field is a dark cave and Flash was not used (dark_mask) ... */
+static unsigned g_dark_zone;    /* ... in this zone */
+
+/* The zone the player stands in; 0xFFFFFFFF: no game runs. */
+static unsigned player_zone(void)
+{
+    const uintptr_t gs = &bw_dsref__GameSystemGlobal != NULL ? (uintptr_t)*(void **)bw_dsref__GameSystemGlobal : 0;
+    const uint8_t *pw = gs != 0 ? *(uint8_t **)(gs + 0x1C) : NULL;
+
+    return pw != NULL ? (unsigned)(pw[4 + 4 * 0x44] | (pw[5 + 4 * 0x44] << 8)) : 0xFFFFFFFFu;
+}
+
+/* A battle in a dark cave: the ground is lit round the Pokemon and the cave goes dark beyond (the DS's battle knew no
+ * darkness: its arena is no part of the cave). */
+static void battle_dark(void)
+{
+    if (g_cur != NULL) {
+        const char *e = getenv("BMAP_DARK");
+        float v[3] = { 6.0f, 15.0f, 0.03f };
+
+        if (e != NULL) {
+            sscanf(e, "%f:%f:%f", &v[0], &v[1], &v[2]);
+        }
+        g_cur->s.dark[0] = 0.0f;
+        g_cur->s.dark[1] = -1.5f;
+        g_cur->s.dark[2] = v[0];
+        g_cur->s.dark[3] = g_dark && player_zone() == g_dark_zone ? v[1] : 0.0f;
+        g_cur->s.dark_least = v[2];
+    }
+}
+
 /* The light of the sun or the moon over this frame of the battle: outdoors on the real map alone. */
 static void battle_sun(uintptr_t eff)
 {
     const uintptr_t bm = rd32(eff, EFF_MAIN);
 
+    battle_dark();
     memset(&g_sun, 0, sizeof g_sun);
     if (g_cur == NULL || !g_cur->s.outdoors || !g_sky_at.have || eidos_sun_battle == NULL) {
         return;
@@ -3741,6 +3780,29 @@ static const unsigned char *file_copy(const void *src, unsigned *n_out)
     return g_fc[g_nfc++].copy;
 }
 
+/* A dark cave's mask: until Flash is used the field draws a sheet with a hole over the player, square to its own camera
+ * and before everything else, so that only the ground round the player is seen (aletheia ov021 field_flash.c and
+ * fld_wipe_3dobj.c, the model a/0/7/4 0 "shadow4_test").  It is no thing in the cave: the battle's camera stands
+ * elsewhere, and there the sheet hung white before the foe.  The object is the one the field map's own map effect holds,
+ * found as the game finds it (ov010 move_pokemon.c, Flash's event): FieldFlash's first field is its model, whose second is
+ * the object. */
+extern void *ov021_FIELDMAP_GetMapEff(void *fieldMap) WEAK;
+extern void *ov021_FIELDSKILL_MAPEFF_GetFlash(void *mapEff) WEAK;
+extern uint16_t ov021_FIELD_FLASH_GetState(void *flash) WEAK;
+
+/* 1: the field's last frame was dark (the mask is there and Flash was not used: FIELD_FLASH_GetState
+ * returns FLASH_STATE_READY). */
+static int dark_mask(uintptr_t fm, const void *obj)
+{
+    void *eff = ov021_FIELDMAP_GetMapEff != NULL && ov021_FIELDSKILL_MAPEFF_GetFlash != NULL ? ov021_FIELDMAP_GetMapEff((void *)fm) : NULL;
+    void **flash = eff != NULL ? (void **)ov021_FIELDSKILL_MAPEFF_GetFlash(eff) : NULL;
+    void **model = flash != NULL ? (void **)flash[0] : NULL;
+
+    g_dark = flash != NULL && ov021_FIELD_FLASH_GetState != NULL && ov021_FIELD_FLASH_GetState(flash) == 1u;
+    g_dark_zone = player_zone();
+    return model != NULL && model[1] == obj;
+}
+
 typedef struct { const void *obj; uint32_t frame; BmapLive live; } FieldObj;
 static FieldObj g_fo[BV_LIVE_MAX];
 static unsigned g_nfo, g_fo_zone = 0xFFFFFFFFu;
@@ -3762,6 +3824,9 @@ static void field_note(void *obj_, const void *status_)
     fm = gs != 0 ? (uintptr_t)*(void **)(gs + 0x20) : 0;
     if (fm == 0 || battle_on() || o->render == NULL || o->render->mdl == NULL) {
         return;                         /* (not in the field) */
+    }
+    if (dark_mask(fm, obj_)) {
+        return;
     }
     {
         const uint8_t *pw = *(uint8_t **)(gs + 0x1C) + 4 + 4 * 0x44;
