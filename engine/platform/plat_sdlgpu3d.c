@@ -1137,9 +1137,15 @@ static int upload_textures(SdlGpu *s, SDL_GPUCopyPass *cp, const G3dSnapshot *sn
     return 0;
 }
 
+typedef struct RunState {
+    SDL_GPUGraphicsPipeline *pipe;
+    SDL_GPUTexture *tex0, *tex1;
+    int stencil;
+} RunState;
+
 static void draw_run(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass,
                      const G3dSnapshot *snap, const GpuRun *d, unsigned first, unsigned verts,
-                     G3dUniforms *u, Uint32 own)
+                     G3dUniforms *u, Uint32 own, RunState *st)
 {
     Uint8 xid = (Uint8)(0x40 | d->id);
     int uid = 0x80 | (d->fog ? 0x40 : 0) | d->id;
@@ -1190,7 +1196,11 @@ static void draw_run(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pa
     tb[0].sampler = s->nearest;
     tb[1].texture = capon ? s->wide : g_dummy;
     tb[1].sampler = s->linear;
-    SDL_BindGPUFragmentSamplers(pass, 0, tb, 2);
+    if (st->tex0 != tb[0].texture || st->tex1 != tb[1].texture) {
+        SDL_BindGPUFragmentSamplers(pass, 0, tb, 2);
+        st->tex0 = tb[0].texture;
+        st->tex1 = tb[1].texture;
+    }
     if (d->two_pass) {
         /* an opaque polygon whose texture has partly transparent texels:
          * the opaque texels write depth and the ID, the translucent ones
@@ -1201,15 +1211,29 @@ static void draw_run(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pa
 
         if (p1 != NULL) {
             u->a[3] = 1;
-            SDL_BindGPUGraphicsPipeline(pass, p1);
-            SDL_SetGPUStencilReference(pass, (Uint8)STENCIL_GAME);
+            if (st->pipe != p1) {
+                SDL_BindGPUGraphicsPipeline(pass, p1);
+                st->pipe = p1;
+            }
+            if (st->stencil != STENCIL_GAME) {
+                SDL_SetGPUStencilReference(pass, (Uint8)STENCIL_GAME);
+                st->stencil = STENCIL_GAME;
+            }
             SDL_PushGPUFragmentUniformData(cmd, 0, u, sizeof *u);
             SDL_DrawGPUPrimitives(pass, verts, 1, first, 0);
         }
         if (p2 != NULL) {
+            int sref = (int)(xid | STENCIL_GAME);
+
             u->a[3] = 2;
-            SDL_BindGPUGraphicsPipeline(pass, p2);
-            SDL_SetGPUStencilReference(pass, (Uint8)(xid | STENCIL_GAME));
+            if (st->pipe != p2) {
+                SDL_BindGPUGraphicsPipeline(pass, p2);
+                st->pipe = p2;
+            }
+            if (st->stencil != sref) {
+                SDL_SetGPUStencilReference(pass, (Uint8)sref);
+                st->stencil = sref;
+            }
             SDL_PushGPUFragmentUniformData(cmd, 0, u, sizeof *u);
             SDL_DrawGPUPrimitives(pass, verts, 1, first, 0);
         }
@@ -1218,6 +1242,7 @@ static void draw_run(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pa
     }
     {
         int opaque = d->a5 >= 31;
+        int sref = opaque ? STENCIL_GAME : (int)(xid | STENCIL_GAME);
         SDL_GPUGraphicsPipeline *p = pipe_get(s, PK_GAME | deq | (opaque ? 0u : PKG_XLU) |
                                                  (d->mask ? PKG_DW : 0u));
 
@@ -1225,8 +1250,14 @@ static void draw_run(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pa
             return;
         }
         u->a[3] = 0;
-        SDL_BindGPUGraphicsPipeline(pass, p);
-        SDL_SetGPUStencilReference(pass, opaque ? (Uint8)STENCIL_GAME : (Uint8)(xid | STENCIL_GAME));
+        if (st->pipe != p) {
+            SDL_BindGPUGraphicsPipeline(pass, p);
+            st->pipe = p;
+        }
+        if (st->stencil != sref) {
+            SDL_SetGPUStencilReference(pass, (Uint8)sref);
+            st->stencil = sref;
+        }
         SDL_PushGPUFragmentUniformData(cmd, 0, u, sizeof *u);
         SDL_DrawGPUPrimitives(pass, verts, 1, first, 0);
     }
@@ -1437,14 +1468,19 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
         vb.offset = 0;
         SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
         const Uint32 own = gpu_own_depth(snap, backdrop) ? PKG_OWN : 0u;
+        RunState rst = { NULL, NULL, NULL, -1 };
 
         gpu_runs_begin(&runs, snap, backdrop, NULL, 0);
         while ((kind = gpu_runs_next(&runs)) != GPU_RUNS_END) {
             if (kind == GPU_RUNS_LEAVES) {
                 bd_draw(s, cmd, pass, &snap->backdrop, runs.pass, w, h, cdepth);
                 SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
+                rst.pipe = NULL;
+                rst.tex0 = NULL;
+                rst.tex1 = NULL;
+                rst.stencil = -1;
             } else {
-                draw_run(s, cmd, pass, snap, &runs.run, runs.first, runs.verts, &u, own);
+                draw_run(s, cmd, pass, snap, &runs.run, runs.first, runs.verts, &u, own, &rst);
             }
         }
         gpu_slow("3D pass: the game's polygons", &t_slow_v);

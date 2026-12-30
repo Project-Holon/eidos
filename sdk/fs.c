@@ -638,27 +638,44 @@ static int claim_slot(BwFsRecord *r, FILE *fp, const u8 *mem, u32 vfs, const cha
  * files can, and are opened each time.  An image is never freed, so a slot
  * may point at it (a slot with a buffer and no file).
  */
+#if defined(__SWITCH__) || defined(__vita__) || defined(__PS4__)
 #define KEEP_MAX_FILE   0x8000u         /* a file of at most 32 KiB ... */
 #define KEEP_MAX_BYTES  0x100000u       /* ... and 1 MiB of them */
 #define KEEP_MAX        96u
+#else
+#define KEEP_MAX_FILE   0x80000u        /* up to 512 KiB per cached file ... */
+#define KEEP_MAX_BYTES  0x2000000u      /* ... and 32 MiB total on desktop/mobile */
+#define KEEP_MAX        512u
+#endif
 
 typedef struct KeptFile {
     char *path;
     u8   *data;
     u32   size;
+    u32   hash;
 } KeptFile;
 
 static KeptFile g_kept[KEEP_MAX];
 static u32 g_nkept, g_kept_bytes;
 
+static u32 path_hash(const char *s)
+{
+    u32 h = 2166136261u;
+
+    while (*s != '\0') {
+        h = (h ^ (u8)*s++) * 16777619u;
+    }
+    return h;
+}
+
 static const u8 *kept_find(const char *path, u32 *size)
 {
     const u8 *d = NULL;
-    u32 i;
+    u32 i, h = path_hash(path);
 
     bw_shared_lock();
     for (i = 0; i < g_nkept; i++) {
-        if (strcmp(g_kept[i].path, path) == 0) {
+        if (g_kept[i].hash == h && strcmp(g_kept[i].path, path) == 0) {
             d = g_kept[i].data;
             *size = g_kept[i].size;
             break;
@@ -684,6 +701,7 @@ typedef struct OpenFile {
     FILE *fp;
     u32   end;                  /* its length */
     u32   tick;                 /* when it was last given back */
+    u32   hash;
     int   busy;
 } OpenFile;
 
@@ -694,13 +712,13 @@ static u32 g_open_tick;
 static FILE *open_take(const char *path, u32 *end)
 {
     FILE *fp = NULL;
-    u32 i;
+    u32 i, h = path_hash(path);
 
     bw_shared_lock();
     for (i = 0; i < OPEN_MAX_IDLE && fp == NULL; i++) {
         OpenFile *o = &g_open[i];
 
-        if (o->fp != NULL && !o->busy && strcmp(o->path, path) == 0) {
+        if (o->fp != NULL && !o->busy && o->hash == h && strcmp(o->path, path) == 0) {
             o->busy = 1;
             fp = o->fp;
             *end = o->end;
@@ -717,7 +735,7 @@ static void open_add(const char *path, FILE *fp, u32 end)
     OpenFile *o = NULL;
     char *copy = (char *)malloc(strlen(path) + 1), *old_path = NULL;
     FILE *old = NULL;
-    u32 i;
+    u32 i, h = path_hash(path);
 
     if (copy == NULL) {
         return;
@@ -741,6 +759,7 @@ static void open_add(const char *path, FILE *fp, u32 end)
         o->path = copy;
         o->fp = fp;
         o->end = end;
+        o->hash = h;
         o->busy = 1;
         copy = NULL;
     }
@@ -791,14 +810,14 @@ static const u8 *kept_add(const char *path, FILE *fp, u32 len)
 {
     const u8 *d = NULL;
     u8 *buf = (u8 *)malloc(len);
-    u32 i;
+    u32 i, h = path_hash(path);
 
     if (buf == NULL || fseek(fp, 0, SEEK_SET) != 0 || fread(buf, 1, len, fp) != len) {
         free(buf);
         return NULL;
     }
     bw_shared_lock();
-    for (i = 0; i < g_nkept && strcmp(g_kept[i].path, path) != 0; i++) {
+    for (i = 0; i < g_nkept && (g_kept[i].hash != h || strcmp(g_kept[i].path, path) != 0); i++) {
     }
     if (i < g_nkept) {                  /* the other thread read it meanwhile */
         d = g_kept[i].data;
@@ -810,6 +829,7 @@ static const u8 *kept_add(const char *path, FILE *fp, u32 len)
             g_kept[g_nkept].path = copy;
             g_kept[g_nkept].data = buf;
             g_kept[g_nkept].size = len;
+            g_kept[g_nkept].hash = h;
             g_nkept++;
             g_kept_bytes += len;
             d = buf;

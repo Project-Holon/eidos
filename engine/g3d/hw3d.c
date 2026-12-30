@@ -209,6 +209,7 @@ typedef struct TexCacheEntry {
     int ok;
     int borrowed;             /* tex.rgba belongs to the persistent store */
     u64 hash;                 /* the decode's source bytes, hashed        */
+    s32 snap_slot;            /* slot index in build_snapshot, or -1      */
     G3dTexture tex;
 } TexCacheEntry;
 
@@ -697,14 +698,95 @@ static u32 pal_bytes_of(u32 fmt)
 typedef struct TexStore {
     u32 key_tex, key_pal;
     u64 hash;
+    u32 last_frame;
     int ok;
     G3dTexture tex;
 } TexStore;
 
+#define TEX_STORE_MAX 1024u
+#define TEX_STORE_HT_SIZE 2048u
+#define TEX_CACHE_HT_SIZE 1024u
+
 static TexStore *g_store;
 static u32 g_n_store, g_cap_store;
+static u16 g_store_ht[TEX_STORE_HT_SIZE]; /* 0 = empty, else index + 1 */
 
-#define TEX_STORE_MAX 512u
+static u16 g_cache_ht[TEX_CACHE_HT_SIZE];
+static u32 g_cache_ht_gen[TEX_CACHE_HT_SIZE];
+static u32 g_cache_gen = 1u;
+
+static u8 *g_texel_scratch;
+static u32 g_texel_scratch_cap;
+static u8 *g_pal_scratch;
+static u32 g_pal_scratch_cap;
+
+static u32 tex_key_hash(u32 key_tex, u32 key_pal)
+{
+    u32 h = key_tex * 2654435761u ^ (key_pal * 2246822519u);
+    return h ^ (h >> 16);
+}
+
+static void store_ht_rebuild(void)
+{
+    u32 i;
+
+    memset(g_store_ht, 0, sizeof(g_store_ht));
+    for (i = 0; i < g_n_store; i++) {
+        u32 slot = tex_key_hash(g_store[i].key_tex, g_store[i].key_pal) & (TEX_STORE_HT_SIZE - 1u);
+        while (g_store_ht[slot] != 0u) {
+            slot = (slot + 1u) & (TEX_STORE_HT_SIZE - 1u);
+        }
+        g_store_ht[slot] = (u16)(i + 1u);
+    }
+}
+
+static void store_clear(void);
+
+static void store_evict_stale(void)
+{
+    u32 i, out = 0;
+
+    for (i = 0; i < g_n_store; i++) {
+        if (g_store[i].last_frame == g_hw.frames) {
+            if (out != i) {
+                g_store[out] = g_store[i];
+            }
+            out++;
+        } else {
+            g3d_texture_free(&g_store[i].tex);
+        }
+    }
+    if (out >= TEX_STORE_MAX) {
+        /* Every entry was used in this single frame; reset cleanly. */
+        g_n_store = out;
+        store_clear();
+        return;
+    }
+    g_n_store = out;
+    store_ht_rebuild();
+}
+
+static u8 *scratch_ensure(u8 **buf, u32 *cap, u32 need)
+{
+    if (need == 0u) {
+        need = 1u;
+    }
+    if (*cap < need) {
+        u32 ncap = *cap ? *cap : 4096u;
+        u8 *p;
+
+        while (ncap < need) {
+            ncap *= 2u;
+        }
+        p = (u8 *)realloc(*buf, ncap);
+        if (p == NULL) {
+            return NULL;
+        }
+        *buf = p;
+        *cap = ncap;
+    }
+    return *buf;
+}
 
 static u64 hash_bytes(const u8 *p, size_t n, u64 h)
 {
@@ -732,6 +814,7 @@ static void store_clear(void)
         g3d_texture_free(&g_store[i].tex);
     }
     g_n_store = 0;
+    memset(g_store_ht, 0, sizeof(g_store_ht));
 }
 
 /* engine/avatar/avatar.h: the look's version, part of what a decoded
@@ -802,10 +885,10 @@ static int decode_vram_texture(G3dTexture *out, u32 tp, u32 pltt, u32 key_tex,
     u32 pbytes = pal_bytes_of(fmt);
     u8 *texel, *pal = NULL;
     u64 hash;
-    u32 i;
+    u32 slot;
     int rc;
 
-    texel = (u8 *)malloc(bytes ? bytes : 1u);
+    texel = scratch_ensure(&g_texel_scratch, &g_texel_scratch_cap, bytes);
     if (texel == NULL) {
         return -1;
     }
@@ -827,9 +910,8 @@ static int decode_vram_texture(G3dTexture *out, u32 tp, u32 pltt, u32 key_tex,
         if (pbytes > PAL_SPACE - poff) {
             pbytes = PAL_SPACE - poff;
         }
-        pal = (u8 *)malloc(pbytes);
+        pal = scratch_ensure(&g_pal_scratch, &g_pal_scratch_cap, pbytes);
         if (pal == NULL) {
-            free(texel);
             return -1;
         }
         copy_slot(BW_VSLOT_TEXPAL, PAL_SPACE, poff, pal, pbytes);
@@ -844,14 +926,14 @@ static int decode_vram_texture(G3dTexture *out, u32 tp, u32 pltt, u32 key_tex,
         hash ^= (u64)avatar_version() * 0x9E3779B97F4A7C15ull;
     }
     *hash_out = hash;
-    for (i = 0; i < g_n_store; i++) {
-        TexStore *s = &g_store[i];
+    slot = tex_key_hash(key_tex, key_pal) & (TEX_STORE_HT_SIZE - 1u);
+    while (g_store_ht[slot] != 0u) {
+        TexStore *s = &g_store[g_store_ht[slot] - 1u];
 
         if (s->key_tex == key_tex && s->key_pal == key_pal) {
+            s->last_frame = g_hw.frames;
             if (s->hash == hash) {
                 *out = s->tex;           /* borrowed */
-                free(texel);
-                free(pal);
                 return s->ok ? 0 : -1;
             }
             g3d_texture_free(&s->tex);   /* changed: decode again */
@@ -861,42 +943,43 @@ static int decode_vram_texture(G3dTexture *out, u32 tp, u32 pltt, u32 key_tex,
             s->hash = hash;
             s->ok = rc == 0;
             *out = s->tex;
-            free(texel);
-            free(pal);
             return rc;
         }
+        slot = (slot + 1u) & (TEX_STORE_HT_SIZE - 1u);
     }
     if (g_n_store == g_cap_store) {
-        u32 cap = g_cap_store ? g_cap_store * 2u : 32u;
+        u32 cap = g_cap_store ? g_cap_store * 2u : 64u;
         TexStore *n = (TexStore *)realloc(g_store, (size_t)cap * sizeof(*n));
 
         if (n == NULL) {
-            free(texel);
-            free(pal);
             return -1;
         }
         g_store = n;
         g_cap_store = cap;
     }
     {
-        TexStore *s = &g_store[g_n_store++];
+        u32 idx = g_n_store++;
+        TexStore *s = &g_store[idx];
 
         memset(s, 0, sizeof(*s));
         s->key_tex = key_tex;
         s->key_pal = key_pal;
         s->hash = hash;
+        s->last_frame = g_hw.frames;
         rc = g3d_texture_decode(&s->tex, fmt, w, h, texel, bytes, pal, pbytes,
                                 (int)((tp >> 29) & 1u));
         s->ok = rc == 0;
+        if (idx < TEX_STORE_HT_SIZE - 1u) {
+            g_store_ht[slot] = (u16)(idx + 1u);
+        }
         *out = s->tex;
     }
-    free(texel);
-    free(pal);
     return rc;
 }
 
-/* The hash of the texture lookup() last returned (the snapshot keeps it). */
+/* The cache entry lookup() last returned (the snapshot reads its hash & slot). */
 static u64 g_lookup_hash;
+static TexCacheEntry *g_lookup_entry;
 
 static const G3dTexture *lookup(void *user, u32 poly_index)
 {
@@ -905,21 +988,28 @@ static const G3dTexture *lookup(void *user, u32 poly_index)
     u32 key_tex = tp & 0x3FF0FFFFu;   /* repeat/flip do not change texels */
     u32 key_pal = fmt == G3D_TEXFMT_DIRECT ? 0u : (poly->pltt_base & 0x1FFFu);
     TexCacheEntry *e;
-    u32 i;
+    u32 slot, probes;
 
     (void)user;
+    g_lookup_entry = NULL;
     if (!(g_hw.disp3dcnt & 1u) || fmt == G3D_TEXFMT_NONE) {
         return NULL;
     }
-    for (i = 0; i < g_hw.n_cache; i++) {
-        e = &g_hw.cache[i];
+    slot = tex_key_hash(key_tex, key_pal) & (TEX_CACHE_HT_SIZE - 1u);
+    for (probes = 0; probes < TEX_CACHE_HT_SIZE; probes++) {
+        if (g_cache_ht_gen[slot] != g_cache_gen) {
+            break;
+        }
+        e = &g_hw.cache[g_cache_ht[slot]];
         if (e->key_tex == key_tex && e->key_pal == key_pal) {
             g_lookup_hash = e->hash;
+            g_lookup_entry = e;
             return e->ok ? &e->tex : NULL;
         }
+        slot = (slot + 1u) & (TEX_CACHE_HT_SIZE - 1u);
     }
     if (g_hw.n_cache == g_hw.cap_cache) {
-        u32 cap = g_hw.cap_cache ? g_hw.cap_cache * 2u : 16u;
+        u32 cap = g_hw.cap_cache ? g_hw.cap_cache * 2u : 32u;
         TexCacheEntry *n = (TexCacheEntry *)realloc(
             g_hw.cache, (size_t)cap * sizeof(*n));
         if (n == NULL) {
@@ -928,15 +1018,24 @@ static const G3dTexture *lookup(void *user, u32 poly_index)
         g_hw.cache = n;
         g_hw.cap_cache = cap;
     }
-    e = &g_hw.cache[g_hw.n_cache++];
-    memset(e, 0, sizeof(*e));
-    e->key_tex = key_tex;
-    e->key_pal = key_pal;
-    e->borrowed = 1;
-    e->ok = decode_vram_texture(&e->tex, tp, poly->pltt_base, key_tex, key_pal,
-                                &e->hash) == 0;
-    g_lookup_hash = e->hash;
-    return e->ok ? &e->tex : NULL;
+    {
+        u32 idx = g_hw.n_cache++;
+        e = &g_hw.cache[idx];
+        memset(e, 0, sizeof(*e));
+        e->key_tex = key_tex;
+        e->key_pal = key_pal;
+        e->borrowed = 1;
+        e->snap_slot = -1;
+        e->ok = decode_vram_texture(&e->tex, tp, poly->pltt_base, key_tex, key_pal,
+                                    &e->hash) == 0;
+        if (idx < TEX_CACHE_HT_SIZE - 1u && probes < TEX_CACHE_HT_SIZE) {
+            g_cache_ht[slot] = (u16)idx;
+            g_cache_ht_gen[slot] = g_cache_gen;
+        }
+        g_lookup_hash = e->hash;
+        g_lookup_entry = e;
+        return e->ok ? &e->tex : NULL;
+    }
 }
 
 static void cache_clear(void)
@@ -949,8 +1048,12 @@ static void cache_clear(void)
         }
     }
     g_hw.n_cache = 0;
-    if (g_n_store > TEX_STORE_MAX) {
-        store_clear();     /* between frames: nothing borrows from it now */
+    if (++g_cache_gen == 0u) {
+        memset(g_cache_ht_gen, 0, sizeof(g_cache_ht_gen));
+        g_cache_gen = 1u;
+    }
+    if (g_n_store >= TEX_STORE_MAX) {
+        store_evict_stale();     /* between frames: nothing borrows from it now */
     }
 }
 
@@ -1401,8 +1504,7 @@ static void build_snapshot(u32 d3, u32 cc, u32 cd, const G3dTarget *t,
 {
     G3dSnapshot *s = &g_snap;
     const G3dGeom *g = &g_hw.geom;
-    const u8 **seen = NULL;
-    u32 n_seen = 0, cap_seen = 0, i;
+    u32 i;
 
     g_snap_valid = 0;
     s->n_verts = s->n_idx = s->n_polys = 0;
@@ -1455,22 +1557,14 @@ static void build_snapshot(u32 d3, u32 cc, u32 cd, const G3dTarget *t,
         s32 slot = -1;
 
         if (tx != NULL && tx->rgba != NULL && tx->width > 0 && tx->height > 0) {
-            u32 k;
-
-            for (k = 0; k < n_seen; k++) {
-                if (seen[k] == tx->rgba) {
-                    slot = (s32)k;
-                    break;
-                }
-            }
-            if (slot < 0) {
+            if (g_lookup_entry != NULL && g_lookup_entry->snap_slot >= 0) {
+                slot = g_lookup_entry->snap_slot;
+            } else {
                 size_t bytes = (size_t)tx->width * tx->height * 4u;
                 u64 content = g_lookup_hash;
                 u32 q;
 
-                if (snap_grow((void **)&seen, &cap_seen, n_seen + 1u, sizeof(*seen)) != 0
-                    || snap_grow((void **)&s->tex, &s->cap_tex, s->n_tex + 1u, sizeof(*s->tex)) != 0) {
-                    free(seen);
+                if (snap_grow((void **)&s->tex, &s->cap_tex, s->n_tex + 1u, sizeof(*s->tex)) != 0) {
                     return;
                 }
                 for (q = 0; content != 0 && q < g_snap_n_pool; q++) {
@@ -1484,8 +1578,11 @@ static void build_snapshot(u32 d3, u32 cc, u32 cd, const G3dTarget *t,
                 if (content != 0 && q < g_snap_n_pool) {
                     s->tex[s->n_tex] = g_snap_pool[q];
                     g_snap_pool[q].rgba = NULL;
-                    seen[n_seen++] = tx->rgba;
                     slot = (s32)s->n_tex++;
+                    mark_capture(&s->tex[slot], g->polys[i].teximage);
+                    if (g_lookup_entry != NULL) {
+                        g_lookup_entry->snap_slot = slot;
+                    }
                     s->poly_tex[i] = slot;
                     continue;
                 }
@@ -1493,7 +1590,6 @@ static void build_snapshot(u32 d3, u32 cc, u32 cd, const G3dTarget *t,
                 s->tex[s->n_tex].borrowed = 0;
                 s->tex[s->n_tex].rgba = (u8 *)malloc(bytes);
                 if (s->tex[s->n_tex].rgba == NULL) {
-                    free(seen);
                     return;
                 }
                 memcpy(s->tex[s->n_tex].rgba, tx->rgba, bytes);
@@ -1518,17 +1614,14 @@ static void build_snapshot(u32 d3, u32 cc, u32 cd, const G3dTarget *t,
                 }
                 s->tex[s->n_tex].w = tx->width;
                 s->tex[s->n_tex].h = tx->height;
-                seen[n_seen++] = tx->rgba;
                 slot = (s32)s->n_tex++;
+                mark_capture(&s->tex[slot], g->polys[i].teximage);
+                if (g_lookup_entry != NULL) {
+                    g_lookup_entry->snap_slot = slot;
+                }
             }
         }
         s->poly_tex[i] = slot;
-    }
-    free(seen);
-    for (i = 0; i < g->n_polys; i++) {
-        if (s->poly_tex[i] >= 0) {
-            mark_capture(&s->tex[s->poly_tex[i]], g->polys[i].teximage);
-        }
     }
     s->sun = g_sun;
     if (s->sun.valid) {

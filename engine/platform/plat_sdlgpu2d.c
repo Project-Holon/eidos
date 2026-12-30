@@ -49,6 +49,10 @@ typedef struct Sg2d {
     int vram_h[2];
     SDL_GPUTransferBuffer *stage;
     Uint32 stage_size;
+    SDL_GPUTransferBuffer *vram_stage;
+    Uint32 vram_stage_size;
+    SDL_GPUTransferBuffer *rast_stage;
+    Uint32 rast_stage_size;
     SDL_GPUTransferBuffer *dl[2];   /* a screen's pixels on their way back */
     SDL_GPUFence *dl_fence[2];
     int dl_full[2];
@@ -135,6 +139,8 @@ void sg2d_destroy(SdlGpu *s)
     if (t->rast != NULL) SDL_ReleaseGPUTexture(s->dev, t->rast);
     if (t->out1x != NULL) SDL_ReleaseGPUTexture(s->dev, t->out1x);
     if (t->stage != NULL) SDL_ReleaseGPUTransferBuffer(s->dev, t->stage);
+    if (t->vram_stage != NULL) SDL_ReleaseGPUTransferBuffer(s->dev, t->vram_stage);
+    if (t->rast_stage != NULL) SDL_ReleaseGPUTransferBuffer(s->dev, t->rast_stage);
     if (t->pipe != NULL) SDL_ReleaseGPUGraphicsPipeline(s->dev, t->pipe);
     free(t);
     s->g2d = NULL;
@@ -319,7 +325,7 @@ int sg2d_compose(SdlGpu *s, const G2dGpuFrame *f, unsigned char *readback, int t
     SDL_GPUCommandBuffer *cmd;
     SDL_GPUCopyPass *cp;
     unsigned char *map;
-    Uint32 vram_off = 0, pal_off, obj_off, l3_off, rast_off, need;
+    Uint32 vram_off = 0, pal_off, obj_off, l3_off, need;
     int i, rows, vi, same, g3, from2d, shown;
     SDL_GPUTexture *first;
 
@@ -351,13 +357,38 @@ int sg2d_compose(SdlGpu *s, const G2dGpuFrame *f, unsigned char *readback, int t
     }
     same = t->vram_from[vi] == (const void *)f && t->vram_gen[vi] == f->bgv_gen;
 
-    /* the staging buffer: the BG window (when it changed), the palettes,
-     * the OBJ line buffer, the CPU's 3D layer, the rasters in use */
-    pal_off = ALIGN512(same ? 0u : f->bgv_size);
+    /* Split staging buffers so wasm2c's full-buffer Unmap memcpy only copies
+     * VRAM when BG VRAM changed and rasters when a raster layer is active. */
+    if (!same && f->bgv_size > 0u) {
+        Uint32 vneed = ALIGN512(f->bgv_size);
+
+        if (t->vram_stage == NULL || t->vram_stage_size < vneed) {
+            SDL_GPUTransferBufferCreateInfo ci;
+
+            if (t->vram_stage != NULL) {
+                SDL_ReleaseGPUTransferBuffer(s->dev, t->vram_stage);
+            }
+            memset(&ci, 0, sizeof ci);
+            ci.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+            ci.size = vneed;
+            t->vram_stage = SDL_CreateGPUTransferBuffer(s->dev, &ci);
+            t->vram_stage_size = t->vram_stage != NULL ? vneed : 0;
+            if (t->vram_stage == NULL) {
+                return -1;
+            }
+        }
+        map = (unsigned char *)SDL_MapGPUTransferBuffer(s->dev, t->vram_stage, true);
+        if (map == NULL) {
+            return -1;
+        }
+        memcpy(map, f->bgv, f->bgv_size);
+        SDL_UnmapGPUTransferBuffer(s->dev, t->vram_stage);
+    }
+
+    pal_off = 0u;
     obj_off = ALIGN512(pal_off + PAL_BYTES);
     l3_off = ALIGN512(obj_off + PIC_BYTES);
-    rast_off = ALIGN512(l3_off + PIC_BYTES);
-    need = rast_off + 4u * PIC_BYTES;
+    need = (f->l3_on && !g3 && !from2d) ? (l3_off + PIC_BYTES) : l3_off;
     if (t->stage == NULL || t->stage_size < need) {
         SDL_GPUTransferBufferCreateInfo ci;
 
@@ -377,9 +408,6 @@ int sg2d_compose(SdlGpu *s, const G2dGpuFrame *f, unsigned char *readback, int t
     if (map == NULL) {
         return -1;
     }
-    if (!same && f->bgv_size > 0u) {
-        memcpy(map + vram_off, f->bgv, f->bgv_size);
-    }
     for (i = 0; i < 18 * 256; i++) {
         unsigned char *p = map + pal_off + (Uint32)i * 4u;
 
@@ -392,12 +420,47 @@ int sg2d_compose(SdlGpu *s, const G2dGpuFrame *f, unsigned char *readback, int t
     if (f->l3_on && !g3 && !from2d) {     /* (the world's screens take a set colour for the 3D: g3m 3 to 5) */
         memcpy(map + l3_off, f->l3, PIC_BYTES);
     }
-    for (i = 0; i < 4; i++) {
-        if (f->raster[i].enabled) {
-            memcpy(map + rast_off + (Uint32)i * PIC_BYTES, f->raster[i].rgba, PIC_BYTES);
+    SDL_UnmapGPUTransferBuffer(s->dev, t->stage);
+
+    {
+        int any_rast = 0;
+
+        for (i = 0; i < 4; i++) {
+            if (f->raster[i].enabled) {
+                any_rast = 1;
+                break;
+            }
+        }
+        if (any_rast) {
+            Uint32 rneed = 4u * PIC_BYTES;
+
+            if (t->rast_stage == NULL || t->rast_stage_size < rneed) {
+                SDL_GPUTransferBufferCreateInfo ci;
+
+                if (t->rast_stage != NULL) {
+                    SDL_ReleaseGPUTransferBuffer(s->dev, t->rast_stage);
+                }
+                memset(&ci, 0, sizeof ci);
+                ci.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+                ci.size = rneed;
+                t->rast_stage = SDL_CreateGPUTransferBuffer(s->dev, &ci);
+                t->rast_stage_size = t->rast_stage != NULL ? rneed : 0;
+                if (t->rast_stage == NULL) {
+                    return -1;
+                }
+            }
+            map = (unsigned char *)SDL_MapGPUTransferBuffer(s->dev, t->rast_stage, true);
+            if (map == NULL) {
+                return -1;
+            }
+            for (i = 0; i < 4; i++) {
+                if (f->raster[i].enabled) {
+                    memcpy(map + (Uint32)i * PIC_BYTES, f->raster[i].rgba, PIC_BYTES);
+                }
+            }
+            SDL_UnmapGPUTransferBuffer(s->dev, t->rast_stage);
         }
     }
-    SDL_UnmapGPUTransferBuffer(s->dev, t->stage);
 
     cmd = SDL_AcquireGPUCommandBuffer(s->dev);
     if (cmd == NULL) {
@@ -405,14 +468,14 @@ int sg2d_compose(SdlGpu *s, const G2dGpuFrame *f, unsigned char *readback, int t
     }
     cp = SDL_BeginGPUCopyPass(cmd);
     if (!same && f->bgv_size >= 1024u) {
-        up(cp, t->stage, vram_off, t->vram[vi], 0, 0, 1024, (int)(f->bgv_size / 1024u), 1024, false);
+        up(cp, t->vram_stage, vram_off, t->vram[vi], 0, 0, 1024, (int)(f->bgv_size / 1024u), 1024, false);
     }
     if (!same && f->bgv_size % 1024u != 0u) {
         /* the last part row: its own copy, from its own aligned place */
         Uint32 tail = (f->bgv_size / 1024u) * 1024u;
 
         if (tail % 512u == 0u) {
-            up(cp, t->stage, vram_off + tail, t->vram[vi], 0, (int)(f->bgv_size / 1024u),
+            up(cp, t->vram_stage, vram_off + tail, t->vram[vi], 0, (int)(f->bgv_size / 1024u),
                (int)(f->bgv_size % 1024u), 1, 1024, false);
         }
     }
@@ -425,7 +488,7 @@ int sg2d_compose(SdlGpu *s, const G2dGpuFrame *f, unsigned char *readback, int t
     }
     for (i = 0; i < 4; i++) {
         if (f->raster[i].enabled) {
-            up(cp, t->stage, rast_off + (Uint32)i * PIC_BYTES, t->rast, 0, i * 192, 256, 192, 256, false);
+            up(cp, t->rast_stage, (Uint32)i * PIC_BYTES, t->rast, 0, i * 192, 256, 192, 256, false);
         }
     }
     SDL_EndGPUCopyPass(cp);

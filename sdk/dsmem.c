@@ -989,13 +989,13 @@ void *bw_ds_try_ptr(u32 addr)
     if (!g_ready) {
         return NULL;
     }
-    e = reg_find(addr);
-    if (e != NULL) {
-        return e->host + (addr - e->addr);
-    }
 
     switch (addr >> 24) {
     case BW_DS_MAIN_BASE >> 24:
+        e = reg_find(addr);
+        if (e != NULL) {
+            return e->host + (addr - e->addr);
+        }
         return main_ptr(addr);
     case BW_DS_WRAM_BASE >> 24:
         return &g_wram[addr & (BW_DS_WRAM_SIZE - 1u)];
@@ -1019,6 +1019,10 @@ void *bw_ds_try_ptr(u32 addr)
     case BW_DS_OAM_BASE >> 24:
         return &g_oam[addr & (BW_DS_OAM_SIZE - 1u)];
     default:
+        e = reg_find(addr);
+        if (e != NULL) {
+            return e->host + (addr - e->addr);
+        }
         return NULL;
     }
 }

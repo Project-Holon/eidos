@@ -79,8 +79,9 @@ static void run_task(w2c_game *inst, const Task *t)
 {
     w2c_game_bw_par_task(inst, t->fn, t->ctx, t->index);
     SDL_LockMutex(g_m);
-    (*t->pending)--;
-    SDL_BroadcastCondition(g_done);
+    if (--(*t->pending) == 0u) {
+        SDL_BroadcastCondition(g_done);
+    }
     SDL_UnlockMutex(g_m);
 }
 

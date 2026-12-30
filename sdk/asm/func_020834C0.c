@@ -36,6 +36,7 @@
  * the DS does too (`swpb` is a byte write).
  */
 
+#include <string.h>
 #include "asmsdk.h"
 
 void MI_UncompressLZ8(const void *srcp, void *destp)
@@ -82,9 +83,17 @@ void MI_UncompressLZ8(const void *srcp, void *destp)
                 disp = (((b & 0x0Fu) << 8) | src[0]) + 1;
                 src++;
                 size -= (s32)length;
-                for (n = (s32)length; n > 0; n--) {
-                    *dst = *(dst - disp);
-                    dst++;
+                if (disp == 1u) {
+                    memset(dst, *(dst - 1), length);
+                    dst += length;
+                } else if (disp >= length) {
+                    memcpy(dst, dst - disp, length);
+                    dst += length;
+                } else {
+                    for (n = (s32)length; n > 0; n--) {
+                        *dst = *(dst - disp);
+                        dst++;
+                    }
                 }
             }
             if (size <= 0) {

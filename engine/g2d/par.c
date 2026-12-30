@@ -91,8 +91,9 @@ static void run_task(const ParTask *t)
 {
     t->fn(t->ctx, t->index);
     bw_mutex_lock(g_m);
-    (*t->pending)--;
-    bw_cond_broadcast(g_done);
+    if (--(*t->pending) == 0u) {
+        bw_cond_broadcast(g_done);
+    }
     bw_mutex_unlock(g_m);
 }
 

@@ -132,6 +132,7 @@ struct EidosGl {
     int has_side;                  /* side_tex holds this frame's          */
     int side_want;                 /* the world asks for it (one_set)      */
     int behind_w, behind_h;
+    int zero_w, zero_h;
     int bmode;                     /* master brightness: 0 off, 1 up, 2 down */
     float bfac;                    /* 0..1                                  */
     int dilate;                    /* mask dilated by a pixel (1) or exact (0) */
