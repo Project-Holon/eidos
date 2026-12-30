@@ -237,8 +237,8 @@ int main(void)
                 (long)bw_mod_script_vm_of(609), (long)BW_MOD_SCRIPT_FIELD);
     BW_CHECK_EQ("a table of 78 commands is the battle effect VM's",
                 (long)bw_mod_script_vm_of(78), (long)BW_MOD_SCRIPT_BATTLE);
-    BW_CHECK_EQ("and with the port's three commands behind them too",
-                (long)bw_mod_script_vm_of(81), (long)BW_MOD_SCRIPT_BATTLE);
+    BW_CHECK_EQ("the battle table with the port's own commands",
+                (long)bw_mod_script_vm_of(78 + BW_MOD_SCRIPT_BATTLE_PORT), (long)BW_MOD_SCRIPT_BATTLE);
     BW_CHECK_EQ("any other table is the port's neither",
                 (long)bw_mod_script_vm_of(50), -1);
 
