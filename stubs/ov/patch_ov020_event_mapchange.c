@@ -33,11 +33,11 @@
  * and ChangeFieldWork (src/game/ov020/event_mapchange.c).
  */
 
-#include <stdio.h>
-
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned int u32;
+
+void bw_crash_log_say(const char *fmt, ...);    /* (stderr: a unit of the game includes no C library header) */
 
 struct GameEvent;
 struct GameSystem;
@@ -159,7 +159,7 @@ static void LeaveMissingMaps(struct GameSystem *gameSystem, const GameInitWork *
         MAP_REPLACE_ApplyWarpLocation(warpId, &location);
         GAME_DATA_SetSpecialLocation(gameData, &location);
         ZONEDATA_SetEventFlag(eventWork, EVENT_FLAG_CONTINUE_AT_SPECIAL);
-        fprintf(stderr, "eidos: the save is in map %u, which no loaded mod has (%u maps): "
+        bw_crash_log_say("eidos: the save is in map %u, which no loaded mod has (%u maps): "
                 "continuing at the last Pokemon Center\n", (unsigned)zoneId, (unsigned)zones);
     }
 }
