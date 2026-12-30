@@ -568,7 +568,7 @@ int world_card_draw(WorldCard *k)
 /* ------------------------------------------------------------------ */
 
 #define NIGHT 23
-#define LAMP_NEAR 0.42f                 /* the part of the battle's picture the one with the flame is shown in */
+#define LAMP_NEAR 0.28f                 /* the part of the battle's picture the one with the flame is shown in */
 #define LAMP_UP   0.9f
 
 /* One battle at the placed scene: the figures' own dots stay as they are. */
