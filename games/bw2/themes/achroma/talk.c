@@ -26,7 +26,8 @@ static void draw_tale(EidosUiCtx *c, float x, float y, int light)
     ac_shape(c, hole, 3, in, in, 255, 0);
 }
 
-static void draw_said(EidosUiCtx *c, const UiPageIn *in, const UiSaid *t, float top)
+/* end: where the answers begin, or the canvas's edge.  Whoever stands behind them gets no pointer. */
+static void draw_said(EidosUiCtx *c, const UiPageIn *in, const UiSaid *t, float top, int end)
 {
     const int light = in->look == AC_LOOK_WHITE2;
     const u32 ink = light ? AC_INK : AC_WHITE, shadow = light ? 0xB8B8B0u : AC_BLACK;
@@ -36,7 +37,9 @@ static void draw_said(EidosUiCtx *c, const UiPageIn *in, const UiSaid *t, float 
     if (t->kind == UI_SAID_PERSON && t->who_x != UI_NO_VALUE) {
         const int x = t->who_x < 16 ? 16 : t->who_x > in->w - 36 ? in->w - 36 : t->who_x;
 
-        draw_tale(c, (float)x, top, light);
+        if (x + 30 <= end) {
+            draw_tale(c, (float)x, top, light);
+        }
     }
     for (i = 0; i < t->lines; i++) {
         fx_said(c, t->text, i, (float)(in->safe_l + 16), top + 9.0f + (float)(i * AC_SAY_LINE), ink, light ? 0xB03010u : 0xF8D840u, shadow, 4, NULL);
@@ -75,11 +78,11 @@ void ac_field_talk(EidosUiCtx *c, UiFieldTalk *m)
         top[i] = i == m->n - 1 ? y : top[i + 1] - 14.0f - (float)(AC_SAY_LINE * m->said[i].lines);
     }
     for (i = 0; i < m->n - 1; i++) {
-        draw_said(c, &m->in, &m->said[i], top[i]);
+        draw_said(c, &m->in, &m->said[i], top[i], m->in.w);
     }
     ac_answers(c, &m->in, &m->ask, y, m->money != NULL ? AC_SHOP(m->in.look) : AC_ACCENT(m->in.look));
     if (m->n > 0) {
-        draw_said(c, &m->in, &m->said[m->n - 1], y);
+        draw_said(c, &m->in, &m->said[m->n - 1], y, m->ask.n > 0 ? m->ask.panel.r.x : m->in.w);
     }
     if (m->money != NULL) {
         draw_money(c, &m->in, m->money, (float)(m->bar + MONEY_GAP));
@@ -203,7 +206,7 @@ void ac_say(EidosUiCtx *c, const UiPageIn *in, UiSay *m, u32 rgb)
         ac_say_strip(c, in, top);
         ac_text_wrapped(c, (float)(in->safe_l + 16), top + 9.0f, wide, AC_SAY_LINE, 4, m->words, AC_WHITE, light, 4);
     } else if (said) {
-        draw_said(c, in, &m->said, top);
+        draw_said(c, in, &m->said, top, m->ask.n > 0 ? m->ask.panel.r.x : in->w);
     }
     m->top = said ? (int)top : in->h;
 }
