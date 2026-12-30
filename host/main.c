@@ -730,6 +730,10 @@ static char **mobile_args(int *argc)
     /* The sun's shadows take the field to 20 fps on the console's GPU, and the
      * game's own keep it at 30: they are the default (engine/platform/settings.c). */
     setenv("EIDOS_LIGHT_SHADOWS", "1", 1);
+#if defined(__SWITCH2__)
+    /* other default settings there (engine/platform/settings.c) */
+    setenv("EIDOS_SWITCH2", "1", 1);
+#endif
 #endif
     snprintf(file, sizeof file, "%senv.txt", pref);
     if ((f = fopen(file, "r")) != NULL) {

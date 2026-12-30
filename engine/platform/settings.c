@@ -384,6 +384,11 @@ static void model_defaults(Model *m)
     for (o = 0; o < EIDOS_OPT_COUNT; o++) {
         m->v[o] = option_row(o)->def;
     }
+    /* Switch 2 (host/main.c): the native renderer and the display's frame rate */
+    if (getenv("EIDOS_SWITCH2") != NULL) {
+        m->v[EIDOS_OPT_RENDERER] = 1;
+        m->v[EIDOS_OPT_FRAME_RATE] = 1;
+    }
     for (b = 0; b < NBTN; b++) {
         for (s = 0; s < EIDOS_BIND_SLOTS; s++) {
             m->key[b][s] = 0;
