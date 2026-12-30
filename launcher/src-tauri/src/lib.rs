@@ -22,6 +22,7 @@ mod profile;
 mod remote;
 mod rom;
 mod save_edit;
+mod save_layout;
 mod saves;
 mod sequel;
 mod settings;
@@ -858,17 +859,14 @@ struct EditOpen {
 
 /// The game data a profile plays with: its ROM and its enabled mods.
 fn game_data(app: &App, p: &profile::Profile) -> R<gamedata::GameData> {
-    if Game::parse(&p.game).is_none_or(Game::sequel) {
-        return Err("The save editor opens saves of Pokémon Black and White.".into());
-    }
+    let game = Game::parse(&p.game).ok_or("That game is not known.")?;
     let code = rom::code_for(&p.game, &p.language).ok_or("eidos does not play that language.")?;
     let roms = app.settings().roms;
     let entry = rom::with_code(&roms, &code).ok_or_else(|| {
         format!("The save editor requires a ROM of {}. Add one in Settings > ROMs.", rom::describe(&code))
     })?;
     let dir = app.layout.profile(&p.name);
-    let game = if p.game == "white" { "white" } else { "black" };
-    let layers = gamedata::layers(&dir, &dir.join("saves"), game);
+    let layers = gamedata::layers(&dir, &dir.join("saves"), game.id());
     gamedata::GameData::open(&entry.path, layers, mods::lang_code(&p.language))
 }
 
