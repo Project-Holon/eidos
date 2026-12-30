@@ -23,7 +23,6 @@ engine/ui/party/list.c	rd16(v->work, PL_LVSTATS + 2u * (u32)i	=	by name, the ent
 engine/ui/party/list.c	rd8(reg, 3	=	Regulation.numHi, the same struct
 engine/ui/party/list.c	rdp((const u8 *)pf->menu + PM_ENTRIES + 12u * (u32)i, 0	=	by name, the entries are as large
 engine/ui/party/list.c	rdp(e, 0	=	PlistMenuEntry.label
-engine/ui/party/list.c	rdp(pf->v.work, PL_PLATES + 4u * (u32)i	=	by name, the entries are as large
 engine/ui/party/list.c	rdp(v->work, PL_PLATES + 4u * (u32)i	=	by name, the entries are as large
 engine/ui/party/list.c	rdp(work, PL_PLATES + 4u * (u32)i	=	by name, the entries are as large
 engine/ui/party/list.c	rds32(proc, 0x08	=	Proc.seq, the same struct
