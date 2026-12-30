@@ -234,7 +234,7 @@ static void clock_step(void)
 
 /* `t` of 256 of the way from a to b, opaque both; sixteen at a time, for the compiler's wide registers. */
 #if defined(__i386__)
-__attribute__((target("sse2")))
+__attribute__((target("sse2"), force_align_arg_pointer))     /* (a game's own code may call with the stack at any 4) */
 #endif
 static void mix(u8 *out, const u8 *a, const u8 *b, int n, int t)
 {
@@ -416,8 +416,9 @@ int light_page_screen(EidosUiCtx *c, const EidosUiFrame *in, int W, int H, u32 k
     const int bar = ui_bar_h(c), fine = fx_px(c, 1), gap = 8, m = W >= 560 ? 14 : 8;
     const int cw = (W - 2 * m - 2 * gap) / 3, chh = cw * 9 / 16, wide = 3 * cw + 2 * gap;
     int lh = g.glow >= 0 ? ui_clamp(H - bar - (52 + chh + 20 + 14) - 6, 48, 84) : 0, lw = lh * 16 / 9;
-    const int block = 52 + chh + 20 + (lh > 0 ? 14 + lh : 0);
-    const int top = ui_max((H - bar - block) / 2, 0) + 52;
+    const int over = title_has_scene(), plate = over ? 37 : 52;
+    const int block = plate + chh + 20 + (lh > 0 ? 14 + lh : 0);
+    const int top = ui_max((H - bar - block) / 2, 0) + plate;
     const char *hp[8];
     u32 hk[4];
     int i, hn = 0, act = -1, swap = 0, rc = LIGHT_PAGE_UP;
@@ -443,13 +444,18 @@ int light_page_screen(EidosUiCtx *c, const EidosUiFrame *in, int W, int H, u32 k
             clock_step();
         }
     }
-    if (!title_has_scene()) {
+    if (!over) {
         title_backdrop(c, W, H, (int)in->frame);
     }
     ui_fill(c, 0, 0, W, H, UI_RAW(0x000000u), title_dim(150));
-    ui_text(c, (W - ui_text_w(head, UI_FONT_LARGE) * 2) / 2, top - 52, head, UI_RAW(0xFFFFFFu), (s32)UI_RAW(0x101014u),
-            UI_FONT_LARGE, 2);
-    ui_text(c, (W - ui_text_w(sub, UI_FONT_SMALL)) / 2, top - 16, sub, UI_RAW(0xBEC4D0u), (s32)UI_RAW(0x101014u), UI_FONT_SMALL, 1);
+    if (over) {
+        title_heading(c, m, top - 5, wide, head, sub);
+    } else {
+        ui_text(c, (W - ui_text_w(head, UI_FONT_LARGE) * 2) / 2, top - 52, head, UI_RAW(0xFFFFFFu), (s32)UI_RAW(0x101014u),
+                UI_FONT_LARGE, 2);
+        ui_text(c, (W - ui_text_w(sub, UI_FONT_SMALL)) / 2, top - 16, sub, UI_RAW(0xBEC4D0u), (s32)UI_RAW(0x101014u),
+                UI_FONT_SMALL, 1);
+    }
     for (i = 0; i < LOOKS; i++) {
         const int x = m + i * (cw + gap), lit = i == g.look;
         const EidosUiRect r = { x, top, cw, chh + 20 };

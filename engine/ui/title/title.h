@@ -271,6 +271,8 @@ int title_scene_behind(void);
 int title_has_scene(void);
 /* How dark the ground behind a window is: `floor` on the floor. */
 int title_dim(int floor);
+/* The heading of a chooser over a title's scene (title_has_scene): a plate whose foot is at `foot`. */
+void title_heading(EidosUiCtx *c, int x, int foot, int w, const char *head, const char *sub);
 
 /* The way now, and what it asks of the view. */
 int title_way(TitleWay *w, EidosUiView *view);

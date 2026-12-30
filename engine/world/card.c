@@ -485,6 +485,10 @@ static void battle_place(const WorldCard *k, BmapScene *s, float eye[3], float a
     bmap_spots_spec(row >= 0 ? bmap_spots_get(row) : NULL, k->px, k->pz, facing, &sp);
     sp.doubles = 0;
     bmap_place_spec(s, &sp);
+    if ((s->bound = (float (*)[4])malloc((s->nd > 0u ? s->nd : 1u) * sizeof *s->bound)) != NULL) {
+        bmap_draw_bounds(s, s->bound);  /* (else the renderer makes them, in one of the game's frames) */
+        s->n_bound = s->nd;
+    }
     memcpy(eye, k_menu_eye, sizeof k_menu_eye);
     memcpy(at, k_menu_target, sizeof k_menu_target);
     bmap_battle_camera(eye, at, s);
@@ -568,8 +572,8 @@ int world_card_draw(WorldCard *k)
 /* ------------------------------------------------------------------ */
 
 #define NIGHT 23
-#define LAMP_NEAR 0.28f                 /* the part of the battle's picture the one with the flame is shown in */
-#define LAMP_UP   0.9f
+#define LAMP_NEAR 0.27f                 /* the part of the battle's picture the one with the flame is shown in */
+#define LAMP_UP   0.95f
 
 /* One battle at the placed scene: the figures' own dots stay as they are. */
 static unsigned char *battle_view(const WorldCard *of, BmapScene *s, const StillPic *p, const float eye[3], const float at[3],
@@ -798,7 +802,7 @@ int world_light_run(WorldLight *k)
     }
     rc = 0;
     bmap_take(s, base);                 /* (the pictures of the field's shots are the map's: it stays to the end) */
-    c.sun = 16.5f;                      /* a battle's shadows lie beside the Pokemon then, not behind them */
+    c.sun = 17.0f;                      /* a battle's shadows lie beside the Pokemon then, not behind them */
     battles_made(k, &c, s, &p);
     if (k->lamp.rgba != NULL && eidos_shade_picture != NULL) {
         glows_made(k, &c, &p);

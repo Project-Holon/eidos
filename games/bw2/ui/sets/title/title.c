@@ -368,12 +368,12 @@ const UiStyleSample *eidos_ui_game_style_sample(void)
     return &k_sample;
 }
 
-/* The page after it, the shadow style (engine/ui/title/light_page.h): the same road. */
+/* The page after it, the shadow style (engine/ui/title/light_page.h): the beach of Undella Town. */
 static const UiLightSample k_light = {
-    .zone = 437, .px = 936.0f, .pz = 11160.0f, .other_x = 984.0f, .other_z = 11160.0f,
-    .facing = 180, .other_dir = 2,
+    .zone = 412, .px = 11768.0f, .pz = 4936.0f, .other_x = 11816.0f, .other_z = 4936.0f,
+    .facing = 0, .other_dir = 2,
     .season = 0, .girl = 0,
-    .from = 7.0f, .to = 18.0f, .tall = 0.72f,
+    .from = 7.0f, .to = 18.0f, .tall = 0.40f,
     .own = 498, .foe = 504, .lamp = 607,                /* Tepig, Patrat; Litwick */
     .run = world_light_run, .drop = world_light_free,
 };

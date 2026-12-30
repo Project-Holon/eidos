@@ -763,7 +763,7 @@ static void scene_ground(EidosUiCtx *c, int W, int H, int left, int cw, int gap,
 }
 
 /* ... and the heading's plate, as wide as the cards, on their upper edge. */
-static void scene_heading(EidosUiCtx *c, int x, int foot, int w, const char *head, const char *sub)
+void title_heading(EidosUiCtx *c, int x, int foot, int w, const char *head, const char *sub)
 {
     const int h = 32, y = foot - h;
 
@@ -890,7 +890,7 @@ int title_style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
                 view->black_world = 0;      /* (the menu of an upright window has no page of a style and covers it) */
             }
             scene_ground(c, W, H, left, cw, gap, top, chh + 20);
-            scene_heading(c, left, top - 5, 3 * cw + 2 * gap, head, sub);
+            title_heading(c, left, top - 5, 3 * cw + 2 * gap, head, sub);
         } else {
             block = 52 + rows * (chh + 22) + (rows - 1) * gap;
             top = (H - bar - block) / 2 + 52;
