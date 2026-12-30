@@ -340,6 +340,7 @@ u32  ending_lit(const u8 *p, u32 mb);
 
 /* demo3d.c */
 extern const EidosUiRecipe menu_recipe_demo3d;
+void demo3d_own(EidosUiCtx *c);
 
 /* egg.c */
 extern const EidosUiRecipe menu_recipe_egg;

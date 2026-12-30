@@ -2,7 +2,7 @@
  * patches: src/game/ov293/demo3d_data.c DEMO3D_DATA_GetPair
  *
  * Before a 3D demo reads its models, the one-screen interface makes the ones
- * that a wide picture needs (games/bw2/world/flight_wide.c).  The choice of
+ * that a wide picture needs (games/bw2/world/flight_wide.c, film_wide.c).  The choice of
  * the models is the game's own.
  */
 
@@ -15,6 +15,7 @@ typedef struct Selector { const Group *groups; unsigned short count, selector; }
 enum { CFG_ID = 0, CFG_TIME = 8, CFG_10 = 10, CFG_SEASON = 13 };
 
 extern void bw2_flight_wide(unsigned demo, unsigned season);
+extern void bw2_film_wide(unsigned demo);
 
 void *DEMO3D_DATA_GetPair(char *p, u8 *q)
 {
@@ -22,6 +23,7 @@ void *DEMO3D_DATA_GetPair(char *p, u8 *q)
     int x = 0;
 
     bw2_flight_wide(*(const unsigned *)(q + CFG_ID), q[CFG_SEASON]);
+    bw2_film_wide(*(const unsigned *)(q + CFG_ID));
     switch (sel->selector) {
     case 1:
         x = q[CFG_10];
