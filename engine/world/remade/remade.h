@@ -51,6 +51,7 @@ typedef struct RmTex {
     const unsigned char *rgba;  /* w*h*4, straight alpha; NULL: not decoded     */
     unsigned npat;              /* its pattern animation's pictures, of its own size; 0: none */
     unsigned char *pat[8];
+    unsigned char grass;        /* 1: a layer of the tall grass, which the map builds its tufts from */
 } RmTex;
 
 /* A new triangle.  kind 1: it keeps the battle's own directions (a shadow

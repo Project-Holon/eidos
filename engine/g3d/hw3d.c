@@ -2092,12 +2092,12 @@ static void exec_cmd(u32 op, const u32 *par)
         }
         break;
     }
-    case 0x21:      /* NORMAL: the lighting equation under a lit polygon */
+    case 0x21:      /* NORMAL: the lighting equation.  With no light on it
+                     * leaves the emission colour, as on the DS: the mask of
+                     * a dark cave has a grey diffuse colour and is black. */
         run_cmd(op, par, n);
-        if (G3D_ATTR_LIGHTS(g_hw.gx.poly_attr) != 0) {
-            set_color(g3d_light_normal(&g_hw.light, &st->vec, par[0],
-                                       G3D_ATTR_LIGHTS(g_hw.gx.poly_attr)));
-        }
+        set_color(g3d_light_normal(&g_hw.light, &st->vec, par[0],
+                                   G3D_ATTR_LIGHTS(g_hw.gx.poly_attr)));
         break;
     case 0x30:      /* DIF_AMB, bit 15: the diffuse colour is the vertex's */
         if (g3d_light_dif_amb(&g_hw.light, par[0])) {

@@ -550,6 +550,9 @@ int ui_textbox_band(void)
 }
 
 static int g_band_lift;
+/* The box being drawn is a card in a corner (the money window), never a
+ * band across the screen: a band lay over the words of whoever speaks. */
+static int g_card;
 
 void ui_textbox_band_lift(int rows)
 {
@@ -560,7 +563,7 @@ int ui_textbox_place(EidosUiCtx *c, int kind, int y, int h)
 {
     int top;
 
-    if (!ui_textbox_band() || kind == UI_TEXTBOX_BALLOON) {
+    if (!ui_textbox_band() || kind == UI_TEXTBOX_BALLOON || g_card) {
         return y;
     }
     top = ui_hints_top();
@@ -614,7 +617,7 @@ static void textbox_draw(EidosUiCtx *c, int kind, int x, int y, int w, const voi
     }
     if (ui_theme_active()->textbox != NULL) {
         themed = 1;
-        ui_theme_active()->textbox(c, kind | 16, x, y, w, h, &fill, &edge, &ink, &shadow);
+        ui_theme_active()->textbox(c, g_card ? kind : kind | 16, x, y, w, h, &fill, &edge, &ink, &shadow);
     } else {
         ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 7, fill, edge, 255);
     }
@@ -868,7 +871,9 @@ u32 ui_textbox_field(EidosUiCtx *c, void *fm, float ox, float oy, float s, const
                 ty = (int)(oy + (float)py * s);
             }
         }
+        g_card = bw == info;
         textbox_draw(c, w[i].kind, x, y, bwid, bw, tx, ty, side);
+        g_card = 0;
         {
             WinBmp b;
 

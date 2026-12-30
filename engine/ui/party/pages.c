@@ -315,8 +315,10 @@ void party_draw_info_page(EidosUiCtx *c, const SummaryView *s, int x, int y, int
     }
     yy += 14;
     /* nature, deltas, and where it was met */
-    (void)msg_text(BANK_NATURE, pv(s->mon, P_NATURE), val, (int)sizeof val, 0);
-    snprintf(tmp, sizeof tmp, ui_trf("%s nature."), val);
+    if (msg_text(BANK_MEMO, pv(s->mon, P_NATURE), tmp, (int)sizeof tmp, 0)[0] == '\0') {
+        (void)msg_text(BANK_NATURE, pv(s->mon, P_NATURE), val, (int)sizeof val, 0);
+        snprintf(tmp, sizeof tmp, ui_trf("%s nature."), val);
+    }
     ui_text(c, x + 8, yy + ui_text_y(14, UI_FONT_LARGE), tmp, UI_WHITE, UI_EDGE,
             UI_FONT_LARGE, 1);
     yy += 15;

@@ -797,7 +797,7 @@ static void build_made(Grow *g, GlCtx *gc, unsigned i)
         to_battle(g, mx, mz, p);
         gc->src = &s->v[t->src];
         bmap_grass_tile(kind, at, p[0], gc->src->y, p[1], way_x, way_z, g->pk,
-                        ((unsigned)(t->cx * 73856093) ^ (unsigned)(t->cz * 19349663)), gl_emit, gl_leaf, gc);
+                        ((unsigned)t->cx * 73856093u ^ (unsigned)t->cz * 19349663u), gl_emit, gl_leaf, gc);
         if (gc->n == v0) {
             continue;                   /* (a kind with no pieces) */
         }

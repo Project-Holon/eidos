@@ -76,6 +76,7 @@ extern u32   POKE_TOOL_IsShiny(void *mon) BW_WEAK;
 #define BANK_SUMMARY    158     /* 0x9E: the summary's labels               */
 
 #define BANK_NATURE      24
+#define BANK_MEMO       188     /* 0xBC: the summary's notes, 0 to 24 "X nature." */
 
 #define BANK_ITEM        54
 

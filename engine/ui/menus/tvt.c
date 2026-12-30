@@ -149,10 +149,11 @@ const EidosUiRecipe menu_recipe_tvt = {
  *                 The champion: the game's lower screen as the world
  *                 (the Poke Ball, the trainer, the walking party), its two
  *                 bands the style's across the whole window.
- *   staff roll,   the game's two screens are text and pictures on black:
- *   The End       they are drawn as one column in the middle of the
- *                 window, the black left out, so the roll runs down the
- *                 whole height.
+ *   staff roll    the text of the game's two screens as one column in the
+ *                 middle of the window, the upper screen's 3D scene the
+ *                 window's world behind it.
+ *   the save      its text window as the style's box on the plain ground.
+ *   The End       its picture on its ground, which is the window's.
  *
  * The keys and the touch are the game's (A and B speed up or skip as the
  * game allows); a click is A.

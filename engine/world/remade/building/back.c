@@ -475,10 +475,10 @@ void bld_fit_to_sides(Building *h)
     }
     if (have[0][0] && have[0][1] && have[1][0] && have[1][1]) {
         /* (corners counter-clockwise seen from the north: outside) */
-        memcpy(h->quad[0][0], c[1][1], sizeof h->quad[0][0]);
-        memcpy(h->quad[0][1], c[0][1], sizeof h->quad[0][1]);
-        memcpy(h->quad[0][2], c[0][0], sizeof h->quad[0][2]);
-        memcpy(h->quad[0][3], c[1][0], sizeof h->quad[0][3]);
+        memcpy(h->quad[0][0], c[0][1], sizeof h->quad[0][0]);
+        memcpy(h->quad[0][1], c[1][1], sizeof h->quad[0][1]);
+        memcpy(h->quad[0][2], c[1][0], sizeof h->quad[0][2]);
+        memcpy(h->quad[0][3], c[0][0], sizeof h->quad[0][3]);
         h->qside[0] = 0;
         h->nq = 1;
         h->fitted = 1;

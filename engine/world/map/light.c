@@ -12,6 +12,7 @@ static float shade_dot(const float a[3], const float b[3])
 }
 
 static void shade_in(const Lights *l, const Mat *m, const float n[3], float out[3]);
+static void shade_ds(const Lights *l, const Mat *m, const float n[3], float out[3]);
 
 /* The light on a surface.  It is summed too, for bmap_hour: [0] the surfaces that face the main light, [1] those turned
  * away from it, each by the hour's lights and by plain daylight.  The sums are the build's own: a model that is being
@@ -26,10 +27,15 @@ void bmap_shade(Lights *l, const Mat *m, const float n[3], float out[3])
     const float d = -shade_dot(l->dir[0], n);
     const int side = d > 0.5f ? 0 : d <= 0.0f ? 1 : -1;
     Lights day;
-    float plain[3];
+    float lit[3], plain[3];
     int k;
 
-    shade_in(l, m, n, out);
+    shade_in(l, m, n, lit);
+    if (l->game) {
+        shade_ds(l, m, n, out);
+    } else {
+        memcpy(out, lit, sizeof lit);
+    }
     if (side < 0 || (m->light_mask & 1u) == 0u) {
         return;
     }
@@ -37,7 +43,7 @@ void bmap_shade(Lights *l, const Mat *m, const float n[3], float out[3])
     memcpy(day.col, k_day, sizeof day.col);
     shade_in(&day, m, n, plain);
     for (k = 0; k < 3; k++) {
-        l->hour[side][k][0] += (double)out[k];
+        l->hour[side][k][0] += (double)lit[k];
         l->hour[side][k][1] += (double)plain[k];
     }
 }
@@ -50,6 +56,29 @@ void bmap_hour(const Lights *l, float ratio[2][3])
         for (k = 0; k < 3; k++) {
             ratio[f][k] = l->hour[f][k][1] > 0.0 ? (float)(l->hour[f][k][0] / l->hour[f][k][1]) : 1.0f;
         }
+    }
+}
+
+/* As the DS sums it, and the field shows it (engine/g3d/light.c, g3d_light_normal): five bits a colour, a product counted
+ * in parts of 32, not 31, and what is over a whole step left away.  A texture is then multiplied by that in six bits and
+ * one more, of 64 (mod6 in the renderers). */
+static void shade_ds(const Lights *l, const Mat *m, const float n[3], float out[3])
+{
+    int i, k;
+
+    for (k = 0; k < 3; k++) {
+        float sum = floorf(m->emission[k] * 31.0f + 0.5f);
+        int c5;
+
+        for (i = 0; i < 4; i++) {
+            const float d = -shade_dot(l->dir[i], n), c = floorf(l->col[i][k] * 31.0f + 0.5f);
+
+            if (((m->light_mask >> i) & 1u) != 0u) {
+                sum += c * (floorf(m->diffuse[k] * 31.0f + 0.5f) * (d > 0.0f ? d : 0.0f) + floorf(m->ambient[k] * 31.0f + 0.5f)) / 32.0f;
+            }
+        }
+        c5 = sum >= 31.0f ? 31 : (int)sum;
+        out[k] = c5 == 0 ? 0.0f : (float)((c5 * 255 / 31 >> 2) + 1) / 64.0f;
     }
 }
 
@@ -159,6 +188,7 @@ int bmap_load_light_table(Ctx *c, const char *arc, unsigned member, int hour, in
             vnorm(c->lights.dir[i]);
             rgb555(rd16(r, 8u + (size_t)i * 2u), c->lights.col[i]);
         }
+        c->lights.game = 1;
     }
     blob_free(&t);
     return keys > 0u ? 0 : -1;

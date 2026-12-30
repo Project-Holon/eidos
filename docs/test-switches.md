@@ -433,6 +433,7 @@ All off unless set. Most print with `BMAP_PLACE_LOG`'s other lines.
 | `BMAP_REMADE_IN=1` | Writes what each remade model's builder is given, for `tools/rmrun.c` (`engine/world/map/make.c`). |
 | `BMAP_BUILD_TIME=1` | Where the map's build time went (`engine/world/map/scene.c`). |
 | `BMAP_ALL_CELLS=1` | Builds every cell of an outside map, not only those joined to the player's. |
+| `BMAP_DARK=r0:r1:least` | Battles in a dark cave where Flash was not used: the light round the Pokemon ends between r0 and r1 (battle units), and `least` of it is left beyond (6:15:0.03). 13:0:1: no darkness (`battle_dark`, `sdk/battle_view.c`). |
 | `BMAP_DROP=<n>` | Furniture is lowered onto the room's floor up to n units, in place of 6 (`engine/world/map/chunk.c`). |
 | `BMAP_MAT_LOG=1` | Each material's name, texture and palette (`engine/world/map/mesh.c`). |
 | `BMAP_NAME_LOG=1`, `BMAP_NO_WATER_LAY=1` | The floor pictures laid on the ground (`engine/world/place/decals.c`), the pictures that change (`map/pattern.c`) and the rocks with foam round them (`place/rock_foam.c`), and leaves pictures over water where the map has them. |

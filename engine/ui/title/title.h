@@ -299,6 +299,8 @@ extern int g_title_ver_open, g_title_ver_cool;
 extern const EidosUiRecipe title_recipe_menu;
 extern int g_title_keys;
 const char *title_menu_label(int kind);
+int title_quit_on(void);        /* the menu has its Quit button */
+int title_quit_asked(void);     /* ... and asks */
 
 /* backdrop.c: the title's ground behind a window (a game with a scene there: the scene, which is in the view) */
 void title_backdrop(EidosUiCtx *c, int W, int H, int frame);

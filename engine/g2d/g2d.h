@@ -1098,6 +1098,8 @@ void g2d_hw_state_from_dsmem(G2dHwState *hw);
  *     surface is wider than the screen keeps the sprites past column 255.
  */
 int g2d_hw_main_bgs_dsmem(int sx, int sy, u8 *out);
+/* The sub engine's screen as it stands now, before its MASTER_BRIGHT. */
+int g2d_hw_sub_graphics_dsmem(u8 *out);
 int g2d_hw_objs_at_dsmem(int screen, int dx, int dy, u8 *out);
 
 int g2d_hw_render_dsmem(const u8 *rgba3d, u8 *top, u8 *bottom,

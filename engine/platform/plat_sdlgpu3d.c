@@ -103,7 +103,7 @@ typedef struct BdVertexUniforms {
 } BdVertexUniforms;
 
 typedef struct BdFragmentUniforms {
-    float eye[4];
+    float eye[4];       /* the last: how steep a face must be for the camera's clearance (BMAP_STEEP) */
     float fog[4];
     float fogc[4];
     int flags[4];       /* textured, front pass, Pokemon count */
@@ -114,6 +114,8 @@ typedef struct BdFragmentUniforms {
     float skyu[4];      /* ... the picture's u of a layer point (x, z, 1) (bmap_sky_uv) */
     float skyv[4];      /* ... and its v                                              */
     float fog2[4];      /* a weather's fog: the second measure (bmap_fog_k2); zeros: none */
+    float dark[4];      /* a dark cave's light (BmapScene.dark) */
+    float least[4];     /* ... and dark_least */
 } BdFragmentUniforms;
 
 /* ------------------------------------------------------------------ */
@@ -872,12 +874,15 @@ static void bd_draw(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pas
     memcpy(vu.r, v.r, sizeof vu.r);
     memcpy(vu.eye, bk->eye, 3 * sizeof(float));
     memcpy(fu.eye, bk->eye, 3 * sizeof(float));
+    fu.eye[3] = BMAP_STEEP((const BmapScene *)bk->scene);
     fu.flags[1] = v.front;
     fu.flags[2] = (int)(bk->n_poke > G3D_BACKDROP_SPRITES ? G3D_BACKDROP_SPRITES : bk->n_poke);
     fu.flags[3] = (int)(bk->n_clear > 32u ? 32u : bk->n_clear);
     memcpy(fu.clr, bk->clear, sizeof fu.clr);
     memcpy(fu.poke, bk->poke, sizeof fu.poke);
     bd_fog(&v, fu.fog, fu.fog2, fu.fogc);
+    memcpy(fu.dark, ((const BmapScene *)bk->scene)->dark, sizeof fu.dark);
+    fu.least[0] = ((const BmapScene *)bk->scene)->dark_least;
     if (v.front == 1 || what == BD_LEAVES) {
         bd_front_clear(s, cmd, pass, &v, w, h, cdepth);
     }

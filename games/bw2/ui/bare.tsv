@@ -2,6 +2,8 @@
 engine/ui/assets.c	map *	=	the font's own table by character
 engine/ui/assets.c	data *	=	bytes of a NITRO file, not of the game's memory
 engine/ui/assets.c	finf *	=	bytes of a NITRO file, not of the game's memory
+engine/ui/assets.c	sign *	=	the small font's made signs, ours
+engine/ui/assets.c	has_sign *	=	the small font's made signs, ours
 engine/ui/assets_icons.c	chr *	=	bytes of a NITRO file, not of the game's memory
 engine/ui/assets_sprites.c	d *	=	bytes of a NITRO file, not of the game's memory
 engine/ui/core/frame.c	base *	=	2D engine registers

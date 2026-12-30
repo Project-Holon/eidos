@@ -100,6 +100,7 @@
 #include <string.h>
 
 #include "types.h"
+#include "bw_limits.h"
 #include "mod_state.h"
 #include "save.h"
 
@@ -188,12 +189,16 @@ typedef char bw_mod_mon_record_is_dc[
 #define BW_MOD_MON_PERSONAL_BASE_HP 0u
 
 /*
- * The last species of the game's own table: Arceus, 493.  A species above
- * it is not one this game knows, whatever the personal record the cache
+ * The last species of the game's own table: Genesect, 649.  A species the
+ * game does not know is refused, whatever the personal record the cache
  * holds (the cache keeps the last species it loaded, so an unknown id
- * would otherwise answer with the previous one's numbers).
+ * would otherwise answer with the previous one's numbers).  The mods' own
+ * species begin at BW_MOD_MON_FIRST_ADDED (sdk/dex_data.c, FIRST_MOD_ID);
+ * the numbers between are the Egg's and the forms' records.  They end at
+ * the run's limit (bw_limit_get), as the mods' items do.
  */
-#define BW_MOD_MON_MAX_SPECIES 493u
+#define BW_MOD_MON_MAX_SPECIES 649u
+#define BW_MOD_MON_FIRST_ADDED 715u
 
 /*
  * The last item of the game's own table: a/0/2/4 has 627 members, 0..626,
@@ -436,6 +441,7 @@ struct PersonalData;
 #endif
 
 /* The party of the running game. */
+extern u32 bw_limit_get(int id) BW_PORT_WEAK;            /* (sdk/bw_limits.c) */
 extern void *GAME_DATA_GetMyParty(const struct GameData *gameData)
     BW_PORT_WEAK;                                        /* 0x02012934 */
 extern u32 POKEPARTY_GetCount(const struct Party *party)
@@ -622,13 +628,15 @@ int bw_mod_mon_export(BwMonRef mon, void *buf, u32 size)
 /*
  * Does the game know the species?  The personal record's base HP is not
  * zero for a species the game has, and the species is one of the game's
- * own (the table ends at Arceus).
+ * own (the table ends at Genesect) or one a mod added.
  */
 static int species_known(u32 species)
 {
     const struct PersonalData *personal;
 
-    if (species == 0u || species > BW_MOD_MON_MAX_SPECIES) {
+    if (species == 0u || (species > BW_MOD_MON_MAX_SPECIES
+                          && (species < BW_MOD_MON_FIRST_ADDED || bw_limit_get == NULL
+                              || species > bw_limit_get(BW_PORT_LIMIT_SPECIES_LAST)))) {
         return 0;
     }
     if (POKE_TOOL_GetPersonalData == NULL || POKE_PERSONAL_GetParam == NULL) {
@@ -658,12 +666,12 @@ static int move_known(u32 move)
 }
 
 /*
- * Does the game know the item?  The item table ends at 626, and the
- * game's own accessor refuses any item above it.
+ * Does the game know the item?  The item table ends at 626 or at the last
+ * item the mods added, and the game's own accessor refuses any above it.
  */
 static int item_known(u32 item)
 {
-    return item <= BW_MOD_MON_MAX_ITEM;
+    return item <= (bw_limit_get != NULL ? bw_limit_get(BW_PORT_LIMIT_ITEM_LAST) : BW_MOD_MON_MAX_ITEM);
 }
 
 /*

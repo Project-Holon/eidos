@@ -187,6 +187,9 @@ typedef struct BmapScene {
     int weather;              /* the weather the scene was built with (the game's weather id), -1 none */
     float fog_dist;           /* fog_on: the field camera's distance from the player (map units): fog_start +
                                  fog_dist is the depth from that camera where the fog begins */
+    float dark[4];            /* a dark cave (Flash not used): the light round the Pokemon, in battle units: its
+                                 middle (x, z), where it begins to fade and where only dark_least is left; [3] 0: none */
+    float dark_least;
     int fog_sprites;          /* the battle's own sprites (the Pokemon, the trainers) take the fog of their
                                  place (bmap_fog_at): the setting Extras > Weather haze, a weather's fog only */
     int fog_two;              /* a weather's fog: measured from the battle's own camera too, along its line of
@@ -267,6 +270,12 @@ typedef struct BmapScene {
                                this scene, copied by bmap_copy                 */
     unsigned prep_nd0, prep_ntri;
 } BmapScene;
+
+/* The camera's clearance (sdk/battle_view.c, camera_clearance) leaves out the upright faces near the camera that stand
+ * between it and the battle: a face counts as upright when the height of its normal is under this.  Outdoors a
+ * hillside (0.25 to 0.7) stays: what lies under the ground showed through it as a dark wedge.  In rooms and caves the
+ * sloped faces are pillars and rocks, and go. */
+#define BMAP_STEEP(s) ((s)->outdoors ? 0.25f : 0.7f)
 
 /* A sphere around each draw of a placed scene, into out[nd][4]: its middle (x, y, z; a billboard's pivot, so it
  * holds the triangles whichever way they turn) and its radius, battle units; the radius 1e30 for a draw with no
