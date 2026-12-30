@@ -140,6 +140,20 @@ static void bw_dma_run(uintptr_t src, uintptr_t dest, u32 ctrl)
     if (count == 0) {
         count = 0x200000u;          /* 0 means the maximum */
     }
+    if (dest < 0x10000u) {
+        /* A copy or a fill to where no DMA reaches (see the source below).  On the DS it writes nothing and the game goes
+         * on.  Black 2's list of films (ov323 PKWD_SELECTSCREEN_CreateTouchBar) loads an extended OBJ palette while no
+         * bank is set for one: GX_LoadOBJExtPltt then adds the palette's offset to a base of 0.  The album of the mystery
+         * gifts (ov197) makes the same call. */
+        static int said;
+
+        if (!said) {
+            said = 1;
+            fprintf(stderr, "mi_dma: a copy to address %08x, %u units: written nowhere, as on the DS\n", (unsigned)dest,
+                    (unsigned)count);
+        }
+        return;
+    }
     if (src < 0x10000u) {
         /* A NULL source.  Address 0 is the ARM9's ITCM, which a DMA cannot
          * reach: on the DS the units read as zero and the game goes on.
@@ -162,20 +176,6 @@ static void bw_dma_run(uintptr_t src, uintptr_t dest, u32 ctrl)
         for (i = 0; i < count; i++) {
             memcpy(bw_dma_pointer(dest), &zero, unit);
             dest = (uintptr_t)((intptr_t)dest + ds);
-        }
-        return;
-    }
-    if (dest < 0x10000u) {
-        /* The other way round: a copy or a fill to where no DMA reaches.  On the DS it writes nothing and the game goes
-         * on.  Black 2's list of films (ov323 PKWD_SELECTSCREEN_CreateTouchBar) loads an extended OBJ palette while no
-         * bank is set for one: GX_LoadOBJExtPltt then adds the palette's offset to a base of 0.  The album of the mystery
-         * gifts (ov197) makes the same call. */
-        static int said;
-
-        if (!said) {
-            said = 1;
-            fprintf(stderr, "mi_dma: a copy to address %08x, %u units: written nowhere, as on the DS\n", (unsigned)dest,
-                    (unsigned)count);
         }
         return;
     }
