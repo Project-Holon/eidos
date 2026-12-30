@@ -505,6 +505,12 @@ void ui_black_under(EidosUiCanvas *cv)
     int changed = 0;
 
     for (; p < end; p += 4) {
+        while (end - p >= 256 && ui_all_opaque(p, 64)) {
+            p += 256;                   /* (most of a page) */
+        }
+        if (p >= end) {
+            break;
+        }
         if (p[3] != 255u) {
             p[0] = (u8)(p[0] * p[3] / 255u);
             p[1] = (u8)(p[1] * p[3] / 255u);
@@ -596,6 +602,24 @@ void ui_ring_apply(EidosUiCtx *c)
     g_ring_age++;
 }
 
+/* Whether a row of n bytes (a multiple of 4) is the same in both. */
+static int same_row(const u8 *a, const u8 *b, size_t n)
+{
+#if defined(__wasm__)
+    /* (this build's memcmp goes byte by byte) */
+    for (; n >= 32u; n -= 32u, a += 32, b += 32) {
+        unsigned long long x[4], y[4];
+
+        memcpy(x, a, sizeof x);
+        memcpy(y, b, sizeof y);
+        if (((x[0] ^ y[0]) | (x[1] ^ y[1]) | (x[2] ^ y[2]) | (x[3] ^ y[3])) != 0u) {
+            return 0;
+        }
+    }
+#endif
+    return memcmp(a, b, n) == 0;
+}
+
 /* The frame's picture is kept for the next frame (the held pictures, the
  * crossfades).  A frame that drew the same picture as the one before (a
  * menu at rest) keeps the last frame's generation, so the platform does not
@@ -625,13 +649,13 @@ void ui_keep_prev(EidosUiCanvas *cv)
          * frames change a small part of the interface). */
         size_t row = (size_t)pw * 4, first, last, h = (size_t)ph;
 
-        for (first = 0; first < h && memcmp(g_ui_prev + first * row, cv->rgba + first * row, row) == 0; first++) {
+        for (first = 0; first < h && same_row(g_ui_prev + first * row, cv->rgba + first * row, row); first++) {
         }
         if (first == h) {
             cv->generation = shown_gen;
             return;
         }
-        for (last = h; last > first + 1 && memcmp(g_ui_prev + (last - 1) * row, cv->rgba + (last - 1) * row, row) == 0;
+        for (last = h; last > first + 1 && same_row(g_ui_prev + (last - 1) * row, cv->rgba + (last - 1) * row, row);
              last--) {
         }
         memcpy(g_ui_prev + first * row, cv->rgba + first * row, (last - first) * row);

@@ -4,6 +4,7 @@
 
 #include "title.h"
 #include "../theme_pages.h"
+#include "style_plain.h"
 
 extern void  *SYSTEM_DATA_GetPlayTime(void *save) TT_WEAK;
 extern const u16 *MYSTATUS_GetName(const void *status) TT_WEAK;
@@ -251,6 +252,9 @@ static int menu_match(void)
     if (bw_mod_title_in_settings != NULL && bw_mod_title_settings_on != NULL &&
         bw_mod_title_settings_on() && bw_mod_title_in_settings()) {
         return 0;
+    }
+    if (g_title_style_open && style_cards_there()) {
+        eidos_ui_want_fine();           /* (the pages on the cards are small: at the window's own pixels) */
     }
     return 1;
 }
@@ -1166,6 +1170,19 @@ static void page_now(MenuFrame *mf, TitleMenuNow *now)
 
 static const MenuFrame *g_menu_now;     /* the menu of this frame, for title_menu_card */
 
+/* The menu as it stands (menu_read), over its floor. */
+static void menu_draw(MenuFrame *mf)
+{
+    if (bw_slots_label != NULL) {
+        title_slots_label(mf->label, sizeof mf->label);
+    }
+    menu_layout(mf);
+    menu_places(mf);
+    menu_card(mf);
+    menu_rows(mf);
+    menu_foot(mf);
+}
+
 int title_menu_card(EidosUiCtx *c)
 {
     TitleMenuNow now;
@@ -1189,6 +1206,27 @@ int title_menu_card(EidosUiCtx *c)
     page_now(&mf, &now);
     now.still = 1;
     title_menu_page(c, &now);
+    return 1;
+}
+
+/* The same in the plain arrangement or the theme's pieces, without its
+ * floor (style_plain.h). */
+int title_menu_plain(EidosUiCtx *c)
+{
+    MenuFrame mf;
+
+    if (g_menu_now == NULL || g_menu_now->state != SM_STATE_SELECT) {
+        return 0;
+    }
+    mf = *g_menu_now;
+    mf.c = c;
+    mf.way = NULL;
+    mf.theme = ui_theme_active();       /* (the card's, not the one the menu itself is in) */
+    menu_read(&mf);
+    if (mf.n == 0 || (mf.card >= 0 && mf.info == NULL)) {
+        return 0;
+    }
+    menu_draw(&mf);
     return 1;
 }
 
@@ -1302,16 +1340,9 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (mf.card >= 0 && mf.W * 10 >= mf.H * 15 && !mf.stacked) {
         keys_columns(&mf);
     }
-    if (bw_slots_label != NULL) {
-        title_slots_label(mf.label, sizeof mf.label);
-    }
-    menu_layout(&mf);
-    menu_places(&mf);
-    menu_card(&mf);
-    menu_rows(&mf);
+    menu_draw(&mf);
     menu_wheel(&mf);
     menu_carry(&mf);
-    menu_foot(&mf);
     mf.dbg = getenv("EIDOS_TITLE_DEBUG");
     if (mf.dbg != NULL && (mf.in->frame % 30) == 0) {
         fprintf(stderr, "menu: frame %u state %d cursor %d n %d card %d target %d\n", mf.in->frame,

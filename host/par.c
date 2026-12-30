@@ -182,7 +182,7 @@ static SDL_Mutex *g_jm;
 static SDL_Condition *g_jc;
 static u32 g_job_fn, g_job_ctx;
 static int g_job_state;             /* 0 none, 1 given or running, 2 done     */
-static int g_job_waited;            /* the game stands still until it is done */
+static int g_job_waited;            /* the game stands still until it is done, or somebody looks at what it makes */
 
 /* The low priority is for beside the game.  Once the game waits for the job it goes to normal: on a busy PC a low thread
  * got no turn, and the battle stood still until the watchdog ended the program.  SDL sets only the priority of the thread
@@ -259,6 +259,20 @@ u32 w2c_eidos_job_start(struct w2c_eidos *e, u32 fn, u32 ctx)
     }
     SDL_UnlockMutex(g_jm);
     return ok;
+}
+
+void w2c_eidos_job_raise(struct w2c_eidos *e)
+{
+    (void)e;
+    if (g_job_on != 1) {
+        return;
+    }
+    SDL_LockMutex(g_jm);
+    if (g_job_state == 1 && !g_job_waited) {
+        g_job_waited = 1;
+        job_raise();
+    }
+    SDL_UnlockMutex(g_jm);
 }
 
 void w2c_eidos_job_join(struct w2c_eidos *e)

@@ -49,6 +49,7 @@
 #ifndef EIDOS_UI_H
 #define EIDOS_UI_H
 
+#include <string.h>
 #include "types.h"
 
 #ifdef __cplusplus
@@ -74,6 +75,29 @@ static inline int ui_canvas_sub(const EidosUiCanvas *cv) { return cv->sub > 1 ? 
 /* The buffer's size in pixels. */
 static inline int ui_canvas_pw(const EidosUiCanvas *cv) { return cv->w * ui_canvas_sub(cv); }
 static inline int ui_canvas_ph(const EidosUiCanvas *cv) { return cv->h * ui_canvas_sub(cv); }
+/* Whether the n pixels at p are all opaque, sixteen at a time: a whole window is asked every frame. */
+static inline int ui_all_opaque(const u8 *p, size_t n)
+{
+    unsigned long long v[8], all;
+    int i;
+
+    for (; n >= 16u; n -= 16u, p += 64) {
+        memcpy(v, p, sizeof v);
+        all = v[0];
+        for (i = 1; i < 8; i++) {
+            all &= v[i];
+        }
+        if ((all & 0xFF000000FF000000ull) != 0xFF000000FF000000ull) {
+            return 0;
+        }
+    }
+    for (; n > 0u; n--, p += 4) {
+        if (p[3] != 255u) {
+            return 0;
+        }
+    }
+    return 1;
+}
 /* The first pixel of canvas pixel (x, y). */
 static inline u8 *ui_canvas_at(const EidosUiCanvas *cv, int x, int y)
 {

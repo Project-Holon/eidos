@@ -3,6 +3,7 @@
  */
 
 #include "title.h"
+#include "fine.h"
 
 /* ---- the backdrop: the title's checkered floor, seen in perspective ---- */
 
@@ -113,7 +114,165 @@ static int floor_ready(int W, int H, int white)
     return 1;
 }
 
+static int g_floor_frame;           /* the frame the floor was last drawn for */
+
+/* The rows' tiles at y of a floor H high: 0 or 1 (w's parity). */
+static int floor_row(int y, int H, float scroll)
+{
+    const int hy = H * 30 / 100;
+    const float t = y < hy ? 0.0f : (float)(y - hy + 1) / (float)(H - hy);
+
+    return y >= hy ? ifloor(1.0f / (t + 0.07f) * 1.15f + scroll) & 1 : 0;
+}
+
+/*
+ * The same floor for the style cards, a third the size: one picture of w x h pixels a frame, under all the cards.  Two
+ * pictures are kept, every row of tiles even and every row odd, and a frame takes each line from one of them (from both
+ * where two rows of tiles meet).
+ */
+static struct {
+    int w, h, W, H, white, frame;
+    u8 *row[2], *now;
+} g_small;
+
+void title_backdrop_small_drop(void)
+{
+    free(g_small.row[0]);
+    free(g_small.row[1]);
+    free(g_small.now);
+    memset(&g_small, 0, sizeof g_small);
+}
+
+static int small_ready(int w, int h, int W, int H, int white)
+{
+    const int nx = (W + 1) / 2;
+    int x, y, i, r;
+
+    if (g_small.now != NULL && g_small.w == w && g_small.h == h && g_small.W == W && g_small.H == H
+        && g_small.white == white) {
+        return 1;
+    }
+    title_backdrop_small_drop();
+    if (!floor_ready(W, H, white)) {
+        return 0;
+    }
+    g_small.row[0] = (u8 *)malloc((size_t)w * (size_t)h * 4u);
+    g_small.row[1] = (u8 *)malloc((size_t)w * (size_t)h * 4u);
+    g_small.now = (u8 *)malloc((size_t)w * (size_t)h * 4u);
+    if (g_small.row[0] == NULL || g_small.row[1] == NULL || g_small.now == NULL) {
+        title_backdrop_small_drop();
+        return 0;
+    }
+    for (y = 0; y < h; y++) {
+        for (x = 0; x < w; x++) {
+            for (r = 0; r < 2; r++) {
+                u32 sum[3] = { 0, 0, 0 };
+
+                /* the mean of four places in the pixel */
+                for (i = 0; i < 4; i++) {
+                    const int cx = (4 * x + 1 + 2 * (i & 1)) * W / (4 * w) / 2, cy = (4 * y + 1 + (i & 2)) * H / (4 * h) / 2;
+                    const size_t k = (size_t)cy * (size_t)nx + (size_t)cx;
+                    const u32 col = g_floor.col[k * 2u + (size_t)(g_floor.odd[k] ^ r)];
+
+                    sum[0] += col >> 16 & 255u;
+                    sum[1] += col >> 8 & 255u;
+                    sum[2] += col & 255u;
+                }
+                for (i = 0; i < 3; i++) {
+                    g_small.row[r][((size_t)y * (size_t)w + (size_t)x) * 4u + (size_t)i] = (u8)(sum[i] / 4u);
+                }
+                g_small.row[r][((size_t)y * (size_t)w + (size_t)x) * 4u + 3u] = 255;
+            }
+        }
+    }
+    g_small.w = w;
+    g_small.h = h;
+    g_small.W = W;
+    g_small.H = H;
+    g_small.white = white;
+    g_small.frame = g_floor_frame - 1;
+    return 1;
+}
+
+void title_backdrop_small(EidosUiCtx *c, int x, int y, int w, int h)
+{
+    const int H = c->canvas->h;
+    const float scroll = (float)g_floor_frame * 0.010f;
+    UiImage im = { w, h, NULL };
+    int i, j;
+
+    if (title_has_scene() || !small_ready(w, h, c->canvas->w, H, tt_white())) {
+        return;
+    }
+    if (g_small.frame != g_floor_frame) {
+        const size_t line = (size_t)w * 4u;
+
+        for (i = 0; i < h; i++) {
+            const int a = floor_row((4 * i + 1) * H / (4 * h) / 2 * 2, H, scroll);
+            const int b = floor_row((4 * i + 3) * H / (4 * h) / 2 * 2, H, scroll);
+            const u8 *p = g_small.row[a] + (size_t)i * line, *q = g_small.row[b] + (size_t)i * line;
+            u8 *out = g_small.now + (size_t)i * line;
+
+            if (a == b) {
+                memcpy(out, p, line);
+            } else {
+                for (j = 0; j < (int)line; j++) {
+                    out[j] = (u8)((p[j] + q[j]) >> 1);
+                }
+            }
+        }
+        g_small.frame = g_floor_frame;
+    }
+    im.rgba = g_small.now;
+    fx_image(c, (float)x, (float)y, &im, 1, 255, 0, 0);
+}
+
+/* The floor over the whole canvas from the kept colours: a line of pixels for each line of cells, and its copies. */
+static void floor_lay(EidosUiCanvas *cv, float scroll, int dim)
+{
+    const int W = cv->w, H = cv->h, s = ui_canvas_sub(cv), nx = (W + 1) / 2;
+    const size_t line = (size_t)W * (size_t)s * 4u;
+    u8 dark[256];
+    int x, y, i;
+
+    for (i = 0; i < 256; i++) {
+        const int v = i * (255 - dim) + 127;
+
+        dark[i] = (u8)((v + 1 + (v >> 8)) >> 8);        /* ui_fill's own sum over an opaque pixel */
+    }
+    for (y = 0; y < H; y += 2) {
+        const int row = floor_row(y, H, scroll), lines = ui_min(2, H - y) * s;
+        const u32 *col = g_floor.col + (size_t)(y / 2) * (size_t)nx * 2u;
+        const u8 *odd = g_floor.odd + (size_t)(y / 2) * (size_t)nx;
+        u8 *first = cv->rgba + (size_t)(y * s) * line, *d = first;
+        u32 cur = ~0u, out = 0;
+
+        for (x = 0; x < nx; x++) {
+            const u32 is = col[2 * x + (odd[x] ^ row)];
+
+            if (is != cur) {
+                const u32 rgb = ui_theme_color(is);
+
+                cur = is;
+                out = (u32)dark[rgb >> 16 & 255u] | (u32)dark[rgb >> 8 & 255u] << 8 | (u32)dark[rgb & 255u] << 16
+                      | 0xFF000000u;
+            }
+            for (i = ui_min(2, W - 2 * x) * s; i > 0; i--, d += 4) {
+                memcpy(d, &out, 4);
+            }
+        }
+        for (i = 1; i < lines; i++) {
+            memcpy(first + (size_t)i * line, first, line);
+        }
+    }
+}
+
 void title_backdrop(EidosUiCtx *c, int W, int H, int frame)
+{
+    title_backdrop_dim(c, W, H, frame, 0);
+}
+
+void title_backdrop_dim(EidosUiCtx *c, int W, int H, int frame, int dim)
 {
     const int hy = H * 30 / 100, nx = (W + 1) / 2, white = tt_white();
     const float scroll = (float)frame * 0.010f;
@@ -123,10 +282,16 @@ void title_backdrop(EidosUiCtx *c, int W, int H, int frame)
     if (title_has_scene()) {
         return;
     }
+    g_floor_frame = frame;
+    if (ready && c->ox == 0 && c->oy == 0 && c->canvas->w == W && c->canvas->h == H && c->clip.x <= 0 && c->clip.y <= 0
+        && c->clip.x + c->clip.w >= W && c->clip.y + c->clip.h >= H) {
+        floor_lay(c->canvas, scroll, dim);
+        return;
+    }
     for (y = 0; y < H; y += 2) {
         float t = y < hy ? 0.0f : (float)(y - hy + 1) / (float)(H - hy);
         float z = 1.0f / (t + 0.07f);
-        const int row = y >= hy ? ifloor(z * 1.15f + scroll) & 1 : 0;
+        const int row = floor_row(y, H, scroll);
         int from = 0;
         u32 cur = 0;
 
@@ -154,6 +319,7 @@ void title_backdrop(EidosUiCtx *c, int W, int H, int frame)
             ui_fill(c, from, y, ((W + 1) / 2) * 2 - from, 2, cur, 255);
         }
     }
+    ui_fill(c, 0, 0, W, H, UI_RAW(0x000000u), dim);
 }
 
 /* ---- pieces ---- */

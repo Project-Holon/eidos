@@ -172,5 +172,9 @@ int eidos_gl_read3d(EidosGl *gl, unsigned char *out, int w, int h);
  * data, 1 unchanged since the last call, -1 failure. */
 int eidos_gl_read3d_1x(EidosGl *gl, const struct G3dSnapshot *snap,
                        unsigned char *out, int async);
+/* A frame that is not the game's (engine/g3d/picture.h): 0 it is in `out`, 1 again in the next frame, -1 it cannot be
+ * drawn; and the end of them. */
+int eidos_gl_picture3d(EidosGl *gl, const struct G3dSnapshot *snap, int w, int h, unsigned char *out);
+void eidos_gl_picture_end(EidosGl *gl);
 
 #endif

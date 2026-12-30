@@ -271,6 +271,8 @@ int title_scene_behind(void);
 int title_has_scene(void);
 /* How dark the ground behind a window is: `floor` on the floor. */
 int title_dim(int floor);
+/* The heading of a chooser over a title's scene (title_has_scene): a plate whose foot is at `foot`. */
+void title_heading(EidosUiCtx *c, int x, int foot, int w, const char *head, const char *sub);
 
 /* The way now, and what it asks of the view. */
 int title_way(TitleWay *w, EidosUiView *view);
@@ -305,6 +307,11 @@ int title_quit_keys(const EidosUiFrame *in, int state);     /* the button and th
 
 /* backdrop.c: the title's ground behind a window (a game with a scene there: the scene, which is in the view) */
 void title_backdrop(EidosUiCtx *c, int W, int H, int frame);
+/* The same with black over it, `dim` of 255 (what ui_fill makes of it), in one go. */
+void title_backdrop_dim(EidosUiCtx *c, int W, int H, int frame, int dim);
+/* The same floor as it was last drawn, at w x h pixels with its corner at (x, y): the style cards' title menus. */
+void title_backdrop_small(EidosUiCtx *c, int x, int y, int w, int h);
+void title_backdrop_small_drop(void);
 void title_row_draw(EidosUiCtx *c, int x, int y, int w, int h, const char *label,
                      int selected, int hover);
 extern int g_title_card_lr;

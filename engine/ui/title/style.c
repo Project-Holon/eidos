@@ -7,6 +7,7 @@
 #include "ui_styles.h"
 #include "fine.h"
 #include "style_cards.h"
+#include "light_page.h"
 #include "../../access/hooks.h"
 
 /* ------------------------------------------------------------------ */
@@ -695,6 +696,19 @@ static void style_close(int keep)
     eidos_ui_crossfade();
 }
 
+/* A style is chosen: the first time the shadows are asked for next, where the program has them. */
+static void style_chosen(void)
+{
+    if (g_title_style_first && light_page_begin()) {
+        (void)eidos_settings_set(EIDOS_OPT_UI_THEME, title_style_now());
+        (void)eidos_settings_commit();
+        style_cards_close();
+        eidos_ui_crossfade();
+    } else {
+        style_close(1);
+    }
+}
+
 void title_style_show(void)
 {
     char path[600];
@@ -749,7 +763,7 @@ static void scene_ground(EidosUiCtx *c, int W, int H, int left, int cw, int gap,
 }
 
 /* ... and the heading's plate, as wide as the cards, on their upper edge. */
-static void scene_heading(EidosUiCtx *c, int x, int foot, int w, const char *head, const char *sub)
+void title_heading(EidosUiCtx *c, int x, int foot, int w, const char *head, const char *sub)
 {
     const int h = 32, y = foot - h;
 
@@ -818,6 +832,20 @@ int title_style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
         k = 0;
     }
     eidos_ui_take_keys(BW_KEY_GAME);
+    if (light_page_up()) {
+        switch (light_page_screen(c, in, W, H, k, ready)) {
+        case LIGHT_PAGE_BACK:
+            style_cards_open();
+            eidos_ui_crossfade();
+            break;
+        case LIGHT_PAGE_DONE:
+            style_close(1);
+            break;
+        default:
+            break;
+        }
+        return 1;
+    }
     if (k & BW_KEY_LEFT) {
         style_set(style_at(style_place(title_style_now()) - 1));
     } else if (k & BW_KEY_RIGHT) {
@@ -862,7 +890,7 @@ int title_style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
                 view->black_world = 0;      /* (the menu of an upright window has no page of a style and covers it) */
             }
             scene_ground(c, W, H, left, cw, gap, top, chh + 20);
-            scene_heading(c, left, top - 5, 3 * cw + 2 * gap, head, sub);
+            title_heading(c, left, top - 5, 3 * cw + 2 * gap, head, sub);
         } else {
             block = 52 + rows * (chh + 22) + (rows - 1) * gap;
             top = (H - bar - block) / 2 + 52;
@@ -874,8 +902,7 @@ int title_style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
              * floor is drawn: the world behind it is no picture of its own (after a
              * preview it is still the preview's last one) */
             (void)view;
-            title_backdrop(c, W, H, (int)in->frame);
-            ui_fill(c, 0, 0, W, H, UI_RAW(0x000000u), title_dim(150));
+            title_backdrop_dim(c, W, H, (int)in->frame, title_dim(150));
             ui_text(c, (W - ui_text_w(head, UI_FONT_LARGE) * 2) / 2, top - 52, head, UI_RAW(0xFFFFFFu),
                     (s32)UI_RAW(0x101014u), UI_FONT_LARGE, 2);
             ui_text(c, (W - ui_text_w(sub, UI_FONT_SMALL)) / 2, top - 16, sub, UI_RAW(0xBEC4D0u), (s32)UI_RAW(0x101014u),
@@ -972,7 +999,7 @@ int title_style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
             style_set(act);
         } else if (act == cur || (k & BW_KEY_A)) {
             eidos_ui_sound(0x54C);
-            style_close(1);
+            style_chosen();
         } else if ((k & BW_KEY_Y) && g_title_style_demo) {
             /* the real game, on the chooser's save: its X menu, party, Bag
              * and a battle (engine/ui/core/); back here from its START */
@@ -984,7 +1011,11 @@ int title_style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
             eidos_ui_try_begin();
         } else if ((k & BW_KEY_B) || (ready && eidos_ui_right_click())) {
             eidos_ui_sound(g_title_style_first ? 0x54C : 0x551);
-            style_close(g_title_style_first);     /* the first time there is no style to go back to */
+            if (g_title_style_first) {
+                style_chosen();                   /* the first time there is no style to go back to */
+            } else {
+                style_close(0);
+            }
         }
     }
     return 1;

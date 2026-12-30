@@ -91,6 +91,9 @@ typedef struct EidosGpuOps {
     void (*set_3d_side)(EidosGpu *g, const unsigned char *side, int w, int h);
     int  (*read3d)(EidosGpu *g, unsigned char *out, int w, int h);
     int  (*read3d_1x)(EidosGpu *g, const struct G3dSnapshot *snap, unsigned char *out, int async);
+    /* A frame that is not the game's into `out`, over some calls, and the end of them (engine/g3d/picture.h). */
+    int  (*picture3d)(EidosGpu *g, const struct G3dSnapshot *snap, int w, int h, unsigned char *out);
+    void (*picture_end)(EidosGpu *g);
 
     /* The present waits for the display's vblank (on), at most one frame
      * queued, or shows at once (off: the game's pacer alone times it). */
@@ -201,6 +204,9 @@ static inline int eidos_gpu_read3d(EidosGpu *g, unsigned char *out, int w, int h
 static inline int eidos_gpu_read3d_1x(EidosGpu *g, const struct G3dSnapshot *snap,
                                       unsigned char *out, int async)
 { return g->ops->read3d_1x(g, snap, out, async); }
+static inline int eidos_gpu_picture3d(EidosGpu *g, const struct G3dSnapshot *snap, int w, int h, unsigned char *out)
+{ return g->ops->picture3d(g, snap, w, h, out); }
+static inline void eidos_gpu_picture_end(EidosGpu *g) { g->ops->picture_end(g); }
 static inline void eidos_gpu_set_vsync(EidosGpu *g, int on) { g->ops->set_vsync(g, on); }
 
 #endif

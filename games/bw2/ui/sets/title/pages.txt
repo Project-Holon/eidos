@@ -7,6 +7,7 @@ engine/ui/title/logo_edge.c
 engine/ui/title/saves.c
 engine/ui/title/style.c
 engine/ui/title/style_cards.c
+engine/ui/title/light_page.c
 engine/ui/title/version.c
 engine/ui/title/mods.c
 engine/ui/title/update.c

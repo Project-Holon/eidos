@@ -1069,6 +1069,8 @@ CHOOSE	CHOISIR	WÄHLEN	SCEGLI	ELEGIR
 Pokémon %s is not installed. Copy its .nds ROM to %s, then select SCAN.	Pokémon %s n'est pas installé. Copiez sa ROM .nds dans %s, puis choisissez RECHERCHER.	Pokémon %s ist nicht installiert. Kopiere die .nds-ROM nach %s und wähle dann SUCHEN.	Pokémon %s non è installato. Copia la sua ROM .nds in %s, poi scegli CERCA.	Pokémon %s no está instalado. Copia su ROM .nds en %s y elige BUSCAR.
 Pokémon %s is not installed. Select your Pokémon %s ROM (.nds).	Pokémon %s n'est pas installé. Sélectionnez votre ROM Pokémon %s (.nds).	Pokémon %s ist nicht installiert. Wähle deine Pokémon-%s-ROM (.nds).	Pokémon %s non è installato. Seleziona la tua ROM di Pokémon %s (.nds).	Pokémon %s no está instalado. Selecciona tu ROM de Pokémon %s (.nds).
 Left %u	Reste %u	Frei: %u	Restano %u	Quedan %u
+Choose the shadows	Choisissez les ombres	Wähle die Schatten	Scegli le ombre	Elige las sombras
+You can change this later in Settings, under Display.	Modifiable plus tard dans Réglages, sous Affichage.	Später in Einstellungen unter Anzeige änderbar.	Puoi cambiarlo più tardi in Impostazioni, sotto Schermo.	Puedes cambiarlo más tarde en Ajustes, en Pantalla.
 # [spoken] From here on: words only the speech says (engine/access/,
 # docs/accessibility.md): names of things on the map, conditions, places in a
 # list, help.  With speech off ui_tr does not know them, so a label that is

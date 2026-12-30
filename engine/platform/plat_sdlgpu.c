@@ -1438,6 +1438,10 @@ static void op_view_draw_fx(EidosGpu *g, unsigned tex, int x, int y, int w, int 
 static int op_view_read(EidosGpu *g, unsigned char *rgba) { (void)g; (void)rgba; return -1; }
 static void op_view_end(EidosGpu *g) { (void)g; }
 
+static int op_picture3d(EidosGpu *g, const struct G3dSnapshot *snap, int w, int h, unsigned char *out)
+{ return sg3d_picture3d(sg(g), snap, w, h, out); }
+static void op_picture_end(EidosGpu *g) { sg3d_picture_end(sg(g)); }
+
 static const EidosGpuOps g_sdlgpu_ops = {
     "SDL3 GPU",
     op_destroy,
@@ -1448,7 +1452,7 @@ static const EidosGpuOps g_sdlgpu_ops = {
     op_view_read, op_view_end,
     op_has3d, op_capture, op_show_capture, op_render3d, op_set_edges, op_set_3d, op_set_3d2d,
     op_set_3d_from2d, op_set_3d2d_shown, op_set_world_backdrop, op_set_3d_zero, op_set_3d_side,
-    op_read3d, op_read3d_1x,
+    op_read3d, op_read3d_1x, op_picture3d, op_picture_end,
     op_set_vsync,
     op_set_screen_fill,
 };

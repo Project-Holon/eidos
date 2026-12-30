@@ -993,6 +993,7 @@ set(BW_ENGINE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/g3d/raster.c     # the software rasteriser
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/g3d/light.c      # the lighting equation, for hw3d.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/g3d/hw3d.c       # the 3D hardware: FIFO, ports, registers, swap
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/g3d/picture.c    # a frame that is not the game's, drawn between two of them
 
     # engine/world/ -- the overworld map as a lit, textured mesh (battle backdrop).
     ${EIDOS_WORLD_SOURCES}                              # cmake/world_sources.cmake
@@ -1302,6 +1303,8 @@ if(EIDOS_SDL_FOUND)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/ds_map.c         # a DS screen's map from the game's data
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/popup.c         # a mod's pop-up (mod API 7)
         ${EIDOS_TITLE_UI_SOURCES}
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/title/style_sample.c   # what the style cards show in Black and White
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/title/style_plain.c    # ... and its pages, drawn by the screens' own code
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_mystery.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/mystery_pages.c
         ${EIDOS_BATTLE_UI_SOURCES}

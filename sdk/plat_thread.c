@@ -110,6 +110,13 @@ int bw_thread_beside(void)
     return 1;
 }
 
+void bw_thread_beside_raise(BwThread *t)
+{
+    if (t != NULL) {
+        SetThreadPriority(t->h, THREAD_PRIORITY_NORMAL);
+    }
+}
+
 static CRITICAL_SECTION g_shared;
 static INIT_ONCE g_shared_once = INIT_ONCE_STATIC_INIT;
 
@@ -147,6 +154,11 @@ void bw_thread_join(BwThread *t)
 unsigned long long bw_thread_self_id(void)
 {
     return (unsigned long long)GetCurrentThreadId() + 1ull;
+}
+
+void bw_beside_nap(unsigned ms)
+{
+    Sleep(ms);
 }
 
 unsigned bw_cpu_count(void)
@@ -442,6 +454,13 @@ BwThread *bw_thread_start_beside(void (*fn)(void *arg), void *arg)
     return t;
 }
 
+void bw_thread_beside_raise(BwThread *t)
+{
+    if (t != NULL && t->id < 0) {
+        bw_host_job_raise();
+    }
+}
+
 void bw_shared_lock(void)
 {
     bw_host_heap_lock();
@@ -499,6 +518,11 @@ void bw_thread_sleep_ns(unsigned long long ns)
     g_f[g_cur].wait = NULL;
     g_f[g_cur].until = bw_clock_ns() + (ns > 0 ? ns : 1);
     fiber_schedule();
+}
+
+void bw_beside_nap(unsigned ms)
+{
+    bw_host_sleep_ns((unsigned long long)ms * 1000000ull);      /* (the job thread's own: not a fiber's wait) */
 }
 
 unsigned bw_cpu_count(void)
@@ -768,6 +792,11 @@ int bw_thread_beside(void)
     return 1;
 }
 
+void bw_thread_beside_raise(BwThread *t)
+{
+    (void)t;                            /* (it was started as any other) */
+}
+
 static pthread_mutex_t g_shared;
 static pthread_once_t g_shared_once = PTHREAD_ONCE_INIT;
 
@@ -804,6 +833,15 @@ unsigned long long bw_thread_self_id(void)
 {
     /* pthread_t is an integer or a pointer on every POSIX host built */
     return (unsigned long long)(uintptr_t)pthread_self() | 1ull << 63;
+}
+
+void bw_beside_nap(unsigned ms)
+{
+    struct timespec ts;
+
+    ts.tv_sec = (time_t)(ms / 1000u);
+    ts.tv_nsec = (long)(ms % 1000u) * 1000000l;
+    nanosleep(&ts, NULL);
 }
 
 unsigned bw_cpu_count(void)

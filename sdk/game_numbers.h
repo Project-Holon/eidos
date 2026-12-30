@@ -54,6 +54,7 @@
 
 /* The Pokedex's archive and its records (sdk/dex_data.c) */
 #define GAME_DEX_ARCHIVE   "a/0/9/8"
+#define GAME_FIELD_EFFECTS "a/0/7/5"
 #define GAME_DEX_RECORDS   727u
 /* Its block in the save (arm9 zukan_save.c): the bytes of a row of form bits
  * and of the whole block */

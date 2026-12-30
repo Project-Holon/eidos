@@ -125,7 +125,7 @@ set(_bw2_engine
     ${_e}/g2d/compose.c ${_e}/g2d/affine.c ${_e}/g2d/par.c ${_e}/g2d/lzss.c
     ${_e}/g2d/resources.c ${_e}/g2d/rig.c ${_e}/g2d/sheet_pages.c
     ${_e}/g3d/mtx.c ${_e}/g3d/texture.c ${_e}/g3d/nsbmd.c ${_e}/g3d/gx.c
-    ${_e}/g3d/raster.c ${_e}/g3d/light.c ${_e}/g3d/hw3d.c
+    ${_e}/g3d/raster.c ${_e}/g3d/light.c ${_e}/g3d/hw3d.c ${_e}/g3d/picture.c
     ${_e}/frame/frame.c ${_e}/frame/prof.c)
 set(_bw2_audio
     ${_e}/audio/sdat.c ${_e}/audio/sbnk.c ${_e}/audio/swav.c ${_e}/audio/sseq.c

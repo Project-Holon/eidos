@@ -47,6 +47,7 @@
 #define GAME_REGIONAL      709u
 
 #define GAME_DEX_ARCHIVE   "a/0/9/7"
+#define GAME_FIELD_EFFECTS "a/0/7/4"
 #define GAME_DEX_RECORDS   733u
 /* Its block in the save (arm9 zukan_save.c): the bytes of a row of form bits
  * and of the whole block, whose second bit is the habitat list's; a new block

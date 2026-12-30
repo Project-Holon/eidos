@@ -21,6 +21,7 @@
 #include "core/core.h"
 #include "title/way.h"
 #include "title/style_cards.h"
+#include "title/light_page.h"
 #include "../../own_text.h"
 #include "signs.h"
 
@@ -365,6 +366,22 @@ static const UiStyleSample k_sample = {
 const UiStyleSample *eidos_ui_game_style_sample(void)
 {
     return &k_sample;
+}
+
+/* The page after it, the shadow style (engine/ui/title/light_page.h): the beach of Undella Town. */
+static const UiLightSample k_light = {
+    .zone = 412, .px = 11848.0f, .pz = 4968.0f, .other_x = 11896.0f, .other_z = 4968.0f,
+    .fight_zone = 397, .fight_x = 12600.0f, .fight_z = 10488.0f, .fight_facing = 90,
+    .facing = 0, .other_dir = 2,
+    .season = 0, .girl = 0,
+    .from = 7.0f, .to = 18.0f, .tall = 0.40f,
+    .own = 498, .foe = 504, .lamp = 607,                /* Tepig, Patrat; Litwick */
+    .run = world_light_run, .drop = world_light_free,
+};
+
+const UiLightSample *eidos_ui_game_light_sample(void)
+{
+    return &k_light;
 }
 
 const UiStyleSign *eidos_ui_game_style_signs(int *n)
