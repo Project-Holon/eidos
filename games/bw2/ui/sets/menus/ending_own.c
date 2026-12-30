@@ -20,7 +20,8 @@
  * in the window's middle, a canvas pixel a pixel: the upper screen, the eight
  * rows of text behind the DS's hinge, the lower screen.  Before it (the logo)
  * and after it (the two pages of the copyright) there is one picture on the
- * upper screen, which stands in the window's middle.
+ * upper screen, which stands in the window's middle.  So does the last picture
+ * of the roll, with the last names running up over it at their own places.
  */
 
 #include "menus/menus.h"
@@ -30,6 +31,7 @@ extern u16 bw_io_read16(u32 addr) MN_WEAK;
 extern int g2d_hw_main_graphics_dsmem(const u8 *rgba3d, u8 *out) MN_WEAK;
 extern int g2d_hw_sub_graphics_dsmem(u8 *out) MN_WEAK;
 extern int g2d_hw_main_bgs_dsmem(int sx, int sy, u8 *out) MN_WEAK;
+extern void g2d_hw_hide_main_bgs(u32 mask) MN_WEAK;
 
 /* KeySystemWork (ov332/key_system.h), KeySystemMessageWindow (key_system_util.c) */
 #define KEY_PARAM      0x0Cu
@@ -41,6 +43,11 @@ extern int g2d_hw_main_bgs_dsmem(int sx, int sy, u8 *out) MN_WEAK;
 
 /* StaffRoll (ov266/staff_roll.c) */
 #define ROLL_STATE     0x250u   /* 1 a wipe, 3 the logo, 4 the roll, 5 the copyright */
+#define ROLL_PICTURE   0x25Cu   /* StaffRollPicture: its state first, 0 when there is none */
+#define ROLL_PIC_LAST  0x26Cu   /* StaffRollPicture.isLast */
+
+#define ROLL_BG_TEXT   0x02u    /* main engine: BG1 */
+#define ROLL_BG_PIC    0x11u    /* BG0 and the sprites */
 
 #define ROLL_TOP 200            /* rows of the upper screen's text, 192 of them shown */
 
@@ -110,6 +117,40 @@ static void roll_rows(EidosUiCtx *c, const u8 *px, int from, int n, int x, int y
     }
 }
 
+/* Rows of the text alone: what differs from its ground, the colour of the screen's last corner (no text comes there). */
+static void roll_text(EidosUiCtx *c, const u8 *px, int from, int n, int x, int y, u32 mb)
+{
+    const u8 *ground = px + (size_t)(192 * 256 - 1) * 4;
+    int dx, dy;
+
+    for (dy = 0; dy < n; dy++) {
+        const u8 *p = px + (size_t)(from + dy) * 256 * 4;
+
+        for (dx = 0; dx < 256 && y + dy >= 0 && y + dy < c->canvas->h; dx++, p += 4) {
+            if (memcmp(p, ground, 3) != 0) {
+                ui_fill(c, x + dx, y + dy, 1, 1, ending_lit(p, mb), 255);
+            }
+        }
+    }
+}
+
+/* The roll's last picture in the window's middle, the names over it where the column has them (`y`: its top). */
+static void roll_last(EidosUiCtx *c, u8 *buf, int x, int y, u32 up)
+{
+    g2d_hw_hide_main_bgs(ROLL_BG_TEXT);
+    if (g2d_hw_main_graphics_dsmem(NULL, buf) == 0) {
+        roll_rows(c, buf, 0, 192, x, (c->canvas->h - 192) / 2, up);
+    }
+    g2d_hw_hide_main_bgs(ROLL_BG_PIC);
+    if (g2d_hw_main_graphics_dsmem(NULL, buf) == 0) {
+        roll_text(c, buf, 0, 192, x, y, up);
+    }
+    if (g2d_hw_main_bgs_dsmem(0, ROLL_TOP - 192, buf) == 0) {
+        roll_text(c, buf, 192 - (ROLL_TOP - 192), ROLL_TOP - 192, x, y + 192, up);
+    }
+    g2d_hw_hide_main_bgs(0);
+}
+
 static void roll_run(EidosUiCtx *c, EidosUiView *view)
 {
     static u8 *buf;
@@ -139,6 +180,10 @@ static void roll_run(EidosUiCtx *c, EidosUiView *view)
     if (!column) {
         ui_fill(c, 0, 0, cw, ch, ending_lit(buf, up), 255);
         roll_rows(c, buf, 0, 192, x, (ch - 192) / 2, up);
+        return;
+    }
+    if (w[ROLL_PICTURE] != 0u && rd32(w, ROLL_PIC_LAST) == 1u && g2d_hw_hide_main_bgs != NULL) {
+        roll_last(c, buf, x, y, up);
         return;
     }
     roll_rows(c, buf, 0, 192, x, y, up);
