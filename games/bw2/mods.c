@@ -4,9 +4,9 @@
  *
  * This is the loader's part that needs no address of the game.  What runs on
  * the game's own functions is not in this program yet: a mod's rules, its
- * tables, its code and its hooks.  A mod that has them is loaded for its
- * files and its settings, and the log says which parts of it do not run
- * (sdk/mod_check.c, docs/bw2.md).  sdk/mod_loader.c, with those parts, takes this file's place.
+ * tables, its code and its hooks.  A mod that has them is not loaded
+ * (sdk/mod_check.c, docs/bw2.md).  sdk/mod_loader.c, with those parts, takes
+ * this file's place.
  */
 
 #include "bw_limits.h"
@@ -25,6 +25,8 @@
 
 #include <stddef.h>
 #include <stdio.h>
+
+extern void bw_set_mod_root(const char *path);    /* sdk/vfs.c */
 
 /* sdk/mod_manifest.c, which takes and gives the record as a void pointer */
 extern void *bw_mod_manifest_new(const char *dir_name);
@@ -109,12 +111,23 @@ void bw_mod_slot_set_switch(const char *owner, unsigned int region, unsigned int
 void bw_mod_slot_forget_switches(const char *owner) { (void)owner; }
 
 /* mods.h */
+static const char *g_only;
+
+void bw2_mods_only(const char *path)
+{
+    g_only = path;
+}
+
 void bw2_mods_start(void)
 {
     u32 i, count;
 
     bw_mod_loader_stop_all();
-    bw_mod_menu_start();
+    if (g_only != NULL) {
+        bw_set_mod_root(g_only);
+    } else {
+        bw_mod_menu_start();
+    }
     (void)bw_limits_apply();
     bw2_items_reset();
     (void)bw_mod_loader_load_all();

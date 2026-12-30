@@ -50,7 +50,9 @@
 #include "port.h"
 #include "save.h"
 #include "save_move.h"
+#include "mod_check.h"
 #include "mods.h"
+#include "vfs.h"
 #include "save_slots.h"
 #include "save_tidy.h"
 
@@ -572,6 +574,7 @@ static int usage(void)
 {
     fprintf(stderr, "usage: eidos_bw2 [the options of a player's start, then those of a test]\n%s"
                     "  --profile-dir DIR  the folder of this game's saves and settings\n"
+                    "  --mod DIR          this mod and no other, for this run\n"
                     "  --save-dir DIR     a test: the saves and the settings, both in DIR\n"
                     "                 [--frames N] [--watchdog S]\n"
                     "                 [--press BUTTONS@FRAME[:HOLD]] [--input FILE] [--shot N[,N...]]\n"
@@ -654,6 +657,7 @@ int main(int argc, char **argv)
         return status;
     }
     setvbuf(stderr, NULL, _IONBF, 0);
+    bw_mod_set_parts_check(bw_mod_check_parts);     /* (a mod is loaded when all of it works) */
     argv = bw_os_utf8_argv(&argc, argv);    /* (paths in UTF-8 on Windows too) */
     memset(&setup, 0, sizeof setup);
     g_run.limit = 600;
@@ -672,6 +676,10 @@ int main(int argc, char **argv)
         i++;
         if (strcmp(a, "--profile-dir") == 0) {
             profile = v;
+            continue;
+        }
+        if (strcmp(a, "--mod") == 0) {
+            bw2_mods_only(v);
             continue;
         }
         player = 0;

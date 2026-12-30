@@ -124,6 +124,12 @@ int         bw_mod_own_path(char *out, size_t size, const char *root, const char
  * and ids of the game, so they are the game's files by the rule above. */
 int         bw_mod_table_path(char *out, size_t size, const char *root, const char *name);
 
+/* A game that loads a mod only when all of it works sets the look that says
+ * so (sdk/mod_check.h, bw_mod_check_parts): not 0, with a sentence in `reason`,
+ * for a mod that is not to be added to the list.  Black 2 and White 2 do. */
+typedef u32 BwModPartsFn(const char *root, char *reason, size_t size);
+void        bw_mod_set_parts_check(BwModPartsFn *fn);
+
 /*
  * The player's own order: this list, in this order.
  *

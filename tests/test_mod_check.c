@@ -162,6 +162,10 @@ static void test_left_out(void)
     CHECK(line_of(WHITE2, BW_MOD_CHECK_COUNTERPART, "a/0/4/9") != NULL);
     CHECK(line_of(BLACK2, BW_MOD_CHECK_COUNTERPART, "eidos/tables/shops.txt") != NULL);
     CHECK_EQ_INT(BLACK2->parts, BW_MOD_PART_FILES | BW_MOD_PART_TABLES);
+    CHECK(!BLACK2->loads && !WHITE2->loads && BLACK->loads);
+    CHECK_EQ_INT(BLACK2->why, BW_MOD_CHECK_IN_PART);
+    CHECK(strcmp(BLACK2->reason, "Not all of it works in Black 2: tables, game files.") == 0);
+    CHECK_EQ_INT(BLACK2->compared, 1);
     /* has files for them and does not name them */
     text(T "/m5/eidos_mod.txt", "name = Five\n");
     text(T "/m5/games/bw2/a/0/0/2/64.msg", "7 = Ball\n");
@@ -169,7 +173,8 @@ static void test_left_out(void)
     CHECK_EQ_INT(g_bad, 1);
     CHECK(!BLACK2->loads && line_of(BLACK2, BW_MOD_CHECK_GAMES_LINE, BW_MOD_GAMES_BW2) != NULL);
     CHECK_EQ_INT(bw_mod_check_problems(BLACK), 0);
-    /* some of it left at the root; the Pokedex is at another path there */
+    /* a part of its own for them: what is left at the root is Black's alone and
+     * takes nothing from it; the Pokedex is at another path there */
     text(T "/m7/eidos_mod.txt", "name = Seven\n" ALL_FOUR);
     text(T "/m7/a/0/1/6/25.bin", "x");
     text(T "/m7/a/0/9/8/0.bin", "x");
@@ -177,7 +182,9 @@ static void test_left_out(void)
     look(T "/m7", k_data);
     l = line_of(BLACK2, BW_MOD_CHECK_COUNTERPART, NULL);
     CHECK(l != NULL && strcmp(l->path, "a/0/1/6") == 0 && l->count == 1u);
-    CHECK_EQ_INT(bw_mod_check_problems(BLACK2), 1);
+    CHECK_EQ_INT(bw_mod_check_problems(BLACK2), 0);
+    CHECK(BLACK2->loads && WHITE2->loads && BLACK2->parts == 0u);
+    CHECK_EQ_INT(g_bad, 0);
     /* the egg moves are a/1/2/3 in Black and a/1/2/4 in Black 2: a copy under
      * Black's number is no counterpart */
     text(T "/m16/eidos_mod.txt", "name = Sixteen\n" ALL_FOUR);
@@ -188,7 +195,7 @@ static void test_left_out(void)
     CHECK(l != NULL && strstr(l->text, "games/bw2/a/1/2/4") != NULL);
     text(T "/m16/games/bw2/a/1/2/4/10.bin", "x");
     look(T "/m16", k_no_data);
-    CHECK_EQ_INT(bw_mod_check_problems(BLACK2), 0);
+    CHECK(line_of(BLACK2, BW_MOD_CHECK_COUNTERPART, NULL) == NULL);
 }
 
 static void test_archives(void)
@@ -205,6 +212,7 @@ static void test_archives(void)
     l = line_of(BLACK2, BW_MOD_CHECK_GAP, "a/0/4/9");
     CHECK(l != NULL && l->number == 300 && l->count == 1u);
     CHECK_EQ_INT(bw_mod_check_problems(BLACK2), 2);
+    CHECK(!BLACK2->loads && BLACK2->parts == BW_MOD_PART_FILES);
     /* without the game's data nothing is compared, and it says so */
     look(T "/m8", k_no_data);
     CHECK_EQ_INT(g_bad, 0);
@@ -220,6 +228,7 @@ static void test_archives(void)
     l = line_of(BLACK, BW_MOD_CHECK_UNREADABLE, "a/0/2/4");
     CHECK(l != NULL && l->number == 7);
     CHECK(line_of(BLACK, BW_MOD_CHECK_UNREADABLE, "a/0/9/8") != NULL);
+    CHECK(BLACK->loads && BLACK->parts == 0u);      /* (as ever: the rest of it is loaded) */
 }
 
 static void test_numbers(void)
@@ -275,6 +284,7 @@ static void test_parts(void)
     CHECK(line_of(BLACK, BW_MOD_CHECK_MISSING_FILE, "rules/gone.rule") != NULL);
     CHECK_EQ_INT(bw_mod_check_problems(BLACK), 1);
     CHECK_EQ_INT(BLACK->parts, 0);
+    CHECK(BLACK->loads && !BLACK2->loads);
     /* (these change as the parts come to run: sdk/mod_check.c, docs/bw2.md) */
     CHECK_EQ_INT(BLACK2->parts, BW_MOD_PART_RULES | BW_MOD_PART_CODE | BW_MOD_PART_TABLES);
     CHECK(line_of(BLACK2, BW_MOD_CHECK_NOT_SUPPORTED, "rules/x.rule") != NULL);

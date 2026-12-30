@@ -4,7 +4,7 @@
  * (sdk/mod_check.c).
  *
  * One look at a mod's folder for one game gives one list.  The log at the
- * start, the mark of a mod that runs in part (sdk/mod_menu.h) and the
+ * start, the mods the list shows and the port does not load (sdk/mod_menu.h) and the
  * command `--check-mod` all read that list, so they cannot say different
  * things.  The command is described in docs/mod-interface.md.
  */
@@ -44,10 +44,12 @@ typedef enum BwModCheckCode {
     /* only to know */
     BW_MOD_CHECK_LEFT_OUT,
     BW_MOD_CHECK_UNKNOWN_TABLE,
+    /* why Black 2 or White 2 does not load it: not all of it works there */
+    BW_MOD_CHECK_IN_PART,
     BW_MOD_CHECK_CODES
 } BwModCheckCode;
 
-/* The parts of a mod, for "runs in part". */
+/* The parts of a mod. */
 #define BW_MOD_PART_RULES  1u
 #define BW_MOD_PART_TABLES 2u
 #define BW_MOD_PART_CODE   4u
@@ -76,7 +78,7 @@ typedef struct BwModCheck {
     int  compared;          /* the game's own files were there to compare with */
     BwModCheckCode why;     /* when it does not load */
     char reason[256];
-    u32  parts;             /* BW_MOD_PART_*: what does not run in this game */
+    u32  parts;             /* BW_MOD_PART_*: what does not work in Black 2 or White 2 (0 in Black and White) */
     BwModCheckLine *lines;
     u32  line_count, line_cap;
     BwModCheckRead *reads;
@@ -104,9 +106,10 @@ void bw_mod_check_say(const char *root, const char *label);
  * not take, with the reason. */
 void bw_mod_check_say_not_loaded(const char *root, const char *label);
 
-/* The BW_MOD_PART_* bits of the mod in `root` that do not run in the loaded
- * game. */
-u32  bw_mod_check_parts(const char *root);
+/* The BW_MOD_PART_* bits of the mod in `root` that do not work in the loaded
+ * game, with a sentence for the log in `reason` (`size` 0: none).  Not 0: the
+ * mod is not loaded.  Always 0 in Black and White. */
+u32  bw_mod_check_parts(const char *root, char *reason, size_t size);
 
 /* The table files eidos reads (eidos/tables): the i-th's name, NULL past the
  * last, and whether Black 2 and White 2 read it. */

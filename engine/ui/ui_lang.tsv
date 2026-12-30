@@ -478,7 +478,7 @@ This mod is for Pokemon White 2.	Ce mod est pour Pokémon Version Blanche 2.	Die
 For Pokemon Black 2 and White 2.	Pour Pokémon Versions Noire 2 et Blanche 2.	Für Pokémon Schwarze und Weiße Edition 2.	Per Pokémon Versione Nera 2 e Bianca 2.	Para Pokémon Edición Negra 2 y Blanca 2.
 This mod is for another game.	Ce mod est pour un autre jeu.	Diese Mod ist für ein anderes Spiel.	Questa mod è per un altro gioco.	Este mod es para otro juego.
 Not loaded in this game.	Non chargé dans cette partie.	In diesem Spiel nicht geladen.	Non caricata in questa partita.	No cargado en esta partida.
-Not used in this game:	Non utilisé dans ce jeu :	In diesem Spiel nicht aktiv:	Non usati in questo gioco:	Sin usar en este juego:
+Does not work in this game:	Ne marche pas dans ce jeu :	Geht in diesem Spiel nicht:	Non funziona in questo gioco:	No funciona en este juego:
 rules	règles	Regeln	regole	reglas
 tables	tables	Tabellen	tabelle	tablas
 code	code	Code	codice	código
@@ -558,7 +558,6 @@ Solo	Solo	Solo	Singolo	Individual
 Mods	Mods	Mods	Mod	Mods
 %s (missing)	%s (absent)	%s (fehlt)	%s (mancante)	%s (falta)
 %s (eidos %s or later)	%s (eidos %s ou plus récent)	%s (eidos %s oder neuer)	%s (eidos %s o successivo)	%s (eidos %s o posterior)
-%s (in part)	%s (en partie)	%s (teilweise)	%s (in parte)	%s (en parte)
 %s (White only)	%s (Blanche seulement)	%s (nur Weiß)	%s (solo Bianca)	%s (solo Blanca)
 %s (Black only)	%s (Noire seulement)	%s (nur Schwarz)	%s (solo Nera)	%s (solo Negra)
 %s (Black 2 only)	%s (Noire 2 seulement)	%s (nur Schwarz 2)	%s (solo Nera 2)	%s (solo Negra 2)

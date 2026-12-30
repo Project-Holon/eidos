@@ -281,7 +281,7 @@ typedef struct BwModMenuMod {
     char needs_eidos[16];               /* its `eidos` line when that asks
                                          * for a newer eidos than this one,
                                          * else "": the port does not load it */
-    u32  parts_off;                     /* what of it does not run in this
+    u32  parts_off;                     /* what of it does not work in this
                                          * game (BW_MOD_PART_*, sdk/mod_check.h) */
     int  has_code;                      /* the mod ships code            */
     u32  option_count;
@@ -297,10 +297,11 @@ typedef struct BwModMenuMod {
 } BwModMenuMod;
 
 /* A mod the port does not load whatever its switch says: made for the
- * other game, or for a newer eidos. */
+ * other game, or for a newer eidos, or with a part that does not work in
+ * this game. */
 static int unavailable(const BwModMenuMod *m)
 {
-    return m->needs_game != 0 || m->needs_eidos[0] != '\0';
+    return m->needs_game != 0 || m->needs_eidos[0] != '\0' || m->parts_off != 0u;
 }
 
 /* One row of the port's own record: a mod's root, its switch and the
@@ -2083,13 +2084,17 @@ static void model_build(void)
         if (g_mods[i].present) {
             (void)bw_mod_needs_eidos_at(g_mods[i].root, g_mods[i].needs_eidos, sizeof g_mods[i].needs_eidos);
         }
+        /* (not all of it works here: the same) */
+        g_mods[i].parts_off = 0u;
+        if (g_mods[i].present && !unavailable(&g_mods[i])) {
+            g_mods[i].parts_off = bw_mod_check_parts(g_mods[i].root, NULL, 0);
+        }
     }
     model_sort();
     for (i = 0; i < g_count; i++) {
         g_mods[i].base_pos = i;
         if (!unavailable(&g_mods[i])) {
             read_settings(&g_mods[i]);      /* (a mod for the other game offers no options and no modes) */
-            g_mods[i].parts_off = g_mods[i].present ? bw_mod_check_parts(g_mods[i].root) : 0u;
         }
     }
     g_player_order_base = g_player_order;

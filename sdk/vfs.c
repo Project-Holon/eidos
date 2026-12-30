@@ -495,6 +495,13 @@ void bw_clear_mods(void)
     layer_cache_drop();
 }
 
+static BwModPartsFn *g_mod_parts;
+
+void bw_mod_set_parts_check(BwModPartsFn *fn)
+{
+    g_mod_parts = fn;
+}
+
 /* Append one root of length n (not terminated).  0, or -1. */
 static int add_root_n(const char *path, size_t n)
 {
@@ -571,6 +578,17 @@ static int add_root_n(const char *path, size_t n)
                 EIDOS_RELEASE_VERSION);
         free_mod(&m);
         return -1;
+    }
+    if (g_mod_parts != NULL) {
+        /* A mod with a part that does not work in this game is not loaded
+         * at all (sdk/mod_check.c).  One line says so. */
+        char reason[256];
+
+        if (g_mod_parts(m.root, reason, sizeof reason) != 0u) {
+            fprintf(stderr, "eidos: mod %s: %s Not loaded (--check-mod says what it is).\n", m.name, reason);
+            free_mod(&m);
+            return -1;
+        }
     }
 
     if (g_mod_count == g_mod_cap) {

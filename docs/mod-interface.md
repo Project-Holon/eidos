@@ -291,13 +291,14 @@ The codes stay the same from release to release:
 
 | Code | Meaning |
 |---|---|
+| `in-part` | not loaded: Black 2 and White 2 take a mod only when all of it works there, and the problems say what does not |
 | `other-game` | not loaded: the manifest names other games |
 | `unknown-game` | not loaded: the manifest names no game eidos knows |
 | `needs-eidos` | not loaded: it asks for a newer eidos |
 | `wrong-api` | the mod's code or `api` line is for an interface this eidos does not have |
 | `unreadable` | a file or folder that cannot be read as what it should be, two files for one member, or the whole mod |
 | `games-line` | files in `games/bw2` and a manifest that does not name Black 2 or White 2 |
-| `missing-counterpart` | a file for Black and White, and none for Black 2 and White 2 |
+| `missing-counterpart` | a file for Black and White, and none for Black 2 and White 2: a problem when the mod has no `games/bw2`, else a note |
 | `no-archive` | the game has no archive of this path (a note for a whole file, which a mod's code may read) |
 | `gap` | a member or text bank past the end of the archive that leaves empty ones before it, where the game does not ask for it by a species, item or move number |
 | `number-taken` | a species, item or move number the game uses itself |
@@ -307,8 +308,9 @@ The codes stay the same from release to release:
 | `unknown-table` | a note: a file in `eidos/tables` eidos does not read |
 
 The same look (`sdk/mod_check.c`) gives the log its lines at the start: why a
-mod that is on is not loaded, and one line for each kind of thing left out. A
-player sees it in the Mods tab: a mod that runs in part says so there.
+mod that is on is not loaded, and one line for each kind of thing that is
+wrong. A player sees a mod that is not loaded in the Mods tab, where the help
+text says why it cannot be switched on.
 
 ## 4. Events and state
 

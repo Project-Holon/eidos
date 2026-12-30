@@ -8,6 +8,9 @@
 /* The player's list and the mods on it, before the game runs: at the start and after every reset. */
 void bw2_mods_start(void);
 
+/* This mod folder and no other (--mod): the player's list is neither read nor changed. */
+void bw2_mods_only(const char *path);
+
 /* Once a frame: the archive members a mod changed while the game runs. */
 void bw2_mods_frame(void);
 

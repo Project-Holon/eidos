@@ -233,7 +233,7 @@ static const char *mod_games_help(int games)
          : games == BW_MOD_GAME_WHITE2 ? HELP_MOD_FOR_WHITE2 : games == BW_MOD_GAME_BW2 ? HELP_MOD_FOR_BW2 : HELP_MOD_FOR_NONE;
 }
 
-/* The parts of a mod that do not run in this game, by name. */
+/* The parts of a mod that do not work in this game, by name. */
 static void mod_parts_text(unsigned int parts, char *out, size_t n)
 {
     static const struct { unsigned int bit; const char *name; } k_parts[] = {
@@ -391,6 +391,13 @@ void eidos_sui_row_text(int row, char *label, int nl, char *value, int nv)
             put(label, nl, buf);
             put(value, nv, ui_tr(STR_UNAVAILABLE));
             break;
+        } else if (bw_mod_menu_parts_off_at((u32)r->arg) != 0u) {
+            /* Not all of it works in this game: the port does not load it,
+             * and its switch does nothing (what does not work: the help
+             * line). */
+            put(label, nl, bw_mod_menu_name_at((u32)r->arg));
+            put(value, nv, ui_tr(STR_UNAVAILABLE));
+            break;
         } else if (bw_mod_menu_unavailable_at((u32)r->arg)) {
             /* A mod made for the other game: the port does not load it.
              * The row says which game it needs, and its switch does
@@ -400,11 +407,6 @@ void eidos_sui_row_text(int row, char *label, int nl, char *value, int nv)
             put(label, nl, buf);
             put(value, nv, ui_tr(STR_UNAVAILABLE));
             break;
-        } else if (bw_mod_menu_parts_off_at((u32)r->arg) != 0u) {
-            /* Loaded, and some of it does not run in this game: said on the
-             * row, whatever its switch says (which parts: the help line). */
-            snprintf(buf, sizeof buf, ui_trf("%s (in part)"), bw_mod_menu_name_at((u32)r->arg));
-            put(label, nl, buf);
         } else {
             put(label, nl, bw_mod_menu_name_at((u32)r->arg));
         }
@@ -851,19 +853,20 @@ void eidos_sui_help_line(int i, char *out, int n)
                 l[1] = HELP_MOD_UPDATE_EIDOS;
                 break;
             }
-            if (bw_mod_menu_unavailable_at((u32)r->arg)) {
-                /* (made for the other game: why it has no switch) */
-                l[0] = mod_games_help(bw_mod_menu_needs_game_at((u32)r->arg));
-                l[1] = HELP_MOD_NOT_LOADED;
-                break;
-            }
             if (bw_mod_menu_parts_off_at((u32)r->arg) != 0u) {
                 static char parts[96];
 
+                /* (not all of it works here: why it has no switch) */
                 mod_parts_text(bw_mod_menu_parts_off_at((u32)r->arg), parts, sizeof parts);
                 l[0] = HELP_MOD_PARTS_OFF;
                 l[1] = parts;
                 data |= 2;              /* (translated word by word above) */
+                break;
+            }
+            if (bw_mod_menu_unavailable_at((u32)r->arg)) {
+                /* (made for the other game: why it has no switch) */
+                l[0] = mod_games_help(bw_mod_menu_needs_game_at((u32)r->arg));
+                l[1] = HELP_MOD_NOT_LOADED;
                 break;
             }
             l[0] = HELP_MOD_SWITCH1;

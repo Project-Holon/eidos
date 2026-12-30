@@ -7,9 +7,13 @@
  * White too, docs/mods.md).  Here the folders are walked instead of asked
  * for one file, so what no file of the game asks for is found too.
  *
- * Nothing here changes what is loaded.  A problem is something the mod's
- * maker did not mean: a file nobody reads, a number the game has already.  A
- * note is what belongs so, such as Black's files in Black 2.
+ * A problem is something the mod's maker did not mean: a file nobody reads, a
+ * number the game has already.  A note is what belongs so, such as Black's
+ * files in Black 2.
+ *
+ * Black 2 and White 2 load a mod only when all of it works there: one with a
+ * part that does not (`parts`) is not loaded at all.  Black and White load it
+ * without that part, as they always have.
  */
 
 #include "mod_check.h"
@@ -36,7 +40,7 @@ extern int   bw_mod_manifest_parse_dir(void *manifest, const char *root, const c
 static const char *const k_codes[BW_MOD_CHECK_CODES] = {
     "other-game", "unknown-game", "needs-eidos", "wrong-api", "unreadable",
     "games-line", "missing-counterpart", "no-archive", "gap", "number-taken", "not-supported", "missing-file",
-    "left-out", "unknown-table",
+    "left-out", "unknown-table", "in-part",
 };
 
 static const struct { int bit; const char *name, *key; } k_games[4] = {
@@ -187,7 +191,9 @@ static BwModCheckLine *add_line(BwModCheck *c, BwModCheckCode code, int note, u3
     l->number = number;
     l->count = count;
     snprintf(l->path, sizeof l->path, "%s", path);
-    if (!note && (code == BW_MOD_CHECK_COUNTERPART || code == BW_MOD_CHECK_NOT_SUPPORTED)) {
+    if (!note && (c->game & BW_MOD_GAME_BW2) != 0
+        && (code == BW_MOD_CHECK_COUNTERPART || code == BW_MOD_CHECK_NOT_SUPPORTED || code == BW_MOD_CHECK_MISSING_FILE
+            || code == BW_MOD_CHECK_WRONG_API || code == BW_MOD_CHECK_UNREADABLE || code == BW_MOD_CHECK_NO_ARCHIVE)) {
         c->parts |= part;
     }
     return l;
@@ -662,7 +668,7 @@ static void check_entry(BwModCheck *c, const Entry *e, const char *prefix, int b
         return;
     }
     if (e->too_high != 0u) {
-        SAY(add_line(c, BW_MOD_CHECK_UNREADABLE, 0, 0, shown, -1, e->too_high),
+        SAY(add_line(c, BW_MOD_CHECK_UNREADABLE, 0, BW_MOD_PART_FILES, shown, -1, e->too_high),
             "A member number is above %u, the most an archive can hold. The archive does not open.",
             (unsigned)BW_NARC_MAX_MEMBERS - 1u);
     }
@@ -673,7 +679,7 @@ static void check_entry(BwModCheck *c, const Entry *e, const char *prefix, int b
         }
     }
     if (twice != 0u) {
-        SAY(add_line(c, BW_MOD_CHECK_UNREADABLE, 0, 0, shown, (long)which, twice),
+        SAY(add_line(c, BW_MOD_CHECK_UNREADABLE, 0, BW_MOD_PART_FILES, shown, (long)which, twice),
             "Two files are member %u. The archive does not open.", (unsigned)which);
     }
     if (data == NULL || joined(path, sizeof path, data, e->path) != 0) {
@@ -683,7 +689,8 @@ static void check_entry(BwModCheck *c, const Entry *e, const char *prefix, int b
     if (bw_plat_path_kind(path) != BW_PATH_FILE) {
         const int note = e->whole;      /* (a mod's code may open a file of its own) */
 
-        SAY(add_line(c, BW_MOD_CHECK_NO_ARCHIVE, note, 0, shown, -1, e->files), "%s has no file %s%s.", game, e->path,
+        SAY(add_line(c, BW_MOD_CHECK_NO_ARCHIVE, note, BW_MOD_PART_FILES, shown, -1, e->files), "%s has no file %s%s.", game,
+            e->path,
             note ? ", only the mod's own code can read it" : ", nothing reads this");
         return;
     }
@@ -693,7 +700,7 @@ static void check_entry(BwModCheck *c, const Entry *e, const char *prefix, int b
         return;                         /* (check_whole; sdk/vfs_sdat.c reads its own list) */
     }
     if (have < 0) {
-        SAY(add_line(c, BW_MOD_CHECK_UNREADABLE, 0, 0, shown, -1, e->files),
+        SAY(add_line(c, BW_MOD_CHECK_UNREADABLE, 0, BW_MOD_PART_FILES, shown, -1, e->files),
             "%s's %s is one file without members, so a folder of members cannot go over it.", game, e->path);
         return;
     }
@@ -712,8 +719,8 @@ static void check_whole(BwModCheck *c, const Entry *e, const char *root, const c
         return;
     }
     if (archive_count(path) >= 0 && archive_count(own) < 0) {
-        SAY(add_line(c, BW_MOD_CHECK_UNREADABLE, 0, 0, shown, -1, 1), "This is no archive, and %s's %s is one.",
-            bw_mod_check_game(c->game), e->path);
+        SAY(add_line(c, BW_MOD_CHECK_UNREADABLE, 0, BW_MOD_PART_FILES, shown, -1, 1),
+            "This is no archive, and %s's %s is one.", bw_mod_check_game(c->game), e->path);
     }
 }
 
@@ -858,9 +865,10 @@ static void check_tables(BwModCheck *c, const char *root, const char *prefix, in
     free_names(&names);
 }
 
-/* The tables at the root that Black 2 and White 2 do not take from there.
- * How many have one of their own in games/bw2. */
-static u32 check_root_tables(BwModCheck *c, const char *root)
+/* The tables at the root that Black 2 and White 2 do not take from there: a
+ * note (*note 1) for a mod with a part of its own for them.  How many have one
+ * of their own in games/bw2. */
+static u32 check_root_tables(BwModCheck *c, const char *root, int note)
 {
     char dir[1400], file[1600];
     Names names;
@@ -883,7 +891,7 @@ static u32 check_root_tables(BwModCheck *c, const char *root)
             continue;
         }
         if (joined(shown, sizeof shown, TABLES_DIR, names.at[i]) == 0) {
-            SAY(add_line(c, BW_MOD_CHECK_COUNTERPART, 0, BW_MOD_PART_TABLES, shown, -1, 1),
+            SAY(add_line(c, BW_MOD_CHECK_COUNTERPART, note, BW_MOD_PART_TABLES, shown, -1, 1),
                 "This table is for Black and White. %s reads " BW_MOD_GAMES_BW2 "/%s, which the mod does not have.",
                 bw_mod_check_game(c->game), shown);
         }
@@ -913,7 +921,6 @@ static void check_named(BwModCheck *c, const char *root, const char *file, int b
         there = bw_plat_path_kind(path) == BW_PATH_FILE;
     }
     if (!there) {
-        c->parts |= bw2 ? part : 0u;
         SAY(add_line(c, BW_MOD_CHECK_MISSING_FILE, 0, part, shown, -1, 1), "The manifest names this %s, and it is not there.",
             what);
     } else if (bw2 && part != 0u) {
@@ -969,6 +976,7 @@ static void check_manifest(BwModCheck *c, const char *root, const BwModManifest 
 static void refuse(BwModCheck *c, BwModCheckCode why, const char *text)
 {
     c->loads = 0;
+    c->compared = c->compared && why == BW_MOD_CHECK_IN_PART;       /* (the others are said before a look at the files) */
     c->why = why;
     snprintf(c->reason, sizeof c->reason, "%s", text);
 }
@@ -983,6 +991,24 @@ static void games_of(int games, char *out, size_t size)
         if ((games & k_games[i].bit) != 0 && at < size) {
             at += (size_t)snprintf(out + at, size - at, "%s%s",
                                    at == 0u ? "" : (games & ~(k_games[i].bit * 2 - 1)) == 0 ? " and " : ", ", k_games[i].name);
+        }
+    }
+}
+
+/* The parts by name: "rules, tables". */
+static void parts_of(u32 parts, char *out, size_t size)
+{
+    static const struct { u32 bit; const char *name; } k_parts[] = {
+        { BW_MOD_PART_RULES, "rules" }, { BW_MOD_PART_TABLES, "tables" }, { BW_MOD_PART_CODE, "code" },
+        { BW_MOD_PART_WORDS, "text" }, { BW_MOD_PART_FILES, "game files" },
+    };
+    size_t at = 0;
+    u32 i;
+
+    out[0] = '\0';
+    for (i = 0; i < COUNT(k_parts); i++) {
+        if ((parts & k_parts[i].bit) != 0u && at < size) {
+            at += (size_t)snprintf(out + at, size - at, "%s%s", at == 0u ? "" : ", ", k_parts[i].name);
         }
     }
 }
@@ -1058,7 +1084,7 @@ void bw_mod_check_run(BwModCheck *c, const char *root, int game, const char *dat
         check_tables(c, root, prefix, bw2, use_own);
     }
     if (use_own) {
-        u32 left = check_root_tables(c, root);
+        u32 left = check_root_tables(c, root, folder);
 
         for (i = 0; i < at_root.count; i++) {
             const Entry *e = &at_root.at[i];
@@ -1069,7 +1095,7 @@ void bw_mod_check_run(BwModCheck *c, const char *root, int game, const char *dat
                 left += e->files;
                 continue;
             }
-            SAY(add_line(c, BW_MOD_CHECK_COUNTERPART, 0, BW_MOD_PART_FILES, e->path, -1, e->files),
+            SAY(add_line(c, BW_MOD_CHECK_COUNTERPART, folder, BW_MOD_PART_FILES, e->path, -1, e->files),
                 "%s for Black and White. %s%s%s%s", e->files == 1u ? "This file is" : "These files are",
                 known ? "" : "The mod has nothing for it in " BW_MOD_GAMES_BW2 ".", known ? bw_mod_check_game(game) : "",
                 known ? "'s belongs at " BW_MOD_GAMES_BW2 "/" : "", known ? there : "");
@@ -1085,6 +1111,11 @@ void bw_mod_check_run(BwModCheck *c, const char *root, int game, const char *dat
     }
     free_part(&at_root);
     free_part(&own);
+    if (c->parts != 0u) {
+        parts_of(c->parts, names, sizeof names);
+        snprintf(text, sizeof text, "Not all of it works in %s: %s.", bw_mod_check_game(game), names);
+        refuse(c, BW_MOD_CHECK_IN_PART, text);
+    }
 }
 
 /* ------------------------------------------------------------------ */
@@ -1095,12 +1126,9 @@ void bw_mod_check_run(BwModCheck *c, const char *root, int game, const char *dat
 static const char *say_of(BwModCheckCode code)
 {
     switch (code) {
-    case BW_MOD_CHECK_COUNTERPART:
-        return "left out, made for Black and White (this game's belong in " BW_MOD_GAMES_BW2 ")";
     case BW_MOD_CHECK_NO_ARCHIVE:   return "left out, this game has no such archive";
     case BW_MOD_CHECK_GAP:          return "far past the end of this game's archive, the numbers between are empty";
     case BW_MOD_CHECK_NUMBER_TAKEN: return "with a number this game uses itself";
-    case BW_MOD_CHECK_NOT_SUPPORTED: return "not run in this game yet";
     case BW_MOD_CHECK_UNREADABLE:   return "not readable";
     default:                        return NULL;        /* (the loader says it) */
     }
@@ -1145,10 +1173,10 @@ void bw_mod_check_say_not_loaded(const char *root, const char *label)
     BwModCheck c;
     u32 i;
 
-    bw_mod_check_run(&c, root, bw_mod_game_loaded(), NULL);
+    bw_mod_check_run(&c, root, bw_mod_game_loaded(), bw_data_root());
     if (!c.loads) {
         fprintf(stderr, "eidos: mod %s is on and not loaded: %s", label, c.reason);
-        for (i = 0; i < c.line_count; i++) {
+        for (i = 0; i < c.line_count && c.why != BW_MOD_CHECK_IN_PART; i++) {
             fprintf(stderr, " %s", c.lines[i].text);
         }
         fprintf(stderr, "\n");
@@ -1156,17 +1184,23 @@ void bw_mod_check_say_not_loaded(const char *root, const char *label)
     bw_mod_check_free(&c);
 }
 
-u32 bw_mod_check_parts(const char *root)
+u32 bw_mod_check_parts(const char *root, char *reason, size_t size)
 {
     const int game = bw_mod_game_loaded();
     BwModCheck c;
     u32 parts;
 
-    if ((game & BW_MOD_GAME_BW2) == 0) {
-        return 0;                       /* (every part runs in Black and White) */
+    if (size != 0u) {
+        reason[0] = '\0';
     }
-    bw_mod_check_run(&c, root, game, NULL);
+    if ((game & BW_MOD_GAME_BW2) == 0) {
+        return 0;                       /* (Black and White load a mod without the part that does not work) */
+    }
+    bw_mod_check_run(&c, root, game, bw_data_root());
     parts = c.parts;
+    if (parts != 0u && size != 0u) {
+        snprintf(reason, size, "%s", c.reason);
+    }
     bw_mod_check_free(&c);
     return parts;
 }
@@ -1217,11 +1251,11 @@ void bw_mod_check_text(const BwModCheckAll *all, const char *path, FILE *out)
 
         fprintf(out, "\n%s: %s%s\n", bw_mod_check_game(c->game), c->loads ? "loads" : "not loaded. ",
                 c->loads ? (bad != 0u ? ", with problems" : "") : c->reason);
-        if (c->loads && !c->compared) {
+        if ((c->loads || c->why == BW_MOD_CHECK_IN_PART) && !c->compared) {
             fprintf(out, "  This game's files are not here, so the mod was not compared with them.\n");
         }
         if (c->read_count != 0u) {
-            fprintf(out, "  Read:\n");
+            fprintf(out, c->loads ? "  Read:\n" : "  Works:\n");
             for (i = 0; i < c->read_count; i++) {
                 fprintf(out, "    %s", c->reads[i].path);
                 if (c->reads[i].count != 1u) {
@@ -1315,7 +1349,7 @@ void bw_mod_check_json(const BwModCheckAll *all, const char *path, FILE *out)
             put_string(out, c->reason);
             fprintf(out, "},\n");
         }
-        fprintf(out, "      \"compared\": %s,\n      \"read\": [", c->loads && c->compared ? "true" : "false");
+        fprintf(out, "      \"compared\": %s,\n      \"read\": [", c->compared ? "true" : "false");
         for (i = 0; i < c->read_count; i++) {
             fprintf(out, "%s\n        {\"file\": ", i == 0u ? "" : ",");
             put_string(out, c->reads[i].path);
