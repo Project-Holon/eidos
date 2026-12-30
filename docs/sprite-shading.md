@@ -205,13 +205,17 @@ something changed since: the picture, the light's strength, the flame.
 - A picture is drawn again when the pose looks different from the last one.
 - Glow (Off, Gentle, Stronger: 0, 1 and 1.8, Stronger is the default) fills in
   the light that is missing near a flame, by how much of the flame the picture
-  shows and how dark it is. `glow.c` makes its map with the sheet, one strength
-  for each texel: the light falls off with the distance, with the body's own
-  slope towards the flame, the one the sun's light uses, and towards the outline
-  of a thick body. Other parts of the body between the two hold it back.
-- The flame's light has one edge. On its near side the shade looks as the lit
-  side beside it does, so the sun's own edge ends there and the two never cross.
-  Where the sun shines as well the flame only warms the colour, with no edge.
+  shows and how dark it is. `glow.c` makes its map with the sheet: the light
+  falls off with the distance, with the body's own slope towards the flame, the
+  one the sun's light uses, and towards the outline of a thick body. Other parts
+  of the body between the two hold it back.
+- The map stores five rings round the flame, lines of equal light. In the inner
+  ones the shade looks as the lit side does, in the next two the darkest shade
+  is lifted to the middle tone, and farther out the sun's shade stays. So no two
+  tones lie side by side with the middle one missing, and the sun's own edge
+  ends where it meets a ring. A border never runs straight for more than four
+  dots. How many rings are the inner ones follows the hour and the setting:
+  three at night with Stronger, two in the evening, none by day (`reader.c`).
 
 A sprite in the game's mosaic (a new form, Transform) is shaded in the mosaic
 too: `mosaic.c` follows the game's own walk over the picture.
