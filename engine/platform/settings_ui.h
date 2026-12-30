@@ -245,7 +245,7 @@ int  eidos_sui_mp_rows(void);
  * line under it and its two answers, yes first.  The place of the answer
  * chosen now (0 or 1), -1 with no question.  A touch of answer k is
  * eidos_sui_request_touch(1, k). */
-int  eidos_sui_question(const char **ask, const char **help, const char *answer[2]);
+int  eidos_sui_lobby_question(const char **ask, const char **help, const char *answer[2]);
 int  eidos_sui_mp_row(int i, char *label, int nl, char *value, int nv);
 void eidos_sui_mp_row_act(int i, int zone);
 /* A row's heading above it (an option's `heading`), what it does (its

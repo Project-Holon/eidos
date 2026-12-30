@@ -1302,7 +1302,7 @@ static void question(EidosUiCtx *c, int mx, int my, int mw, int mh)
 {
     const char *ask, *help, *answer[2];
     char text[200];
-    int cur = eidos_sui_question(&ask, &help, answer), w = mw - 80 < 300 ? mw - 80 : 300, h, x, y, i;
+    int cur = eidos_sui_lobby_question(&ask, &help, answer), w = mw - 80 < 300 ? mw - 80 : 300, h, x, y, i;
 
     if (cur < 0) {
         return;
@@ -1366,7 +1366,7 @@ static void mp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     view->zoom = 1.0f;
     view->blur = 1;
     view->hide_2d = 1;
-    g_ask = eidos_sui_question(&ask, &help, answer) >= 0;
+    g_ask = eidos_sui_lobby_question(&ask, &help, answer) >= 0;
     if (key != g_last_view) {
         g_nt = 0;
         g_focus = 0;                    /* a new view: the focus on its first part */
