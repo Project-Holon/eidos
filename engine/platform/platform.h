@@ -148,9 +148,11 @@ const EidosPadBinding *eidos_default_padmap(u32 *count);
 #define EIDOS_LAYOUT_HORIZONTAL    EIDOS_LAYOUT_SIDE_BY_SIDE
 
 #define EIDOS_DISPLAY_WINDOWED     0
-/* Neither fullscreen mode ever changes the OS video mode: both are
- * SDL3's desktop fullscreen (desktop-sized, picture scaled by the
- * presenter).  They are kept as two values for the settings file only. */
+/* FULLSCREEN takes the display for itself (SDL3's exclusive fullscreen, at
+ * the desktop's own size and rate, so the video mode does not change) and
+ * minimizes when another window gets the focus.  BORDERLESS is a window
+ * without a frame that covers the desktop and stays there behind others.
+ * The presenter scales the picture in both. */
 #define EIDOS_DISPLAY_FULLSCREEN   1
 #define EIDOS_DISPLAY_BORDERLESS   2
 

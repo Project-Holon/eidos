@@ -457,7 +457,12 @@ static void item_row(EidosUiCtx *c, int x, int y, int w, int h, const UiImage *i
         }
         ui_push(c, 0, 0, &saved);
         ui_clip(c, x + tx, y, ui_max(room, 8), h);
-        ui_text(c, x + tx, y + ty, name, UI_WHITE, UI_RED2, UI_FONT_LARGE, 1);
+        {
+            /* a name too long for the row in the narrower letters */
+            const int f = ui_text_w(name, UI_FONT_LARGE) <= room ? UI_FONT_LARGE : UI_FONT_MEDIUM;
+
+            ui_text(c, x + tx, y + ui_text_y(h, f), name, UI_WHITE, UI_RED2, f, 1);
+        }
         ui_pop(c, 0, 0, &saved);
         if (count > 0) {
             ui_text(c, x + w - 8 - ui_text_w(s, UI_FONT_LARGE), y + ty, s, UI_WHITE, UI_RED2,
@@ -1162,7 +1167,13 @@ static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 if (ac > 0 && ac <= 100) snprintf(a1, sizeof a1, "%d", ac);
                 snprintf(line, sizeof line, "%s %s  %s %s  PP %d", ui_tr("POWER"), p1, ui_tr("ACC"), a1,
                          (int)WAZA_TOOL_GetParam((u32)mv, 5));
-                ui_text(c, det_x + 60, ty0 + 19, line, UI_LIGHT, UI_RED2, UI_FONT_SMALL, 1);
+                if (60 + ui_text_w(line, UI_FONT_SMALL) > det_w) {
+                    /* no room beside the type: under it */
+                    ui_text(c, det_x + 8, ty0 + 35, line, UI_LIGHT, UI_RED2, UI_FONT_SMALL, 1);
+                    ty0 += 16;
+                } else {
+                    ui_text(c, det_x + 60, ty0 + 19, line, UI_LIGHT, UI_RED2, UI_FONT_SMALL, 1);
+                }
                 ty0 += 16;
             }
             draw_description(c, det_x + 8, ty0 + 20, det_w - 16, body_y + body_h - 6 - (ty0 + 20),

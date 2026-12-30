@@ -206,6 +206,7 @@ static int add_outside_cells(Ctx *c, const Place *p)
 static int (*const k_repairs[])(Ctx *c) = {
     bmap_close_coast,                /* the sea in empty cells; cliffs under a far coast's open edge */
     bmap_extend_sea,                 /* the sea's own sheet goes on to the horizon */
+    bmap_close_sea_bed,              /* the sea's bed stands up to the water where it ends under a shore */
     bmap_raise_sunk_ground,          /* ground a little under the height people walk at */
     bmap_lower_shore_lips,           /* a beach's foam strips lie on the sand, seen from both sides */
     bmap_back_cliff_feet,            /* the ragged foot of a rock wall has a ground behind it */

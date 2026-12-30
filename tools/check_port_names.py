@@ -17,7 +17,10 @@ import os
 import re
 import sys
 
-SYMBOL_ROW = re.compile(r"^\s*\*\s+([A-Za-z_]\w*)\s+0x[0-9A-Fa-f]{1,8}\s+(thumb|arm)\b")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import cartridge  # noqa: E402
+
 EXTERN_FN = re.compile(r"\bextern\b[^;(]*?\b([A-Za-z_]\w*)\s*\(", re.S)
 
 
@@ -35,9 +38,9 @@ def main(argv):
         text = open(path, encoding="utf-8", errors="replace").read()
         listed = set()
         for line in text.splitlines():
-            m = SYMBOL_ROW.match(line)
-            if m:
-                listed.add(m.group(1))
+            row = cartridge.symbol_row(line)
+            if row and row[2] != "data":
+                listed.add(row[0])
         for name in sorted(set(EXTERN_FN.findall(text))):
             if name in overlay and name not in listed:
                 print("%s: %s is an overlay function missing from the "

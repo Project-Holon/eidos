@@ -38,7 +38,9 @@ one pixel of DS art. The number is the one nearest to the window's height
 divided by 360 (`eidos_ui_scale`): 640 x 360 at 720p, at 1080p and at 1440p.
 Other windows give between 270 and about 500 rows, and a narrow one (a tablet
 held upright) about 360 columns. A layout must fit 480 x 270 and may use more
-room.
+room. 4:3 and 5:4 windows can leave 427 columns or fewer: a page that needs
+more asks for them in its match (`eidos_ui_want_fit`), and its canvas takes the
+next smaller scale until it fits.
 
 ## The files
 

@@ -12,6 +12,8 @@
 #include "hw3d.h"
 #include "settings.h"
 #include "settings_ui.h"
+#include "mp.h"
+#include "mod_net.h"
 
 void bw_set_save_dir(const char *path);   /* sdk/save.h */
 
@@ -44,6 +46,78 @@ static int press(unsigned b)
 {
     eidos_sui_input(0, 0);
     return eidos_sui_input(b, b);
+}
+
+/* The lobby's last row is Leave: the cursor on it. */
+static void to_leave(void)
+{
+    int i;
+
+    for (i = 0; i < 40; i++) {
+        row(eidos_sui_cursor_row());
+        if (strcmp(g_label, "Leave") == 0) {
+            return;
+        }
+        press(DOWN);
+    }
+}
+
+/* Leave in a co-op lobby asks first: No is chosen, B is no, only the other
+ * answer leaves, and a session that ends takes the question with it. */
+static void test_leave(int host)
+{
+    char help[96], names[3][20];
+    int active = -1;
+
+    bw_mp_attach(host, "ABC123");
+    bw_mod_title_open_multiplayer();
+    eidos_sui_enter();
+    to_leave();
+    BW_CHECK_EQ("the lobby has Leave", strcmp(g_label, "Leave"), 0);
+    press(A);
+    row(0);
+    BW_CHECK_EQ("Leave asks", strcmp(g_label, "Leave this co-op game?"), 0);
+    row(1);
+    BW_CHECK_EQ("Stay is chosen", strcmp(g_value, "Stay"), 0);
+    eidos_sui_help_line(0, help, sizeof help);
+    BW_CHECK_EQ("what it means for this player",
+                strcmp(help, host ? "This ends the game for everyone." : "You can rejoin with the same code."), 0);
+    BW_CHECK_EQ("two answers", eidos_sui_row_choices(1, &active, names), 2);
+    BW_CHECK_EQ("Leave, Stay", strcmp(names[0], "Leave") == 0 && strcmp(names[1], "Stay") == 0 && active == 1, 1);
+    press(A);
+    BW_CHECK_EQ("A on Stay stays", (int)bw_mp_state(), (int)BW_MP_LOBBY);
+    row(eidos_sui_cursor_row());
+    BW_CHECK_EQ("on Leave again", strcmp(g_label, "Leave"), 0);
+    press(A);
+    press(LEFT);
+    press(B);
+    BW_CHECK_EQ("B stays, whatever is chosen", (int)bw_mp_state(), (int)BW_MP_LOBBY);
+    press(A);
+    eidos_sui_touch(1, 1);
+    BW_CHECK_EQ("a touch on Stay stays", (int)bw_mp_state(), (int)BW_MP_LOBBY);
+    press(A);
+    press(LEFT);
+    row(1);
+    BW_CHECK_EQ("left: Leave is chosen", strcmp(g_value, "Leave"), 0);
+    press(A);
+    BW_CHECK_EQ("A on Leave leaves", (int)bw_mp_state(), (int)BW_MP_OFF);
+    row(1);
+    BW_CHECK_EQ("back on the first view", strcmp(g_label, "Leave") != 0, 1);
+    eidos_sui_leave();
+
+    /* the session ends while the question is up */
+    bw_mp_attach(host, "ABC123");
+    bw_mod_title_open_multiplayer();
+    eidos_sui_enter();
+    to_leave();
+    press(A);
+    bw_mp_on_net(0, BW_MOD_NET_PORT_ENDED, "lost", 4);
+    eidos_sui_input(0, 0);
+    row(0);
+    BW_CHECK_EQ("the question went with the session", strcmp(g_label, "Leave this co-op game?") != 0, 1);
+    BW_CHECK_EQ("no grey bar of a question", eidos_sui_has_back(), 0);
+    bw_mp_leave();
+    eidos_sui_leave();
 }
 
 int main(void)
@@ -453,6 +527,9 @@ int main(void)
         BW_CHECK_EQ("at the title: no Game tab", strcmp(eidos_sui_tab_name(i), "Game") != 0, 1);
     }
     eidos_sui_leave();
+
+    test_leave(1);
+    test_leave(0);
 
     remove(INI);
     BW_REPORT("test_settings_ui");

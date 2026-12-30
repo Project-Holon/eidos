@@ -10,6 +10,18 @@ Other files in the same directory: `trainer_mons.txt` ([trainer-mons.md](trainer
 and `ability_handlers.txt`, `move_handlers.txt`, `item_handlers.txt`,
 `move_kinds.txt` ([battle-handlers.md](battle-handlers.md)).
 
+## Level-up lists and evolutions
+
+Each species and each form with its own stats has a level-up list
+(`a/0/1/8/<stats id>`, pairs of move and level up to `FFFF FFFF`). A form
+without one uses its species' list. A species without one learns nothing.
+For a form that learns nothing, ship a list with only `FFFF FFFF`. The game
+has room for 25 moves, further ones are left out.
+
+A species without evolution data (`a/0/1/9/<species>`) does not evolve.
+
+The log names every list that is missing or cut (`sdk/learnsets.c`).
+
 ## Text lines
 
 A mod adds or changes game text line by line with `a/0/0/2/<bank>.msg`
@@ -52,6 +64,45 @@ Inches and tenths of a pound are rounded to the nearest.
 
     move.572 = 469        # Crafty Shield's lines from Quick Guard's
     item.630 = 17         # item 630's lines from the Potion's
+
+## Replaced sounds
+
+A mod changes a sound of the game without shipping the 51 MB archive: it
+has a folder `wb_sound_data.sdat/` with a `sdat.txt` in it and the files the
+text names (the lines that add sounds are in `sdk/vfs_sdat.h`).
+
+    replace wavarc WAVE_ARC_PV025 = pikachu.swar
+    replace bank   #1351 = message.sbnk
+    replace seq    SEQ_BGM_VS_N = battle.sseq
+    replace wave   WAVE_SE_WB_MESSAGE:0 = blip.swav
+
+- The third word is one of the game's own entries: its name in the archive,
+  or `#<id>`. The cries are the wave archives 1 to 650, by species ID (650 is
+  Shaymin's Sky Forme). Use the number for a cry: from species 494 on, the
+  number in a cry's name is another one. `#1351` there is the entry, not a
+  comment. A comment can follow the file name:
+  `replace bank #1351 = message.sbnk   # softer`.
+- Only the file changes. The ID, the name, a sequence's volume, priorities
+  and player, and a bank's wave archives stay. An added bank or sequence
+  that uses the entry plays the new file too.
+- `replace wave <wavarc>:<index>` swaps one wave of a wave archive, counted
+  from 0. The archive is built from the player's own file, so the mod ships
+  only its wave, and two mods can change different waves of one archive.
+- Whole files go in first, in load order, then single waves on top of them,
+  in load order. When two mods replace the same thing, the later one wins and
+  the log names both.
+- When a mod brings a whole `wb_sound_data.sdat`, the entries are those of its
+  archive. The sounds of a mod that loads before it are left out, and the log
+  names both mods: such a mod has to load after it.
+- A line with a fault (no such entry or wave, a missing file, a file that is
+  not a SWAR, SBNK, SSEQ or SWAV) is left out, and the other lines stand. The
+  log names the mod, the line and the reason. A line that does not have the
+  form above is an error of the whole `sdat.txt`, as for the lines that add
+  sounds: none of the mods' sounds are loaded then.
+- An effect or a song may be larger than the game's: the heap it plays from
+  grows with it. A cry may not: its wave archive has 23600 bytes (0x5C30) at
+  most, the size of the game's largest cry. A line that makes a cry larger is
+  left out, and the cry stays the game's (or that of the mod before).
 
 ## item_icons.txt
 
@@ -401,6 +452,14 @@ the table's. A form the species does not have gives form 0, as in the base
 game. Magnet Pull and Static read the types of the line's form. A later
 mod's line for the same slot and season wins.
 
+A wild battle a script starts (`WildBattle`, command 376) takes the form from
+its third number, the flags: add `form * 512`, for forms 0 to 31. The base
+game leaves those bits at 0.
+
+A wild Pokémon, or one a script gives, in a form whose stats slot a mod adds
+has the ability of that form. The base game's own forms are unchanged: a wild
+blue-striped Basculin has the red-striped form's ability, as on the DS.
+
 ## regional_dex.txt
 
 Sets a species' Unova Pokedex membership and number.
@@ -434,8 +493,14 @@ Sets the cry for a species or form.
 
     715 = 25         # Pikachu's cry
     716.1 = 134      # form 1 plays Vaporeon's cry
+    717 = My Mod:yveltal            # a wave archive the mod adds
+    718 = WAVE_ARC_PV133            # Eevee's cry, by name
 
-The value is a wave archive ID in the sound archive: a base-game species' cry (its species ID) or one added by a mod. Omitted forms inherit their species' cry. Omitted base-game species keep their own cries. Omitted added species play no cry.
+The value is a wave archive in the sound archive: its ID (a base-game species' cry has its species ID) or its name. `<mod>:<name>` is a `wavarc` line of a mod's `sdat.txt` (`sdk/vfs_sdat.h`), with the mod's `name` or its folder's. A name without a colon is the archive's own. Use names for added cries: their IDs change with the mods that are loaded. A line with a name that is not there is left out, with a line in the log.
+
+A cry is a wave archive with one 8-bit PCM wave and no loop, 23600 bytes (0x5C30) at most, the size of the game's largest cry (Jynx's) and of the buffer it plays from. The limit is the whole file: 64 bytes are the archive's head and 12 the wave's, so one wave has 23524 samples at most. The format is not checked: another one plays as noise. A larger one, or one without a whole wave, is not played: the species keeps the base game's cry, or has none when it is an added one, with a line in the log.
+
+Omitted forms inherit their species' cry. Omitted base-game species keep their own cries. Omitted added species play no cry.
 
 ## type_chart.txt
 

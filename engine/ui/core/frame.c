@@ -306,6 +306,14 @@ void eidos_ui_want_ds_scale_size(int rows, int cols)
     }
 }
 
+/* Set by a recipe's match for this frame: whether its page fits a canvas. */
+static int (*g_fits)(struct EidosUiCtx *c);
+
+void eidos_ui_want_fit(int (*fits)(struct EidosUiCtx *c))
+{
+    g_fits = fits;
+}
+
 void eidos_ui_want_ds_scale(void)
 {
     g_ds_scale_req = 1;
@@ -478,6 +486,17 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
             ui_read_mouse(in);
         }
     }
+    /* a page this canvas is too small for (eidos_ui_want_fit): the largest
+     * scale below that leaves it the room */
+    while (r != NULL && g_fits != NULL && g_ui_k > 1 && !g_fits(&g_ui_ctx)) {
+        g_ui_k--;
+        w = (in->win_w + g_ui_k - 1) / g_ui_k;
+        h = (in->win_h + g_ui_k - 1) / g_ui_k;
+        ui_begin(&g_ui_ctx, &g_ui_canvas, w, h, g_ui_k);
+        set_safe(in);
+        ui_read_mouse(in);
+    }
+    g_fits = NULL;
     g_ds_scale_req = 0;
     g_ds_scale_rows = 192;
     g_ds_scale_cols = 256;

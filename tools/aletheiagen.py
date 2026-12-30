@@ -2,8 +2,8 @@
 """aletheiagen.py -- the game bytes some src/game files include.
 
 A few src/game files lay out data words inside their code (crt0.c's
-microcode, sha1.c's round constants, a vertex table in ov119, the DSi key
-block) and take them from `build/gen/<name>.inc` under the aletheia
+microcode, sha1.c's round constants, a vertex table in ov119) and take them
+from `build/gen/<name>.inc` under the aletheia
 checkout, which aletheia's tools/gendata.py writes from the player's own
 extracted ROM (the bytes never go into a repository).  The port runs the
 same generator before it compiles src/game, with the regions read from the
@@ -12,7 +12,8 @@ checkout without its own extract/ works too.
 
     aletheiagen.py ALETHEIA_ROOT EXTRACT_DIR
 
-Writes only what is missing; prints what it wrote.
+Writes only what is missing; prints what it wrote.  Entries in NOT_BUILT are
+left out: a missing region stops the configure for every other entry.
 """
 
 from __future__ import annotations
@@ -20,6 +21,14 @@ from __future__ import annotations
 import json
 import os
 import sys
+
+# Entries of aletheia's gendata.SPECS that nothing in the port includes.
+NOT_BUILT = {
+    # The DSi card key block in src/game/twl/card_rom.c.  The port has
+    # sdk/asm/data_0272EB9C.c in its place, and the bytes need a DSi key,
+    # which most extracts were made without.
+    "twl_0272EB9C",
+}
 
 
 def main():
@@ -35,7 +44,7 @@ def main():
     import gendata    # aletheia's
     out_dir = os.path.join(root, "build", "gen")
     todo = [n for n in sorted(gendata.SPECS)
-            if not os.path.exists(os.path.join(out_dir, n + ".inc"))]
+            if n not in NOT_BUILT and not os.path.exists(os.path.join(out_dir, n + ".inc"))]
     if not todo:
         return
     with open(os.path.join(root, "layout", "layout.json"), encoding="utf-8") as fh:

@@ -59,9 +59,21 @@ static const u8 *townmap_picture(const u8 *w)
     return g_tm_px;
 }
 
+/* The map (three quarters of the DS screen) and the town's text beside it, a
+ * whole line of the game's upper screen, need 480 columns: with fewer the
+ * text's right end was cut off. */
+static int townmap_fits(EidosUiCtx *c)
+{
+    return c->canvas->w >= 480;
+}
+
 static int townmap_match(void)
 {
-    return app_work(TM_OVERLAY) != NULL;
+    if (app_work(TM_OVERLAY) == NULL) {
+        return 0;
+    }
+    eidos_ui_want_fit(townmap_fits);
+    return 1;
 }
 
 static void townmap_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)

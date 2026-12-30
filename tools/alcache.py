@@ -23,7 +23,7 @@ import os
 import pickle
 
 _FP = {}
-VERSION = 2
+VERSION = 3
 
 
 def _cache_dir():

@@ -297,6 +297,7 @@ void OS_Halt(void)
         if (g_halt_hook != NULL && eidos_field_refresh_asked != NULL && eidos_field_refresh_asked() != NULL) {
             if (!bw_os_frame_delegate(g_halt_hook, g_halt_user)) {
                 g_halt_hook(g_halt_user);
+                bw_os_frame_done();
             }
             eidos_field_refresh_wake();
             continue;
@@ -321,6 +322,7 @@ void OS_Halt(void)
         bw_os_unlock();
         if (!bw_os_frame_delegate(hook, user)) {
             hook(user);             /* time passes */
+            bw_os_frame_done();
         }
     }
     mirror_if();

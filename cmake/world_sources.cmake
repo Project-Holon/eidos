@@ -91,6 +91,7 @@ set(EIDOS_WORLD_SOURCES
     ${_world}/map/npc_model.c
     ${_world}/map/repair/cliff_foot.c
     ${_world}/map/repair/coast.c
+    ${_world}/map/repair/sea_bed.c
     ${_world}/map/repair/ledge.c
     ${_world}/map/repair/rock_water.c
     ${_world}/map/repair/shore_lip.c

@@ -59,6 +59,7 @@ static int read_picture(Rk *r)
     flip_x = ua > ub;
     flip_y = va > vb;
     r->HH = r->H;
+    r->pat_h = r->H;
     r->pic = (unsigned char *)malloc((size_t)4 * r->H * r->W * 4u);
     if (r->pic == NULL) {
         return 0;

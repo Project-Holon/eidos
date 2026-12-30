@@ -240,6 +240,8 @@
 0x021C7E30	FIELD_FLASH_Apply	ov021	
 0x021CC500	FLD_TRADE_CreateEvent	ov021	mon.receive
 0x021CD2A4	EVENT_NAMEIN_Create	ov021	mon.nickname
+0x021CF5D8	ENCEFF_SelectEffectAndBgm	ov021	port
+0x021CF748	ENCEFF_SelectEffectAndBgmForTrainer	ov021	port
 
 # ov070
 0x021B7B80	ITEMMENU_TaskSellConfirmInput	ov070	

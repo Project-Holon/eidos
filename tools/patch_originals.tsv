@@ -25,11 +25,6 @@ src/game/arm9/cw_runtime.c	_s32_div_f	9319ae78d4df
 src/game/arm9/cw_runtime.c	sqrt	a08400b375c5
 src/game/arm9/dgt_sha1.c	MATHi_SHA1Fill	812fc82670ae
 src/game/arm9/double3Ddisp.c	DOUBLE3DDISP_SetDrawDone	a38b86863bdd
-src/game/arm9/dwc_error.c	DWC_ClearError	833d9a3d40d1
-src/game/arm9/dwc_error.c	DWC_GetLastError	ae4231a5ed49
-src/game/arm9/dwc_error.c	DWC_GetLastErrorEx	2249190e85bf
-src/game/arm9/dwc_error.c	DWCi_IsError	d08e5dc477dd
-src/game/arm9/dwc_error.c	DWCi_SetError	285df41b6f34
 src/game/arm9/dwc_memfunc.c	DWC_AllocEx	e06914a906c6
 src/game/arm9/dwc_memfunc.c	DWC_Free	7db0739ffdb8
 src/game/arm9/dwc_memfunc.c	DWCi_SetMemFunc	1f7212f8a753
@@ -136,6 +131,7 @@ src/game/arm9/mi_memory.c	MIi_CpuCopy16	b570971c9966
 src/game/arm9/mi_memory.c	MIi_CpuCopy32	1ec284005164
 src/game/arm9/mi_memory.c	MIi_CpuSend32	3303cf5d4457
 src/game/arm9/mi_uncompress.c	MI_UncompressLZ8	897171080cfa
+src/game/arm9/mic.c	MicWaitBusy	2ad5e40bdd0c
 src/game/arm9/msgdata.c	MSGDATA_DecryptUnits	d1d4917a5ed2
 src/game/arm9/msl_crt.c	abs	a2e0c5af3a25
 src/game/arm9/msl_string_mem.c	memcmp	0ca80404a886
@@ -172,7 +168,7 @@ src/game/arm9/nns_fnd_expheap.c	NNSi_FndSetFirstObject	458bfae6ca15
 src/game/arm9/nns_g2d_multi_cell_animation.c	NNS_G2dSetCellAnimationSequence	48957d216bde
 src/game/arm9/nns_g2d_oam_manager.c	MI_CpuFill32	7ba354ba5c0c
 src/game/arm9/nns_g3d_sbc.c	NNSi_G3dFuncSbc_MAT	ad12bcbcfa93
-src/game/arm9/nns_g3d_sbc.c	NNSi_G3dFuncSbc_NODEMIX	268ebad2e67d
+src/game/arm9/nns_g3d_sbc.c	NNSi_G3dFuncSbc_NODEMIX	ac190802bc4d
 src/game/arm9/os_alarm.c	OS_CancelAlarm	77d557fbd225
 src/game/arm9/os_alarm.c	OS_CreateAlarm	193c47eec691
 src/game/arm9/os_alarm.c	OS_InitAlarm	f48a8ddc69d4
@@ -190,6 +186,8 @@ src/game/arm9/os_argument.c	OS_EncodeDeliverArg	93a9345d0af9
 src/game/arm9/os_argument.c	OS_GetTitleIdFromDeliverArg	cabab800d6ce
 src/game/arm9/os_argument.c	OS_InitDeliverArgInfo	4352eaa52d25
 src/game/arm9/os_argument.c	OS_SetDeliverArgStateInvalid	ad4ac4caf39d
+src/game/arm9/os_cache.c	IC_InvalidateAll	aff90e655eca
+src/game/arm9/os_cache.c	IC_InvalidateRange	a2b34ba50edf
 src/game/arm9/os_emulator.c	OS_GetConsoleType	0c4eafb75ff5
 src/game/arm9/os_emulator.c	OSi_DetectDeviceType	d07cb6584ded
 src/game/arm9/os_exception.c	OS_InitException	46859ac21658
@@ -249,7 +247,7 @@ src/game/arm9/palanm.c	PALANM_RequestFadeOverwrite	12879bd6840e
 src/game/arm9/particle.c	PARTICLE_AllocPlttVramTracked	e6468c5a9c39
 src/game/arm9/particle.c	PARTICLE_AllocTexVramTracked	58825d5a22b3
 src/game/arm9/particle.c	PARTICLE_CountSystems	96c871e1b410
-src/game/arm9/particle.c	PARTICLE_CreateSystem	d58a284a3aa5
+src/game/arm9/particle.c	PARTICLE_CreateSystem	59db6113210d
 src/game/arm9/particle.c	PARTICLE_DeleteSystem	a9034605fb80
 src/game/arm9/particle.c	PARTICLE_DrawAllSystems	63cccdd84b39
 src/game/arm9/particle.c	PARTICLE_ExitManager	988d0aedc0c5
@@ -259,6 +257,7 @@ src/game/arm9/pm_voice.c	PM_VOICE_Stop	2abbb1107d8f
 src/game/arm9/poke_personal.c	POKE_PERSONAL_GetFormDataId	f5f9360df838
 src/game/arm9/poke_personal.c	POKE_PERSONAL_LoadData	b69a95caf714
 src/game/arm9/poke_personal.c	POKE_PERSONAL_LoadFormTable	c04027041635
+src/game/arm9/poke_personal.c	POKE_PERSONAL_LoadLevelUpMoves	29ca5c8f500a
 src/game/arm9/poke_tool.c	POKE_TOOL_ApplyNatureModifier	f4be72bf1b61
 src/game/arm9/poke_tool.c	POKE_TOOL_CalcParam	e5955cd7bccb
 src/game/arm9/poke_tool.c	POKE_TOOL_GetBoxParamIndex	2e397bed2658
@@ -273,6 +272,9 @@ src/game/arm9/poke_tool_ext.c	POKE_TOOL_CalcIconPalette	e91c472fe161
 src/game/arm9/pokegra.c	POKEGRA_CalcArcIndex	a5314e00c059
 src/game/arm9/pxi_fifo.c	PXI_InitFifo	acbd09a4a6d9
 src/game/arm9/pxi_fifo.c	PXIi_HandlerRecvFifoNotEmpty	4fe14d3206d5
+src/game/arm9/rc4s_arm4cw.c	CRYPTO_RC4Encrypt	851fd4a39343
+src/game/arm9/shinka_check.c	SHINKA_CHECK_GetRowParam	2589651bc6e5
+src/game/arm9/shinka_check.c	SHINKA_CHECK_LoadData	f35b699ad36f
 src/game/arm9/strbuf.c	STRBUF_GetEosChar	33e334074f70
 src/game/arm9/tcbl.c	TCBL_AddTask	77683693dd83
 src/game/arm9/tcbl.c	TCBL_BuildFreeList	119bd578d9e4
@@ -316,6 +318,7 @@ src/game/ov010/fldmmdl.c	FLDMMDL_InitPosition	c5ad8000a259
 src/game/ov010/fldmmdl.c	FLDMMDL_MoveTcbProc	f6643a6dc488
 src/game/ov010/fldmmdl.c	FLDMMDL_SysDeleteZoneChangeMmdl	b98c93cc8291
 src/game/ov010/scrcmd_proc.c	SCRCMD_PROC_CheckMonKnowsMove	e51e5b5879eb
+src/game/ov010/scrcmd_proc.c	SCRCMD_PROC_CreateMonFromSpec	f3025fa73900
 src/game/ov010/script_sys.c	SCRIPT_SYS_LoadScriptFile	39810b94170e
 src/game/ov013/vct_audio.c	countLeadingZeros	cf58e4ec01e8
 src/game/ov019/union_oneself.c	UNION_ONESELF_CheckEntryParties	f55d9d881a23
@@ -329,24 +332,26 @@ src/game/ov021/event_trainer_eye.c	EVENT_TRAINER_EYE_Check	0538affd7e7c
 src/game/ov021/field_3dbg.c	FIELD_3DBG_CalcQuadGeometry	4ec4ecdbf14c
 src/game/ov021/field_camera.c	FIELD_CAMERA_ReloadSetting	b8dd98fcf7da
 src/game/ov021/field_encount.c	FIELD_ENCOUNT_ApplyLeadAbility	59fded10fb3a
+src/game/ov021/field_encount.c	FIELD_ENCOUNT_InitWildPokemon	fdd55d10fbc5
 src/game/ov021/field_encount.c	FIELD_ENCOUNT_LoadSlots	35454f562561
 src/game/ov021/field_encount.c	FIELD_ENCOUNT_PickSlotByType	065b77fda1e1
 src/game/ov021/field_encount.c	FIELD_ENCOUNT_RollSlotMon	26ddf4d06c7f
+src/game/ov021/field_encount.c	FIELD_ENCOUNT_StartScriptedWild	4983a650e9b7
 src/game/ov021/field_event_check.c	FIELDMAP_GetHeapSizeForMapType	0d66e422c553
 src/game/ov021/field_event_check.c	FIELD_EVENT_CHECK_FindPartyMemberWithMove	8f85bfe514ca
 src/game/ov021/field_event_check.c	FIELD_EVENT_CHECK_GetEggCycleDecrement	efdd18c83191
 src/game/ov021/field_g3d_mapper.c	FIELD_G3D_MAPPER_LayoutLinear	4cd8fd82444c
 src/game/ov021/field_g3d_mapper.c	FIELD_G3D_MAPPER_LayoutWindowClipped	0efa1586662f
-src/game/ov021/field_ground_anime.c	FIELD_GROUND_ANIME_CreateB	8e56620c07f7
-src/game/ov021/field_ground_anime.c	FIELD_GROUND_ANIME_MainA	9961ac6feaee
+src/game/ov021/field_ground_anime.c	FIELD_GROUND_ANIME_CreateB	de0878f2fb99
+src/game/ov021/field_ground_anime.c	FIELD_GROUND_ANIME_MainA	891a63b51da9
 src/game/ov021/field_msgbg.c	FIELD_MSGBG_CreateSysFrameWindow	7d4147953fb6
 src/game/ov021/field_msgbg.c	FIELD_MSGBG_CreateWindow	a39b32ad24ca
 src/game/ov021/field_msgbg.c	FIELD_MSGBG_DeleteSysFrameWindow	184a79e04466
-src/game/ov021/field_msgbg.c	FIELD_MSGBG_DeleteWindow	68ce8e2d4275
+src/game/ov021/field_msgbg.c	FIELD_MSGBG_DeleteWindow	26af2383931c
 src/game/ov021/field_msgbg.c	FIELD_MSGBG_MenuFuncMain	d192cfd1b951
 src/game/ov021/field_player_core.c	FIELD_PLAYER_CORE_UpdateStepPhase	f56c970d2d07
 src/game/ov021/fieldmap.c	FIELDMAP_AddZoneNpcs	61940005de77
-src/game/ov021/fieldmap.c	FIELDMAP_Draw3dNormal	fb026a7834bc
+src/game/ov021/fieldmap.c	FIELDMAP_Draw3dNormal	89d27aaedb00
 src/game/ov021/fieldmap.c	FIELDMAP_DrawEnd	4f2aff8fd92e
 src/game/ov021/fieldmap.c	FIELDMAP_DrawStart	0d1cc225c6d5
 src/game/ov021/fieldmap.c	FIELDMAP_ProcMain	447b8488ffc5
@@ -380,7 +385,7 @@ src/game/ov070/itemmenu.c	ITEMMENU_DrawMoveInfo	1b644e16b9d8
 src/game/ov070/itemmenu.c	ITEMMENU_FreeGraphics	61a9bf245f17
 src/game/ov070/itemmenu.c	ITEMMENU_PrintMoveInfoText	402fc12921c6
 src/game/ov070/itemmenu.c	ITEMMENU_SetMoveTypeIconsVisible	d9d3b2a57fb8
-src/game/ov076/enceff_model_scene.c	ENCEFF_UpdateModelScene	044f93a5c496
+src/game/ov076/enceff_model_scene.c	ENCEFF_UpdateModelScene	190b051f0382
 src/game/ov077/enceff_cell_grid.c	ENCEFF_DrawCellGrid	0ba85f21b57a
 src/game/ov077/enceff_cell_grid.c	ENCEFF_StartCellGrid	71c41b9848ff
 src/game/ov077/enceff_cell_grid.c	ENCEFF_StepCellGrid	4a8cabebb738
@@ -391,7 +396,7 @@ src/game/ov078/enceff_ripple.c	ENCEFF_StartRipple	20a3d0e906e6
 src/game/ov078/enceff_ripple.c	ENCEFF_StartRippleBurst	1c6df0b99652
 src/game/ov078/enceff_ripple.c	ENCEFF_StepRipple	7f99b1841dd0
 src/game/ov088/startmenu.c	STARTMENU_BuildRowList	625afe0bc998
-src/game/ov088/startmenu.c	STARTMENU_CreateRowWindows	2cb701069e3a
+src/game/ov088/startmenu.c	STARTMENU_CreateRowWindows	7ae17b56d7c5
 src/game/ov088/startmenu.c	STARTMENU_LayoutRows	8027eecefbb2
 src/game/ov088/startmenu.c	STARTMENU_MenuExit	7d4702f8c54b
 src/game/ov088/startmenu.c	STARTMENU_NewGameIntroMain	976a674aa11e
@@ -440,7 +445,7 @@ src/game/ov093/btl_main.c	BTL_SLOT_UpdateIllusion	a559ff8e3403
 src/game/ov093/btl_pokeparam.c	BTL_POKEPARAM_AddExp	163e489788e1
 src/game/ov093/btl_pokeparam.c	BTL_POKEPARAM_AdvanceTurn	2cfb25251148
 src/game/ov093/btl_pokeparam.c	BTL_POKEPARAM_ChangeForm	5d66c38652d7
-src/game/ov093/btl_pokeparam.c	BTL_POKEPARAM_Create	bde0f2b20269
+src/game/ov093/btl_pokeparam.c	BTL_POKEPARAM_Create	8e83eeda97ad
 src/game/ov093/btl_pokeparam.c	BTL_POKEPARAM_Delete	c7c5ec008612
 src/game/ov093/btl_pokeparam.c	BTL_POKEPARAM_HasType	cd31c1b7ef36
 src/game/ov093/btl_pokeparam.c	BTL_POKEPARAM_ReloadAndResetEffects	ca4ddc4f8626
@@ -536,7 +541,7 @@ src/game/ov093/hand_waza.c	HAND_WAZA_SketchLearnTargetMove	ec87f4b13362
 src/game/ov093/hand_waza.c	HAND_WAZA_SynchronoiseFailWithoutSharedType	8004b17b636b
 src/game/ov093/hand_waza.c	HAND_WAZA_TechnoBlastOnWazaTypeCheck	193e5d022427
 src/game/ov093/hand_waza.c	HAND_WAZA_TrapOnAddSickMessage	74b1e74d6f6a
-src/game/ov093/hand_waza.c	HAND_WAZA_UTurnSwitchOut	46015a16b4ed
+src/game/ov093/hand_waza.c	HAND_WAZA_UTurnSwitchOut	c684f1557d17
 src/game/ov093/hand_waza.c	HAND_WAZA_WorrySeedFailOnTruantOrInsomnia	84991903816d
 src/game/ov094/btlv_camera.c	BTLV_CAMERA_StepMove	ab2fb4980821
 src/game/ov094/btlv_effect.c	BTLV_EFFECT_CreatePartyBallBar	3bbc04f85206
@@ -553,7 +558,7 @@ src/game/ov094/btlv_effvm.c	BTLV_EFFVM_DeleteEmitter	c3d2b5246f6b
 src/game/ov094/btlv_effvm.c	BTLV_EFFVM_Destroy	ce316e2ae6d1
 src/game/ov094/btlv_effvm.c	BTLV_EFFVM_FindEmitterSlot	6f2522d6bd23
 src/game/ov094/btlv_effvm.c	BTLV_EFFVM_ResolveParticleKey	7469d4df1286
-src/game/ov094/btlv_effvm.c	BTLV_EFFVM_StartScript	cacda4055909
+src/game/ov094/btlv_effvm.c	BTLV_EFFVM_StartScript	c518d584fe11
 src/game/ov094/btlv_effvm.c	BTLV_EFFVM_StopScript	ace2d1ff654b
 src/game/ov094/btlv_gauge.c	BTLV_GAUGE_SetStatusIcon	ac7d708ef367
 src/game/ov094/btlv_input.c	BTLV_INPUT_Delete	340f2069e389
@@ -635,7 +640,7 @@ src/game/ov206/zukan_info.c	ZUKAN_INFO_CreateIconActors	e0fc60a91ab4
 src/game/ov206/zukan_info.c	ZUKAN_INFO_CreateWindows	e50f9deee435
 src/game/ov206/zukan_info.c	ZUKAN_INFO_DeleteIconActors	f968cba67b1d
 src/game/ov206/zukan_info.c	ZUKAN_INFO_DrawMainPage	2edc401a5031
-src/game/ov206/zukan_info.c	ZUKAN_INFO_DrawPage	6e9a55354939
+src/game/ov206/zukan_info.c	ZUKAN_INFO_DrawPage	99b3edd1e08c
 src/game/ov206/zukan_info.c	ZUKAN_INFO_LayoutFormPairEx	66d3db1e0995
 src/game/ov206/zukan_info.c	ZUKAN_INFO_ShowFormPair	f207d9662882
 src/game/ov207/zukan_toroku_graphic.c	ZUKAN_TOROKU_GRAPHIC_Main	6636d039ae29
@@ -654,6 +659,7 @@ src/game/ov212/zukan_search_engine.c	ZUKAN_SEARCH_ENGINE_FinalTest	2449607c9645
 src/game/ov212/zukan_search_engine.c	ZUKAN_SEARCH_ENGINE_LoadFormIds	17955cfae5a8
 src/game/ov212/zukan_search_engine.c	ZUKAN_SEARCH_ENGINE_LoadSpeciesIds	f78cb9d29540
 src/game/ov212/zukan_search_engine.c	ZUKAN_SEARCH_ENGINE_LoadTables	4d7eb00640ab
+src/game/ov223/psel.c	PSEL_PrintSubWindow	f323e2c2275c
 src/game/twl/external_ex.c	RTCEXi_CommonCallback	0c10b9e539e8
 src/game/twl/mi_ndma_gxcommand.c	MI_SendNDmaGXCommandAsync	2b92346ef5ae
 src/game/twl/mi_ndma_gxcommand.c	MI_SendNDmaGXCommandAsyncFast	129cf764b871

@@ -139,7 +139,7 @@ typedef struct ItemMenuWork {
     struct Actor *damageClassActors[3]; /* 0x6C0 */
     struct Actor *typeActors[17];       /* 0x6CC */
     struct Actor *sideActor[7];         /* 0x710 */
-    struct Actor *inputGuard;           /* 0x72C */
+    struct Actor *pocketSortActor;      /* 0x72C */
     void *touchTask;                    /* 0x730 */
     ItemMenuWindow listWindows[9];      /* 0x734 */
     u8 pad_77c[0x80C - 0x77C];

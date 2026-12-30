@@ -186,10 +186,12 @@ typedef struct BvJob {
 typedef struct BvFrame {
     int valid;                      /* the field was drawn this frame      */
     float eye[3], up[3], target[3];
+    float rest_eye[3];                  /* where the camera is at rest */
     float fsin, fcos, aspect, znear, zfar;
     float poke[G3D_BACKDROP_SPRITES][4]; /* the Pokemon's and trainers' sprites:
                                        where, and their box's height       */
     float rest[G3D_BACKDROP_SPRITES];   /* ... their slots' heights */
+    float home[G3D_BACKDROP_SPRITES][3];        /* ... and places */
     uint32_t key[G3D_BACKDROP_SPRITES][2];  /* their texture and palette (G3dBackdrop.key) */
     uint32_t n_poke;
 } BvFrame;
@@ -676,7 +678,7 @@ static void sunk_measure(const G3dSnapshot *s)
             if (j < 4) {
                 continue;               /* (a corner of it is behind the camera) */
             }
-            /* (MCSS_DrawShadow's corners: top left, bottom left, bottom right, top right) */
+            /* (MCSS_DrawCell's corners: top left, bottom left, bottom right, top right) */
             s0 = v[0]->s / 16; t0 = v[0]->t / 16;
             s1 = v[2]->s / 16; t1 = v[2]->t / 16;
             if (t->rgba == NULL || s0 == s1 || t0 == t1 || s0 < 0 || t0 < 0 || s1 < 0 || t1 < 0 || s0 > (int)t->w
@@ -1105,6 +1107,7 @@ static void backdrop_hook(G3dBackdrop *out)
     }
     out->valid = 1;
     memcpy(out->eye, g_frame.eye, sizeof(out->eye));
+    memcpy(out->rest_eye, g_frame.rest_eye, sizeof(out->rest_eye));
     memcpy(out->up, g_frame.up, sizeof(out->up));
     memcpy(out->target, g_frame.target, sizeof(out->target));
     out->fovy_sin = g_frame.fsin;
@@ -1131,11 +1134,19 @@ static void backdrop_hook(G3dBackdrop *out)
     }
     memcpy(out->poke, g_frame.poke, sizeof(out->poke));
     memcpy(out->rest, g_frame.rest, sizeof(out->rest));
+    memcpy(out->home, g_frame.home, sizeof(out->home));
     memcpy(out->key, g_frame.key, sizeof(out->key));
     out->n_poke = g_frame.n_poke;
     camera_clearance(out);
     if (g_cur != NULL && out->scene != NULL) {
         memcpy(out->sky, g_cur->s.clear, sizeof(out->sky));
+        if (g_cur->s.dark[3] > 0.0f) {      /* (what lies beyond a dark cave's walls is as dark) */
+            unsigned c;
+
+            for (c = 0; c < 3u; c++) {
+                out->sky[c] = (unsigned char)((float)out->sky[c] * g_cur->s.dark_least);
+            }
+        }
         if (g_sun.valid) {
             sky_disc(out);
             g3d_hw_snapshot_set_sun(&g_sun);
@@ -1466,12 +1477,12 @@ static int read_wfbc(uintptr_t gd, unsigned zone, BmapWfbc *out)
 
 /* The maps the field draws, noted each field frame (field_note) for the battle: its mapper's grid (FIELDMAP_GetG3dMapper:
  * aletheia ov021 FieldG3dMapper, gridWidth +0x14, gridDepth +0x16, blockCount +0x18, blockGrid +0x1C, a map index a
- * cell), the copy the field made of its matrix when it was set up.  The matrix (GAME_DATA_GetFieldWork: ov010
+ * cell), the copy the field made of its matrix when it was set up.  The matrix (GAME_DATA_GetMapMatrix: ov010
  * MapMatrix, zoneId +0x02, matrixId +0x04, width +0x08, height +0x0A) can be ahead of it: a story script swaps the
  * matrix in before a battle (the bedroom, MAP_REPLACE flag 9, before the first battle) and the field shows the new
  * maps only when it is set up again after it.  The grid is what the player saw; the matrix names the file the
  * build reads the rest from (its zone grid), when it is the grid's size. */
-extern void *GAME_DATA_GetFieldWork(const void *gd) WEAK;
+extern void *GAME_DATA_GetMapMatrix(const void *gd) WEAK;
 extern void *ov021_FIELDMAP_GetG3dMapper(void *fieldMap) WEAK;
 extern unsigned eidos_map_edges_outside(unsigned matrix, int *cx, int *cz, unsigned *block, unsigned max) WEAK;
 
@@ -1489,7 +1500,7 @@ static void note_field_maps(uintptr_t gd, uintptr_t fm, unsigned zone)
     }
     g_fmap_frame = bw_input_frame_number();
     g_fmap_ok = 0;
-    if (ov021_FIELDMAP_GetG3dMapper == NULL || GAME_DATA_GetFieldWork == NULL || !gptr_ok(gd)) {
+    if (ov021_FIELDMAP_GetG3dMapper == NULL || GAME_DATA_GetMapMatrix == NULL || !gptr_ok(gd)) {
         return;
     }
     mp = (uintptr_t)ov021_FIELDMAP_GetG3dMapper((void *)fm);
@@ -1503,7 +1514,7 @@ static void note_field_maps(uintptr_t gd, uintptr_t fm, unsigned zone)
     if (w == 0u || h == 0u || n != w * h || n > 900u || !gptr_ok(grid)) {
         return;                         /* (no grid, or a layered one: the files) */
     }
-    mx = (uintptr_t)GAME_DATA_GetFieldWork((const void *)gd);
+    mx = (uintptr_t)GAME_DATA_GetMapMatrix((const void *)gd);
     g_fmap.zone = zone;
     g_fmap.matrix = 0xFFFFFFFFu;
     if (gptr_ok(mx) && rd16(mx, 0x08) == w && rd16(mx, 0x0A) == h && rd32(mx, 0x04) <= 0xFFFFu) {
@@ -2342,8 +2353,39 @@ static int prep_give_way(int wait)
  * battle's own when an encounter starts (ahead_field). */
 static void ahead_field(uintptr_t gs, uintptr_t gd, uintptr_t fm);
 static uintptr_t battle_task(uintptr_t gs, int *seq);
+#define TASK_CALLS_BATTLE 3         /* the task's step that calls the battle */
 
 void bw_battle_view_game_frame(void);
+
+/* An encounter's first frame: the field's maps noted, whatever else is at work.  They are noted when the field draws
+ * an object or the 3D's hook is on; in a place with no object, before the first battle, neither is, and the battle
+ * that finds the build ahead still running (a busy machine) then built its map from the files alone.  Not later: the
+ * field closes under the effect. */
+static void encounter_maps(void)
+{
+    static uintptr_t noted;
+    uintptr_t gs, fm, gd, setup;
+    int seq = 0;
+
+    if (&bw_dsref__GameSystemGlobal == NULL || bw_dsref__GameSystemGlobal == NULL || battle_on()) {
+        return;
+    }
+    gs = (uintptr_t)*(void **)bw_dsref__GameSystemGlobal;
+    fm = gs != 0 ? (uintptr_t)*(void **)(gs + 0x20) : 0;
+    gd = gs != 0 ? (uintptr_t)*(void **)(gs + 0x1C) : 0;
+    if (fm == 0 || !gptr_ok(gd)) {
+        return;
+    }
+    setup = battle_task(gs, &seq);
+    if (setup == 0) {
+        noted = 0;
+    } else if (setup != noted && seq < TASK_CALLS_BATTLE) {
+        noted = setup;
+        g_fmap_frame = 0xFFFFFFFFu;
+        note_field_maps(gd, fm, rd16(gd + GD_PLAYER, PW_ZONE));
+        g_fmap_frame = 0xFFFFFFFFu;     /* (this frame's own note still comes) */
+    }
+}
 
 void bw_battle_view_game_frame(void)
 {
@@ -2357,6 +2399,7 @@ void bw_battle_view_game_frame(void)
             g_battle_eff = g_battle_setup = 0;
         }
     }
+    encounter_maps();
     if (eidos_map_edges_ahead_frame != NULL &&
         eidos_map_edges_ahead_frame(g_warm == NULL && g_job == NULL && g_prep.thread == NULL)) {
         return;                         /* (the thread beside the game is taken: the next frame asks again) */
@@ -2537,7 +2580,6 @@ extern int ov010_EVENT_BATTLE_ProcBattleTask(void *event, int *state, void *work
 #define EV_SEQ    0x08u
 #define EV_WORK   0x0Cu
 #define TASK_SETUP 0x08u            /* BattleTask.btlSetup (the game's event_battle.c) */
-#define TASK_CALLS_BATTLE 3         /* the task's step that calls the battle */
 
 /* The game's battle task among the running events: its setup, and the step it is at; 0 when there is none. */
 static uintptr_t battle_task(uintptr_t gs, int *seq)
@@ -2810,11 +2852,43 @@ static int sun_battle_same(uintptr_t eff)
     return g_sun_battle[0] != 0 && eff == g_sun_battle[0] && gptr_ok(bm) && rd32(bm, 0) == g_sun_battle[1];
 }
 
+static int g_dark;      /* the field is a dark cave and Flash was not used (dark_mask) ... */
+static unsigned g_dark_zone;    /* ... in this zone */
+
+/* The zone the player stands in; 0xFFFFFFFF: no game runs. */
+static unsigned player_zone(void)
+{
+    const uintptr_t gs = &bw_dsref__GameSystemGlobal != NULL ? (uintptr_t)*(void **)bw_dsref__GameSystemGlobal : 0;
+    const uint8_t *pw = gs != 0 ? *(uint8_t **)(gs + 0x1C) : NULL;
+
+    return pw != NULL ? (unsigned)(pw[4 + 4 * 0x44] | (pw[5 + 4 * 0x44] << 8)) : 0xFFFFFFFFu;
+}
+
+/* A battle in a dark cave: the ground is lit round the Pokemon and the cave goes dark beyond (the DS's battle knew no
+ * darkness: its arena is no part of the cave). */
+static void battle_dark(void)
+{
+    if (g_cur != NULL) {
+        const char *e = getenv("BMAP_DARK");
+        float v[3] = { 6.0f, 15.0f, 0.03f };
+
+        if (e != NULL) {
+            sscanf(e, "%f:%f:%f", &v[0], &v[1], &v[2]);
+        }
+        g_cur->s.dark[0] = 0.0f;
+        g_cur->s.dark[1] = -1.5f;
+        g_cur->s.dark[2] = v[0];
+        g_cur->s.dark[3] = g_dark && player_zone() == g_dark_zone ? v[1] : 0.0f;
+        g_cur->s.dark_least = v[2];
+    }
+}
+
 /* The light of the sun or the moon over this frame of the battle: outdoors on the real map alone. */
 static void battle_sun(uintptr_t eff)
 {
     const uintptr_t bm = rd32(eff, EFF_MAIN);
 
+    battle_dark();
     memset(&g_sun, 0, sizeof g_sun);
     if (g_cur == NULL || !g_cur->s.outdoors || !g_sky_at.have || eidos_sun_battle == NULL) {
         return;
@@ -2855,6 +2929,30 @@ static float slot_height(uintptr_t eff, int pos, const float at[3])
     return q[1];
 }
 
+/* The slot of a sprite at position `pos`, wherever it is now (`at`; a lunge, a slide) and as it stands on this map. */
+static void slot_home(uintptr_t eff, int pos, const float at[3], float out[3])
+{
+    const int e = pos >= 8 ? 18 + pos - 8 : slot_entry(rd32(eff, EFF_MODE), pos);
+    int32_t d[3] = { 0, 0, 0 };
+    SlotMove m;
+    int k;
+
+    memcpy(out, at, 3 * sizeof out[0]);
+    if (!g_slot_base_have || g_cur == NULL || e < 0 || e >= (int)SLOT_ENTRIES) {
+        return;
+    }
+    if (pos >= 8) {
+        slot_move_of(&g_cur->s, &m);
+        slot_delta(&m, 1, (uint32_t)(pos - 8), d);
+    }
+    for (k = 0; k < 3; k++) {
+        out[k] = (float)(g_slot_base[e][k] + d[k]) / 4096.0f;
+    }
+    if (pos < 8) {
+        bmap_battle_warp(out, g_cur->s.foe_dy, g_cur->s.foe_dz);
+    }
+}
+
 static void capture(uintptr_t eff, int warp)
 {
     uintptr_t cam = rd32(eff, EFF_CAMERA), gc;
@@ -2877,6 +2975,15 @@ static void capture(uintptr_t eff, int warp)
         bmap_battle_camera(g_frame.eye, g_frame.target, &g_cur->s);     /* as the game drew */
         g_frame.eye[1] -= g_cam_low;
         g_frame.target[1] -= g_cam_low;
+    }
+    {
+        float target[3] = { 0.0f, 2.6f, 0.0f };         /* (BTLV_CAMERA_GetDefaultEyeAndTarget) */
+
+        g_frame.rest_eye[0] = g_frame.rest_eye[1] = 6.7f;
+        g_frame.rest_eye[2] = 17.3f;
+        if (warp && g_cur != NULL) {
+            bmap_battle_camera(g_frame.rest_eye, target, &g_cur->s);
+        }
     }
     g_frame.fsin = rdfx(gc, G3C_SIN);
     g_frame.fcos = rdfx(gc, G3C_COS);
@@ -2910,6 +3017,7 @@ static void capture(uintptr_t eff, int warp)
              * box may be loose: twice a Pokemon's size, a trainer taller */
             g_frame.poke[g_frame.n_poke][3] = pos <= 7u ? 12.0f : 18.0f;
             g_frame.rest[g_frame.n_poke] = slot_height(eff, (int)pos, g_frame.poke[g_frame.n_poke]);
+            slot_home(eff, (int)pos, g_frame.poke[g_frame.n_poke], g_frame.home[g_frame.n_poke]);
             g_frame.key[g_frame.n_poke][0] = rd32(mc, MCSSW_TEX);
             g_frame.key[g_frame.n_poke][1] = rd32(mc, MCSSW_PLTT);
             if (pos <= 7u && g_n_sprites < 8u) {
@@ -3703,6 +3811,29 @@ static const unsigned char *file_copy(const void *src, unsigned *n_out)
     return g_fc[g_nfc++].copy;
 }
 
+/* A dark cave's mask: until Flash is used the field draws a sheet with a hole over the player, square to its own camera
+ * and before everything else, so that only the ground round the player is seen (aletheia ov021 field_flash.c and
+ * fld_wipe_3dobj.c, the model a/0/7/4 0 "shadow4_test").  It is no thing in the cave: the battle's camera stands
+ * elsewhere, and there the sheet hung white before the foe.  The object is the one the field map's own map effect holds,
+ * found as the game finds it (ov010 move_pokemon.c, Flash's event): FieldFlash's first field is its model, whose second is
+ * the object. */
+extern void *ov021_FIELDMAP_GetMapEff(void *fieldMap) WEAK;
+extern void *ov021_FIELDSKILL_MAPEFF_GetFlash(void *mapEff) WEAK;
+extern uint16_t ov021_FIELD_FLASH_GetState(void *flash) WEAK;
+
+/* 1: the field's last frame was dark (the mask is there and Flash was not used: FIELD_FLASH_GetState
+ * returns FLASH_STATE_READY). */
+static int dark_mask(uintptr_t fm, const void *obj)
+{
+    void *eff = ov021_FIELDMAP_GetMapEff != NULL && ov021_FIELDSKILL_MAPEFF_GetFlash != NULL ? ov021_FIELDMAP_GetMapEff((void *)fm) : NULL;
+    void **flash = eff != NULL ? (void **)ov021_FIELDSKILL_MAPEFF_GetFlash(eff) : NULL;
+    void **model = flash != NULL ? (void **)flash[0] : NULL;
+
+    g_dark = flash != NULL && ov021_FIELD_FLASH_GetState != NULL && ov021_FIELD_FLASH_GetState(flash) == 1u;
+    g_dark_zone = player_zone();
+    return model != NULL && model[1] == obj;
+}
+
 typedef struct { const void *obj; uint32_t frame; BmapLive live; } FieldObj;
 static FieldObj g_fo[BV_LIVE_MAX];
 static unsigned g_nfo, g_fo_zone = 0xFFFFFFFFu;
@@ -3724,6 +3855,9 @@ static void field_note(void *obj_, const void *status_)
     fm = gs != 0 ? (uintptr_t)*(void **)(gs + 0x20) : 0;
     if (fm == 0 || battle_on() || o->render == NULL || o->render->mdl == NULL) {
         return;                         /* (not in the field) */
+    }
+    if (dark_mask(fm, obj_)) {
+        return;
     }
     {
         const uint8_t *pw = *(uint8_t **)(gs + 0x1C) + 4 + 4 * 0x44;

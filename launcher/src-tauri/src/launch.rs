@@ -91,6 +91,27 @@ pub fn eidos_args(
     args
 }
 
+/// The arguments for the program of Black 2 or White 2 (games/bw2/boot.c):
+/// its game data folder is always said, for both games would else share one
+/// place.  The ROM only while there is no game data: the program checks a
+/// ROM it is given from end to end, seconds at each start.
+pub fn sequel_args(profile_dir: &Path, data_root: &str, rom: &Path, layout: Layout) -> Vec<OsString> {
+    let mut args: Vec<OsString> = vec![
+        "--profile-dir".into(),
+        profile_dir.into(),
+        "--data-root".into(),
+        data_root.into(),
+        "--layout".into(),
+        if layout == Layout::One { "one" } else { "vertical" }.into(),
+        "--window".into(),
+        "on".into(),
+    ];
+    if !Path::new(data_root).join("eidos_manifest.json").is_file() {
+        args.extend(["--rom".into(), rom.into()]);
+    }
+    args
+}
+
 /// Variables an AppImage's start script sets for its own program, whatever
 /// their value was before.
 const APPIMAGE_VARS: [&str; 6] =
@@ -136,6 +157,30 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
         }
     }
     cmd
+}
+
+/// How long an opener has to fail. One still running after it has the file
+/// manager open.
+const OPEN_TIME: Duration = Duration::from_secs(3);
+
+/// Opens `path` with the system's opener and reports an opener that ends with
+/// an error. Not on Windows: explorer ends with 1 when it worked.
+pub fn open_with(opener: &str, path: &Path) -> Result<(), String> {
+    let mut child = command(opener).arg(path).spawn().map_err(|e| format!("{opener}: {e}"))?;
+    if cfg!(windows) {
+        return Ok(());
+    }
+    let start = std::time::Instant::now();
+    while start.elapsed() < OPEN_TIME {
+        match child.try_wait().map_err(|e| e.to_string())? {
+            Some(s) if s.success() => return Ok(()),
+            Some(s) => return Err(format!("{opener} ended with an error ({s})")),
+            None => std::thread::sleep(Duration::from_millis(50)),
+        }
+    }
+    // Collects the opener's end, whenever that is.
+    std::thread::spawn(move || child.wait());
+    Ok(())
 }
 
 /// How soon an end with an error counts as a start that failed.
@@ -331,5 +376,15 @@ mod tests {
         let status = spawn(Path::new(&exe), &args, None, None).unwrap().wait().unwrap();
         println!("exit: {status}");
         assert!(dir.join("saves").is_dir() && dir.join("mods").is_dir());
+    }
+
+    #[test]
+    fn a_sequel_gets_its_rom_until_it_has_its_data() {
+        let t = tempfile::tempdir().unwrap();
+        let data = t.path().to_string_lossy().into_owned();
+        let has = || sequel_args(Path::new("P"), &data, Path::new("R.nds"), Layout::One).contains(&"--rom".into());
+        assert!(has());
+        std::fs::write(t.path().join("eidos_manifest.json"), "{}").unwrap();
+        assert!(!has());
     }
 }

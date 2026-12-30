@@ -357,7 +357,7 @@ static void say_question(int title)
         acc_part(&l, "%s", ui_tr(k_sui_questions[g_sui_q.asking].label));
         port_text(&l, ui_tr(k_sui_questions[g_sui_q.asking].help));
     }
-    acc_part(&l, "%s", g_sui_q.answer ? ui_tr(STR_Q_YES) : ui_tr(STR_Q_NO));
+    acc_part(&l, "%s", ui_tr(g_sui_q.answer ? k_sui_questions[g_sui_q.asking].yes : k_sui_questions[g_sui_q.asking].no));
     if (title) {
         /* (the screen's help names the DS's A and B, not the keys they are on) */
         acc_part(&l, "%s", acc_keys(ui_tr("{LEFT} and {RIGHT}: choose")));

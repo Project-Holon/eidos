@@ -58,8 +58,8 @@
  * The hash of the frozen surface on each layout the port is built at.
  *
  *   pointers  hash
- *   4         0x6051DDC7u  the number in sdk/mod_api.h
- *   8         0x9EAF203Cu
+ *   4         0x8C0C2DA7u  the number in sdk/mod_api.h
+ *   8         0x9C9DD6DCu
  *
  * The 32-bit one is the number the header carries.  The other is the same
  * surface on the other layout: the three tables hold host pointers, so
@@ -68,11 +68,11 @@
  */
 static unsigned int expected_hash(void)
 {
-    return (sizeof(void *) == 4) ? 0x6051DDC7u : 0x9EAF203Cu;
+    return (sizeof(void *) == 4) ? 0x8C0C2DA7u : 0x9C9DD6DCu;
 }
 
 /* The number in sdk/mod_api.h: the frozen one, the 32-bit hash. */
-#define BW_SURFACE_HASH_FROZEN 0x6051DDC7u
+#define BW_SURFACE_HASH_FROZEN 0x8C0C2DA7u
 
 /* The running hash. */
 static unsigned int h;
@@ -277,9 +277,9 @@ int main(void)
        F(BwEncounterWild, double_), F(BwEncounterWild, reroll),
        F(BwEncounterWild, level2), F(BwEncounterWild, species2));
     PL(BwEncounterStatic, F(BwEncounterStatic, zone), F(BwEncounterStatic, species),
-       F(BwEncounterStatic, level), F(BwEncounterStatic, kind));
+       F(BwEncounterStatic, level), F(BwEncounterStatic, kind), F(BwEncounterStatic, music));
     PL(BwEncounterTrainer, F(BwEncounterTrainer, trainer_id), F(BwEncounterTrainer, partner_id),
-       F(BwEncounterTrainer, format));
+       F(BwEncounterTrainer, format), F(BwEncounterTrainer, music));
     PL(BwMonCreate, F(BwMonCreate, species), F(BwMonCreate, level), F(BwMonCreate, shiny),
        F(BwMonCreate, nature), F(BwMonCreate, personality), F(BwMonCreate, shiny_mode),
        F(BwMonCreate, shiny_odds));

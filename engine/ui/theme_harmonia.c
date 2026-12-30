@@ -92,7 +92,7 @@ static void harmonia_battle_layout(UiBattleLayout *l, int what)
 {
     int m = AT_LEAST(SX(12), 8), hb = l->h - l->bar, base = hb - 7, i;
     int ownw = AT_LEAST(SX(220), 190), foew = AT_LEAST(SX(210), 180);
-    int tw = AT_LEAST(SX(150), 132), bx = l->w - m - (2 * tw + TILE_GAP);
+    int tw = AT_LEAST(SX(150), 132), bx = l->w - m - (2 * tw + TILE_GAP), foot;
 
     /* the block in the corner: the commands and the moves in the same four
      * places */
@@ -112,18 +112,24 @@ static void harmonia_battle_layout(UiBattleLayout *l, int what)
     l->msg.w = (what == UI_BATTLE_MESSAGE ? l->w - m : bx - 2 * TILE_GAP) - m;
     l->info_x = l->msg.x + 10;
     l->info_y = l->msg.y + 8;
-    /* your plates above the message, the foe's top right */
+    /* your plates above the message, the foe's top right; without room for
+     * a plate beside the four tiles, above the tiles too, in every phase,
+     * so the plates do not jump when the commands come */
+    foot = l->msg.y - 7;
+    if (m + ownw > bx - TILE_GAP) {
+        foot = l->cmd[0].y - TAB_H - TILE_GAP;
+    }
     for (i = 0; i < l->n_own && i < 3; i++) {
         l->own[i].x = m;
         l->own[i].w = ownw;
         l->own[i].h = OWN_H;
-        l->own[i].y = l->msg.y - 7 - OWN_H - (l->n_own - 1 - i) * (OWN_H + 2);
+        l->own[i].y = foot - OWN_H - (l->n_own - 1 - i) * (OWN_H + 2);
     }
     l->foe_x = l->w - m - foew;
     l->foe_y = m;
     l->foe_w = foew;
     l->foe_step = FOE_H + 2;
-    rx_place_balls(l, m, l->msg.y - 7 - OWN_H, l->foe_x);
+    rx_place_balls(l, m, foot - OWN_H, l->foe_x);
 }
 
 /* ---------------------------------------------------------------- */
@@ -1035,8 +1041,8 @@ static int starter_wall(const EidosUiCtx *c)    /* the stage's width, to the bal
 
 static void harmonia_starter_stage(EidosUiCtx *c, UiStarterStage *s)
 {
-    /* the ground in the Pokemon's colour (the DS's is its type's:
-     * orange, green, blue), paler at the top; the DS's beam of light
+    /* the ground in the colour of the Pokemon's first type, as on
+     * the DS (orange, green, blue), paler at the top; the DS's beam of light
      * from above, its pool at the feet; the screen's dark edge */
     u32 rgb = s->rgb, lit = rx_mix(rgb, 0xFFF4A0u, 62, 100);
     int pw = s->pic_w > 0 ? s->pic_w : 64, ph = s->pic_h > 0 ? s->pic_h : 64, k = 4;
@@ -1060,7 +1066,7 @@ static void harmonia_starter_stage(EidosUiCtx *c, UiStarterStage *s)
     s->scale = k;
 }
 
-static void harmonia_starter_caption(EidosUiCtx *c, const char *line, const char *name)
+static void harmonia_starter_caption(EidosUiCtx *c, const char *line1, const char *line2, const char *name)
 {
     /* the DS's caption: a dark band across the stage under the feet,
      * its two lines centred in white, a pale line under it */
@@ -1069,10 +1075,10 @@ static void harmonia_starter_caption(EidosUiCtx *c, const char *line, const char
 
     ui_fill(c, 0, y0, W, bh, R(0x000000u), 125);
     ui_fill(c, 0, y0 + bh, W, 2, R(0xFFFFFFu), 70);
-    if (line[0] != '\0' && ui_text_w(line, UI_FONT_LARGE) <= W - 8) {
-        ui_text(c, cx - ui_text_w(line, UI_FONT_LARGE) / 2, y0 + 8, line, R(0xF8F8F8u), (s32)R(0x282828u),
+    if (line1[0] != '\0' && ui_text_w(line1, UI_FONT_LARGE) <= W - 8 && ui_text_w(line2, UI_FONT_LARGE) <= W - 8) {
+        ui_text(c, cx - ui_text_w(line1, UI_FONT_LARGE) / 2, y0 + 8, line1, R(0xF8F8F8u), (s32)R(0x282828u),
                 UI_FONT_LARGE, 1);
-        ui_text(c, cx - ui_text_w(name, UI_FONT_LARGE) / 2, y0 + 28, name, R(0xF8F8F8u), (s32)R(0x282828u),
+        ui_text(c, cx - ui_text_w(line2, UI_FONT_LARGE) / 2, y0 + 28, line2, R(0xF8F8F8u), (s32)R(0x282828u),
                 UI_FONT_LARGE, 1);
     } else {
         ui_text(c, cx - ui_text_w(name, UI_FONT_LARGE) / 2, y0 + ui_text_y(bh, UI_FONT_LARGE), name, R(0xF8F8F8u),
@@ -2523,4 +2529,5 @@ const UiThemeOps ui_theme_harmonia = {
     .battle_rotation = UI_ROT_TABS,
     .battle_gimmick = UI_GIM_BETWEEN,
     .battle_ability = rx_battle_ability,
+    .battle_ability_flash = rx_battle_ability_flash,
 };

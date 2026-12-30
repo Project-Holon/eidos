@@ -106,6 +106,7 @@ import armdata          # noqa: E402  (name_address, SourceFile, exclusions)
 import overlay_table    # noqa: E402  (KNOWN_SINIT)
 import closure          # noqa: E402  (listing_veneers)
 import gametree         # noqa: E402  (pair_members)
+import cartridge        # noqa: E402  (symbol_row)
 
 EIDOS_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_EXCLUSIONS = os.path.join(EIDOS_ROOT, "tools", "armdata_exclusions.txt")
@@ -168,8 +169,6 @@ BLOCK_PROTO = re.compile(
     r"[A-Za-z_]\w*)\s*(\**)\s*\(?\s*\**\s*([A-Za-z_]\w*)\s*\(([^;{}()]*(?:\([^;{}()]*\)[^;{}()]*)*)\)"
     r"\s*\)?\s*(?:\[[^\]]*\])?\s*;")
 SYMBOLS_HDR = re.compile(r"^\s*\*\s*symbols:\s*$")
-SYMBOL_ROW = re.compile(
-    r"^\s*\*\s+([A-Za-z_][A-Za-z0-9_]*)\s+(0x[0-9A-Fa-f]{1,8})\s+(thumb|arm|data)\b(.*)$")
 LITERAL_CAST = re.compile(
     r"\(\s*(?:const\s+|volatile\s+)*[A-Za-z_][\w\s]*?\*+\s*\)\s*\(?\s*(0x0?2[0-9A-Fa-f]{6,7})[uUlL]*")
 
@@ -253,7 +252,8 @@ def _split_top(text, sep):
 import alcache  # noqa: E402  (parse caches)
 
 _GAMECUT_PY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "gamecut.py")
-_ARMDATA_PARSES = alcache.ParseCache("armdata-sourcefile", [armdata.__file__, _GAMECUT_PY])
+_ARMDATA_PARSES = alcache.ParseCache("armdata-sourcefile", [armdata.__file__, _GAMECUT_PY,
+                                                         cartridge.__file__])
 _SCANS = alcache.ParseCache("ovlink-scan", [os.path.abspath(__file__), armdata.__file__,
                                              _GAMECUT_PY])
 
@@ -464,9 +464,9 @@ class Scan:
                 in_block = True
                 continue
             if in_block:
-                m = SYMBOL_ROW.match(line)
-                if m:
-                    self.symbols[m.group(1)] = (int(m.group(2), 16), m.group(3))
+                row = cartridge.symbol_row(line)
+                if row:
+                    self.symbols[row[0]] = row[1:3]
                 elif line.strip().startswith("*/") or not line.strip().startswith("*"):
                     in_block = False
 
@@ -3006,6 +3006,17 @@ def write_overlay_c(link, st, path):
         not BwDataFn; the cast here is the one the table needs.  Every other
         name is declared void(void) already."""
         return "(BwDataFn)%s" % n if n in slot_orig else n
+
+    def tableref(n):
+        """The same for the game's own tables of functions (a screen's
+        steps, the script commands): a function that carries a stable event
+        is its slot there, or the event would not fire for a call through
+        the table.  The mark says that the word stays the slot's: the slot
+        asks for the mod's hook itself (sdk/overlay_image.c)."""
+        s = slot_orig.get(n)
+        if s is not None and s.get("events"):
+            return "(BwDataFn)%s, k_slot" % s["name"]
+        return "%s, NULL" % fnref(n)
     # The declared slots: the indirection a non-owning caller goes through.
     if st.mod_slots:
         w("/* The declared slots of this overlay (docs/mod-interface.md,")
@@ -3070,12 +3081,15 @@ def write_overlay_c(link, st, path):
     w("};")
     w("")
     fn_index = {}
+    # (no names in an overlay's tables: nobody reads them, and they were 1.2 MB of the program)
+    if any(n in slot_orig and slot_orig[n].get("events") for n in funcs.values()):
+        w('static const char k_slot[] = "slot";')
     w("static const BwDataFunc k_funcs[] = {")
     for i, t in enumerate(sorted(funcs)):
         fn_index[t] = i
         n = funcs[t]
         if n:
-            w("    { 0x%08Xu, %s, %s }," % (t, fnref(n), c_str(n)))
+            w("    { 0x%08Xu, %s }," % (t, tableref(n)))
         else:
             w("    { 0x%08Xu, bw_trap_%08X, NULL }," % (t, t & ~1))
     if not funcs:
@@ -3167,7 +3181,7 @@ def write_overlay_c(link, st, path):
         w("")
     w("static const BwDataFunc k_entries[] = {")
     for v in sorted(entries):
-        w("    { 0x%08Xu, %s, %s }," % (v, fnref(entries[v]), c_str(entries[v])))
+        w("    { 0x%08Xu, %s, NULL }," % (v, fnref(entries[v])))
     if not entries:
         w("    { 0, NULL, NULL }")
     w("};")
@@ -3768,9 +3782,10 @@ def main(argv=None):
     write_dispatch(link, os.path.join(out, "ovl_dispatch.c"), args.set_name)
     write_arm9_stubs(link, os.path.join(out, "ovl_arm9_stubs.c"), args.arm9_stubs)
     write_if_changed(os.path.join(out, "ovl_units.txt"), "".join(x + "\n" for x in units))
-    # What a re-run depends on beyond the tool: the overlays' shard
-    # directories (a new matched file adds a shard there) and listings.
-    deps = []
+    # What a re-run depends on beyond the tool: the hookable set (a row is a
+    # slot), and the overlays' shard directories (a new matched file adds a
+    # shard there) and listings.
+    deps = [DECLARED_SET.replace("\\", "/")]
     for oid in link.ids:
         for rel in ("layout/matched/ov%03d" % oid, "asm/overlays/ov%03d.s" % oid):
             path = os.path.join(link.root, rel)

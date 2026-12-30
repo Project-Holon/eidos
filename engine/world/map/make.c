@@ -116,6 +116,7 @@ static int read_input(const Ctx *c, const BmapScene *t, Input *in)
         in->tex[i].w = c->tex[i].w;
         in->tex[i].h = c->tex[i].h;
         in->tex[i].rgba = c->tex[i].rgba;
+        in->tex[i].grass = bmap_grass_find(c->tex[i].name) != NULL || bmap_grass_hidden(c->tex[i].name);
     }
     for (i = 0; i < t->nd; i++) {
         const BmapDraw *dr = &t->d[i];

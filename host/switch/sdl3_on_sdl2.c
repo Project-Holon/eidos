@@ -36,6 +36,16 @@ static bool fail(const char *what)
     return false;
 }
 
+bool SDL_SetError(const char *fmt, ...)
+{
+    va_list ap;
+
+    va_start(ap, fmt);
+    vsnprintf(g_error, sizeof g_error, fmt, ap);
+    va_end(ap);
+    return false;
+}
+
 const char *SDL_GetError(void)
 {
     if (g_error[0] != '\0') {
@@ -44,15 +54,6 @@ const char *SDL_GetError(void)
     return sw2_error();
 }
 
-bool SDL_SetError(SDL_PRINTF_FORMAT_STRING const char *fmt, ...)
-{
-    va_list args;
-
-    va_start(args, fmt);
-    vsnprintf(g_error, sizeof g_error, fmt, args);
-    va_end(args);
-    return false;
-}
 
 /* ------------------------------------------------------------------ */
 /* Init, platform, time, memory                                        */
@@ -441,6 +442,8 @@ const SDL_DisplayMode *SDL_GetCurrentDisplayMode(SDL_DisplayID id)
     mode.refresh_rate_denominator = 1;
     return &mode;
 }
+
+const SDL_DisplayMode *SDL_GetDesktopDisplayMode(SDL_DisplayID id) { return SDL_GetCurrentDisplayMode(id); }
 
 bool SDL_GetDisplayUsableBounds(SDL_DisplayID id, SDL_Rect *rect)
 {

@@ -28,7 +28,7 @@
  *   BMP_Clear  0x02043B5C  arm
  *   BG_SYS_PushTile  0x020409B4  arm
  *   BMP_MENUWORK_DrawWindow  0x0201F73C  thumb
- *   BMP_MENUWORK_DrawWindowBorder  0x0201F7A8  thumb
+ *   BMP_MENUWORK_ClearWindowBorder  0x0201F7A8  thumb
  */
 
 typedef unsigned char u8;
@@ -50,7 +50,7 @@ void BMP_WIN_TransferChars(struct BmpWin *bmpWin);
 void BMP_Clear(struct Bmp *bmp, int color);
 void BG_SYS_PushTile(u8 frame);
 void BMP_MENUWORK_DrawWindow(struct BmpWin *bmpWin, int transfer, int tile, int palette);
-void BMP_MENUWORK_DrawWindowBorder(struct BmpWin *bmpWin, int transfer);
+void BMP_MENUWORK_ClearWindowBorder(struct BmpWin *bmpWin, int transfer);
 void FIELD_MSGBG_DrawSysWindowFrame(struct BmpWin *bmpWin);
 void FIELD_MSGBG_ClearSysWindowFrame(struct BmpWin *bmpWin);
 
@@ -77,7 +77,7 @@ struct BmpWin *FIELD_MSGBG_CreateWindow(int frame, int unusedHeapId, int x, int 
 int FIELD_MSGBG_DeleteWindow(struct BmpWin *bmpWin)
 {
     bw_ui_field_win_remove(bmpWin);
-    BMP_MENUWORK_DrawWindowBorder(bmpWin, 0);
+    BMP_MENUWORK_ClearWindowBorder(bmpWin, 0);
     return BMP_WIN_Delete(bmpWin);
 }
 

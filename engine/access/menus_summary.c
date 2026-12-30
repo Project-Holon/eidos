@@ -215,7 +215,7 @@ static void lines_points(const SummaryView *s, int iv)
     }
     acc_lines_add(ui_trf("Total %u of %u"), (unsigned)total, iv ? 186u : 510u);
     if (!iv) {
-        acc_lines_add("%s %u", ui_tr("Left"), total < 510u ? (unsigned)(510u - total) : 0u);
+        acc_lines_add(ui_trf("Left %u"), total < 510u ? (unsigned)(510u - total) : 0u);
     }
     acc_lines_add(ui_trf("%s nature."), ui_game_line(2, BANK_NATURE, pv(s->mon, P_NATURE)));
 }

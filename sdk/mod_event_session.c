@@ -313,6 +313,12 @@ static void build_save_done(const BwEventCall *call, BwEventPayload *out)
     out->save_done.ok = (call->ret == 2) ? 1u : 0u;
 }
 
+/* The game asks every frame while it writes: 0 and 1 are "not done yet". */
+static int when_save_done(const BwEventCall *call)
+{
+    return call->ret >= 2;
+}
+
 /*
  * The save window closes: this is the port's own action after the
  * handlers of the event have run, so a mod that stores its payload in its
@@ -555,7 +561,8 @@ static const BwEventBinding g_session_rows[] = {
       BW_SCOPE_ANY, 0u, 0u, build_save_begin, NULL, NULL, NULL },
 
     { BW_MOD_REGION_ARM9, 0x02007168u, BW_EVENT_SAVE_DONE, BW_EVENT_AFTER,
-      BW_SCOPE_ANY, 0u, 0u, build_save_done, apply_save_done, NULL, NULL },
+      BW_SCOPE_ANY, 0u, 0u, build_save_done, apply_save_done, NULL,
+      when_save_done },
 
     { BW_MOD_REGION_ARM9, 0x02012C18u, BW_EVENT_SAVE_LOAD, BW_EVENT_BEFORE,
       BW_SCOPE_ANY, 0u, 0u, build_save_load, NULL, NULL, NULL },

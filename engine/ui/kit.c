@@ -691,7 +691,7 @@ static const int k_cap_top[3] = { 2, 0, 3 };
 static const int k_cap_h[3]   = { 11, 8, 8 };
 
 /* Next UTF-8 code point; invalid bytes give '?'. */
-static u32 next_code(const char **sp)
+u32 ui_text_next(const char **sp)
 {
     const u8 *s = (const u8 *)*sp;
     u32 c = s[0];
@@ -757,7 +757,7 @@ int ui_text(EidosUiCtx *c, int x, int y, const char *utf8, u32 color,
         k = 1;
     }
     while (*s != '\0') {
-        u32 code = next_code(&s);
+        u32 code = ui_text_next(&s);
         UiGlyph g;
 
         if (!ui_font_glyph(font, code, &g)) {
@@ -806,7 +806,7 @@ int ui_text_w(const char *utf8, int font)
         return 0;
     }
     while (*s != '\0') {
-        u32 code = next_code(&s);
+        u32 code = ui_text_next(&s);
         UiGlyph g;
 
         w += ui_font_glyph(font, code, &g) ? g.adv : ui_font_fallback_adv(font);

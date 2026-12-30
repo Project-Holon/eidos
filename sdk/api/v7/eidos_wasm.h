@@ -399,8 +399,8 @@ typedef struct EidosMonRef {
     uint32_t handle;  /* opaque; passed back to the state calls, never read */
     uint8_t place;  /* EIDOS_MON_PARTY, EIDOS_MON_BOX, EIDOS_MON_BATTLE, EIDOS_MON_WILD */
     uint8_t side;  /* in battle: 0 the player's side, 1 the opponent's */
-    uint8_t box;  /* in a box: the box number */
-    uint8_t slot;  /* the position in the party, the box or the battle side */
+    uint8_t box;  /* in a box: the box number; in battle: the trainer the Pokemon belongs to (0 the player, 1 the */
+    uint8_t slot;  /* the position in the party, the box or, in battle, that trainer's team */
 } EidosMonRef;  /* 8 bytes */
 
 typedef struct EidosModStateHeader {
@@ -536,6 +536,7 @@ typedef struct EidosEncounterStatic {
     uint16_t species;  /* *mod:  */
     uint8_t level;  /* *mod:  */
     uint8_t kind;  /* static, legendary, scripted */
+    uint16_t music;  /* *mod: the battle's song, a sequence id */
 } EidosEncounterStatic;  /* 16 bytes */
 
 typedef struct EidosEncounterTrainer {
@@ -543,6 +544,7 @@ typedef struct EidosEncounterTrainer {
     uint16_t trainer_id;
     uint16_t partner_id;  /* the second trainer, or 0 */
     uint8_t format;  /* EIDOS_FORMAT_* */
+    uint16_t music;  /* *mod: the battle's song, a sequence id */
 } EidosEncounterTrainer;  /* 16 bytes */
 
 typedef struct EidosMonCreate {

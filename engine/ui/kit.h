@@ -197,6 +197,8 @@ void ui_pixel(EidosUiCtx *c, int x, int y, u32 rgb, int a);
 int  ui_text(EidosUiCtx *c, int x, int y, const char *utf8, u32 color,
              s32 shadow, int font, int k);
 int  ui_text_w(const char *utf8, int font);
+/* The next letter of a text ('?' for a broken one), *sp behind it. */
+u32  ui_text_next(const char **sp);
 /* The y that centres capital letters in a box of height h. */
 int  ui_text_y(int h, int font);
 /* Word-wrap utf8 to width; calls back each line.  Returns the line count. */
@@ -503,6 +505,9 @@ int  ui_species_name(int species, char *out, int cap);
 /* recipe_dex.c: a type's name from the game's text (bank 199, > 0 when found). */
 int  ui_type_game_name(int type, char *out, int cap);
 void ui_species_types(int species, int *t1, int *t2);
+/* recipe_starter.c: "The Fire-type Pokemon", the starter screen's line for a
+ * ball (w: its PselWork); 0 where the language's line has the name in it. */
+int  ui_starter_type_line(const void *w, int ball, char *out, int cap);
 /* The same for a form: its own stats record's types (form 0: the species'). */
 void ui_species_form_types(int species, int form, int *t1, int *t2);
 /* recipe_dex.c: the style's Pokedex screen on one species, for the registration after a catch (engine/ui/menus/, the

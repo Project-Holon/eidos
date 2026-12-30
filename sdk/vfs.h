@@ -159,6 +159,21 @@ int  bw_vfs_acquire(const char *rel, const u8 **data, u32 *size, u32 *handle);
 void bw_vfs_release(u32 handle);
 
 /*
+ * The names of one kind of entry (BwSdatMKind: the sequences, the wave
+ * archives) in the sound archive the game plays from: the merged one when a
+ * mod adds sounds (sdk/vfs_sdat.h), else the file the game opens, a mod's
+ * whole archive or the game's own.  Of a file only the names are read, at the
+ * first lookup of a name without a colon.  Open them for a round of lookups
+ * and close them after it; NULL when the merge fails.  A lookup answers the entry's number, which holds until the mod list
+ * changes, or -1.  An entry a mod adds is `<mod>:<name>`; a name without a
+ * colon is the archive's own.
+ */
+struct BwSoundNames;
+struct BwSoundNames *bw_vfs_sound_names_open(u32 kind);
+int  bw_vfs_sound_names_find(struct BwSoundNames *names, const char *name);
+void bw_vfs_sound_names_close(struct BwSoundNames *names);
+
+/*
  * Forget every cached merged archive (images still held stay valid until
  * released).  The mod list calls it on every change; a tool that rewrites a
  * mod's files while the game runs calls it too.

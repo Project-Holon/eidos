@@ -928,11 +928,11 @@ static void test_lighting(void)
     BW_CHECK_EQ("lit: diffuse + ambient + emission", rgb_at(100, 100),
                 (e5(29) << 16) | (e5(4) << 8) | e5(7));
 
-    /* No light enabled in POLYGON_ATTR: NORMAL leaves COLOR alone. */
+    /* No light enabled in POLYGON_ATTR: NORMAL still sets the colour, to the emission alone (a dark cave's mask). */
     quad_at(0x001F00C0u, 0x7FFFu, -FX32_ONE, -FX32_ONE, FX32_ONE, FX32_ONE, 0,
             &n_front);
     swap(0);
-    BW_CHECK_EQ("no light enabled: COLOR", rgb_at(100, 100), 0xFFFFFFu);
+    BW_CHECK_EQ("no light enabled: emission", rgb_at(100, 100), e5(4) << 8);
     /* Only light 1, black and with no direction: the emission alone. */
     quad_at(0x001F00C2u, 0x7FFFu, -FX32_ONE, -FX32_ONE, FX32_ONE, FX32_ONE, 0,
             &n_front);

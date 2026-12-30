@@ -8,15 +8,59 @@ This file records that revision.
 
 ## The pin
 
-- Revision: `ef95029cbe28ea91a485103ecfdd3cfbdbd6289a`
-- Date: 2026-12-25
-- Subject: Dream World save: BLOCK20_SAVEDATA_ split into CGEAR_SAVE_ and DREAM_WORLD_SAVE_
+- Revision: `59ea5f706d1ffd03c8f3b027a09a344ad43175ee`
+- Date: 2026-12-28
+- Subject: The ROM builds on Linux and without a DSi key
 
 On 2026-12-23 aletheia's history was rewritten, and every commit got a new
 hash. The hashes in this repository's files are the new ones. Commit messages
 before that day still name the old ones.
 
-The step from `0e405aba9e`, two commits, names and comments only.
+The step from `8775258b42`, four commits. Only `ae8a863db4` changes the game's
+source, the other three are aletheia's own tools and its README. No function has
+another name.
+
+- 15 files read a variable under two names, and each has one name now. On the
+  DS both are one address. In the port seven of the files had two variables,
+  and what was written through one name was not seen through the other: the
+  Wi-Fi settings' work data (`dwc_backup.c`), the game code of the Wi-Fi login
+  (`dwc_init.c`), the network driver's state (`cps_network.c`), the infrared
+  buffer (`irc.c`), two screens of the Wi-Fi settings (`dwc_mov_wh.c`,
+  `scenesetlist.c`) and the photo encoder's results (`exifenc.c`). The current
+  thread (`OSi_ThreadInfo`) was bound to the port's own under both names.
+- `dwc_error.c` has one record too, so the port compiles the game's five
+  functions. Its own copy, `sdk/boot/dwc_error.c`, is gone.
+- `os_interrupt.c` calls its callback table `OSi_IrqCallbackInfo`, as
+  `os_irqtable.c` does. In the port the name is bound to its own table,
+  `g_02150F38` (sdk/os_interrupt.c, tools/armdata_exclusions.txt).
+
+The step before, from `ef95029cbe`, 18 commits.
+
+- Names. 295 functions have another name (`5d99a8f7a5`, `bf919f231b`,
+  `ef3ec34d49`, `9a198bc4cb`), most of them found through Black 2. No function
+  moved. For 17 of them the old name now belongs to another function, so a
+  use of it still compiles and calls the wrong one: `GAME_DATA_GetMapMatrix`
+  was 0x02012924 and is 0x02012974, `MOVE_POKEMON_CheckSurf` was 0x0215EB4C
+  and is 0x0215EAC8. Every use in eidos was changed by its address. A mod's
+  hook names stay on their addresses (`tests/test_hook_names.py`);
+  `MOVE_POKEMON_CreateDiveEvent` is 0x0215EC40 for a mod, which aletheia calls
+  `MOVE_POKEMON_CreateSweetScentEvent`.
+- `8775258b42`: `TrainerCardProfile` names all 32 bits of its flag word. GCC
+  put the greeting right behind the five flags in use, two bytes early, and
+  the signature with it, while the card's screen reads both at the DS
+  offsets. The greeting showed other words and the signature stood two rows
+  off.
+- `4f0f3bb3df`, `efe23a3a6b`, `91ddc1c424`: the code of Korean Black and White,
+  under `LANGUAGE_KOREAN` and in one file of its own. The port builds none of
+  it (`tools/cartridge.py`).
+- `0510451b3b`: the key of the integrity check comes from the user's own ROM
+  when aletheia builds. The port has no use for it and cuts that code out.
+- `6e9b8dd36a`: `_fp_init` and `__call_static_initializers` have one name each,
+  and the model command NODEMIX clears its sums as one struct.
+- `bf919f231b` also renames six struct members. The rest are comments, licence
+  notes and aletheia's own tools.
+
+The step before, from `0e405aba9e`, two commits, names and comments only.
 
 - `486f975bf0`: the Dream World's save block, the Game Sync downloads and
   Loblolly's script commands.

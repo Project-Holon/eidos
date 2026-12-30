@@ -173,6 +173,7 @@ typedef struct G3dSnapTex {
 typedef struct G3dBackdrop {
     u32 valid;
     float eye[3], target[3], up[3];
+    float rest_eye[3];              /* where the camera is while a command is chosen, wherever it is now */
     float fovy_sin, fovy_cos, aspect, znear, zfar;
     const void *scene;      /* a BmapScene, or NULL: only the sky colour   */
     u32 scene_gen;
@@ -192,6 +193,7 @@ typedef struct G3dBackdrop {
 #define G3D_BACKDROP_SPRITES 32
     float poke[G3D_BACKDROP_SPRITES][4];
     float rest[G3D_BACKDROP_SPRITES];   /* the height of each one's slot: over it, it jumps; under it, it sinks */
+    float home[G3D_BACKDROP_SPRITES][3];        /* its slot, wherever it is now */
     u32 n_poke;
     /* each one's sprite: its texture and palette as the game sets them
      * (MCSS texImage.vramAddr[0], plttBase; 0xFFFFFFFF: none): the game's

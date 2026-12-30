@@ -417,6 +417,17 @@ else()
         else()
             set_source_files_properties(${_eidos_native_align} PROPERTIES
                 COMPILE_OPTIONS -malign-double)
+            # The three SDL GPU files each include every shader (shaders_gen.h)
+            # and use a part of them.  Unoptimised, GCC writes out statics
+            # nobody uses, so the 32-bit Windows program held three copies of
+            # all shaders, 1.3 MB.  An optimised build drops them by itself.
+            if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+                set_property(SOURCE
+                    ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/plat_sdlgpu.c
+                    ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/plat_sdlgpu2d.c
+                    ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/plat_sdlgpu3d.c
+                    APPEND PROPERTY COMPILE_OPTIONS -ftoplevel-reorder)
+            endif()
         endif()
     endif()
     # The matched sources are written to reproduce mwccarm's output, not to
@@ -590,6 +601,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/particle_ext.c  # particle systems, handles and pools past the game's arrays
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/dex_save.c  # the dex's bits of species past the save's room
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/dex_data.c  # the regional table, shapes and letters of mod species
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/learnsets.c  # level-up lists and evolutions a mod left out
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mon_form.c  # a Pokemon's form past the box record's 5 bits
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/wild_forms.c  # a wild slot's form past the slot's 5 bits (wild_forms.txt)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/form_gfx.c  # the pictures of a form a mod adds
@@ -677,6 +689,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/ui_hof.c        # the one-screen Hall of Fame's flag, camera and stage (stubs/ov/patch_ov180_hall_of_fame_scene.c, _sprites.c)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_fixed.c  # the place's move for an effect script's fixed points
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_yesno.c  # the battle's yes / no answers kept for the one-screen interface
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/starter_caption.c  # the starter screen's caption with the right type (stubs/ov/patch_ov223_psel.c)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/field_fade.c  # the door fade-in's step (stubs/ov/patch_ov021_event_fieldmap_control.c)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/scene_walks.c  # the scenes changed for wide screens (docs/scene-walks.md)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/field_sun.c  # the sun and the moon over the field, for the shadows they cast
@@ -763,6 +776,9 @@ set(BW_ASMSDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/func_02084EB8.c   # OS_GetLockID
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/func_02084F10.c   # OS_ReleaseLockID
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/OS_GetMacAddress.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/MicWaitBusy.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/CRYPTO_RC4Encrypt.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/IC_Invalidate.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/CP_SaveContext.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/CPi_RestoreContext.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/CTRDG_IsExistedAtInit.c
@@ -1401,7 +1417,7 @@ if(EIDOS_SDL_FOUND)
             "func_020414C4=BG_SYS_InitSlot"
             "func_020414EC=BG_SYS_ClearSlot"
             "sub_02040588=BG_SYS_SetPlaneVisible"
-            "func_02040C14=BG_SYS_Init"
+            "func_02040C14=BG_SYS_FillTiles"
             "sub_020490F4=ARC_TOOL_CreateHandle"
             "sub_02049B68=ARC_UTIL_UploadPaletteFromHandleWhole"
             "sub_02049658=ARC_UTIL_UploadBgCharFromHandle"
@@ -1417,7 +1433,7 @@ if(EIDOS_SDL_FOUND)
             "sub_0204335C=BG_SYS_ClearGraphicsMemory"
             "func_020433E0=BG_SYS_SetVramBanks"
             "func_0204363C=BG_SYS_SetLcdSwap"
-            "func_0204361C=BG_SYS_ResetSubDisplay"
+            "func_0204361C=BG_SYS_DispOn"
             "sub_020434CC=BG_SYS_ClearMainPlanes"
             "func_02043588=BG_SYS_ClearSubPlanes"
             "func_0201DD60=GF_FONT_InitTextColor"
@@ -2094,11 +2110,11 @@ add_test(NAME test_native_port_tools COMMAND ${Python3_EXECUTABLE}
 # rules, SHA-256 and the folder removal; test_mod_strings checks a mod's own
 # words per language (the strings files, name.<lang>, a rule's @key,
 # string_get).
-foreach(t test_mod_surface test_mod_event test_mod_state test_mod_declare test_mod_messages
+foreach(t test_mod_surface test_mod_event test_mod_event_rows test_mod_state test_mod_declare test_mod_messages
           test_mod_text test_mod_script test_mod_script_cmd test_mod_rule test_mod_timer test_mod_export
           test_mod_menu test_mod_input test_mod_handoff test_mod_restart
           test_mod_avatar test_mod_net test_save_games test_save_tidy test_save_species test_egg_repair test_battle_handlers test_battle_gimmick test_trainer_mons test_shops test_item_heal test_move_anims test_https
-          test_mod_catalog test_mod_strings test_balls test_crash_log test_png)
+          test_mod_catalog test_mod_strings test_balls test_learnsets test_crash_log test_png)
     add_executable(${t} ${CMAKE_CURRENT_SOURCE_DIR}/tests/${t}.c)
     target_include_directories(${t} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests)
@@ -2285,6 +2301,11 @@ foreach(t test_vfs_msg test_vfs_sdat test_mod_bw)
 endforeach()
 add_test(NAME test_vfs_msg COMMAND test_vfs_msg ${BW_DATA_ROOT_ABS})
 add_test(NAME test_vfs_sdat COMMAND test_vfs_sdat ${BW_DATA_ROOT_ABS})
+# The cry a species plays: cries.txt, and the cries the game cannot hold.
+add_executable(test_cries ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cries.c)
+target_include_directories(test_cries PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+target_link_libraries(test_cries PRIVATE eidos)
+add_test(NAME test_cries COMMAND test_cries WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 add_test(NAME test_mod_bw COMMAND test_mod_bw WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 # A mod's own data tables: the file format and the reads.
 add_executable(test_mod_table ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_mod_table.c)
@@ -2932,6 +2953,16 @@ add_test(NAME test_dsaddr
 add_test(NAME test_closure
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_closure.py)
 
+# What the tools take from a source several cartridges share
+# (tools/cartridge.py), on synthetic C.
+add_test(NAME test_cartridge
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cartridge.py)
+
+# Every name of every sdk/api/v<N>/hooks.json is still on its address.
+add_test(NAME test_hook_names
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_hook_names.py
+            ${CMAKE_CURRENT_SOURCE_DIR} ${ALETHEIA_ROOT})
+
 # ---------------------------------------------------------------------------
 # eidos_view -- the demo, and the first visible output
 # ---------------------------------------------------------------------------
@@ -3281,6 +3312,9 @@ if(VITA)
     # 8-bit indexed PNGs without alpha, the only kind the system installs
     set(VITA_SYS "${CMAKE_CURRENT_SOURCE_DIR}/vita/sce_sys")
     vita_create_vpk(eidos.vpk EIDS00001 eidos_boot.self VERSION 01.00 NAME "eidos"
+        FILE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" LICENSE
+        FILE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE-MIT" LICENSE-MIT
+        FILE "${CMAKE_CURRENT_SOURCE_DIR}/LEGAL.md" LEGAL.md
         FILE "${CMAKE_CURRENT_SOURCE_DIR}/GAMESPY-LICENSE.txt" GAMESPY-LICENSE.txt
         FILE "${VITA_SYS}/icon0.png" sce_sys/icon0.png
         FILE "${VITA_SYS}/pic0.png" sce_sys/pic0.png
@@ -3701,6 +3735,13 @@ if(BW_HAVE_LIBM)
     target_link_libraries(test_bmap_spots PRIVATE m)
 endif()
 add_test(NAME test_bmap_spots COMMAND test_bmap_spots)
+
+# The starter screen's caption with another type (sdk/starter_caption.c), in
+# the cartridge's seven languages.  No game data.
+add_executable(test_starter_caption ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_starter_caption.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/starter_caption.c)
+target_include_directories(test_starter_caption PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sdk)
+add_test(NAME test_starter_caption COMMAND test_starter_caption)
 
 # The map's pattern animations read from damaged files
 # (engine/world/map/pattern.c).  No game data.

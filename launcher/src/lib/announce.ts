@@ -8,7 +8,7 @@
 
 import { tick } from "svelte";
 import { toast as show } from "morphe/menu.svelte";
-import { speechWanted } from "./backend";
+import { message, openFolder, speechWanted } from "./backend";
 
 let region: HTMLElement | null = null;
 let queue: string[] = [];
@@ -106,3 +106,7 @@ export async function keepFocus(to: HTMLElement | null | undefined) {
 export function focused(el: HTMLElement) {
   if (moves) el.focus();
 }
+
+/// Opens a folder in the file manager, or says why it did not open.
+export const showFolder = (...where: Parameters<typeof openFolder>) =>
+  openFolder(...where).catch((e) => toast(message(e), true));

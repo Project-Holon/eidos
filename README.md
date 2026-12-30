@@ -39,7 +39,7 @@ mkdir C:\eidos-work
 cd C:\eidos-work
 git clone -c core.autocrlf=false -b switch2-port https://github.com/ConnorDuncan/eidos-ns2 eidos
 git clone -c core.autocrlf=false https://github.com/Project-Holon/aletheia
-git -C aletheia checkout ef95029cbe28ea91a485103ecfdd3cfbdbd6289a
+git -C aletheia checkout 59ea5f706d1ffd03c8f3b027a09a344ad43175ee
 git clone -c core.autocrlf=false https://github.com/ouncebrew/ounce-devkit
 ```
 
@@ -134,6 +134,6 @@ EIDOS_SLOW_LOG=1
 
 eidos is by [Project Holon](https://github.com/Project-Holon/eidos). The Switch 2 support uses [ounce-devkit](https://github.com/ouncebrew/ounce-devkit), [libounce](https://github.com/ouncebrew/libounce) and [OunceVK](https://github.com/ouncebrew/OunceVK). It was developed with the help of Anthropic's Claude.
 
-Code in this repository is under the MIT License (`LICENSE`). It contains no game assets or decompiled game source. See `LEGAL.md`.
+eidos is licensed under the GNU GPL version 3 (`LICENSE`), with additional permissions (`LEGAL.md`); the mod API files are MIT (`LICENSE-MIT`). It contains no game assets or decompiled game source. See `LEGAL.md`.
 
 Pokémon and Nintendo DS are trademarks of Nintendo. Pokémon Black and White are copyright Nintendo, Creatures Inc. and GAME FREAK inc.

@@ -16,7 +16,9 @@ worked out, and a scene another file's script starts is not
 found.
 
   gen --data DIR [--out FILE]    write scenes.tsv (DIR holds a/0/1/2 and the rest)
-  check --data DIR               decode every script and say what does not decode
+  check --data DIR [--table FILE]
+                                 decode every script and say what does not decode; then follow every way of the table
+                                 and say which one runs into somebody, an object, a blocked tile or water
 
 scenes.tsv is made from the player's own game data and is not kept in the
 repository.
@@ -65,7 +67,7 @@ WAIT = NUM['SCRIPT_WORK_CmdTimeWait']
 ANIME = NUM['SCRCMD_FLDMMDL_StartMmdlAnime']
 ANIME_WAIT = NUM['SCRCMD_FLDMMDL_WaitAnimeTasks']
 ADD = NUM['SCRCMD_FLDMMDL_AddMmdl']
-ADD_OWN = NUM['SCRCMD_FLDMMDL_AddPartyFollowerMmdl']
+ADD_OWN = NUM['SCRCMD_FLDMMDL_AddNpcMmdl']
 DELETE = NUM['SCRCMD_FLDMMDL_DeleteMmdl']
 PLACE = NUM['SCRCMD_FLDMMDL_InitMmdlGridPosition']
 BRIGHT = NUM['SCRCMD_SCREENEFFECTS_StartBrightnessChange']
@@ -785,9 +787,9 @@ def animations(data):
     return out
 
 
-def gen(args):
-    game = Game(args.data)
-    rom, out, count = game.rom, animations(args.data), dict(scenes=0, hidden=0, versions=0, moments=0)
+def scene_lines(game, data):
+    """The lines of scenes.tsv, and how many scenes, moments and versions there are."""
+    rom, out, count = game.rom, animations(data), dict(scenes=0, hidden=0, versions=0, moments=0)
     for z in range(rom.nzones):
         sid = game.script_file(z)
         if sid >= len(rom.scripts):
@@ -899,6 +901,11 @@ def gen(args):
                     out.append('%s\t%d\t%d\t%d\t%d,%d\t%s\t%s' % (x['kind'], x['obj'], x['off'], x['t'], x['p'][0], x['p'][1], fl or '-',
                                ';'.join(','.join(str(v) for v in p) for p in x['pts'])))
             count['moments'] += len(met)
+    return out, count
+
+
+def gen(args):
+    out, count = scene_lines(Game(args.data), args.data)
     with open(args.out, 'w', encoding='utf-8', newline='\n') as fh:
         fh.write('\n'.join(out) + '\n')
     print('%(scenes)d scenes (%(hidden)d with something a wide screen shows and the DS does not: %(moments)d moments), %(versions)d versions' % count)
@@ -960,7 +967,10 @@ def table(args):
         elif kind == 'j':
             off, obj, x, zz, step, st, pts = a
             n += [off, obj, x, zz, str(up_code(int(step), int(st))), pts]
-        elif kind in 'hst':
+        elif kind == 'a':
+            off, obj, x, zz, step, st, first, free, add, pts = a
+            n += [off, obj, x, zz, str(up_code(int(step), int(st))), first, free, add, pts]
+        elif kind in 'st':
             if cond is None:
                 print('%s %d script %d: when it starts is not known, left out' % (game.rom.name(z), sid, sn))
                 continue
@@ -982,6 +992,93 @@ def table(args):
     return 0
 
 
+def tiles_of(way):
+    """Every tile of a way given by its corners."""
+    pts = [tuple(int(v) for v in p.split(',')) for p in way.split(';')]
+    out = pts[:1]
+    for x, z in pts[1:]:
+        while out[-1] != (x, z):
+            a, b = out[-1]
+            out.append((a + (x > a) - (x < a), b) if a != x else (a, b + (z > b) - (z < b)))
+    return out
+
+
+def standing(people, acts, k, away):
+    """{character: its tile} when act k begins, without those who walk while it does (their own steps are the game's)
+    and those the table keeps out of view then: away[(who, command)], who waits to come in from an arrival on until its
+    first walk, or who has walked off after that walk."""
+    at, first = dict(people), acts[k]['t']
+    last = first + sum(int(p[2]) for p in acts[k]['pts'])
+    for i, x in enumerate(acts):
+        p = x['pts']
+        if x['kind'] == 'C' or x['obj'] == acts[k]['obj']:
+            continue
+        if x['t'] < first or (x['t'] == first and i < k and x['kind'] != 'W'):
+            at.pop(x['obj'], None)
+            if x['kind'] != 'D' and (x['obj'], x['off']) not in away:
+                at[x['obj']] = (int(p[-1][0]), int(p[-1][1]))
+        elif x['kind'] == 'W' and first <= x['t'] <= last and len({q[0] + ',' + q[1] for q in p}) > 1:
+            at.pop(x['obj'], None)
+    at.pop(acts[k]['obj'], None)
+    return at
+
+
+def check_ways(game, data, table):
+    """The rows of the table whose way is not free, over every version of their scene."""
+    scenes, cur = {}, None                  # script file -> [zone, script, version start, people, acts]
+    for t in scene_lines(game, data)[0]:
+        f = t.split('\t')
+        if f[0] == 'S':
+            head = int(f[1]), int(f[3])
+        elif f[0] == 'V':
+            cur = head + ((int(f[1]), int(f[2])), {PLAYER: (int(f[1]), int(f[2]))}, [])
+            scenes.setdefault(int(game.script_file(head[0])), []).append(cur)
+            for m in game.events(head[0])[0]:   # (an item on the ground may still lie there)
+                if 7000 <= m['script'] < 8000:
+                    cur[3][m['obj']] = (m['x'], m['z'])
+        elif f[0] == 'A':
+            cur[3][int(f[1])] = (int(f[3]), int(f[4]))
+        elif f[0] in 'WNDJ':
+            cur[4].append(dict(kind=f[0], obj=int(f[1]), off=int(f[2]), t=int(f[3]), p=tuple(int(v) for v in f[4].split(',')),
+                               pts=[p.split(',') for p in f[6].split(';')]))
+    table = list(dict.fromkeys(t.rstrip('\n') for t in open(table, encoding='utf-8')))
+    away = {}
+    for f in (t.split('\t') for t in table):
+        if f[0] in ('a', 'g'):
+            away.setdefault(int(f[1]), set()).add((int(f[3]), int(f[9] if f[0] == 'a' else f[2])))
+    rows = bad = 0
+    for t in table:
+        f = t.split('\t')
+        if f[0] not in tuple('waegdij') or len(f) < 5:
+            continue
+        rows += 1
+        sid, off, obj, way, wrong = int(f[1]), int(f[2]), int(f[3]), tiles_of(f[-1]), set()
+        door, joins = f[0] in 'gd' and 'd' in f[4:8], f[0] == 'j' or f[0] == 'g' and f[7] in 'jJ'
+        spot = (int(f[4]), int(f[5])) if f[0] in 'waegd' and f[0] != 'd' else None
+        found = [(v, k) for v in scenes.get(sid, []) for k, x in enumerate(v[4]) if x['off'] == off and x['obj'] == obj]
+        same = [(v, k) for v, k in found if spot and (int(v[4][k]['pts'][0][0]), int(v[4][k]['pts'][0][1])) == spot]
+        for v, k in same or found:
+            ground, who = game.ground(v[0]), standing(v[3], v[4], k, away.get(sid, ()))
+            who[PLAYER] = v[4][k]['p']
+            wet = {ground.get(q, ('',))[0] for q in (way[0], way[-1])} | {ground.get(spot, ('',))[0]}
+            for i, q in enumerate(way):
+                kind = ground.get(q, ('no map',))[0]
+                if kind in ('blocked', 'no map') and not (door and i == len(way) - 1):
+                    wrong.add('%d,%d is %s' % (q + (kind,)))
+                if kind == 'water' and 'water' not in wet:
+                    wrong.add('%d,%d is water' % q)
+                for o, at in who.items():
+                    if at == q and obj != PLAYER and not (joins and i == len(way) - 1):
+                        wrong.add('%d,%d is the tile of %s' % (q + ('the player' if o == PLAYER else 'character %d' % o,)))
+        if not found:
+            wrong.add('no such command in any scene')
+        if wrong:
+            bad += 1
+            print('table: %s: %s' % (' '.join(f), '; '.join(sorted(wrong))))
+    print('%d ways, %d not free' % (rows, bad))
+    return bad
+
+
 def check(args):
     game, n, bad, lists = Game(args.data), 0, 0, 0
     for i, f in enumerate(game.rom.scripts):
@@ -997,6 +1094,7 @@ def check(args):
                 bad += 1
                 print('file %d script %d at %#x: %s' % (i, s + 1, wrong[0][0], wrong[0][1]))
     print('%d scripts, %d movement lists, %d scripts with a problem' % (n, lists, bad))
+    bad += check_ways(game, args.data, args.table)
     return 1 if bad else 0
 
 
@@ -1009,6 +1107,7 @@ def main():
     g.set_defaults(fn=gen)
     c = sub.add_parser('check')
     c.add_argument('--data', required=True)
+    c.add_argument('--table', default=TABLE)
     c.set_defaults(fn=check)
     t = sub.add_parser('table')
     t.add_argument('--data', required=True)

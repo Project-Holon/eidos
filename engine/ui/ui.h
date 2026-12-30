@@ -262,6 +262,11 @@ void eidos_ui_want_ds_scale_rows(int rows);
 /* The same with the columns the layout needs beside the screen: the scale
  * is the largest whole one whose canvas is `rows` high and `cols` wide. */
 void eidos_ui_want_ds_scale_size(int rows, int cols);
+/* From a recipe's match: `fits` says whether the page has the room it needs
+ * on a canvas (its size and what the system covers; nothing is drawn).
+ * While it says 0 the canvas takes the next smaller scale, so nothing of
+ * the page is cut off.  A page that fits keeps its scale. */
+void eidos_ui_want_fit(int (*fits)(struct EidosUiCtx *c));
 
 /* The style chooser's preview: the real game on a save kept in memory
  * (sdk/save_slots.h, bw_slots_try_begin).  State: 0 none, 1 going in, 2 in

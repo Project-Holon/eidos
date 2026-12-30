@@ -12,6 +12,10 @@ use crate::profile::copy_dir;
 
 const ON: &str = "mods";
 const OFF: &str = "mods-disabled";
+/// A mod's own help page, shown on the Help page.
+const HELP: &str = "help.md";
+/// The most of it that is read.
+const HELP_MAX: u64 = 256 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -33,6 +37,8 @@ pub struct ModInfo {
     /// The oldest eidos the mod works on (its `eidos` line, `0.2.8`), "" for
     /// none. An older eidos (0.2.8 on) does not load it.
     pub eidos: String,
+    /// The mod brings a help page (`help.md`).
+    pub help: bool,
 }
 
 /// A manifest's `eidos` line, as eidos reads it (sdk/vfs.c): three numbers
@@ -82,6 +88,10 @@ fn games_of(manifest: &str) -> Vec<String> {
             vec!["black".to_string()]
         } else if v == "white" || (code.len() == 4 && v.starts_with("ir") && code[2] == b'a') {
             vec!["white".to_string()]
+        } else if v == "black2" || (code.len() == 4 && v.starts_with("ir") && code[2] == b'e') {
+            vec!["black2".to_string()]
+        } else if v == "white2" || (code.len() == 4 && v.starts_with("ir") && code[2] == b'd') {
+            vec!["white2".to_string()]
         } else {
             Vec::new()
         };
@@ -149,6 +159,7 @@ fn read_info(dir: &Path, enabled: bool, lang: &str) -> ModInfo {
         version: installed.map(|i| i.version).or_else(|| (!m.version.is_empty()).then(|| m.version.clone())),
         games: games_of(text.as_deref().unwrap_or("")),
         eidos: eidos_of(text.as_deref().unwrap_or("")),
+        help: dir.join(HELP).is_file(),
     }
 }
 
@@ -193,6 +204,22 @@ fn check_folder(folder: &str) -> Result<(), String> {
         && !folder.contains(['/', '\\', ':'])
         && !folder.chars().any(|c| c.is_control());
     ok.then_some(()).ok_or_else(|| "That is not a mod folder name.".to_string())
+}
+
+/// A mod's help page, Markdown.
+pub fn help(profile_dir: &Path, folder: &str) -> Result<String, String> {
+    use std::io::Read;
+    check_folder(folder)?;
+    let file = [ON, OFF]
+        .iter()
+        .map(|d| profile_dir.join(d).join(folder).join(HELP))
+        .find(|f| f.is_file())
+        .ok_or("The mod has no help page.")?;
+    let mut bytes = Vec::new();
+    fs::File::open(&file)
+        .and_then(|f| f.take(HELP_MAX).read_to_end(&mut bytes))
+        .map_err(|e| format!("Could not read {}: {e}", file.display()))?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 pub fn set_enabled(profile_dir: &Path, folder: &str, enabled: bool) -> Result<(), String> {
@@ -242,9 +269,18 @@ fn folder_name(name: &str) -> String {
     }
 }
 
+/// Why a package is refused; a file that is no package has one plain sentence.
+fn refusal(e: impl ToString) -> String {
+    let e = e.to_string();
+    if e.contains("not a .bw package") {
+        return "Not a mod file (.bw).".into();
+    }
+    e
+}
+
 /// Reads a `.bw` file with the package limits, without unpacking.
 pub fn inspect_package(bw: &Path) -> Result<PackageInfo, String> {
-    let info = package::inspect(bw).map_err(|e| e.to_string())?;
+    let info = package::inspect(bw).map_err(refusal)?;
     Ok(PackageInfo {
         name: info.manifest.name,
         files: info.files.len(),
@@ -255,7 +291,7 @@ pub fn inspect_package(bw: &Path) -> Result<PackageInfo, String> {
 /// Unpacks a `.bw` into the profile's `mods/`. The folder is named after the
 /// package's file name.
 pub fn add_package(profile_dir: &Path, bw: &Path) -> Result<String, String> {
-    package::inspect(bw).map_err(|e| e.to_string())?;
+    package::inspect(bw).map_err(refusal)?;
     let stem = bw
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
@@ -395,7 +431,9 @@ mod tests {
         assert_eq!(g("game = IRAO\n"), "white");
         assert_eq!(g("game =\n"), "black,white");
         assert_eq!(g("game = banana\n"), "");
-        assert_eq!(g("game = IREO\n"), "");
+        assert_eq!(g("game = IREO\n"), "black2");
+        assert_eq!(g("game = white2\n"), "white2");
+        assert_eq!(g("game = IRXO\n"), "");
         assert_eq!(g("game = black\ngame = white\n"), "white");
     }
 

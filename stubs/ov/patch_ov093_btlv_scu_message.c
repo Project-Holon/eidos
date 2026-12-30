@@ -106,11 +106,11 @@ typedef struct BtlvScuMonSlot {
     u8 isActive;
 } BtlvScuMonSlot;
 
-/* One side's name plate. */
-typedef struct BtlvScuNamePlate {
+/* One side's Ability plate. */
+typedef struct BtlvScuAbilityPlate {
     struct BtlvScu *scu;
     struct Bmp *bmp;
-    u16 speciesId;
+    u16 abilityId;
     u8 sideIdx;
     u8 bgPlane;
     u8 pokeId;
@@ -125,7 +125,7 @@ typedef struct BtlvScuNamePlate {
     u8 isShown : 1;
     u8 closeRequested : 1;
     u8 reserved23;
-} BtlvScuNamePlate;
+} BtlvScuAbilityPlate;
 
 /* The move effect request. */
 typedef struct BtlvScuWazaRequest {
@@ -201,7 +201,7 @@ typedef struct BtlvScu {
     u8 withdrawTaskCount;           /* 0x042 */
     u8 reserved43[5];
     BtlvScuMonSlot monSlots[6];     /* 0x048 */
-    BtlvScuNamePlate namePlates[2]; /* 0x090 */
+    BtlvScuAbilityPlate namePlates[2]; /* 0x090 */
     void *nameGfxFile;              /* 0x0D8 */
     void *nameGfx;                  /* 0x0DC */
     BtlvScuProc preProc;            /* 0x0E0 */

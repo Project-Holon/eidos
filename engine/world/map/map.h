@@ -621,6 +621,7 @@ void bmap_research_models(const char *dir);
 
 /* repair/coast.c */
 int bmap_close_coast(Ctx *c);
+int bmap_close_sea_bed(Ctx *c);
 int bmap_extend_sea(Ctx *c);
 
 /* repair/rock_water.c */

@@ -518,6 +518,49 @@ static void num3(char *s, int n)
     s[3] = '\0';
 }
 
+/* The widest name of a species in the narrower of the list's two sizes of
+ * letters, measured once each time the Pokedex opens (the language may have
+ * changed). */
+static int widest_name(void)
+{
+    static u32 last;
+    static int widest;
+    const u32 now = bw_input_frame_number();
+
+    if (widest == 0 || now - last > 2u) {
+        char name[64];
+        u32 i;
+
+        widest = 0;
+        for (i = 1; msg_get(MSG_NAME, i, name, sizeof(name)) > 0; i++) {
+            widest = ui_max(widest, ui_text_w(name, UI_FONT_MEDIUM));
+        }
+    }
+    last = now;
+    return widest;
+}
+
+/* What closer gaps in a row win for the name (dex_row). */
+#define ROW_CLOSER 10
+static int g_row_closer;        /* ROW_CLOSER in a list too narrow for the wide gaps, else 0 */
+
+/* The room for a name on a device's second screen `s`: the list starts 2
+ * and ends 6 inside it, the name is 82 inside its row, 1 is the letters'
+ * outline, and a theme's chosen row may stand further in (its place is
+ * asked by drawing one into an empty clip). */
+static int name_room(EidosUiCtx *c, const EidosUiRect *s)
+{
+    const UiWindowLook look = { UI_CUT_DEF, 4, DEX_ROWSEL, UI_DEX, 255, NULL };
+    EidosUiRect saved;
+    int x = 0, y = 0, w = s->w - 10, h = ui_clamp((s->h - 24) / 7 - 2, 22, 40);
+
+    ui_push(c, 0, 0, &saved);
+    ui_clip(c, 0, 0, 0, 0);
+    (void)ui_window(c, "dex-row-sel", &x, &y, &w, &h, &look);
+    ui_pop(c, 0, 0, &saved);
+    return s->w - 2 - 6 - 82 - 1 - x;
+}
+
 /* One list row: mark, number, icon, name. */
 static void dex_row(EidosUiCtx *c, int x, int y, int w, int h, int number, int species,
                     int form, int gender, int state, int selected, int hover)
@@ -543,14 +586,18 @@ static void dex_row(EidosUiCtx *c, int x, int y, int w, int h, int number, int s
         ui_ellipse(c, x + 6, y + (h - 10) / 2, 10, 10, UI_NONE, UI_LIGHT, 255);
     }
     num3(s, number);
-    ui_text(c, x + 22, y + ty, s, selected ? UI_PINK : UI_LIGHT, UI_EDGE, UI_FONT_LARGE, 1);
+    ui_text(c, x + 22 - g_row_closer / 5, y + ty, s, selected ? UI_PINK : UI_LIGHT, UI_EDGE, UI_FONT_LARGE, 1);
     if (state != 0 && (ic = ui_mon_icon((u16)species, (u8)form, gender, 0)) != NULL) {
-        ui_image(c, x + 46, y + (h - ic->h) / 2, ic, 1);
+        ui_image(c, x + 46 - g_row_closer * 3 / 5, y + (h - ic->h) / 2, ic, 1);
     }
+    x += 82 - g_row_closer;
     if (state != 0 && msg_get(MSG_NAME, (u32)species, name, sizeof(name)) > 0) {
-        ui_text(c, x + 82, y + ty, name, UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
+        /* a name too long for the row in the narrower letters */
+        const int f = x + ui_text_w(name, UI_FONT_LARGE) < c->clip.x + c->clip.w - c->ox ? UI_FONT_LARGE : UI_FONT_MEDIUM;
+
+        ui_text(c, x, y + ui_text_y(h, f), name, UI_WHITE, UI_EDGE, f, 1);
     } else {
-        ui_text(c, x + 82, y + ty, "?????", UI_GREY, UI_EDGE, UI_FONT_LARGE, 1);
+        ui_text(c, x, y + ty, "?????", UI_GREY, UI_EDGE, UI_FONT_LARGE, 1);
     }
 }
 
@@ -864,6 +911,7 @@ static void run_list(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
         return;
     }
 
+    g_row_closer = 0;
     lw = ui_clamp(L.bw * 11 / 20, 200, L.bw - 140);
     lx = L.bx + (ui_theme_active_has_frame() ? 16 : 0);      /* room for a theme's leaning rows */
     rx = lx + lw + 6;
@@ -880,6 +928,7 @@ static void run_list(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
         rx = L.s1.x;
         rw = L.s1.w;
         rowh = ui_clamp((L.bh + gap) / 7 - gap, 22, 40);
+        g_row_closer = name_room(c, &L.s2) < widest_name() ? ROW_CLOSER : 0;
         vis = ui_max(1, ui_min(v->count, (listh + gap) / (rowh + gap)));
     }
     sbx = lx + lw - 5;
@@ -2060,11 +2109,24 @@ static void draw_doors(EidosUiCtx *c, int left)
     }
 }
 
+/* A theme's device stands its lid, its picture and its list side by side:
+ * the list's names must not be cut off, not even with the closer gaps. */
+static int dex_fits(EidosUiCtx *c)
+{
+    EidosUiRect s;
+
+    return !dex_screen(c, 2, &s) || name_room(c, &s) + ROW_CLOSER >= widest_name();
+}
+
 static int dex_match(void)
 {
     DexNow v;
 
-    return dex_probe(&v);
+    if (!dex_probe(&v)) {
+        return 0;
+    }
+    eidos_ui_want_fit(dex_fits);
+    return 1;
 }
 
 static void dex_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
