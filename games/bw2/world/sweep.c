@@ -24,10 +24,12 @@
  *   wall     1: a Pokemon of yours stands on a blocked tile, 2: a foe does, 3 both
  *   step     the two grounds' difference (battle units)
  *   moved    tiles from the player's place, and the turn in degrees
- *   rule     0 single, 1 double, 2 triple, 3 rotation; how far the foe stands back
+ *   rule     0 single, 1 double, 2 triple, 3 rotation; how far the foe stands back;
+ *            the place taken: x, z, angle
  *
  * BMAP_SPOT_TRY=LIST: the lines of LIST instead of the whole table, each a row's index and a place tried for it as if
  * it were set by hand: INDEX X Z ANGLE [FOE_DZ] (map units, degrees), one line and one picture each, in that order.
+ * The picture is a third wider then and the own Pokemon's box larger: a big one with a long tail has to stand free.
  */
 
 #include <math.h>
@@ -66,6 +68,7 @@ static struct {
 } g_sweep;
 
 static unsigned char g_rule[MAX_SPOTS];         /* each row's rule, read on the game's own thread */
+static int g_try;                               /* a tried place: the picture and the boxes with room to spare */
 static float g_z[W * H];
 static unsigned char g_rgb[W * H * 3], g_hit[W * H];
 
@@ -88,7 +91,7 @@ static float covered(const StillCam *c, float x, float y, float z, float wide, f
             int at = py * W + px;
 
             /* (the feet stand in the ground's own picture: its lowest sixth is not counted) */
-            if (py < y1 - (y1 - y0) / 6) {
+            if (py < y1 - (y1 - y0) / 6 || (g_try && g_z[at] < o[2] - 2.5f)) {
                 n++;
                 hid += g_z[at] < o[2] - 0.5f;
             }
@@ -152,7 +155,7 @@ static void one(const BmapSpot *r, unsigned i, FILE *out, FILE *pic)
     memcpy(eye, k_bmap_cmd_eye, sizeof eye);
     memcpy(at, k_bmap_cmd_target, sizeof at);
     bmap_battle_camera(eye, at, s);
-    still_cam(&c, &to, eye, at, TAN_HALF);
+    still_cam(&c, &to, eye, at, g_try ? TAN_HALF * 1.35f : TAN_HALF);
     still_out(&out_of, s, eye, rule);
     for (k = 0; k < W * H; k++) {       /* (no surface: magenta) */
         g_rgb[3 * k] = g_rgb[3 * k + 2] = 255;
@@ -166,7 +169,8 @@ static void one(const BmapSpot *r, unsigned i, FILE *out, FILE *pic)
     for (m = 0; m < k_bmap_nslots[rule]; m++) {
         const int foe = m >= k_bmap_nslots[rule] / 2;
         const float x = k_bmap_slots[rule][m][0], z = k_bmap_slots[rule][m][1] - (foe ? s->foe_dz : 0.0f);
-        const float hid = covered(&c, x, GROUND + (foe ? s->foe_dy : 0.0f), z, 3.6f, 3.6f, foe ? red : blue);
+        const float hid = covered(&c, x, GROUND + (foe ? s->foe_dy : 0.0f), z,
+                                  g_try && !foe ? 5.6f : 3.6f, g_try && !foe ? 5.0f : 3.6f, foe ? red : blue);
 
         part[foe] = hid > part[foe] ? hid : part[foe];
         wall |= tile_at(s, x, z) == BMAP_TILE_BLOCKED ? 1 << foe : 0;
@@ -174,10 +178,11 @@ static void one(const BmapSpot *r, unsigned i, FILE *out, FILE *pic)
     dx = (s->place_x - r->px) / 16.0f;
     dz = (s->place_z - r->pz) / 16.0f;
     turn = fmodf(s->place_a * 57.29578f - (float)r->pf + 900.0f, 360.0f) - 180.0f;
-    fprintf(out, "\t0\t%.0f\t%.1f\t%.0f\t%.0f\t%.1f\t%d\t%.2f\t%.1f\t%.0f\t%d\t%.1f\n",
+    fprintf(out, "\t0\t%.0f\t%.1f\t%.0f\t%.0f\t%.1f\t%d\t%.2f\t%.1f\t%.0f\t%d\t%.1f\t%.0f %.0f %.0f\n",
             1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC, 100.0 * gap / (W * H), (double)part[0], (double)part[1],
             100.0 * lens / (W * H), wall, (double)((s->place_g[1] - s->place_g[0]) * s->place_k),
-            (double)sqrtf(dx * dx + dz * dz), (double)turn, rule, (double)s->foe_dz);
+            (double)sqrtf(dx * dx + dz * dz), (double)turn, rule, (double)s->foe_dz,
+            (double)s->place_x, (double)s->place_z, (double)fmodf(s->place_a * 57.29578f + 720.0f, 360.0f));
     fwrite(g_rgb, 1, sizeof g_rgb, pic);
     bmap_free(s);
     bmap_free(base);
@@ -200,6 +205,7 @@ static void sweep_main(void *arg)
         FILE *in = list != NULL ? fopen(list, "r") : NULL;
         char l[120];
 
+        g_try = in != NULL;
         while (in != NULL && fgets(l, sizeof l, in) != NULL) {
             float x, z, a, dz = 0.0f;
             const BmapSpot *row;
