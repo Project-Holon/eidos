@@ -39,6 +39,7 @@ engine/world/map/repair/rock_water.c
 engine/world/map/repair/sea_bed.c
 engine/world/map/repair/shore_lip.c
 engine/world/map/repair/sunk_ground.c
+engine/world/map/repair/arena.c
 engine/world/map/repair/stadium.c
 engine/world/map/repair/water_pictures.c
 engine/world/sunk/depth.c

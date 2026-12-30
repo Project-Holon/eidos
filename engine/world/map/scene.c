@@ -598,6 +598,7 @@ int bmap_build(BmapScene *s, unsigned zone, float px, float pz, int season, int 
     s->outdoors = player_area->indoor;       /* (the innerOuter byte, 1 for an outer area) */
     bmap_scene_wall_colours(zone, s);        /* (the scene's vertices are made: finish) */
     bmap_stadium_shell(s, zone);             /* (the scene has its pictures now) */
+    bmap_arena_stands(s, zone);
     set_room_sky(s, zone, px, pz);
     bmap_build_ground(c, s, px, pz);
 out:

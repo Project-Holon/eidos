@@ -13,6 +13,7 @@ engine/world/map/chunk.c	{ 193u, 69u, -104 * 4096, -56 * 4096, 0.0f },	{ 0xFFFFF
 engine/world/map/chunk.c	static const unsigned k_black_cover[] = { 0xFFFFFFFFu };	static const unsigned k_black_cover[] = { 992u, 994u, 995u, 997u, 1006u };	the rooms of the Black Tower (zones 481, 483, 484, 486, 493)
 engine/world/map/scene.c	if (zone == 0u || zone == 424u) {	if (zone == 0xFFFFFFFFu) {	Black City and White Forest: not built by the save here
 engine/world/map/scene.c	static const unsigned k_dark_halls[] = { 0xFFFFFFFFu };	static const unsigned k_dark_halls[] = { 193u };	the Pokemon World Tournament's arena: no stands on its south side
+engine/world/map/repair/arena.c	static const unsigned k_arena_zones[] = { 0xFFFFFFFFu };	static const unsigned k_arena_zones[] = { 193u };	the Pokemon World Tournament's arena
 engine/world/bweather.c	ov21 = overlay(21, &n21);	ov21 = overlay(36, &n21);	the overlay of the field
 engine/world/bweather.c	if (ovl < 24 || ovl > 28 || (ov = overlay(ovl, &n)) == NULL || !in_image(def_at, 0x4Cu, OVL_BASE, n)) {	if (ovl < 74 || ovl > 78 || (ov = overlay(ovl, &n)) == NULL || !in_image(def_at, 0x4Cu, OVL_BASE, n)) {	the overlays of the weathers
 sdk/battle_view.c	typedef struct { uint16_t magic; GRender *render; GAnime **anm; uint16_t nanm; } GObject;	typedef struct { GRender *render; GAnime **anm; uint16_t nanm, magic; } GObject;	G3dObject: another order here

@@ -90,6 +90,7 @@ set(EIDOS_WORLD_SOURCES
     ${_world}/map/live.c
     ${_world}/map/mesh.c
     ${_world}/map/npc_model.c
+    ${_world}/map/repair/arena.c
     ${_world}/map/repair/cliff_foot.c
     ${_world}/map/repair/coast.c
     ${_world}/map/repair/sea_bed.c

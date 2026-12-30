@@ -652,6 +652,9 @@ int bmap_side_open_ledges(Ctx *c);
 /* store.c: the path of a file of the store's folder; -1: there is no store */
 int bmap_store_file(const char *name, char *path, size_t n);
 
+/* repair/arena.c */
+void bmap_arena_stands(BmapScene *s, unsigned zone);
+
 /* repair/stadium.c */
 void bmap_stadium_shell(BmapScene *s, unsigned zone);
 
