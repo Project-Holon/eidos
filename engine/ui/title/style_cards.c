@@ -22,6 +22,7 @@
 #define SETTLED 28              /* on from its preparation to its drawing: past 30 a page takes it for a new opening */
 #define OPENING 16              /* the frames of the change from the menu to the chooser */
 #define PATIENCE 120            /* frames a picture of the game may take to load */
+#define DOWN_PIXELS 400000      /* of the canvas brought down in a frame, whatever the window's size */
 
 /* backdrop.c: the moving floor behind the title menu, small, of a game that has no scene there */
 extern void title_backdrop_small(EidosUiCtx *c, int x, int y, int w, int h) TT_WEAK;
@@ -63,6 +64,8 @@ static struct {
     int shown, style;           /* the page at work                            */
     enum { REST, PREPARE, DRAW, DOWN } pass;
     int tries;                  /* of its preparation                          */
+    u8 *down;                   /* the card's picture of it, made so far to .. */
+    int down_y;                 /* .. this row                                 */
     int left;                   /* the world's way to the left on it, in dots  */
     Ground *ground;
     int ground_state;           /* 0 not asked for, 1 at work, 2 there, 3 none */
@@ -714,7 +717,8 @@ static int page_wants_place(int page, int style)
     return page == STYLE_PAGE_MENU || page == STYLE_PAGE_BATTLE || page_blurred(page, style);
 }
 
-/* The canvas brought down to the card, each pixel the mean of those it stands for, over the place's picture. */
+/* The canvas brought down to the card, each pixel the mean of those it stands for, over the place's picture: some rows
+ * a frame.  1 done, 0 not yet, -1 no memory. */
 static int bring_down(Shown *to)
 {
     const int sw = g_canvas.w * g_canvas.sub, sh = g_canvas.h * g_canvas.sub, w = g.w, h = g.h;
@@ -724,13 +728,20 @@ static int bring_down(Shown *to)
     const int gw = k == NULL ? 0 : g.shown == STYLE_PAGE_BATTLE ? w : w + 2 * k->side;
     const int gx = k == NULL || g.shown == STYLE_PAGE_BATTLE ? 0
                    : ui_clamp(k->side + (int)((float)g.left * (float)w / (float)g_canvas.w + 0.5f), 0, 2 * k->side);
-    u8 *px = (u8 *)malloc((size_t)w * (size_t)h * 4u), *out = px;
-    int x, y, xx, yy;
+    const int rows = ui_clamp((int)((long long)DOWN_PIXELS * h / ((long long)sw * sh)), 1, h);
+    u8 *out;
+    int x, y, xx, yy, stop;
 
-    if (px == NULL) {
+    if (g.down == NULL) {
+        g.down = (u8 *)malloc((size_t)w * (size_t)h * 4u);
+        g.down_y = 0;
+    }
+    if (g.down == NULL) {
         return -1;
     }
-    for (y = 0; y < h; y++) {
+    out = g.down + (size_t)g.down_y * (size_t)w * 4u;
+    stop = g.down_y + rows < h ? g.down_y + rows : h;
+    for (y = g.down_y; y < stop; y++) {
         const int y0 = y * sh / h, y1 = (y + 1) * sh / h > y0 ? (y + 1) * sh / h : y0 + 1;
 
         for (x = 0; x < w; x++, out += 4) {
@@ -765,9 +776,14 @@ static int bring_down(Shown *to)
             }
         }
     }
+    g.down_y = stop;
+    if (stop < h) {
+        return 0;
+    }
     free(to->px);
-    to->px = px;
-    return 0;
+    to->px = g.down;
+    g.down = NULL;
+    return 1;
 }
 
 /* ---- the carousel ---- */
@@ -786,6 +802,8 @@ static void pictures_forget(void)
         free(g.face[j].px);
     }
     memset(g.face, 0, sizeof g.face);
+    free(g.down);
+    g.down = NULL;
     free(g_canvas.rgba);
     memset(&g_canvas, 0, sizeof g_canvas);
     fx_guest_forget();
@@ -925,13 +943,16 @@ void style_cards_step(EidosUiCtx *c, int w, int h)
     go_on();
     if (g.pass == DOWN) {
         const unsigned long long from = bw_clock_ns();
+        const int done = bring_down(&g.pic[g.shown][g.style]);
 
-        if (bring_down(&g.pic[g.shown][g.style]) != 0) {
+        if (done < 0) {
             g.pic[g.shown][g.style].none = 1;
         }
-        fx_guest_forget();
-        g.pass = REST;
-        say("brought down", g.style, from);
+        if (done != 0) {
+            fx_guest_forget();
+            g.pass = REST;
+        }
+        say(done != 0 ? "brought down" : "brought down in part", g.style, from);
         return;
     }
     if (g.pass == REST && all_there()) {
