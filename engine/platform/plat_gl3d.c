@@ -4022,7 +4022,7 @@ static void draw_run(EidosGl *g, const G3dSnapshot *s, const GpuRun *d,
         GL_SWITCH(g, g->u_pass, 0);
         *prev_mask = d->xlu_depth;
     } else {
-        run_stencil(st, d->a5 >= 31 ? 0 : (xid | STENCIL_GAME));
+        run_stencil(st, d->a5 >= 31 ? 0 : (xid | STENCIL_XLU(d)));
         run_cmask(g, st, d->a5 >= 31);
         draw_tris((GLint)first, (GLsizei)verts);
     }

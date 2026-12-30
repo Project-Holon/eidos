@@ -1231,7 +1231,7 @@ static void draw_run(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pa
         }
         u->a[3] = 0;
         SDL_BindGPUGraphicsPipeline(pass, p);
-        SDL_SetGPUStencilReference(pass, opaque ? (Uint8)STENCIL_GAME : (Uint8)(xid | STENCIL_GAME));
+        SDL_SetGPUStencilReference(pass, opaque ? (Uint8)STENCIL_GAME : (Uint8)(xid | STENCIL_XLU(d)));
         SDL_PushGPUFragmentUniformData(cmd, 0, u, sizeof *u);
         SDL_DrawGPUPrimitives(pass, verts, 1, first, 0);
     }
