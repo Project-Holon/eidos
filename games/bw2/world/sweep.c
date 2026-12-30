@@ -30,6 +30,8 @@
  *
  * BMAP_SPOT_TRY=LIST: the lines of LIST instead of the whole table, each a row's index and a place tried for it as if
  * it were set by hand: INDEX X Z ANGLE [FOE_DZ] (map units, degrees), one line and one picture each, in that order.
+ * With BMAP_SPOT_OUT=1 too: as the camera sees them while the player sends out the first Pokemon.
+ * With BMAP_SPOT_GLOW=1 what is see-through covers as well: the light over a warp panel, which comes and goes.
  * The picture is a third wider then and the boxes are larger: a big Pokemon with a long tail has to stand free.
  */
 
@@ -58,6 +60,8 @@
 
 extern const float k_bmap_cmd_eye[3];
 extern const float k_bmap_cmd_target[3];
+extern const float k_bmap_intro_eye[3];
+extern const float k_bmap_intro_target[3];
 extern const float k_bmap_slots[4][6][2];       /* place/sight.c: the places of a rule, the player's side first */
 extern const int k_bmap_nslots[4];
 extern int ov012_EVENT_TRAINER_GetBattleType(int trainer);
@@ -70,6 +74,8 @@ static struct {
 
 static unsigned char g_rule[MAX_SPOTS];         /* each row's rule, read on the game's own thread */
 static int g_try;                               /* a tried place: the picture and the boxes with room to spare */
+static int g_glow;                               /* BMAP_SPOT_GLOW: see-through things cover */
+static int g_out;                                /* BMAP_SPOT_OUT: the send-out camera */
 static float g_z[W * H];
 static unsigned char g_rgb[W * H * 3], g_hit[W * H];
 
@@ -105,13 +111,14 @@ static float covered(const StillCam *c, float x, float y, float z, float wide, f
 }
 
 #define FOOTING 1.1f                             /* the feet's half width, battle units */
+#define FOOTING_OVER 5.0f                       /* a level face up to this far over the floor: something stands there */
 #define FOOTING_STEP 0.6f                       /* a floor this much higher or lower still carries them */
 
 /* How much (%) of the ground round the feet at (x, y, z) is missing: of nine points, those with no level face of the
- * placed scene near that height. */
+ * placed scene near that height, or with another one over it (a machine, a table). */
 static float no_floor(const BmapScene *s, float x, float y, float z)
 {
-    unsigned char on[9] = { 0 };
+    unsigned char on[9] = { 0 }, over[9] = { 0 };
     unsigned i, d;
     int k, n = 0;
 
@@ -129,17 +136,45 @@ static float no_floor(const BmapScene *s, float x, float y, float z)
                 const float px = x + (float)(k % 3 - 1) * FOOTING - v[0].x, pz = z + (float)(k / 3 - 1) * FOOTING - v[0].z;
                 const float u = (bx * pz - bz * px) / ny, w = (az * px - ax * pz) / ny;
 
-                if (!on[k] && u >= -0.001f && w >= -0.001f && u + w <= 1.001f
-                    && fabsf(v[0].y + u * ay + w * by - y) <= FOOTING_STEP) {
-                    on[k] = 1;
+                if (u >= -0.001f && w >= -0.001f && u + w <= 1.001f) {
+                    const float up = v[0].y + u * ay + w * by - y;
+
+                    on[k] |= fabsf(up) <= FOOTING_STEP;
+                    over[k] |= up > FOOTING_STEP && up <= FOOTING_OVER && !s->d[d].translucent;
                 }
             }
         }
     }
     for (k = 0; k < 9; k++) {
-        n += !on[k];
+        n += !on[k] || over[k];
     }
     return 100.0f * (float)n / 9.0f;
+}
+
+/* How much (%) of the ground round the feet at (x, y, z) the camera does not see: something stands before it (what lies
+ * outside the picture is not counted).  The shadow lies there. */
+static float ground_hidden(const StillCam *c, float x, float y, float z)
+{
+    int k, n = 0, hid = 0;
+
+    for (k = 0; k < 9; k++) {
+        const float p[3] = { x + (float)(k % 3 - 1) * FOOTING, y, z + (float)(k / 3 - 1) * FOOTING };
+        float o[3];
+        int px, py;
+
+        still_point(c, p, o);
+        if (o[2] < 0.5f) {
+            continue;
+        }
+        px = (int)(W * 0.5f + o[0] / o[2] * c->sx);
+        py = (int)(H * 0.5f - o[1] / o[2] * c->sy);
+        if (px < 0 || py < 0 || px >= W || py >= H) {
+            continue;
+        }
+        n++;
+        hid += g_z[py * W + px] < o[2] - 0.6f;
+    }
+    return n > 0 ? 100.0f * (float)hid / (float)n : 0.0f;
 }
 
 /* The tile's class under the battle point (x, z) of the placed scene. */
@@ -191,8 +226,8 @@ static void one(const BmapSpot *r, unsigned i, FILE *out, FILE *pic)
     bmap_spots_spec(r, r->px, r->pz, (unsigned)(r->pf * 65536 / 360) & 0xFFFFu, &sp);
     sp.doubles = rule;
     bmap_place_spec(s, &sp);
-    memcpy(eye, k_bmap_cmd_eye, sizeof eye);
-    memcpy(at, k_bmap_cmd_target, sizeof at);
+    memcpy(eye, g_out ? k_bmap_intro_eye : k_bmap_cmd_eye, sizeof eye);
+    memcpy(at, g_out ? k_bmap_intro_target : k_bmap_cmd_target, sizeof at);
     bmap_battle_camera(eye, at, s);
     still_cam(&c, &to, eye, at, g_try ? TAN_HALF * 1.35f : TAN_HALF);
     still_out(&out_of, s, eye, rule);
@@ -201,7 +236,7 @@ static void one(const BmapSpot *r, unsigned i, FILE *out, FILE *pic)
         g_rgb[3 * k + 1] = 0;
     }
     for (k = 0; g_try && k < s->nd; k++) {          /* (a railing's picture has soft edges only: it covers too) */
-        s->d[k].translucent = s->d[k].translucent && (s->d[k].alpha < 28u || s->d[k].far);
+        s->d[k].translucent = s->d[k].translucent && (s->d[k].far || (s->d[k].alpha < 28u && !g_glow));
     }
     still_draw(s, &c, &to, &out_of, 0);
     for (k = 0; k < W * H; k++) {
@@ -214,7 +249,7 @@ static void one(const BmapSpot *r, unsigned i, FILE *out, FILE *pic)
         const float hid = covered(&c, x, GROUND + (foe ? s->foe_dy : 0.0f), z,
                                   !g_try ? 3.6f : foe ? 4.6f : 5.6f, !g_try ? 3.6f : foe ? 4.2f : 5.0f, foe ? red : blue);
 
-        const float miss = no_floor(s, x, GROUND + (foe ? s->foe_dy : 0.0f), z);
+        const float gy = GROUND + (foe ? s->foe_dy : 0.0f), miss = fmaxf(no_floor(s, x, gy, z), foe ? ground_hidden(&c, x, gy, z) : 0.0f);
 
         part[foe] = hid > part[foe] ? hid : part[foe];
         open[foe] = miss > open[foe] ? miss : open[foe];
@@ -252,6 +287,8 @@ static void sweep_main(void *arg)
         char l[120];
 
         g_try = in != NULL;
+        g_out = g_try && getenv("BMAP_SPOT_OUT") != NULL;
+        g_glow = g_try && getenv("BMAP_SPOT_GLOW") != NULL;
         while (in != NULL && fgets(l, sizeof l, in) != NULL) {
             float x, z, a, dz;
             const BmapSpot *row;
