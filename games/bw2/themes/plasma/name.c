@@ -46,7 +46,7 @@ static NmPage page_at(EidosUiCtx *c, int leans, UiNamePage *m)
     p.line = pl_line(leans, leans ? (PL_TOP + p.foot) / 2.0f : 73.5f);
     p.x = (float)m->in.safe_l + (leans ? HE_X - narrow * 0.21f : HO_X - narrow * 0.26f);
     p.low = leans ? 96.0f : 94.5f;
-    p.step = (p.foot - p.low) / (float)(ui_clamp(m->rows, 1, 8) + 1);
+    p.step = (p.foot - p.low) / (float)(ui_clamp(m->rows, 1, 8) + 1 + (m->n_ready > 0));
     if (leans) {
         p.xr = right - pl_off(&p.line, PL_TOP) - 0.5f;
         p.cw = (p.xr - p.x) / (float)COLUMNS;
@@ -334,6 +334,21 @@ static int buttons_at(const NmPage *p, int order[UI_NAME_BUTTONS], Cell a[UI_NAM
     return n;
 }
 
+/* The ready names stand side by side in the row over the buttons. */
+static Cell ready_at(const NmPage *p, int i)
+{
+    const float y0 = p->foot - 2.0f * p->step, last = p->line.leans ? p->xr : p->w - (float)p->m->in.safe_r - pl_off(&p->line, y0 + p->step / 2.0f);
+    const float wide = (last - p->x) / (float)p->m->n_ready;
+    Cell a;
+
+    a.l = p->x + (float)i * wide;
+    a.r = i == p->m->n_ready - 1 ? p->end : a.l + wide;
+    a.mid = a.l + wide / 2.0f;
+    a.y0 = y0;
+    a.y1 = y0 + p->step;
+    return a;
+}
+
 static void button_word(const NmPage *p, const Cell *a, const UiPageButton *b, int on)
 {
     const float y = (a->y0 + a->y1) / 2.0f;
@@ -358,6 +373,9 @@ static u32 keys_key(const NmPage *p)
     }
     for (i = 0; i < UI_NAME_BUTTONS; i++) {
         key = fx_key_text(fx_key(key, &m->button[i].off, sizeof m->button[i].off), m->button[i].shown && m->button[i].label != NULL ? m->button[i].label : "");
+    }
+    for (i = 0; i < m->n_ready; i++) {
+        key = fx_key_text(key, m->ready[i].label);
     }
     return key;
 }
@@ -399,7 +417,16 @@ static void keys_ground(const NmPage *p, int n, const int *order, const Cell *b)
             pl_band(p->c, l, b[i].l - 0.675f, b[i].l + 0.675f, b[i].y0, b[i].y1, p->s->dim, 255);
         }
     }
-    for (k = 1; k <= m->rows; k++) {
+    for (i = 0; i < m->n_ready; i++) {
+        const Cell a = ready_at(p, i);
+
+        pl_band_row(p->c, p->s, l, a.l, a.r, a.y0, a.y1, PL_REST, 0);
+        button_word(p, &a, &m->ready[i], 0);
+        if (i > 0) {
+            pl_band(p->c, l, a.l - 0.675f, a.l + 0.675f, a.y0, a.y1, p->s->dim, 255);
+        }
+    }
+    for (k = 1; k <= m->rows + (m->n_ready > 0); k++) {
         const float y = p->low + (float)k * p->step;
 
         pl_band(p->c, l, p->x, p->end, y - 0.675f, y + 0.675f, p->s->dim, 255);
@@ -461,6 +488,14 @@ static void draw_keys(const NmPage *p)
         m->button[order[i]].spot = spot_of(p, b[i].l, b[i].r, b[i].y0, b[i].y1);
         if (m->button[order[i]].lit) {
             draw_chosen(p, &b[i], m->button[order[i]].label, &m->button[order[i]], 1);
+        }
+    }
+    for (i = 0; i < m->n_ready; i++) {
+        const Cell a = ready_at(p, i);
+
+        m->ready[i].spot = spot_of(p, a.l, a.r, a.y0, a.y1);
+        if (m->ready[i].lit && !m->ready[i].off) {
+            draw_chosen(p, &a, m->ready[i].label, &m->ready[i], 0);
         }
     }
     if (m->cur >= 0 || (m->cur_col >= 0 && m->cur_row < m->rows)) {

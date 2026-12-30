@@ -127,6 +127,44 @@ static int page_buttons(const NameState *s, UiNamePage *m)
     return on;
 }
 
+static char g_ready[UI_NAME_READY][UI_NAME_READY_MAX];
+
+static void page_ready(const NameState *s, UiNamePage *m)
+{
+    int i;
+
+    m->n_ready = m->done || namein_ready == NULL ? 0 : namein_ready(s, g_ready);
+    for (i = 0; i < m->n_ready; i++) {
+        m->ready[i].label = g_ready[i];
+        m->ready[i].shown = 1;
+        m->ready[i].off = g_ready[i][0] == '\0';
+        m->ready[i].lit = (ui_spot_hit(&m->ready[i].spot) & EIDOS_UI_HOVER) != 0;
+    }
+}
+
+void namein_take_ready(const NameState *s, char word[][UI_NAME_READY_MAX], int n, int take)
+{
+    static const void *work;
+    static int last;
+    int i, x, y;
+
+    if (work != s->w) {
+        work = s->w;
+        last = -1;
+    }
+    if (take < 0 && (eidos_ui_keys_pressed() & BW_KEY_X)) {
+        for (i = 1; i <= n && take < 0; i++) {
+            const int next = (last + i) % n;
+
+            take = word[next][0] == '\0' ? -1 : next;
+        }
+    }
+    if (take >= 0 && take < n && word[take][0] != '\0' && namein_ready_spot(s, take, &x, &y)) {
+        last = take;
+        eidos_ui_tap(x, y, 3);
+    }
+}
+
 /* The player: what the game asks the name of, before the save has it; else the save's. */
 static int page_girl(const NameState *s, int kind)
 {
@@ -180,6 +218,9 @@ static void page_hints(const NameState *s, UiNamePage *m, int back)
         m->hints.hint[i].key = key[i];
         m->hints.hint[i].what = ui_tr(m->done ? "Next" : what[i]);
     }
+    if (m->n_ready > 0) {
+        ui_page_hint(&m->hints, "X", ui_tr("Message"));
+    }
 }
 
 void name_page(EidosUiCtx *c, const EidosUiFrame *in, const NameState *s)
@@ -191,7 +232,7 @@ void name_page(EidosUiCtx *c, const EidosUiFrame *in, const NameState *s)
     static char clock[8], question[256], mon[32];
     UiNamePage *m = &g_m;
     const NameCell *cell = g_cells[s->page == PAGE_QWERTY];
-    int i, on, back = 0, hint, press = -1;
+    int i, on, back = 0, hint, press = -1, take = -1;
 
     if (work != s->w || in->frame - seen > 2u) {
         memset(m, 0, sizeof *m);
@@ -226,6 +267,7 @@ void name_page(EidosUiCtx *c, const EidosUiFrame *in, const NameState *s)
         m->tabs[i].label = ui_tr(tab[i]);
     }
     page_keys(s, m);
+    page_ready(s, m);
     on = page_buttons(s, m);
     if (!m->done) {
         namein_typing(s, in);
@@ -274,6 +316,12 @@ void name_page(EidosUiCtx *c, const EidosUiFrame *in, const NameState *s)
     if (s->busy) {
         return;
     }
+    for (i = 0; i < m->n_ready; i++) {
+        if (ui_spot_hit(&m->ready[i].spot) & EIDOS_UI_CLICK) {
+            take = i;
+        }
+    }
+    namein_take_ready(s, g_ready, m->n_ready, take);
     for (i = 0; i < m->n_key; i++) {
         if (ui_spot_hit(&m->key[i].spot) & EIDOS_UI_CLICK) {
             eidos_ui_tap(g_tap[i].x, g_tap[i].y, 3);

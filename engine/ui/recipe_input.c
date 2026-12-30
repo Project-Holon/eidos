@@ -583,7 +583,8 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     int bar_h, keys_y, keys_h, kx, kw, kh, cols, rows, gap = 3;
     const UiImage *img;
     struct { const char *lab; int w; int tx, ty; int cx, cy; } bt[4];
-    int bn, b, on_bar, ours;
+    char ready[3][UI_NAME_READY_MAX];
+    int bn, b, on_bar, ours, n_ready;
 
     if (!name_read(&s)) {
         return;
@@ -742,7 +743,8 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
      * stands when it is chosen (START puts it on OK) */
     bar_h = 24;
     keys_y = y;
-    keys_h = py + ph - pad - bar_h - 6 - keys_y;
+    n_ready = namein_ready != NULL ? namein_ready(&s, ready) : 0;
+    keys_h = py + ph - pad - bar_h - 6 - keys_y - (n_ready > 0 ? bar_h + gap : 0);
     bn = 0;
     bt[bn].lab = "DELETE";  bt[bn].w = s.page == 3 ? 2 : 3;
     bt[bn].tx = s.page == 3 ? 216 : 148; bt[bn].ty = s.page == 3 ? 76 : 172; bn++;
@@ -766,6 +768,25 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             if (cell[0] == s.gx && cell[1] == s.gy) {
                 on_bar = b;
             }
+        }
+    }
+
+    if (n_ready > 0) {
+        /* the names that are ready to be taken stand over the bar */
+        const int ry = py + ph - pad - 2 * bar_h - gap;
+        int take = -1;
+
+        for (i = 0; i < n_ready; i++) {
+            const int rx = x0 + i * (x1 - x0 + gap) / n_ready, rw = (x1 - x0 + gap) / n_ready - gap;
+            int hh;
+
+            if (hit_box(c, rx, ry, rw, bar_h, &hh)) {
+                take = i;
+            }
+            ui_kb_key(c, rx, ry, rw, bar_h, ready[i], 0, hh && ready[i][0] != '\0', 0, acc);
+        }
+        if (allow) {
+            namein_take_ready(&s, ready, n_ready, take);
         }
     }
 
@@ -938,11 +959,11 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     /* hints: each one presses its key (B leaves an empty field of the
      * port's own keyboard, above) */
     {
-        const char *pairs[8];
-        u32 keys4[4];
+        const char *pairs[10];
+        u32 keys4[5];
 
-        memcpy(pairs, hint_pairs, sizeof pairs);
-        memcpy(keys4, hint_keys, sizeof keys4);
+        memcpy(pairs, hint_pairs, sizeof hint_pairs);
+        memcpy(keys4, hint_keys, sizeof hint_keys);
         if (ours && s.len == 0) {
             pairs[3] = "Back";
         }
@@ -952,7 +973,12 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             pairs[1] = "Back";
             keys4[0] = 0;
         }
-        ui_hints(c, ch - ui_bar_h(c), cw, pairs, 4, keys4);
+        if (n_ready > 0) {
+            pairs[8] = "X";
+            pairs[9] = "Message";
+            keys4[4] = BW_KEY_X;
+        }
+        ui_hints(c, ch - ui_bar_h(c), cw, pairs, n_ready > 0 ? 5 : 4, keys4);
     }
 
     /* a right click is B (delete); a click outside the panel does nothing here */
