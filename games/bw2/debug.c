@@ -53,6 +53,7 @@
  *     gear N                      sends the C-Gear a button's command (12 its help, 7 the Tag Log ...), which
  *                                 the button itself does not do while the radio is off
  *     award 0|1                   the diploma of the region's or of the National Pokedex
+ *     demo K [SUB [HOUR]]         a 3D scene of the story (ov293), 1 to 26, by noon if no hour is given
  *     hall [1]                    the Hall of Fame record of the party (1: the list the save keeps)
  *     gear                        the player gets the C-Gear (to be seen from the next map on)
  *     open N [ARG]                program N of the field's menu programs
@@ -579,6 +580,29 @@ static void mails(int n)
 }
 
 /* A program that takes the game data and a number: the Mailbox, the diplomas, the Hall of Fame record. */
+/* A 3D scene, with the record EVENT_FIELD_PROCLINK_SetCommProcParam makes of its number. */
+extern void *bw_dsref_ov012_gDemo3dProcData;
+
+static void demo(const char *s)
+{
+    struct { void *gs; u32 kind, frame; u8 sub, hour, minute, season_sex; u32 end_frame, phase; } *p;
+    void *fm = quiet_field(), *gs = game_system();
+    unsigned kind = 0, sub = 0, hour = 12;
+
+    if (fm == NULL || sscanf(s, "%u %u %u", &kind, &sub, &hour) < 1 || kind < 1 || kind > 26) {
+        refuse("demo");
+        return;
+    }
+    p = GFL_HEAP_Alloc(4, sizeof *p, 1, "live demo", 0);
+    p->gs = gs;
+    p->kind = kind;
+    p->sub = (u8)sub;
+    p->hour = (u8)hour;
+    p->season_sex = (u8)(MYSTATUS_GetSex(GAME_DATA_GetMyStatus(GAMESYSTEM_GetGameData(gs))) << 7);
+    GAMESYSTEM_SetEvent(gs, FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, 293, bw_dsref_ov012_gDemo3dProcData, p, opened_done, NULL));
+    printf("live: demo %u\n", kind);
+}
+
 static void open_record(const char *word, int arg)
 {
     struct { void *gd; u16 arg, result; } *p;
@@ -773,6 +797,8 @@ int bw2_debug_line(const char *line)
     } else if (strcmp(word, "ending") == 0 && gs != NULL && GAMESYSTEM_GetFieldMap(gs) != NULL) {
         /* the end of the game: Hall of Fame, names, save, The End (ov012/event_gameclear.c) */
         GAMESYSTEM_SetEvent(gs, EVENT_GAMECLEAR_Create(gs, atoi(s)));
+    } else if (strcmp(word, "demo") == 0) {
+        demo(s);
     } else if (strcmp(word, "medals") == 0) {
         medals(s);
     } else if (strcmp(word, "passers") == 0) {
