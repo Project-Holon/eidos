@@ -19,10 +19,8 @@
 #include "game_addr.h"
 #include <stdlib.h>
 
-#include <stdio.h>
-
 #include "bmap_gimmick.h"
-#include "port.h"
+#include "overlay_image.h"
 
 /* Striaton (zone 7, gimmick 4, ov042 button states).  Models 0 to 8 are the
  * curtains in three columns and three rows, models 9 to 11 the one-shot
@@ -212,27 +210,16 @@ static int gf_s32(const unsigned char *p)
 
 unsigned bmap_gimmick_floors(unsigned zone, BmapGimmickFloor *out, unsigned max)
 {
-    static const char *const dirs[] = { "overlays_dec", "overlays" };
-    unsigned char buf[0xF00];
-    size_t n = 0;
+    unsigned char *buf;
+    u32 n = 0;
     unsigned k, count = 0;
-    int i;
 
     if (zone != 97u) {
         return 0;
     }
-    for (i = 0; i < 2 && n == 0; i++) {
-        char path[1024];
-        FILE *f;
-
-        snprintf(path, sizeof path, "%s/../%s/y9_0043.bin", bw_data_root(), dirs[i]);
-        f = fopen(path, "rb");
-        if (f != NULL) {
-            n = fread(buf, 1, sizeof buf, f);
-            fclose(f);
-        }
-    }
-    if (n < OV43_FIXED + 8u * 20u) {
+    buf = bw_ovl_file_copy(43u, &n);
+    if (buf == NULL || n < OV43_FIXED + 8u * 20u) {
+        free(buf);
         return 0;
     }
     for (k = 0; k < 8u && count < max; k++) {
@@ -258,6 +245,7 @@ unsigned bmap_gimmick_floors(unsigned zone, BmapGimmickFloor *out, unsigned max)
         out[count].lift = 1;
         count++;
     }
+    free(buf);
     return count;
 }
 
@@ -266,31 +254,23 @@ unsigned bmap_gimmick_floors(unsigned zone, BmapGimmickFloor *out, unsigned max)
  * FIELD_GIMMICK_LIFT_ELEVATOR_ShowLiftAnime shows the animation numbered (state XOR flip). */
 int bmap_gimmick_lift_anim(unsigned zone, unsigned lift, unsigned model, int state)
 {
-    static const char *const dirs[] = { "overlays_dec", "overlays" };
     const unsigned at_flip = GA_OV043_LIFT_FLIP - OV43_BASE, at_m0 = GA_OV043_LIFT_ANIME0 - OV43_BASE, at_m1 = GA_OV043_LIFT_ANIME1 - OV43_BASE;
-    unsigned char buf[0xF00];
-    size_t n = 0;
+    unsigned char *buf;
+    u32 n = 0;
     unsigned at;
-    int i, idx;
+    int idx;
 
     if (zone != 97u || lift >= 6u || model > 1u) {
         return -1;
     }
-    for (i = 0; i < 2 && n == 0; i++) {
-        char path[1024];
-        FILE *f;
-
-        snprintf(path, sizeof path, "%s/../%s/y9_0043.bin", bw_data_root(), dirs[i]);
-        f = fopen(path, "rb");
-        if (f != NULL) {
-            n = fread(buf, 1, sizeof buf, f);
-            fclose(f);
-        }
-    }
-    if (n < at_flip + 6u * 4u) {
+    buf = bw_ovl_file_copy(43u, &n);
+    if (buf == NULL || n < at_flip + 6u * 4u) {
+        free(buf);
         return -1;
     }
     idx = (state != 0) != (gf_s32(buf + at_flip + lift * 4u) != 0);
     at = (model == 0u ? at_m0 : at_m1) + (unsigned)idx * 4u;
-    return (int)((unsigned)buf[at] | ((unsigned)buf[at + 1u] << 8));
+    idx = (int)((unsigned)buf[at] | ((unsigned)buf[at + 1u] << 8));
+    free(buf);
+    return idx;
 }
