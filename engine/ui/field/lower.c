@@ -46,6 +46,14 @@ static int lower_match(void)
     return 1;
 }
 
+/* Another game's own lower screens (games/bw2/ui/tournament.c): 1 when it is shown, or needs no showing. */
+int field_lower_own(EidosUiCtx *c, const FieldNow *f)
+{
+    (void)c;
+    (void)f;
+    return 0;
+}
+
 static void lower_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     FieldNow f;
@@ -93,6 +101,7 @@ static void lower_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     own = plain_field() ? 0 : (f.mode == 2 && field_union_card(c, in, &f)) || (f.mode == 3 && field_entralink_card(c, in, f.panel))
           || (f.mode == 9 && field_power_card(c, &f)) || (f.mode == 6 && field_dowsing_card(c, in, f.panel))
           || (f.mode == 4 && eidos_ui_taglog(c, view, in, f.panel));
+    own = own || field_lower_own(c, &f);
     if (own && f.mode == 9) {
         /* the game's banner on the top screen points at the lower one */
         view->hide_2d = 1;
