@@ -243,3 +243,75 @@ patch_ov093_btlv_scu_message.c	~	BTLV_SCU_StartMsgWinFadeIn(&scu->slide, scu->ms
 patch_ov093_btlv_scu_message.c	~	#define BTLV_SCU_MSG_GROUND     0xC => #define BTLV_SCU_MSG_GROUND     BTLV_SCU_GetMsgWinColor(scu, 0xC)	the same
 patch_ov093_btlv_scu_message.c	~~	GF_FONT_SetTextColor(1, 9, BTLV_SCU_MSG_GROUND); => GF_FONT_SetTextColor(1, 9, (u8)BTLV_SCU_MSG_GROUND);	the same
 patch_ov093_btlv_scu_message.c	~	    u32 args[8]; =>     u32 args[9];	ov167/btlv_core_types.h
+#
+# the pictures of the types a mod adds (sdk/type_icons.c)
+patch_ov094_btlv_input.c	~~	d_0220AEB0 => d_x220AEB0	the name in this game's tree
+patch_ov094_btlv_input.c	~~	d_0220A38C => d_x220A38C	the name in this game's tree
+patch_ov094_btlv_input.c	~~	d_0220A3E4 => d_x220A3E4	the name in this game's tree
+patch_ov094_btlv_input.c	~~	d_0220A386 => d_x220A386	the name in this game's tree
+patch_ov094_btlv_input.c	~	u8 pad_224[0x23C - 0x224];\n    int infoWinEnabled;         /* 0x23C */\n    u16 heap;                   /* 0x240 */\n    u8 pad_242[0x25A - 0x242];\n    u8 enabled[8];              /* 0x25A => u8 pad_224[0x2C0 - 0x224];\n    int infoWinEnabled;         /* 0x2C0 */\n    u16 heap;                   /* 0x2C4 */\n    u8 pad_2c6[0x2DE - 0x2C6];\n    u8 enabled[8];              /* 0x2DE	BtlvInput has other members between
+patch_ov094_btlv_input.c	~	u8 pad_262[0x284 - 0x262];\n    u16 palBackup[16];          /* 0x284 */\n    void *pokeParam[3];         /* 0x2A4 */\n    int moveFlags[3][4];        /* 0x2B0 */ => u8 pad_2e6[0x308 - 0x2E6];\n    u16 palBackup[16];          /* 0x308 */\n    u8 pad_328;\n    u8 studioMode;              /* 0x329: the Pokestar Studios have their own graphics */\n    u8 pad_32a[0x330 - 0x32A];\n    void *pokeParam[3];         /* 0x330 */\n    int moveFlags[3][4];        /* 0x33C */	the same
+patch_ov094_btlv_input.c	~	heap) == 0x240 => heap) == 0x2C4	the same
+patch_ov094_btlv_input.c	~	palBackup) == 0x284 => palBackup) == 0x308	the same
+patch_ov094_btlv_input.c	~	enabled) == 0x25A => enabled) == 0x2DE	the same
+patch_ov094_btlv_input.c	~	pokeParam) == 0x2A4 => pokeParam) == 0x330	the same
+patch_ov094_btlv_input.c	~	moveFlags) == 0x2B0 => moveFlags) == 0x33C	the same
+patch_ov094_btlv_input.c	~	palBackup 0x284.\n => palBackup 0x284 (the places here: the struct below).\n	the same
+patch_ov094_btlv_input.c	BTLV_INPUT_LoadCommonGraphics	size:460=524	the files of this game, and the Pokestar Studios have their own (the next rows)
+patch_ov094_btlv_input.c	~	    ARC_UTIL_UploadBgCharFromHandle(input->arc, 0x5b, 4, 0, 0, 0, input->heap);\n    ARC_UTIL_UploadBgCharFromHandle(input->arc, 0x71, 7, 0, 0x8000, 0, input->heap);\n    ARC_UTIL_UploadBgPaletteFromHandle(input->arc, 0x72, 7, 0, 0, 0, input->heap);\n    PALANM_LoadHandlePaletteToSlot(input->palAnm, input->arc, 0x5c, input->heap, 1, 0x1e0, 0);\n    if (input->infoWinEnabled == 1)\n        MIi_CpuCopy16((const void *)(PALANM_GetDefaultWork(BTLV_EFFECT_GetPalanm(), 1) + 0x20), input->palBackup, 0x20);\n =>     if (input->studioMode != 2) {\n        u32 studio = input->studioMode != 0 ? 0x86u : 0u;       /* BTLV_INPUT_GetFileId */\n#ifdef EIDOS_BW2_WHITE2\n        u32 bgPal = 0x167u + studio;\n#else\n        u32 bgPal = 0x168u + studio;\n#endif\n\n        ARC_UTIL_UploadBgCharFromHandle(input->arc, 0x166u + studio, 4, 0, 0, 0, input->heap);\n        ARC_UTIL_UploadBgCharFromHandle(input->arc, 0x17du + studio, 7, 0, 0x8000, 0, input->heap);\n        ARC_UTIL_UploadBgPaletteFromHandle(input->arc, 0x17eu + studio, 7, 0, 0, 0, input->heap);\n        PALANM_LoadHandlePaletteToSlot(input->palAnm, input->arc, bgPal, input->heap, 1, 0x1e0, 0);\n        if (input->infoWinEnabled == 1)\n            MIi_CpuCopy16((const void *)(PALANM_GetDefaultWork(BTLV_EFFECT_GetPalanm(), 1) + 0x20), input->palBackup, 0x20);\n    }\n	the same
+patch_ov094_btlv_input.c	~	input->arc, 0x73, 0, 1 => input->arc, 0x1a4, 0, 1	the same
+patch_ov094_btlv_input.c	~	input->arc, 0x75, 0x76 => input->arc, 0x1a6, 0x1a7	the same
+patch_ov094_btlv_input.c	~	input->arc, 0x74, 1, 0 => input->arc, 0x1a5, 1, 0	the same
+patch_ov094_btlv_input.c	~	input->arc, 0x77, 0, 1 => input->arc, 0x1a8, 0, 1	the same
+patch_ov094_btlv_input.c	~	input->arc, 0x78, 0x79 => input->arc, 0x1a9, 0x1aa	the same
+patch_ov094_btlv_input.c	~	0xd8c); => 0x10e0);	the line of the source file
+patch_ov094_btlv_input.c	BTLV_INPUT_StartScreenTransition	+A:2009=20B1 +C:0180=0080 pool:0xD8C=0x10E0 pool:d_0220AEB0/g_0220AEB0=d_x220AEB0 pool:d_0220A38C/g_0220A38C=d_x220A38C pool:d_0220A3E4/g_0220A3E4=d_x220A3E4	BtlvInput.heap is at 0x2C4
+patch_ov094_btlv_input.c	BTLV_INPUT_InitButtonState	18 places, CB17BA82	the members have other places
+patch_ov131_p_sta_info.c
+patch_ov131_p_sta_skill.c
+patch_ov131_p_status.c
+patch_ov170_box2_seq.c	~~	BOX2_SEQ_AddActorSurfacePos => BOX2_SEQ_SetActorSurfacePos	the name in this game's tree
+patch_ov170_box2_seq.c	~	#define TYPE_ACTOR 0x1C  => #define TYPE_ACTOR 0x20 	the box has other actors and characters before them
+patch_ov170_box2_seq.c	~	#define TYPE_CHAR 40  => #define TYPE_CHAR 0x63 	the same
+patch_ov170_box2_seq.c	~	u8 pad_0000[0x9E74];\n    struct ClactActor *actors[0x60];    /* 0x9E74 */\n    int charRes[0x45];                  /* 0x9FF4 */\n    int palRes[0xB];                    /* 0xA108 */\n    int cellRes[0xC];                   /* 0xA134 */ => u8 pad_0000[0x9E98];\n    struct ClactActor *actors[0x91];    /* 0x9E98 */\n    int charRes[0x81];                  /* 0xA0DC */\n    u8 pad_a2e0[0xA4E4 - 0xA2E0];\n    int palRes[0xB];                    /* 0xA4E4 */\n    int cellRes[0xD];                   /* 0xA510 */	the same
+patch_ov170_box2_seq.c	~	actors) == 0x9E74 => actors) == 0x9E98	the same
+patch_ov170_box2_seq.c	~	charRes) == 0x9FF4 => charRes) == 0xA0DC	the same
+patch_ov170_box2_seq.c	~	cellRes) == 0xA134 => cellRes) == 0xA510	the same
+patch_ov170_box2_seq.c	BOX2_SEQ_LoadBoxScreen	size:388=424	the same, and one more picture (the next rows)
+patch_ov170_box2_seq.c	~	charRes[i + 40] = => charRes[i + TYPE_CHAR] =	the same
+patch_ov170_box2_seq.c	~	charRes[67] => charRes[0x7E]	the same
+patch_ov170_box2_seq.c	~	charRes[68] => charRes[0x7F]	the same
+patch_ov170_box2_seq.c	~	charRes[66] => charRes[0x7D]	the same
+patch_ov170_box2_seq.c	~	0, 0x1A0, 0x4C);\n => 0, 0x1C0, 0x4C);\n    ((BoxWork *)w)->charRes[0x80] = CLACT_RegisterCharacter(h, 0xAF, 0, 0, 0x4C);\n    ((BoxWork *)w)->cellRes[12] = CLACT_RegisterCellAnim(h, 0xAE, 0xAD, 0x4C);\n	the same
+patch_ov170_box2_seq.c	BOX2_SEQ_ShowHandSlot	+6:371C=3720 call:BOX2_SEQ_AddActorSurfacePos=BOX2_SEQ_SetActorSurfacePos/g_ov036_021CF6C8 +2E:341C=3420 call:BOX2_SEQ_AddActorSurfacePos=BOX2_SEQ_SetActorSurfacePos/g_ov036_021CF6C8|+6:371C=3720 call:BOX2_SEQ_AddActorSurfacePos=BOX2_SEQ_SetActorSurfacePos/g_ov036_021CF708 +2E:341C=3420 call:BOX2_SEQ_AddActorSurfacePos=BOX2_SEQ_SetActorSurfacePos/g_ov036_021CF708	the same
+patch_ov170_box2_seq.c	BOX2_SEQ_ReleaseBoxGraphics	+1A:2C45=2C81 +4E:2C0C=2C0D pool:0x9FF4=0xA0DC pool:0xA108=0xA4E4 pool:0xA134=0xA510	the same
+patch_ov170_box2_seq.c	~	i < 0x45; i++ => i < 0x81; i++	the same
+patch_ov170_box2_seq.c	~	i < 0xC; i++ => i < 0xD; i++	the same
+patch_ov173_poke_summary_actor.c	~~	d_021B820C => d_x21B820C	the name in this game's tree
+patch_ov173_poke_summary_actor.c	~~	d_021B8250 => d_x21B8250	the name in this game's tree
+patch_ov173_poke_summary_actor.c	POKE_SUMMARY_ACTOR_InitSystem	pool:d_021B820C/g_021B820C=d_x21B820C pool:FIELD_RAIL_ClampLocation/d_021B8250=d_x21B8250/gHallOfFameTrainerBottomTemplate	the same
+patch_ov198_b_plist_draw.c	~~	d_02211DFC => d_x2211DFC	the name in this game's tree
+patch_ov198_b_plist_draw.c	B_PLIST_DRAW_CreateActors	pool:d_02211DFC/g_02211DFC=d_x2211DFC	the same
+patch_ov206_zukan_info.c	~~	d_021BC110 => d_x21BC110	the name in this game's tree
+patch_ov206_zukan_info.c	~~	d_021BC11C => d_x21BC11C	the name in this game's tree
+patch_ov206_zukan_info.c	~~	d_021BC174 => d_x21BC174	the name in this game's tree
+patch_ov206_zukan_info.c	ZUKAN_INFO_CreateWindows	pool:d_021BC174/g_021BC174=BEACON_DETAIL_GRA_StateInteract/d_x21BC174	the same
+patch_ov206_zukan_info.c	ZUKAN_INFO_DrawMainPage	14 places, 068B2CFF	the same with other registers
+patch_ov206_zukan_info.c	ZUKAN_INFO_DrawPage	size:672=676	the text stands at 4 in every language but Japanese, as in Black
+patch_ov206_zukan_info_types.c	~~	d_021BC128 => d_x21BC128	the name in this game's tree
+patch_ov206_zukan_info_types.c	~~	d_021BC150 => d_x21BC150	the name in this game's tree
+patch_ov206_zukan_info_types.c	ZUKAN_INFO_LayoutFormPairEx	pool:RESEARCH_LIST_ShowEntryLabels/d_021BC128=T_DOWNLOAD_ReceivedTouch/d_x21BC128 pool:d_021BC150/g_021BC150=d_x21BC150|pool:RESEARCH_LIST_ShowEntryLabels/d_021BC128=T_DOWNLOAD_ReceivedTouch/d_x21BC128 pool:d_021BC150/g_021BC150=STARTMENU_OpenConfirmWindow/d_x21BC150	the same
+patch_ov210_zknsearch_list.c	~~	d_021C0C48 => d_x21C0C48	the name in this game's tree
+patch_ov210_zknsearch_list.c	ZKNSEARCH_LIST_InitFrameList2	+8:209F=209D +3E:2261=2263 +5E:2249=224B pool:EVENT_RECOVERY_ActivateParty/d_021C0C48=d_x21C0C48/ghiDoSecuringSession	the Pokedex pictures are in another archive (the next rows)
+patch_ov210_zknsearch_list.c	~	CreateHandle(159, 0x807b) => CreateHandle(157, 0x807b)	the same
+patch_ov210_zknsearch_list.c	~	archive, 97, 0, 0) => archive, 98, 0, 0)	the same
+patch_ov210_zknsearch_list.c	~	archive, 73, 2, 3) => archive, 74, 2, 3)	the same
+patch_ov210_zknsearch_main.c	~~	d_021C072E => d_x21C072E	the name in this game's tree
+patch_ov210_zknsearch_main.c	ZKNSEARCH_MAIN_LookupEntryId	pool:d_021C072E/g_021C072E=d_x21C072E/g_ov293_021A40AE|pool:d_021C072E/g_021C072E=d_x21C072E	the same
+patch_ov210_zknsearch_main.c	ZKNSEARCH_MAIN_LookupSavedEntryId	pool:d_021C072E/g_021C072E=d_x21C072E/g_ov293_021A40AE|pool:d_021C072E/g_021C072E=d_x21C072E	the same
+patch_ov212_zukan_search_engine.c	ZUKAN_SEARCH_ENGINE_Filter	+28:2062=2061	the archive of the lists (the next row)
+patch_ov212_zukan_search_engine.c	ZUKAN_SEARCH_ENGINE_LoadSpeciesIds	+4A:2062=2061	the same
+patch_ov212_zukan_search_engine.c	~~	g_021C9968 => g_x21C9968	the name in this game's tree
+patch_ov212_zukan_search_engine.c	ZUKAN_SEARCH_ENGINE_LoadFormIds	pool:g_021C9968=DWCi_SceneInit/g_x21C9968	the same
+patch_ov212_zukan_search_engine.c	~	ARC_TOOL_CreateHandle(98, heap) => ARC_TOOL_CreateHandle(97, heap)	the same
+patch_ov212_zukan_search_engine.c	~	#define FIRST_MOD_ID   715u => #define FIRST_MOD_ID   754u	the first number a mod adds

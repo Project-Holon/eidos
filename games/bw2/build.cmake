@@ -69,6 +69,9 @@ endif()
 set(EIDOS_HEAP_MATCHED ON)
 # this game's numbers of species, items and pictures (sdk/game_numbers.h)
 add_compile_definitions(EIDOS_GAME_NUMBERS_H="${_bw2}/game_numbers.h")
+# this game's C takes 31 as "no type" and reads the type chart by the type
+# count, so a mod can add types (sdk/type_chart.c)
+add_compile_definitions(BW_GAME_TYPE_LIMIT=1)
 
 # --- the functions the mods' events hang on, in this game --------------------
 
@@ -226,6 +229,9 @@ foreach(_f ${_bw2_pages})
             INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_rule)
     endif()
 endforeach()
+# (the release number, for a mod's code)
+set_property(SOURCE ${_bw2_ui}/sdk/mod_loader.c APPEND PROPERTY
+    COMPILE_DEFINITIONS "BW_MOD_PORT_VERSION=\"${PROJECT_VERSION}\"")
 # A changed page or table is bound again by the build; the configure runs again
 # only for another list of pages or tables.
 file(STRINGS ${_bw2_ui}/files.txt _bw2_bound)

@@ -291,7 +291,7 @@ static void test_parts(void)
     text(T "/m6/rules/x.rule", "language 1\nrule x on battle.faint\n    do message \"hello\"\n");
     text(T "/m6/rules/link.rule", "language 1\nrule link on ap\n    do message \"hello\"\n");
     text(T "/m6/x.wasm", "x");
-    text(T "/m6/games/bw2/eidos/tables/types.txt", "x\n");
+    text(T "/m6/games/bw2/eidos/tables/mega.txt", "x\n");
     look(T "/m6", k_data);
     CHECK_EQ_INT(g_bad, 1);
     CHECK(line_of(BLACK, BW_MOD_CHECK_MISSING_FILE, "rules/gone.rule") != NULL);
@@ -299,11 +299,11 @@ static void test_parts(void)
     CHECK_EQ_INT(BLACK->parts, 0);
     CHECK(BLACK->loads && !BLACK2->loads);
     /* (these change as the parts come to run: sdk/mod_check.c, docs/bw2.md) */
-    CHECK_EQ_INT(BLACK2->parts, BW_MOD_PART_RULES | BW_MOD_PART_CODE | BW_MOD_PART_TABLES);
+    CHECK_EQ_INT(BLACK2->parts, BW_MOD_PART_RULES | BW_MOD_PART_CODE);
     CHECK(line_of(BLACK2, BW_MOD_CHECK_NOT_SUPPORTED, "rules/x.rule") == NULL);
     CHECK(line_of(BLACK2, BW_MOD_CHECK_NOT_SUPPORTED, "rules/link.rule") != NULL);
     CHECK(line_of(BLACK2, BW_MOD_CHECK_NOT_SUPPORTED, "x.wasm") != NULL);
-    CHECK(line_of(BLACK2, BW_MOD_CHECK_NOT_SUPPORTED, "games/bw2/eidos/tables/types.txt") != NULL);
+    CHECK(line_of(BLACK2, BW_MOD_CHECK_NOT_SUPPORTED, "games/bw2/eidos/tables/mega.txt") == NULL);
     /* the JSON: the head, and a string with quotes in it */
     f = fopen(T "/out.json", "wb");
     CHECK(f != NULL);

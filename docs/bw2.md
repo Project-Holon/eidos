@@ -114,7 +114,6 @@ Rows that would do nothing here are left out:
 | the Multiplayer screen's own saves (`games/game<k>.sav`) and a built-in preview save in the style chooser | multiplayer (`sdk/save_games.c`) and a Black 2 save packed as `sdk/preview_save.c` has Black's |
 | the Network tab (title menu) | multiplayer (`games/bw2/nomods.c`) |
 | a mod's code and hooks (`.wasm`, `sdk/mod_wasm.c`), and rules on five events ("The mods' events", below) | the parts that run them; until then a mod that has one is not loaded, and the Mods tab says why (`sdk/mod_check.c`) |
-| a mod's tables `trainer_mons.txt`, `types.txt`, `type_chart.txt` and those of the battle gimmicks | the pictures of added types, and tests; the Mods tab says why too (`k_tables`) |
 
 ### What mods add
 

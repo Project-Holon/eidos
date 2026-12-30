@@ -103,6 +103,7 @@ void CGEAR_SAVE_SetObtained(void *save, u8 isObtained);
 void *GAMESYSTEM_GetFieldMap(const void *gs);
 void *GAMESYSTEM_GetEvent(const void *gs);
 void  GAMESYSTEM_SetEvent(void *gs, void *event);
+void *EVENT_GAMECLEAR_Create(void *gs, int mode);
 void *GAME_EVENT_GetWork(void *event);
 void *GAME_DATA_GetMyPlayerWork(void *gd);
 const s32 *GAME_DATA_GetPlayerPosition(void *player);
@@ -769,6 +770,9 @@ int bw2_debug_line(const char *line)
         mails(atoi(s));
     } else if (strcmp(word, "mailbox") == 0 || strcmp(word, "award") == 0 || strcmp(word, "hall") == 0 || strcmp(word, "manual") == 0) {
         open_record(word, atoi(s));
+    } else if (strcmp(word, "ending") == 0 && gs != NULL && GAMESYSTEM_GetFieldMap(gs) != NULL) {
+        /* the end of the game: Hall of Fame, names, save, The End (ov012/event_gameclear.c) */
+        GAMESYSTEM_SetEvent(gs, EVENT_GAMECLEAR_Create(gs, atoi(s)));
     } else if (strcmp(word, "medals") == 0) {
         medals(s);
     } else if (strcmp(word, "passers") == 0) {

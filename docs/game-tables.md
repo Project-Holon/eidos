@@ -553,6 +553,6 @@ The tables have the same names and the same lines there and lie in the mod's `ga
 | the overworld sprites' table and pictures | a/0/4/8, a/0/4/9 | a/0/4/7, a/0/4/8 |
 | the sound archive | `wb_sound_data.sdat` | `swan_sound_data.sdat` |
 
-These are read there: `ability_handlers.txt`, `balls.txt`, `cries.txt`, `icon_palette.txt`, `item_handlers.txt`, `item_heal.txt`, `item_icons.txt`, `machine_items.txt`, `machine_moves.txt`, `move_anims.txt`, `move_handlers.txt`, `move_kinds.txt`, `overworld.txt`, `particles.txt`, `pokedex.txt`, `regional_dex.txt`, `shops.txt`, `text_from.txt` and `wild_forms.txt`. A mod with one of the others is not loaded in Black 2 or White 2, and `--check-mod` names the table.
+All tables of this page are read there, and those of the [battle gimmicks](battle-gimmicks.md) and the [trainers' Pokemon](trainer-mons.md).
 
 Added TMs share the 8 free places of that game's TM pocket, and an added item cannot be put into the Free Space ([bw2.md](bw2.md), "What mods add").

@@ -95,15 +95,15 @@ static const struct { const char *name; int by; int bw2; } k_tables[] = {
     { "ability_handlers.txt", BY_NOTHING, 1 },
     { "balls.txt", BY_ITEM, 1 },
     { "cries.txt", BY_SPECIES, 1 },
-    { "gimmick_items.txt", BY_ITEM, 0 }, /* waits */
+    { "gimmick_items.txt", BY_ITEM, 1 },
     { "icon_palette.txt", BY_SPECIES, 1 },
     { "item_handlers.txt", BY_ITEM, 1 },
     { "item_heal.txt", BY_ITEM, 1 },
     { "item_icons.txt", BY_ITEM, 1 },
     { "machine_items.txt", BY_NOTHING, 1 },
     { "machine_moves.txt", BY_NOTHING, 1 },
-    { "max_moves.txt", BY_NOTHING, 0 }, /* waits */
-    { "mega.txt", BY_NOTHING, 0 }, /* waits */
+    { "max_moves.txt", BY_NOTHING, 1 },
+    { "mega.txt", BY_NOTHING, 1 },
     { "move_anims.txt", BY_MOVE, 1 },
     { "move_handlers.txt", BY_MOVE, 1 },
     { "move_kinds.txt", BY_NOTHING, 1 },
@@ -112,13 +112,13 @@ static const struct { const char *name; int by; int bw2; } k_tables[] = {
     { "pokedex.txt", BY_SPECIES, 1 },
     { "regional_dex.txt", BY_SPECIES, 1 },
     { "shops.txt", BY_NOTHING, 1 },
-    { "tera.txt", BY_NOTHING, 0 }, /* waits */
+    { "tera.txt", BY_NOTHING, 1 },
     { "text_from.txt", BY_NOTHING, 1 },
-    { "trainer_mons.txt", BY_NOTHING, 0 }, /* waits */
-    { "type_chart.txt", BY_NOTHING, 0 }, /* waits */
-    { "types.txt", BY_NOTHING, 0 }, /* waits */
+    { "trainer_mons.txt", BY_NOTHING, 1 },
+    { "type_chart.txt", BY_NOTHING, 1 },
+    { "types.txt", BY_NOTHING, 1 },
     { "wild_forms.txt", BY_NOTHING, 1 },
-    { "z_moves.txt", BY_NOTHING, 0 }, /* waits */
+    { "z_moves.txt", BY_NOTHING, 1 },
 };
 
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
