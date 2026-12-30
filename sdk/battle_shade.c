@@ -24,6 +24,7 @@
 
 #include "battle_shade.h"
 #include "dsmem.h"
+#include "g2d.h"
 #include "g3d.h"
 #include "input.h"
 #include "mcss_pages.h"
@@ -1101,13 +1102,28 @@ void bw_mcss_loaded(void *sys, void *work, const void *add)
 
 /* ---- the light ---- */
 
-void eidos_shade_light(const float *dir, float strength, float hour[2][3], int shown)
+/* power: the setting Light colour (g_hour_power). */
+static void light_of(ShadeLight *l, float strength, float hour[2][3], int glow, float power)
 {
     static const float k_glow[3] = { 0.0f, 1.0f, 1.8f };
-    const int glow = g_glow_test >= 0 ? g_glow_test : eidos_settings_get(EIDOS_OPT_GLOW);
     float top;
     int f, c;
 
+    /* (in steps: the light of a change of weather comes over some seconds, and each step is a picture to draw) */
+    l->strength = floorf(strength * 50.0f + 0.5f) / 50.0f;
+    l->glow = k_glow[glow < 0 || glow > 2 ? 2 : glow];
+    /* The hour's own colour as the map has it, to the setting's power, and no darkening of what stands in the light (its strongest channel stays). */
+    top = fmaxf(hour[0][0], fmaxf(hour[0][1], hour[0][2]));
+    for (f = 0; f < 2; f++) {
+        for (c = 0; c < 3; c++) {
+            l->hour[f][c] = top > 0.0f ? powf(fmaxf(0.0f, hour[f][c]) / top, power) : 1.0f;
+        }
+    }
+    l->dark = fmaxf(0.0f, 1.0f - (0.299f * hour[0][0] + 0.587f * hour[0][1] + 0.114f * hour[0][2]));
+}
+
+void eidos_shade_light(const float *dir, float strength, float hour[2][3], int shown)
+{
     g_shown = shown;
     g_light.on = dir != NULL;
     if (dir == NULL) {
@@ -1121,16 +1137,7 @@ void eidos_shade_light(const float *dir, float strength, float hour[2][3], int s
                     (double)hour[0][2], (double)hour[1][0], (double)hour[1][1], (double)hour[1][2]);
         }
     }
-    /* (in steps: the light of a change of weather comes over some seconds, and each step is a picture to draw) */
-    g_light.strength = floorf(strength * 50.0f + 0.5f) / 50.0f;
-    g_light.glow = k_glow[glow < 0 || glow > 2 ? 2 : glow];
-    /* The hour's own colour as the map has it, to the setting's power, and no darkening of what stands in the light (its strongest channel stays). */
-    top = fmaxf(hour[0][0], fmaxf(hour[0][1], hour[0][2]));
-    for (f = 0; f < 2; f++) {
-        for (c = 0; c < 3; c++) {
-            g_light.hour[f][c] = top > 0.0f ? powf(fmaxf(0.0f, hour[f][c]) / top, g_hour_power) : 1.0f;
-        }
-    }
+    light_of(&g_light, strength, hour, g_glow_test >= 0 ? g_glow_test : eidos_settings_get(EIDOS_OPT_GLOW), g_hour_power);
     if (logs()) {
         static float was[2][3];
 
@@ -1141,7 +1148,6 @@ void eidos_shade_light(const float *dir, float strength, float hour[2][3], int s
                     (double)g_light.hour[1][1], (double)g_light.hour[1][2], (double)g_hour_power, (double)g_light.strength);
         }
     }
-    g_light.dark = fmaxf(0.0f, 1.0f - (0.299f * hour[0][0] + 0.587f * hour[0][1] + 0.114f * hour[0][2]));
 }
 
 /* ---- the 3D hardware's questions (engine/g3d/hw3d.c) ---- */
@@ -1437,4 +1443,131 @@ void eidos_shade_paint(const u8 *texel, const u8 *pal, u8 *rgba)
     free(row);
     g_count.drawn++;
     g_count.paint_ms += (double)(bw_clock_ns() - t0) / 1e6;
+}
+
+/* ---- a picture of its own ---- */
+
+/* For each dot of a Pokemon's standing figure the texel of its sheet it shows, -1: none; *pal: its colours.  The figure is
+ * put together as always (engine/g2d/rig.c), from a sheet whose texels tell their own number: 200 is as many as a colour's
+ * number can hold, so it takes two. */
+#define PARTS 200u
+static int *texels_of(const ShadeWho *who, int w, int h, u16 pal[16])
+{
+    const u32 block = who->num * 20u, dots = (u32)w * (u32)h;
+    BwArcFile arc;
+    G2dRig rig;
+    G2dRigPlay *play = (G2dRigPlay *)calloc(1, sizeof *play);
+    int *at = (int *)calloc(dots, sizeof *at);
+    u8 *sheet = NULL;
+    u32 i, pass;
+    int ok = play != NULL && at != NULL && bw_arc_open(&arc, "a/0/0/4") == 0;
+
+    memset(&rig, 0, sizeof rig);
+    if (ok) {
+        ok = g2d_rig_load(&rig, &arc, block + (who->back ? 9u : 0u), 9u) == 0;
+        if (ok && who->female) {
+            (void)g2d_rig_load_sheet(&rig, &arc, block + (who->back ? 9u : 0u) + 3u);
+        }
+        ok = ok && g2d_rig_load_palette(&rig, &arc, block + 18u) == 0 && rig.ncgr.pixels != NULL && rig.ncgr.width == SHADE_W
+             && rig.ncgr.height >= SHADE_H && (sheet = (u8 *)malloc((size_t)rig.ncgr.width * rig.ncgr.height)) != NULL;
+        bw_arc_close(&arc);
+    }
+    if (ok) {
+        memcpy(sheet, rig.ncgr.pixels, (size_t)rig.ncgr.width * rig.ncgr.height);
+        for (i = 0; i < 16u; i++) {
+            pal[i] = i < rig.palette.count ? (u16)(rig.palette.colors[i].r >> 3 | (rig.palette.colors[i].g >> 3) << 5 | (rig.palette.colors[i].b >> 3) << 10) : 0u;
+        }
+        rig.palette.count = 16u;        /* (one row of colours: what the sheet tells stays as it is) */
+    }
+    for (pass = 0; ok && pass < 2u; pass++) {
+        G2dPose pose;
+
+        for (i = 0; i < rig.ncgr.width * rig.ncgr.height; i++) {
+            rig.ncgr.pixels[i] = sheet[i] == 0u || i >= SHADE_TEXELS ? 0u : (u8)(1u + (pass == 0u ? i / PARTS : i % PARTS));
+        }
+        g2d_rig_play_start(play, &rig, 0);
+        ok = g2d_rig_play_pose(play, &pose) == 0;
+        if (ok && ((int)pose.width != w || (int)pose.height != h)) {
+            ok = 0;                     /* (another picture than the one that was given) */
+        }
+        for (i = 0; ok && i < dots; i++) {
+            at[i] = pose.indices[i] == 0u ? -1 : pass == 0u ? (int)((pose.indices[i] - 1u) * PARTS) : at[i] + (int)pose.indices[i] - 1;
+        }
+        g2d_pose_free(&pose);
+    }
+    g2d_rig_free(&rig);
+    free(sheet);
+    free(play);
+    if (!ok) {
+        free(at);
+        return NULL;
+    }
+    return at;
+}
+
+int eidos_shade_picture(unsigned species, int back, int female, const float dir[3], float strength, float hour[2][3], int glow,
+                        const volatile int *stop, int w, int h, u8 *rgba)
+{
+    const int to = shade_dir(dir);
+    const u32 dots = (u32)w * (u32)h;
+    ShadeSheet *sheet = (ShadeSheet *)malloc(sizeof *sheet);
+    u8 *texel = (u8 *)malloc(SHADE_TEXELS / 2), *lit = (u8 *)malloc(SHADE_TEXELS * 4u), *rec = NULL;
+    ShadeFiles files;
+    ShadeLight light;
+    ShadeWho who;
+    u16 pal[16];
+    int *at = NULL, rc = -1;
+    u32 i, n = 0, flame = 0;
+
+    memset(&files, 0, sizeof files);
+    memset(&light, 0, sizeof light);
+    memset(&who, 0, sizeof who);
+    who.back = (u8)(back != 0);
+    who.female = (u8)(female != 0);
+    who.num = (u16)species;
+    if (sheet == NULL || texel == NULL || lit == NULL || !shade_has_recipe(&who) || read_files(&who, &files) != 0
+        || shade_fits(&who, &files) == SHADE_FITS_NOT) {
+        goto out;
+    }
+    rec = load(&who, shade_files_sum(&files), &n);
+    if ((rec == NULL && shade_make(&who, &files, to, stop, &rec, &n) != 0) || shade_open(rec, n, to, sheet) != 0
+        || shade_texels(&files, texel) != 0 || (at = texels_of(&who, w, h, pal)) == NULL) {
+        goto out;
+    }
+    for (i = 0; i < dots; i++) {
+        flame += at[i] >= 0 && sheet->glow[at[i]] == 255u;
+    }
+    light.on = 1;
+    light_of(&light, strength, hour, glow < 0 ? eidos_settings_get(EIDOS_OPT_GLOW) : glow,
+             eidos_settings_get(EIDOS_OPT_LIGHT_COLOUR) == 1 ? 0.5f : 1.0f);
+    shade_paint(sheet, &light, texel, pal, NULL, light.glow > 0.0f && light.dark > 0.0f ? flame : 0u, lit);
+    for (i = 0; i < dots; i++) {
+        if (at[i] >= 0) {
+            memcpy(&rgba[4u * i], &lit[4 * at[i]], 3);
+        }
+    }
+    rc = 0;
+out:
+    for (i = 0; i < SHADE_FILES; i++) {
+        free(files.f[i].p);
+    }
+    free(at);
+    free(rec);
+    free(lit);
+    free(texel);
+    free(sheet);
+    return rc;
+}
+
+/* The switch of the page after the style chooser (engine/ui/title/light_page.c): on is Stronger, unless Gentle was chosen. */
+int eidos_shade_glow(void)
+{
+    return eidos_settings_get(EIDOS_OPT_GLOW) != 0;
+}
+
+void eidos_shade_glow_set(int on)
+{
+    if (on != eidos_shade_glow()) {
+        (void)eidos_settings_set(EIDOS_OPT_GLOW, on ? 2 : 0);
+    }
 }

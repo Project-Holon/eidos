@@ -23,6 +23,12 @@ void eidos_shade_field(uintptr_t gd, unsigned zone);
  * shadows).  The first after eidos_shade_battle stays for the battle.  hour: bmap_hour's.  shown: the battle is seen. */
 void eidos_shade_light(const float *dir, float strength, float hour[2][3], int shown);
 
+/* A Pokemon's standing figure (w x h, RGBA, drawn plainly; a front, or a back) in that light, for a picture that is not the
+ * battle's (engine/world/card.c).  dir, strength, hour: as above; glow: one of EIDOS_OPT_GLOW, below 0 the setting.  0, or
+ * -1 and it stays as it was.  Off the game's thread, and nothing of the battle's light is touched. */
+int eidos_shade_picture(unsigned species, int back, int female, const float dir[3], float strength, float hour[2][3], int glow,
+                        const volatile int *stop, int w, int h, u8 *rgba);
+
 /* The game has loaded the files of `add` into the sprite `work` of the MCSS system `sys` (sdk/mcss_pages.c, after
  * MCSS_Add and MCSS_ReloadResource). */
 void bw_mcss_loaded(void *sys, void *work, const void *add);
@@ -40,5 +46,9 @@ void eidos_shade_prepare_end(void);
 /* Test switch EIDOS_SHADE_SLOW=N: the machine is N times slower for work beside the game that began at `since`
  * (bw_clock_ns). */
 void eidos_shade_slow(unsigned long long since);
+
+/* The setting Glow as a switch. */
+int  eidos_shade_glow(void);
+void eidos_shade_glow_set(int on);
 
 #endif

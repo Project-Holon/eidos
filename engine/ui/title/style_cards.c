@@ -161,7 +161,7 @@ static void ground_drop(void)
 
 static WorldCardFigure figure_of(const UiImage *im)
 {
-    WorldCardFigure f = { NULL, 0, 0 };
+    WorldCardFigure f = { 0 };
 
     if (im != NULL && im->rgba != NULL && (f.rgba = (u8 *)malloc((size_t)im->w * (size_t)im->h * 4u)) != NULL) {
         memcpy(f.rgba, im->rgba, (size_t)im->w * (size_t)im->h * 4u);
@@ -206,6 +206,11 @@ static void ground_ask(const UiStyleSample *s)
     q->card.hero = figure_of(hero_picture(s));
     q->card.own = figure_of(ui_mon_front_form_anim(s->party[0].species, 0, s->party[0].gender | UI_MON_BACK, 0, 0, &ox, &oy));
     q->card.foe = figure_of(ui_mon_front_form_anim(s->foe.species, 0, s->foe.gender, 0, 0, &ox, &oy));
+    q->card.own.species = s->party[0].species;
+    q->card.own.back = 1;
+    q->card.own.female = s->party[0].gender == 1;
+    q->card.foe.species = s->foe.species;
+    q->card.foe.female = s->foe.gender == 1;
     g.from = bw_clock_ns();
     if (!bw_battle_beside(ground_main, q)) {
         ground_free(q);                 /* (a map is being built: the next frame asks again) */
