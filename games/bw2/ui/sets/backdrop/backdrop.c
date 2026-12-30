@@ -11,42 +11,6 @@
 #include "mcss_pages.h"
 #include "move_anims.h"
 
-/* The remade models (engine/world/bmap_remade.c, remade/, map/make.c and
- * store.c): by the numbers of Black's models and map blocks.  None: every
- * model is the game's own. */
-Done g_bmap_dones[512];
-unsigned g_bmap_ndones;
-const Done *g_bmap_done;
-
-const BmapRemade *bmap_remade_find(const char *name) { (void)name; return NULL; }
-const Done *bmap_done_get(const void *owner, int pack, unsigned id, Model *md, const char *setkey, Buf set)
-{
-    (void)owner; (void)pack; (void)id; (void)md; (void)setkey; (void)set;
-    return NULL;
-}
-const Done *bmap_done_get_key(const void *owner, const char *key, Model *md, const char *setkey, Buf set)
-{
-    (void)owner; (void)key; (void)md; (void)setkey; (void)set;
-    return NULL;
-}
-const Done *bmap_done_get_posed(const void *owner, const char *key, u32 pose, Model *md, const char *setkey, Buf set)
-{
-    (void)owner; (void)key; (void)pose; (void)md; (void)setkey; (void)set;
-    return NULL;
-}
-int bmap_done_tex(Ctx *c, Done *d, int t) { (void)c; (void)d; (void)t; return -1; }
-void bmap_set_remade_store(const char *dir, const char *stamp) { (void)dir; (void)stamp; }
-int bmap_prepared(void) { return 1; }
-int g_bmap_research_ids;
-clock_t g_bmap_bt[BT_COUNT];            /* (what a build took, for its log) */
-unsigned g_bmap_bt_n[BT_COUNT];
-int bmap_prepare(volatile int *done, volatile int *total, volatile int *stop)
-{
-    (void)stop;
-    *done = *total = 0;
-    return 0;
-}
-
 /* The gyms' devices as the files have them (engine/world/bmap_gimmick.c): by
  * Black's zones.  The field's own objects are noted as it draws them, so a
  * battle after the field has its place's devices all the same. */

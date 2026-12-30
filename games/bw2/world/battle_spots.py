@@ -61,6 +61,19 @@ class Black2(base.Rom):
         h['encount'] = 0xFFFF if enc == 0x1FFF else enc
         return h
 
+    def tiles(self, z):
+        # Route 4 is two zones, one for each game (326, 551); the big grid's
+        # cells name the first alone, and a zone no cell names has the cells
+        # of the one its people and doors stand among
+        m = self.mats[self.zone(z)['matrix']]
+        w, h = struct.unpack_from('<HH', m, 4)
+        if struct.unpack_from('<H', m, 0)[0] == 1:
+            zones = struct.unpack_from('<%dI' % (w * h), m, 8 + 4 * w * h)
+            npcs, warps = self.event_file(z)
+            if z not in zones and warps:
+                return super().tiles(zones[warps[0][1] // 32 * w + warps[0][0] // 32])
+        return super().tiles(z)
+
 
 base.Rom = Black2
 
