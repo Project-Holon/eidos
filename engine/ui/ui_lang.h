@@ -25,6 +25,8 @@ int ui_lang_has_words(void);
  * handed: each place that draws an interface label asks for it here, and
  * names, the game's text and a mod's text are drawn as they are. */
 const char *ui_tr(const char *en);
+/* "Type" as what a key does; ui_tr("Type") is the type of a Pokemon or a move. */
+const char *ui_tr_type_key(void);
 
 /* Text a mod puts on the interface (a pop-up, a `show` row, the Tracker) in
  * a mod's words when a mod's ui_text file has it, else as it is: the

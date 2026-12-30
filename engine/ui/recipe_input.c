@@ -998,6 +998,7 @@ static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         u32 keys4[5];
 
         memcpy(pairs, hint_pairs, sizeof hint_pairs);
+        pairs[1] = ui_tr_type_key();
         memcpy(keys4, hint_keys, sizeof hint_keys);
         if (ours && s.len == 0) {
             pairs[3] = "Back";
