@@ -429,7 +429,7 @@ void ac_hints(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 accent, int
     const u32 ink = light ? AC_INK : AC_WHITE, off = light ? 0xA0A098u : 0x808080u;
     const s32 shadow = light ? 0xB8B8B0 : (s32)AC_BLACK;
     const float words = (float)(top + 5 + down);
-    float x = (float)(in->safe_l + 24), end = (float)(in->w - in->safe_r - 20);
+    float x = (float)(in->safe_l + 24), end = (float)(in->w - in->safe_r - 20), at;
     int i;
 
     h->right_spot = h->pad_spot = k_nowhere;
@@ -450,13 +450,17 @@ void ac_hints(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 accent, int
             x += (float)(w + 32);
             continue;
         }
+        at = x;
         x += (float)(ac_key(c, (int)x, top + 6 + down, k->key, light, 0) + 4);
         if (k->what[0] == '\0') {
             x -= 1.0f;
+            k->spot = strip_spot(at - 2.0f, x - at, top, in->h - top);
             continue;
         }
         fx_text(c, x, words, k->what, k->off ? off : ink, shadow, UI_FONT_LARGE, 3);
         x += (float)(w + 8);
+        /* (a click or a tap presses its key on every device: beside the keyboard and the pad there is a mouse) */
+        k->spot = strip_spot(at - 4.0f, x - at, top, in->h - top);
         if (i + 1 < h->n) {
             foot_stroke(c, x, (float)(top + 7 + down), light ? 0xA0A098u : 0x585858u);
             x += 9.0f;
@@ -474,21 +478,4 @@ void ac_hints(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 accent, int
         fx_text(c, (float)((int)(end - w) + 34), words, s, ink, shadow, UI_FONT_LARGE, 3);
         h->pad_spot = strip_spot(end - w, w, top, in->h - top);
     }
-}
-
-UiSpot ac_hint_spot(const UiPageIn *in, const UiPageHints *h, const char *key)
-{
-    const int top = in->h - AC_FOOT_H(in->large_bars);
-    int x = in->safe_l + 24, i;
-
-    for (i = 0; i < h->n; i++) {
-        const UiPageHint *k = &h->hint[i];
-        const int cap = ac_key(NULL, 0, 0, k->key, 0, 0) + 4, w = ui_text_w(k->what, UI_FONT_LARGE);
-
-        if (strcmp(k->key, key) == 0) {
-            return strip_spot((float)x - 4.0f, (float)(cap + w + 8), top, in->h - top);
-        }
-        x += k->what[0] == '\0' ? cap - 1 : cap + w + 17;
-    }
-    return k_nowhere;
 }

@@ -284,6 +284,5 @@ void ac_townmap(EidosUiCtx *c, UiTownMapPage *m)
     }
     ac_page_top(c, &m->in, &top, MAP_GOLD, MAP_GOLD);
     ac_hints(c, &m->in, &m->hints, MAP_GOLD, m->in.look == AC_LOOK_WHITE2);
-    /* the mouse zooms on the key's hint (a finger's hints are buttons anyway) */
-    m->zoom_button.spot = ac_hint_spot(&m->in, &m->hints, m->in.device == UI_DEV_TOUCH ? "" : "SELECT");
+    memset(&m->zoom_button.spot, 0, sizeof m->zoom_button.spot);      /* its key's hint is the button */
 }

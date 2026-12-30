@@ -565,9 +565,9 @@ static void place_hints(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, int t
         const float w = hint_w(c, k, in->device);
 
         p->x[i] = x;
-        if (touch) {
-            k->spot = box_spot(x - 6.0f, x + w + 8.0f, top, tall);
-        }
+        /* (a click or a tap presses its key on every device: beside the keyboard and the pad there is a mouse) */
+        k->spot = touch ? box_spot(x - 6.0f, x + w + 8.0f, top, tall)
+                        : box_spot(x - 3.0f, x + w + (k->what[0] == '\0' ? 0.0f : 3.0f), top, tall);
         x += w + (k->what[0] == '\0' ? 3.0f : gap);
     }
     h->right_spot = h->pad_spot = k_nowhere;

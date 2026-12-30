@@ -134,8 +134,6 @@ void ac_page_top(EidosUiCtx *c, const UiPageIn *in, const UiPageTop *t, u32 rgb,
 int  ac_key(EidosUiCtx *c, int x, int y, const char *key, int light, int narrow);
 /* accent 0: white; light: the strip is light */
 void ac_hints(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 accent, int light);
-/* Where a key's hint stands, for a page that makes it a button for the mouse too. */
-UiSpot ac_hint_spot(const UiPageIn *in, const UiPageHints *h, const char *key);
 
 /* ---- sheets.c: what the pages share ---- */
 
