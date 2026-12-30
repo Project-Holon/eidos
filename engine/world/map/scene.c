@@ -329,11 +329,16 @@ static int picture_colour(const BmapScene *s, const BmapDraw *d, double tc[3])
     return 1;
 }
 
+/* Dark halls, by their zones: the black round them is the hall itself, and what is lit in them ends in black.  Black has
+ * none. */
+static const unsigned k_dark_halls[] = { 0xFFFFFFFFu };
+
 /* A room or a cave has a black "sky": nothing is drawn beyond its walls.  In battle the camera sees over them, so the
  * space around takes the place's own colour instead (the mean colour of what is near the player, darkened), and the
  * far haze fades into it.  Not where the zone's own fog is black (the sewers, Victory Road's caves): all that is far
- * goes black there, and a lighter space beyond it stood in the picture as a flat slab with a hard edge. */
-static void set_room_sky(BmapScene *s, float px, float pz)
+ * goes black there, and a lighter space beyond it stood in the picture as a flat slab with a hard edge; nor in a
+ * dark hall. */
+static void set_room_sky(BmapScene *s, unsigned zone, float px, float pz)
 {
     double sum[3] = { 0.0, 0.0, 0.0 }, wsum = 0.0;
     unsigned i, j;
@@ -343,6 +348,11 @@ static void set_room_sky(BmapScene *s, float px, float pz)
     }
     if (s->fog_on && s->fog[0] < 24u && s->fog[1] < 24u && s->fog[2] < 24u) {
         return;
+    }
+    for (i = 0; i < sizeof k_dark_halls / sizeof k_dark_halls[0]; i++) {
+        if (k_dark_halls[i] == zone) {
+            return;
+        }
     }
     for (i = 0; i < s->nd; i++) {
         const BmapDraw *d = &s->d[i];
@@ -588,7 +598,7 @@ int bmap_build(BmapScene *s, unsigned zone, float px, float pz, int season, int 
     s->outdoors = player_area->indoor;       /* (the innerOuter byte, 1 for an outer area) */
     bmap_scene_wall_colours(zone, s);        /* (the scene's vertices are made: finish) */
     bmap_stadium_shell(s, zone);             /* (the scene has its pictures now) */
-    set_room_sky(s, px, pz);
+    set_room_sky(s, zone, px, pz);
     bmap_build_ground(c, s, px, pz);
 out:
     bmap_ctx_free(c);
