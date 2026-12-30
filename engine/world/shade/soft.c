@@ -63,7 +63,8 @@ struct Soft {
     int (*nb)[8];
     int *con, ncon, (*cov)[2], ncov, (*frag)[6], nfrag;
     u32 dull;                /* surfaces that are drawn mostly dark: only half way into the light */
-    Some grain, inside;
+    Some grain, inside, front, pale;
+    int pale_as;             /* the surface whose light tone the pale parts take */
     int *k, *w1, *w2, *g, *lab, *stack;
     u8 *keep, *flag;
     int grp[MOST];
@@ -375,7 +376,7 @@ typedef struct {
 } Note;
 
 enum { BODY, ALONE, BALL, ROUND, SHEET, HOLD, MARK, NOMARK, BOX, PATCH, SKIN, UP, BENT, LOW, SAME, FREE, BARE, GRAIN,
-       INSIDE, WORDS };
+       INSIDE, FRONT, PALE, WORDS };
 
 typedef struct {
     int n[WORDS];
@@ -385,7 +386,8 @@ typedef struct {
 static void read_notes(const char *t, Notes *o)
 {
     static const char *const word[WORDS] = { "body", "alone", "balls", "round", "sheet", "hold", "mark", "nomark", "box", "patch",
-                                              "skin", "up", "bend", "low", "same", "free", "bare", "grain", "inside" };
+                                              "skin", "up", "bend", "low", "same", "free", "bare", "grain", "inside",
+                                              "front", "pale" };
     Note *now = NULL;
     int at = 0;
     memset(o->n, 0, sizeof o->n);
@@ -1642,6 +1644,12 @@ static int front(const Soft *S, const double *L)
     return like_artists(S, L) > .995;
 }
 
+/* A part the game drew in its dark tone although it looks at us: the light in front falls on it as its shape says. */
+static int lit_in_front(const Soft *S, int t)
+{
+    return S->front.n && S->at[t] >= 0 && has(&S->front, S->of[t]);
+}
+
 /* With the light exactly at the side the edge on a ball, seen by us, is a ruler's line: there the light stays a little in front
  * and then goes quickly behind. */
 static double past_side(double z)
@@ -2206,6 +2214,13 @@ Soft *shade_soft_new(Maps *M, const char *notes, const double (*pal)[3])
         if (in_notes(&o->N, INSIDE, i)) {
             add(&S->inside, i);
         }
+        if (in_notes(&o->N, FRONT, i)) {
+            add(&S->front, i);
+        }
+        if (in_notes(&o->N, PALE, i)) {
+            add(&S->pale, i);
+            S->pale_as = (int)o->N.v[PALE][0].at[0];
+        }
     }
     for (i = 0; i < MOST; i++) {
         S->grp[i] = i;
@@ -2402,12 +2417,15 @@ void shade_soft_steps(Soft *S, const double *L, int *k)
     for (i = 0; i < S->ni; i++) { /* where the edge lies, and where the darkest tone begins: on a line that bends with the body */
         const int t = S->I[i], dark = S->paint[t] <= 0;
         const double *n3 = S->N3[i], bent = .8 * n3[1] - .35 * n3[2], facing_ = dot(n3, l);
-        double F = R_ * (dot(N[i], l) - T_ - TB * b) + w * S->e[i] + R_ * (1 - w) * more * S->bw[i] * (N[i][2] - BEND);
+        const int shaped = lit_in_front(S, t);
+        double F = R_ * (dot(N[i], l) - T_ - TB * b) + (shaped ? 0 : w) * S->e[i] + R_ * (1 - (shaped ? 0 : w)) * more * S->bw[i] * (N[i][2] - BEND);
         int deep;
         if (!surface(S, t)) {
             continue;
         }
-        F = F * (1 - own) + own * (S->see[t] ? dark ? -3 : 3 : F);
+        if (!shaped) {
+            F = F * (1 - own) + own * (S->see[t] ? dark ? -3 : 3 : F);
+        }
         if (S->low[i]) {
             deep = S->dull >> M->mat[t] & 1 ? n3[1] < -.1 : dark || n3[1] < -.5;
         } else {
@@ -2415,7 +2433,7 @@ void shade_soft_steps(Soft *S, const double *L, int *k)
         }
         S->k[t] = F > 0 ? 0 : deep && -facing_ > 1 - 1.9 * b ? 2 : 1;
     }
-    if (!at_front) {
+    if (!at_front || S->front.n) {
         lone(S);
         scraps(S);
     }
@@ -2425,20 +2443,24 @@ void shade_soft_steps(Soft *S, const double *L, int *k)
     }
     if (at_front) {
         for (i = 0; i < S->nt; i++) {
-            if (surface(S, i) && S->see[i]) {
+            if (surface(S, i) && S->see[i] && !lit_in_front(S, i)) {
                 S->k[i] = S->paint[i] > 0 ? 0 : 1;
             }
         }
-        for (i = 0; i < S->ncov; i++) {
-            S->k[S->cov[i][0]] = S->k[S->cov[i][1]];
-        }
-    } else {
-        for (i = 0; i < S->ncon; i++) {
+    }
+    for (i = 0; i < S->ncon; i++) {
+        if (!at_front || lit_in_front(S, S->con[i])) {
             S->k[S->con[i]] = S->k[S->con[i]] > 1 ? S->k[S->con[i]] : 1;
         }
     }
-    for (i = 0; i < S->nfrag && c < OWN_; i++) {
+    for (i = 0; i < S->ncov && at_front; i++) {
+        S->k[S->cov[i][0]] = S->k[S->cov[i][1]];
+    }
+    for (i = 0; i < S->nfrag; i++) {
         int up = 0, two = 0;
+        if (c >= OWN_ && !lit_in_front(S, S->frag[i][0])) {
+            continue;
+        }
         for (j = 1; j < 6; j++) {
             up += S->k[S->frag[i][j]] > 0;
             two += S->k[S->frag[i][j]] == 2;
@@ -2471,13 +2493,14 @@ void shade_soft_light(Soft *S, const double *L, u16 *pen)
     const u8 *a = M->side->atlas;
     const Ramp *shine = M->r->gmat >= 0 ? &S->r[M->r->gmat] : NULL;
     u8 *seen = S->flag; /* what lies beside a shown texel: 1 more shade than light, 2 a place whose shade is the drawing's own */
+    const int at_front = front(S, L), pale = S->pale.n && like_artists(S, L) < OWN_;
     int i, j, m;
     memset(pen, 0, sizeof(u16) * SHADE_TEXELS);
     shade_soft_steps(S, L, S->k);
     for (i = 0; i < S->nt; i++) {
         const int v = a[i], k = S->k[i];
         pen[i] = PEN(v, v, 0, M->role[i] == GLOW ? SHADE_OF_ITS_OWN : 0);
-        if (surface(S, i) && !front(S, L)) {
+        if (surface(S, i) && (!at_front || S->front.n)) {
             const Ramp *r = &S->r[M->mat[i]];
             const int own = v == r->l || v == r->s;
             if (r->s >= 0 && (own || S->lum[v] > S->lum[r->s])) {
@@ -2485,12 +2508,15 @@ void shade_soft_light(Soft *S, const double *L, u16 *pen)
                 if (k == 0 && v == r->s && S->dull >> M->mat[i] & 1) {
                     pen[i] = PEN(r->l, r->s, SHADE_HALF, 0);
                 }
+                if (pale && k == 0 && v == r->l && has(&S->pale, S->of[i])) { /* drawn in the shade's tone all over */
+                    pen[i] = PEN(S->r[S->pale_as].l, r->s, SHADE_LIT, 0);
+                }
             } else if (k > 0) { /* drawn with no shade of its own, or darker than that: a little darker */
                 pen[i] = PEN(v, v, SHADE_LINE, SHADE_IN_SHADE);
             }
         }
     }
-    if (front(S, L)) { /* the game's own picture, dot for dot */
+    if (at_front && !S->front.n) { /* the game's own picture, dot for dot */
         return;
     }
     memset(seen, 0, (size_t)S->nt);
@@ -2552,5 +2578,8 @@ void shade_soft_light(Soft *S, const double *L, u16 *pen)
             }
         }
         pen[i] = PEN(pen[i] & 15, to, how, li);
+        if (at_front && !(S->of[i] >= 0 && has(&S->front, S->of[i]))) { /* the game's own picture, dot for dot */
+            pen[i] = PEN(v, v, 0, 0);
+        }
     }
 }
