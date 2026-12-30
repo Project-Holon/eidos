@@ -120,6 +120,29 @@ foreach(_f ${_bw2_files})
     endif()
 endforeach()
 list(APPEND BW_SDK_SOURCES ${_bw2}/port.c ${_bw2}/items.c)
+
+# --- the other languages' cartridges: sdk/langmap.c, with this game's maps ---
+
+set(EIDOS_BW2_MAPS "${ALETHEIA_ROOT}" CACHE PATH "the tree with the address maps, layout/langmap")
+list(APPEND BW_SDK_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/sdk/langmap.c)
+execute_process(
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/langmap_c.py
+            ${EIDOS_BW2_MAPS} ${CMAKE_BINARY_DIR}/langmap/langmap_table.h ${EIDOS_BW2_VERSION}
+    RESULT_VARIABLE _rc)
+if(NOT _rc EQUAL 0)
+    message(FATAL_ERROR "tools/langmap_c.py failed (${_rc}): has EIDOS_BW2_MAPS the layout/langmap/ of ${EIDOS_BW2_VERSION}?")
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    ${CMAKE_CURRENT_SOURCE_DIR}/tools/langmap_c.py ${EIDOS_BW2_MAPS}/layout/langmap/word_pairs.tsv)
+set_property(SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/sdk/langmap.c APPEND PROPERTY INCLUDE_DIRECTORIES
+    ${CMAKE_BINARY_DIR}/langmap)
+if(EIDOS_BW2_VERSION STREQUAL "white2")
+    set(_lang BW_LANG_BASE_CODE="IRDO" BW_LANG_BASE_NAME="English White 2")
+else()
+    set(_lang BW_LANG_BASE_CODE="IREO" BW_LANG_BASE_NAME="English Black 2")
+endif()
+set_property(SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/sdk/langmap.c ${_bw2_port}/sdk/overlay_image.c APPEND PROPERTY
+    COMPILE_DEFINITIONS ${_lang} "BW_LANG_SECOND='D'" BW_LANG_HAS_BYTE_WORDS=1)
 # (the release number, for a mod's `eidos` line)
 set_property(SOURCE ${_bw2_port}/sdk/vfs.c APPEND PROPERTY
     COMPILE_DEFINITIONS "EIDOS_RELEASE_VERSION=\"${PROJECT_VERSION}\"")

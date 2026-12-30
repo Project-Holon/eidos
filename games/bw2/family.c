@@ -1,8 +1,8 @@
 /*
  * games/bw2/family.c -- Pokemon Black 2 and White 2, for the install
  * (install/family.h).  A program plays one of the two: their code differs.
- * Only the English cartridge runs; the other languages' data has other
- * places for the same things.
+ * The European languages play by the address maps of sdk/langmap.c; the
+ * Japanese and the Korean cartridges do not run.
  */
 
 #include "family.h"
@@ -42,8 +42,8 @@ const BwFamily bw_family = {
     NAME,
     CODES,
     PLAYS,
-    "O",
-    "English release",
+    "OFDIS",
+    "English, French, German, Italian and Spanish releases",
     { "IRB", "IRA" },
     { "Black", "White" },
     "This program plays Pokemon " NAME ".",

@@ -85,14 +85,6 @@ extern const unsigned int bw_preview_save_z_size, bw_preview_save_size, bw_previ
 const unsigned char bw_preview_save_z[1] = { 0 };
 const unsigned int bw_preview_save_z_size = 0, bw_preview_save_size = 0, bw_preview_save_crc = 0;
 
-/* sdk/langmap.c: the cartridge's game code */
-const char *bw_lang_gamecode(void);
-#ifdef EIDOS_BW2_WHITE2
-const char *bw_lang_gamecode(void) { return "IRDO"; }
-#else
-const char *bw_lang_gamecode(void) { return "IREO"; }
-#endif
-
 /* mod_net.h, mod_web.h: no connection.  A call that opens or sends one fails;
  * only a mod's own code calls them (sdk/mod_v6.c, sdk/mod_v7.c, sdk/mod_world.c). */
 const char *bw_mod_net_name(void) { return ""; }

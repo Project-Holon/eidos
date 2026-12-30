@@ -15,6 +15,15 @@
 
 #include "types.h"
 
+/* The cartridge whose layout the program is built with, and the third letter
+ * of the game codes of the pair's second game.  Black 2 and White 2 give
+ * their own (games/bw2/build.cmake). */
+#ifndef BW_LANG_BASE_CODE
+#define BW_LANG_BASE_CODE "IRBO"
+#define BW_LANG_BASE_NAME "English Black"
+#define BW_LANG_SECOND    'A'
+#endif
+
 /* Reads the cartridge's game code from the game data (extract/header.bin)
  * and sets the language and the map.  English Black, or no header: the
  * English layout as built, no map. */
@@ -23,7 +32,7 @@ void bw_lang_init(void);
  * Italian, 5 German, 7 Spanish. */
 int bw_lang_language(void);
 
-/* The cartridge's game code ("IRBO" when unknown). */
+/* The cartridge's game code (BW_LANG_BASE_CODE when unknown). */
 const char *bw_lang_gamecode(void);
 
 /* Non-zero when the images are laid out from another cartridge. */

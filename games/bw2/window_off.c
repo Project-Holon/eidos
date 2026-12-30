@@ -12,9 +12,6 @@
 EidosGpu *eidos_gpu_create_sdl(SDL_Window *window, const char *driver) { (void)window; (void)driver; return NULL; }
 const char *eidos_gpu_sdl_driver(const EidosGpu *g) { (void)g; return ""; }
 
-/* The game's language (sdk/langmap.c): English. */
-int bw_lang_language(void) { return 2; }
-
 /* The frame loop's test tools and the gimmick button (engine/boot/). */
 BootGimmickIcon g_boot_dsgim;
 void boot_ds_gimmick_step(void) { }
