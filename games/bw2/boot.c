@@ -683,6 +683,10 @@ int main(int argc, char **argv)
             bw2_mods_only(v);
             continue;
         }
+        if (strcmp(a, "--speech") == 0) {       /* (the launcher's switch) */
+            g_run.wincfg.speech = v;
+            continue;
+        }
         player = 0;
         if (strcmp(a, "--save-dir") == 0) {
             save_dir = v;
