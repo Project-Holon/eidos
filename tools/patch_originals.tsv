@@ -322,6 +322,7 @@ src/game/ov010/scrcmd_proc.c	SCRCMD_PROC_CreateMonFromSpec	f3025fa73900
 src/game/ov010/script_sys.c	SCRIPT_SYS_LoadScriptFile	39810b94170e
 src/game/ov013/vct_audio.c	countLeadingZeros	cf58e4ec01e8
 src/game/ov019/union_oneself.c	UNION_ONESELF_CheckEntryParties	f55d9d881a23
+src/game/ov020/event_mapchange.c	EVENT_MAPCHANGE_CreateByMode	681247f1b1ac
 src/game/ov020/event_mapchange.c	EVENT_MAPCHANGE_CreateChangeFieldEvent	2c45ba915039
 src/game/ov021/enceff.c	ENCEFF_Start	80d37d459df5
 src/game/ov021/event_fieldmap_control.c	EVENT_FIELDMAP_CONTROL_GetEntranceEffect	6e3e1e233276
