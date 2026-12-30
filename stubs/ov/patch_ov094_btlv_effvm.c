@@ -383,7 +383,7 @@ int BTLV_EFFVM_CmdPlaySoundByName(struct ScriptVm *vm, void *work);
 extern void bw_anim_effvm_flags(const u32 *flags);
 
 #define GAME_CMDS 78u
-#define PORT_CMDS 3u                /* PlaySoundByName (78), ParticleColor (79), ShowNewForm (80) */
+#define PORT_CMDS 3u                /* PlaySoundByName (78), ParticleColor (79), ShowNewForm (80); BW_MOD_SCRIPT_BATTLE_PORT */
 
 int BTLV_EFFVM_CmdParticleColor(struct ScriptVm *vm, void *work);
 
