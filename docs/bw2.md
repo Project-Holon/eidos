@@ -1,7 +1,7 @@
 # Black 2 and White 2
 
 `EIDOS_GAME=bw2` builds a second program, `eidos_bw2`, from another game tree.
-It is a test build: 32-bit Windows, USA Black 2 or White 2, mods with files and settings (`docs/mods.md`) but no rules or code. The window shows
+It is a test build: 32-bit Windows, USA Black 2 or White 2, with mods (`docs/mods.md`). The window shows
 one wide picture with the interface, or both DS screens if the setting Screen layout, `--layout` or `--two-screens` says so.
 Without the option `EIDOS_GAME` nothing in Black's build changes.
 
@@ -113,7 +113,11 @@ Rows that would do nothing here are left out:
 | the Accessibility tab | the speech library (`engine/access`), bound to this game's pages |
 | the Multiplayer screen's own saves (`games/game<k>.sav`) and a built-in preview save in the style chooser | multiplayer (`sdk/save_games.c`) and a Black 2 save packed as `sdk/preview_save.c` has Black's |
 | the Network tab (title menu) | multiplayer (`games/bw2/nomods.c`) |
-| a mod's code and hooks (`.wasm`, `sdk/mod_wasm.c`), and rules on five events ("The mods' events", below) | the parts that run them; until then a mod that has one is not loaded, and the Mods tab says why (`sdk/mod_check.c`) |
+| rules on five events and some calls of a mod's code ("The mods' events", "The mods' code", below), hooks on functions (`override`), native mod libraries | the parts that run them; until then a mod that has one is not loaded, and the Mods tab says why (`sdk/mod_check.c`) |
+
+With one screen the end of the story is not adapted yet: the Hall of Fame's
+first show, the page with the Challenge Key, the staff roll, the end picture and
+the save after it stand as the game's own screens on black.
 
 ### What mods add
 
@@ -161,6 +165,32 @@ What differs:
   A number means another thing than in Black, so a rule that names one needs
   its own file under `games/bw2/`. The same goes for zones, trainers, flags
   and maps.
+
+### The mods' code
+
+A mod's `.wasm` runs as in Black (`docs/mod-code-wasm.md`). One file can serve
+all four games: `game_code` says which one is running. A file under
+`games/bw2/` is taken first.
+
+`--check-mod` and the loader read what a code file calls. One that calls these
+is not loaded, because the part behind them is not in these games:
+
+- `override` and `original`: hooks on functions, which are given by Black's
+  addresses.
+- `session_*`, `on_session`, `save_send`, `on_save_received`, `peer_position`,
+  `world_*`, `ap_*`, `web_*`, `on_command` and `publish`: multiplayer,
+  Archipelago and the network.
+- `rd8` to `wr32`, `read` and `write` (the game's memory by address), unless
+  the file stands in `games/bw2/` or the mod is for Black 2 and White 2 alone.
+  Black's addresses mean something else here.
+
+A native library (`.dll`, `.so`) is refused too.
+
+The script commands have other numbers and operands than Black's, and there are
+755 of the field's (`script_widths.h`, read from the game's C). A mod's own
+commands are 2000 (call) and 2001 (is it there) in a script of these games, not
+1000 and 1001: here the game has a second table of commands of its own from
+1000 on. Handlers for the commands of that table are not taken.
 
 ### The title menu
 

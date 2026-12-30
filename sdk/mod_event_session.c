@@ -233,6 +233,8 @@ extern void bw_dex_ext_new_game(void) __attribute__((weak));    /* sdk/dex_save.
 extern void bw_dex_ext_save_loaded(void) __attribute__((weak)); /* sdk/dex_save.c */
 extern void bw_tm_pocket_new_game(void) __attribute__((weak));    /* sdk/tm_pocket.c */
 extern void bw_tm_pocket_save_loaded(void) __attribute__((weak)); /* sdk/tm_pocket.c */
+extern void bw_mod_export_set_game_data(void *game_data) __attribute__((weak));  /* sdk/mod_export.c */
+extern void bw_mod_avatar_set_game_data(void *game_data) __attribute__((weak));  /* sdk/mod_avatar.c */
 
 static void build_game_new(const BwEventCall *call, BwEventPayload *out)
 {
@@ -426,6 +428,12 @@ void bw_event_build_save_load_start(const BwEventCall *call, BwEventPayload *out
      * reach the loaded game: the game data is bound here, before the field
      * that would bind it otherwise. */
     bw_mod_state_set_game_data((void *)c.a[0]);
+    if (bw_mod_export_set_game_data != NULL) {
+        bw_mod_export_set_game_data((void *)c.a[0]);
+    }
+    if (bw_mod_avatar_set_game_data != NULL) {
+        bw_mod_avatar_set_game_data((void *)c.a[0]);
+    }
     build_save_load(&c, out);
 }
 

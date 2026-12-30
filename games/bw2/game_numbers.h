@@ -12,6 +12,17 @@
 #define GAME_MOVE_LAST     559u
 #define GAME_SPECIES_LAST  649u
 
+/* The script machines (sdk/mod_script.c): the commands of the field's and of
+ * the battle effects', their operands' widths, and the two numbers of a mod's
+ * own commands.  This game has commands of
+ * its own at 1000 and up, in a second table */
+#define GAME_FIELD_COMMANDS   755u
+#define GAME_EFFECT_COMMANDS  78u
+#define GAME_SCRIPT_WIDTHS    EIDOS_SCRIPT_WIDTHS_H     /* games/bw2/script_widths.h (build.cmake) */
+#define GAME_SCRIPT_CMD       2000u
+#define GAME_SCRIPT_HAS       2001u
+#define GAME_SCRIPT_TWO_TABLES 1
+
 /* The saved variables of the scripts, from 0x4000 on (EventWork.work). */
 #define GAME_EVENT_WORKS   0x1AFu
 

@@ -319,23 +319,56 @@ static void test_parts(void)
     CHECK(strstr(buf, "\"ok\": false") != NULL);
 }
 
+/* The reader of rules: sdk/mod_check.c asks for it weakly, so the test does it
+ * for good. */
+extern int bw_mod_rule_check(const char *path, const char *base, const char *event_name, const char *ns, char *why,
+                             size_t why_size, int *line);
+int (*volatile g_rule_reader)(const char *, const char *, const char *, const char *, char *, size_t, int *)
+    = bw_mod_rule_check;
+
 /* A rule's lines are read here as the game reads them. */
 static void test_rules(void)
 {
     const BwModCheckLine *l;
 
-    text(T "/m7/eidos_mod.txt", "name = Seven\n" ALL_FOUR "api = 7\nrule = battle.faint x.rule\nrule = no.event y.rule\n"
+    text(T "/m17/eidos_mod.txt", "name = Seven\n" ALL_FOUR "api = 7\nrule = battle.faint x.rule\nrule = no.event y.rule\n"
          "rule = battle.faint z.rule\n");
-    text(T "/m7/x.rule", "language 1\nrule x on battle.faint\n    do set nothing 1\n");
-    text(T "/m7/y.rule", "language 1\nrule y on battle.faint\n    do message \"y\"\n");
-    text(T "/m7/z.rule", "language 1\nrule z on battle.faint\n    do set state.n 1\n");
-    look(T "/m7", k_data);
+    text(T "/m17/x.rule", "language 1\nrule x on battle.faint\n    do set nothing 1\n");
+    text(T "/m17/y.rule", "language 1\nrule y on battle.faint\n    do message \"y\"\n");
+    text(T "/m17/z.rule", "language 1\nrule z on battle.faint\n    do set state.n 1\n");
+    look(T "/m17", k_data);
     CHECK(line_of(BLACK2, BW_MOD_CHECK_UNREADABLE, "z.rule") == NULL);     /* (cells need a namespace, and a mod always has one) */
     l = line_of(BLACK2, BW_MOD_CHECK_UNREADABLE, "x.rule");
     CHECK(l != NULL && strstr(l->text, "Line 3") != NULL);
     CHECK(line_of(BLACK, BW_MOD_CHECK_UNREADABLE, "x.rule") != NULL);
     CHECK(line_of(BLACK2, BW_MOD_CHECK_UNREADABLE, "y.rule") != NULL);
     CHECK(!BLACK2->loads);
+}
+
+/* A code file: Black 2 takes one that calls nothing it does not have. */
+static void test_code(void)
+{
+    static const char hello[] = "\0asm\1\0\0\0" "\1\4\1\x60\0\0" "\2\x0d\1\5" "eidos\3" "log\0";
+    static const char hooks[] = "\0asm\1\0\0\0" "\1\4\1\x60\0\0"
+                                "\2\x2a\3\5" "eidos\3" "log\0\0" "\5" "eidos\x08" "override\0\0" "\5" "eidos\3" "rd8\0";
+    const BwModCheckLine *l;
+
+    text(T "/m18/eidos_mod.txt", "name = Eight\n" ALL_FOUR "api = 7\ncode = m.wasm\n");
+    put(T "/m18/m.wasm", hello, sizeof hello);
+    look(T "/m18", k_data);
+    CHECK(BLACK->loads && BLACK2->loads && WHITE2->loads);
+    put(T "/m18/m.wasm", hooks, sizeof hooks);
+    look(T "/m18", k_data);
+    CHECK(BLACK->loads && !BLACK2->loads && !WHITE2->loads);
+    CHECK_EQ_INT(bw_mod_check_problems(BLACK2), 2);
+    l = line_of(BLACK2, BW_MOD_CHECK_NOT_SUPPORTED, "m.wasm");
+    CHECK(l != NULL && strstr(l->text, "calls override") != NULL);
+    CHECK_EQ_INT(BLACK->read_count, 1);
+    CHECK_EQ_INT(BLACK2->read_count, 0);
+    /* its own file for these two may use their addresses, not a hook */
+    put(T "/m18/games/bw2/m.wasm", hooks, sizeof hooks);
+    look(T "/m18", k_data);
+    CHECK_EQ_INT(bw_mod_check_problems(BLACK2), 1);
 }
 
 int main(void)
@@ -348,6 +381,7 @@ int main(void)
     test_numbers();
     test_parts();
     test_rules();
+    test_code();
     bw_mod_check_all_free(&g_all);
     (void)bw_plat_remove_tree(T);
     BW_REPORT("test_mod_check");

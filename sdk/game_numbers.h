@@ -16,6 +16,16 @@
 #define GAME_MOVE_LAST     559u
 #define GAME_SPECIES_LAST  649u
 
+/* The script machines (sdk/mod_script.c): the commands of the field's and of
+ * the battle effects', their operands' widths, and the two numbers of a mod's
+ * own commands (sdk/mod_api.h, BW_SCRIPT_CMD_OPCODE) */
+#define GAME_FIELD_COMMANDS   609u
+#define GAME_EFFECT_COMMANDS  78u
+#define GAME_SCRIPT_WIDTHS    "script_widths.h"
+#define GAME_SCRIPT_CMD       1000u
+#define GAME_SCRIPT_HAS       1001u
+#define GAME_SCRIPT_TWO_TABLES 0
+
 /* The saved variables of the scripts, from 0x4000 on (EventWork.work). */
 #define GAME_EVENT_WORKS   0x13Eu
 

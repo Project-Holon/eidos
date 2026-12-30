@@ -188,7 +188,7 @@ static int wasm_event(void *state, BwEvent *event)
 }
 
 /* The handler the script registry runs for a command a wasm mod bound. */
-static int wasm_script(void *state, BwScriptCommand *cmd)
+static int wasm_script_of(void *state, BwScriptCommand *cmd, u32 vm)
 {
     BwWasmMod *w = (BwWasmMod *)state;
     u32 i;
@@ -197,7 +197,7 @@ static int wasm_script(void *state, BwScriptCommand *cmd)
         return BW_SCRIPT_CONTINUE;
     }
     for (i = 0; i < w->script_count; i++) {
-        if (w->scripts[i].opcode == cmd->opcode) {
+        if (w->scripts[i].vm == vm && w->scripts[i].opcode == cmd->opcode) {
             s32 rc = wasm_call_on_copy(w, w->scripts[i].index, cmd,
                                        (u32)sizeof(*cmd));
 
@@ -205,6 +205,17 @@ static int wasm_script(void *state, BwScriptCommand *cmd)
         }
     }
     return BW_SCRIPT_CONTINUE;
+}
+
+/* (the command does not say its machine, so each machine has its handler) */
+static int wasm_script_field(void *state, BwScriptCommand *cmd)
+{
+    return wasm_script_of(state, cmd, BW_SCRIPT_VM_FIELD);
+}
+
+static int wasm_script_battle(void *state, BwScriptCommand *cmd)
+{
+    return wasm_script_of(state, cmd, BW_SCRIPT_VM_BATTLE);
 }
 
 /* The handler the port runs for a script command of the mod's own. */
@@ -528,7 +539,8 @@ static int32_t wc_script(wasm_exec_env_t env, int32_t vm, int32_t opcode,
     s->vm = (u32)vm;
     s->opcode = (u16)opcode;
     s->index = (u32)index;
-    if (w->host->script((u32)vm, (u16)opcode, wasm_script) != 0) {
+    if (w->host->script((u32)vm, (u16)opcode,
+                        vm == BW_SCRIPT_VM_BATTLE ? wasm_script_battle : wasm_script_field) != 0) {
         return -1;
     }
     w->script_count++;

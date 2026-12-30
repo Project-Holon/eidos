@@ -68,7 +68,7 @@ if(WIN32)
 endif()
 set(EIDOS_HEAP_MATCHED ON)
 # this game's numbers of species, items and pictures (sdk/game_numbers.h)
-add_compile_definitions(EIDOS_GAME_NUMBERS_H="${_bw2}/game_numbers.h")
+add_compile_definitions(EIDOS_GAME_NUMBERS_H="${_bw2}/game_numbers.h" EIDOS_SCRIPT_WIDTHS_H="${_bw2}/script_widths.h")
 # this game's C takes 31 as "no type" and reads the type chart by the type
 # count, so a mod can add types (sdk/type_chart.c)
 add_compile_definitions(BW_GAME_TYPE_LIMIT=1)
@@ -261,6 +261,7 @@ set(_bw2_settings
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_yesno.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_hooks.c    # battle_yesno.c asks mod_hooks.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_fixed.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/port_reset.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_vm_control.c      # the script machines, with a mod's commands
     # what a mod's code reaches that reads nothing of the game
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_world.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_wasm.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/md5.c)
 
@@ -439,6 +440,8 @@ target_compile_options(eidos_window PRIVATE -O2)
 file(GLOB _bw2_native ${_e}/platform/*.c ${_e}/platform/settings_ui/*.c ${CMAKE_CURRENT_SOURCE_DIR}/install/*.c
      ${CMAKE_CURRENT_SOURCE_DIR}/sdk/plat_crew.c)
 set_property(SOURCE ${_bw2_native} APPEND PROPERTY COMPILE_OPTIONS -malign-double)
+set(EIDOS_WASM_LIB eidos_window)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/wasm_runtime.cmake)
 target_link_libraries(eidos_window PUBLIC eidos eidos_sdl3 opengl32 shell32 ole32 comdlg32)
 
 add_executable(eidos_bw2 ${CMAKE_CURRENT_SOURCE_DIR}/sdk/game_options.c ${_bw2}/boot.c ${_bw2}/live.c ${_bw2}/live_field.c ${_bw2}/debug.c ${_bw2}/readlog.c $<TARGET_OBJECTS:eidos_boot_game>)

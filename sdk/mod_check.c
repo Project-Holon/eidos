@@ -224,6 +224,27 @@ static void add_read(BwModCheck *c, const char *path, u32 count)
     c->reads[c->read_count++].count = count;
 }
 
+/* A code file or rule that does not run is not among the files that are read. */
+static void drop_reads(BwModCheck *c)
+{
+    u32 i, k, kept = 0;
+
+    for (i = 0; i < c->read_count; i++) {
+        int out = 0;
+
+        for (k = 0; k < c->line_count && !out; k++) {
+            const BwModCheckLine *l = &c->lines[k];
+
+            out = !l->note && (l->part & (BW_MOD_PART_CODE | BW_MOD_PART_RULES)) != 0u
+                  && strcmp(l->path, c->reads[i].path) == 0;
+        }
+        if (!out) {
+            c->reads[kept++] = c->reads[i];
+        }
+    }
+    c->read_count = kept;
+}
+
 void bw_mod_check_free(BwModCheck *c)
 {
     free(c->lines);
@@ -927,16 +948,148 @@ static int check_named(BwModCheck *c, const char *root, const char *file, int bw
             what);
         return 0;
     }
-    if (bw2 && part == BW_MOD_PART_CODE) {
-        SAY(add_line(c, BW_MOD_CHECK_NOT_SUPPORTED, 0, part, shown, -1, 1), "A mod's code does not run in %s yet.",
-            bw_mod_check_game(c->game));
-        return 0;
-    }
     add_read(c, shown, 1);
     if (found != NULL) {
         snprintf(found, found_size, "%s", shown);
     }
     return 1;
+}
+
+/* What a mod's code can call of the port that Black 2 and White 2 do not have
+ * (docs/bw2.md, "The mods' code").  Every other import runs in all four. */
+static const struct { const char *import, *what; } k_no_import[] = {
+    { "override", "hooks on Black's functions" },
+    { "original", "hooks on Black's functions" },
+    { "session_host", "multiplayer" }, { "session_join", "multiplayer" }, { "session_leave", "multiplayer" },
+    { "session_send", "multiplayer" }, { "on_session", "multiplayer" },
+    { "save_send", "multiplayer" }, { "on_save_received", "multiplayer" }, { "peer_position", "multiplayer" },
+    { "world_create", "multiplayer worlds" }, { "world_owner", "multiplayer worlds" },
+    { "world_join", "multiplayer worlds" }, { "world_checks", "multiplayer worlds" },
+    { "world_leave", "multiplayer worlds" }, { "world_read", "multiplayer worlds" },
+    { "ap_link", "Archipelago" }, { "ap_send", "Archipelago" }, { "ap_read", "Archipelago" },
+    { "web_request", "web requests" }, { "web_read", "web requests" },
+    { "on_command", "commands from other programs" }, { "publish", "messages to other programs" },
+};
+/* the game's memory by the DS's addresses, which are not the same in the two pairs */
+static const char *const k_raw_import[] = { "rd8", "rd16", "rd32", "wr8", "wr16", "wr32", "read", "write" };
+
+/* A number of a wasm file (LEB128); 0 past the end. */
+static u32 wasm_number(const u8 **p, const u8 *end)
+{
+    u32 v = 0, shift = 0;
+
+    while (*p < end) {
+        const u8 b = *(*p)++;
+
+        if (shift < 32u) {
+            v |= (u32)(b & 0x7Fu) << shift;
+        }
+        shift += 7u;
+        if ((b & 0x80u) == 0u) {
+            return v;
+        }
+    }
+    return 0;
+}
+
+/* A name: its bytes in `out`, cut to fit. */
+static void wasm_name(const u8 **p, const u8 *end, char *out, size_t size)
+{
+    const u32 n = wasm_number(p, end);
+    const u32 room = (u32)(end - *p), take = n < room ? n : room;
+    const u32 keep = take < size - 1u ? take : (u32)(size - 1u);
+
+    memcpy(out, *p, keep);
+    out[keep] = '\0';
+    *p += take;
+}
+
+/* What a code file calls that Black 2 does not have, a line for each part.  The
+ * wasm runtime itself reads and refuses a broken file when the mod loads. */
+static void check_imports(BwModCheck *c, const char *shown, const u8 *file, size_t size, int own_raw)
+{
+    const u8 *p = file + 8, *end = file + size;
+    const char *said[8];
+    u32 said_n = 0;
+
+    while (p < end) {
+        const u8 id = *p++;
+        const u32 bytes = wasm_number(&p, end);
+        const u8 *stop = bytes < (u32)(end - p) ? p + bytes : end;
+        u32 n;
+
+        if (id != 2u) {         /* (the import section) */
+            p = stop;
+            continue;
+        }
+        for (n = wasm_number(&p, stop); n > 0u && p < stop; n--) {
+            char module[16], name[48];
+            const char *what = NULL;
+            u8 kind;
+            u32 i;
+
+            wasm_name(&p, stop, module, sizeof module);
+            wasm_name(&p, stop, name, sizeof name);
+            kind = p < stop ? *p++ : 0u;
+            if (kind != 0u) {
+                return;         /* (only functions: the loader refuses the rest) */
+            }
+            (void)wasm_number(&p, stop);
+            for (i = 0; what == NULL && i < COUNT(k_no_import); i++) {
+                what = strcmp(name, k_no_import[i].import) == 0 ? k_no_import[i].what : NULL;
+            }
+            for (i = 0; what == NULL && !own_raw && i < COUNT(k_raw_import); i++) {
+                what = strcmp(name, k_raw_import[i]) == 0 ? "the game's memory by address" : NULL;
+            }
+            for (i = 0; what != NULL && i < said_n; i++) {
+                what = said[i] == what || strcmp(said[i], what) == 0 ? NULL : what;
+            }
+            if (what == NULL || said_n == COUNT(said)) {
+                continue;
+            }
+            said[said_n++] = what;
+            if (strcmp(what, "the game's memory by address") == 0) {
+                SAY(add_line(c, BW_MOD_CHECK_NOT_SUPPORTED, 0, BW_MOD_PART_CODE, shown, -1, 1),
+                    "The code reads or writes the game's memory by address (%s), and %s has other addresses. "
+                    "A code file of its own goes to " BW_MOD_GAMES_BW2 ".", name, bw_mod_check_game(c->game));
+            } else {
+                SAY(add_line(c, BW_MOD_CHECK_NOT_SUPPORTED, 0, BW_MOD_PART_CODE, shown, -1, 1),
+                    "The code calls %s: %s does not have %s yet.", name, bw_mod_check_game(c->game), what);
+            }
+        }
+        return;
+    }
+}
+
+/* A mod's code in Black 2 or White 2: a wasm module that calls nothing they
+ * do not have. */
+static void check_code(BwModCheck *c, const char *root, const char *shown, int games)
+{
+    char path[1600];
+    u8 *file = NULL;
+    long size = -1;
+    FILE *f = joined(path, sizeof path, root, shown) == 0 ? fopen(path, "rb") : NULL;
+
+    if (f == NULL) {
+        return;
+    }
+    if (fseek(f, 0, SEEK_END) == 0 && (size = ftell(f)) >= 0 && fseek(f, 0, SEEK_SET) == 0
+        && (file = (u8 *)malloc((size_t)size + 1u)) != NULL) {
+        size = (long)fread(file, 1, (size_t)size, f);
+    }
+    fclose(f);
+    if (file == NULL) {
+        return;
+    }
+    if (size < 8 || memcmp(file, "\0asm", 4) != 0) {
+        SAY(add_line(c, BW_MOD_CHECK_NOT_SUPPORTED, 0, BW_MOD_PART_CODE, shown, -1, 1),
+            "%s runs code built for wasm only, and this is another kind of file.", bw_mod_check_game(c->game));
+    } else {
+        check_imports(c, shown, file, (size_t)size,
+                      strncmp(shown, BW_MOD_GAMES_BW2 "/", sizeof BW_MOD_GAMES_BW2) == 0
+                          || (games != 0 && (games & ~(BW_MOD_GAME_BLACK2 | BW_MOD_GAME_WHITE2)) == 0));
+    }
+    free(file);
 }
 
 /* The events of parts of the program that Black 2 and White 2 do not have yet
@@ -1008,7 +1161,11 @@ static void check_manifest(BwModCheck *c, const char *root, const BwModManifest 
         check_named(c, root, m->tables[i].path, bw2, BW_MOD_PART_TABLES, "table", NULL, 0);
     }
     if (code) {
-        check_named(c, root, m->code, bw2, BW_MOD_PART_CODE, "code file", NULL, 0);
+        char shown[256];
+
+        if (check_named(c, root, m->code, bw2, BW_MOD_PART_CODE, "code file", shown, sizeof shown) && bw2) {
+            check_code(c, root, shown, bw_mod_games_at(root));
+        }
     }
     if (m->ui_text != NULL && m->ui_text[0] != '\0') {
         check_named(c, root, m->ui_text, bw2, BW_MOD_PART_WORDS, "text file", NULL, 0);
@@ -1162,6 +1319,7 @@ void bw_mod_check_run(BwModCheck *c, const char *root, int game, const char *dat
     }
     free_part(&at_root);
     free_part(&own);
+    drop_reads(c);
     if (c->parts != 0u) {
         parts_of(c->parts, names, sizeof names);
         snprintf(text, sizeof text, "Not all of it works in %s: %s.", bw_mod_check_game(game), names);
