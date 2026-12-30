@@ -186,7 +186,7 @@ static void draw_tabs(const Page *p, const float *x)
 
     ac_shape(c, back, 4, p->light ? 0xC0C0B8u : 0x282828u, p->light ? 0xA8A8A0u : 0x181818u, 255, 1);
     if (BATTLE_TAB) {
-        const char *const word = "BATTLE BOX";
+        const char *const word = ui_tr("BATTLE BOX");
 
         tab_word(c, tab(c, NULL, w - 92.0f, w - 14.0f, t - 20.0f, t + 2.0f, TAB_REST, p->light, 0), t - 16.0f, word, AC_WHITE, p->light, 3);
     }
