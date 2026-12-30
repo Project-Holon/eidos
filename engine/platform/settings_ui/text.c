@@ -13,6 +13,7 @@
  * player changes them there; the boot hands them to the network service
  * at the port's start-up (sdk/mod_net.h).
  */
+extern const char *eidos_game_option_help(int id, int line) __attribute__((weak));     /* a game's own help of an option, or NULL */
 extern const char *eidos_settings_net_relay(void);
 extern const char *eidos_settings_net_name(void);
 
@@ -823,6 +824,10 @@ void eidos_sui_help_line(int i, char *out, int n)
 
             l[0] = k_sui_option_help[r->arg][0] != NULL ? k_sui_option_help[r->arg][0] : "";
             l[1] = k_sui_option_help[r->arg][1] != NULL ? k_sui_option_help[r->arg][1] : "";
+            if (eidos_game_option_help != NULL && eidos_game_option_help(r->arg, 0) != NULL) {
+                l[0] = eidos_game_option_help(r->arg, 0);       /* the option does something else in this game */
+                l[1] = eidos_game_option_help(r->arg, 1);
+            }
             if (sui_game_option_text(r->arg, g_sui.level != 0 && g_sui.tab == g_sui_refused_tab && g_sui.cursor == g_sui_refused_row ? 5 : 1,
                                  both, (int)sizeof both)) {
                 /* the game's help message: its own two lines */
