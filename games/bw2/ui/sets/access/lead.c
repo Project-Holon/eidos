@@ -189,11 +189,21 @@ static const AccThing *opelucid(int end)
 
 /* ---- Humilau ------------------------------------------------------------------ */
 
-enum { SEA_W = 40, SEA_D = 80, STATES = 4096, GROUNDS = 64, WATER = -1, NEW = -2 };
+enum { SEA_W = 40, SEA_D = 80, STATES = 1024, GROUNDS = 64, WATER = -1, NEW = -2 };
 static const s8 k_dx[4] = { 0, 0, -1, 1 }, k_dz[4] = { -1, 1, 0, 0 };
 
-/* The walkways: a number for each piece of ground that hangs together. */
-static s8 g_ground[SEA_D][SEA_W];
+/* A state: where the pads are, and what the player who rode pad `on` can walk to: the
+ * ground beside it, and the pads that lie against it (GYM_HUMILAU_AddNextAreas). */
+typedef struct Sea { At pad[WG_PADS]; u64 grounds; s8 on, first; } Sea;
+
+/* What a search needs, taken for it and given back. */
+static struct Search {
+    s8 ground[SEA_D][SEA_W];            /* the walkways: a number for each piece that hangs together */
+    s32 height[SEA_D][SEA_W];
+    s16 stack[SEA_W * SEA_D];
+    Sea sea[STATES];
+    s16 chain[STATES], hash[1024];
+} *g_s;
 
 static int on_a_pad(const At pad[WG_PADS], int x, int z)
 {
@@ -206,19 +216,19 @@ static int on_a_pad(const At pad[WG_PADS], int x, int z)
 
 static void find_grounds(const At pad[WG_PADS])
 {
-    static s32 height[SEA_D][SEA_W];
-    static s16 stack[SEA_W * SEA_D];
+    s32 (*const height)[SEA_W] = g_s->height;
+    s16 *const stack = g_s->stack;
     int x, z, n, i, dir, next = 0;
 
     for (z = 0; z < SEA_D; z++) {
         for (x = 0; x < SEA_W; x++) {
             WmHit h[16];
 
-            g_ground[z][x] = WATER;
+            g_s->ground[z][x] = WATER;
             n = on_a_pad(pad, x, z) ? 0 : wm_hits(x, z, h);
             for (i = 0; i < n; i++) {
                 if (wm_present(h[i].attr) && !wm_blocked(h[i].attr) && (h[i].attr & WM_WATER) == 0u) {
-                    g_ground[z][x] = NEW;
+                    g_s->ground[z][x] = NEW;
                     height[z][x] = h[i].height;
                 }
             }
@@ -228,10 +238,10 @@ static void find_grounds(const At pad[WG_PADS])
         for (x = 0; x < SEA_W; x++) {
             int top = 0;
 
-            if (g_ground[z][x] != NEW || next >= GROUNDS) {
+            if (g_s->ground[z][x] != NEW || next >= GROUNDS) {
                 continue;
             }
-            g_ground[z][x] = (s8)next;
+            g_s->ground[z][x] = (s8)next;
             stack[top++] = (s16)(z * SEA_W + x);
             while (top > 0) {
                 const int at = stack[--top], x1 = at % SEA_W, z1 = at / SEA_W;
@@ -239,9 +249,9 @@ static void find_grounds(const At pad[WG_PADS])
                 for (dir = 0; dir < 4; dir++) {
                     const int x2 = x1 + k_dx[dir], z2 = z1 + k_dz[dir];
 
-                    if (x2 >= 0 && x2 < SEA_W && z2 >= 0 && z2 < SEA_D && g_ground[z2][x2] == NEW
+                    if (x2 >= 0 && x2 < SEA_W && z2 >= 0 && z2 < SEA_D && g_s->ground[z2][x2] == NEW
                         && abs(height[z2][x2] - height[z1][x1]) <= ACC_SAME_FLOOR * 0x1000) {
-                        g_ground[z2][x2] = (s8)next;
+                        g_s->ground[z2][x2] = (s8)next;
                         stack[top++] = (s16)(z2 * SEA_W + x2);
                     }
                 }
@@ -253,7 +263,7 @@ static void find_grounds(const At pad[WG_PADS])
 
 static u64 ground_at(int x, int z)
 {
-    return x >= 0 && x < SEA_W && z >= 0 && z < SEA_D && g_ground[z][x] >= 0 ? (u64)1 << g_ground[z][x] : 0u;
+    return x >= 0 && x < SEA_W && z >= 0 && z < SEA_D && g_s->ground[z][x] >= 0 ? (u64)1 << g_s->ground[z][x] : 0u;
 }
 
 /* The pieces of ground that touch a pad: a cross of five tiles. */
@@ -269,10 +279,6 @@ static u64 beside_pad(const At *p)
     }
     return out;
 }
-
-/* A state: where the pads are, and what the player who rode pad `on` can walk to: the
- * ground beside it, and the pads that lie against it (GYM_HUMILAU_AddNextAreas). */
-typedef struct Sea { At pad[WG_PADS]; u64 grounds; s8 on, first; } Sea;
 
 static int stands(const Sea *s, int x, int z)
 {
@@ -324,15 +330,15 @@ static int ride(const Sea *s, const WgPadRide *r, Sea *out)
 /* The first ride of the shortest row of them after which `end` can be walked to; -1 none. */
 static int first_ride(const AccSearch *reach, u64 end)
 {
-    static Sea sea[STATES];
-    static s16 chain[STATES], hash[1024];
+    Sea *const sea = g_s->sea;
+    s16 *const chain = g_s->chain, *const hash = g_s->hash;
     int count = 1, at, i, k;
 
     memset(&sea[0], 0, sizeof sea[0]);
     if (!wg_pads(sea[0].pad)) {
         return -1;
     }
-    memset(hash, 0xFF, sizeof hash);
+    memset(hash, 0xFF, sizeof g_s->hash);
     for (at = 0; at < count; at++) {
         for (i = 0; i < WG_PAD_RIDES && count < STATES; i++) {
             const WgPadRide *r = &wg_pad_ride[i];
@@ -371,7 +377,7 @@ static const AccThing *humilau(const AccSearch *reach, int end)
     u64 goal = 0;
     int k, use;
 
-    if (!wg_pads(pad)) {
+    if (!wg_pads(pad) || (g_s = malloc(sizeof *g_s)) == NULL) {
         return NULL;
     }
     find_grounds(pad);
@@ -382,6 +388,8 @@ static const AccThing *humilau(const AccSearch *reach, int end)
         goal |= ground_at(k, 73);               /* inside the door */
     }
     use = first_ride(reach, goal);
+    free(g_s);
+    g_s = NULL;
     return use >= 0 ? machine(WG_LILY + use) : NULL;
 }
 
