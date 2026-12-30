@@ -1078,6 +1078,8 @@ int title_menu_card(EidosUiCtx *c)
     }
     mf = *g_menu_now;
     mf.c = c;
+    mf.W = c->canvas->w;
+    mf.H = c->canvas->h;
     mf.way = NULL;                  /* (as it stands, also while the title still turns into the menu) */
     menu_read(&mf);
     if (mf.n == 0 || (mf.card >= 0 && mf.info == NULL)) {

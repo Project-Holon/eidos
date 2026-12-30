@@ -622,6 +622,9 @@ typedef struct UiThemePages UiThemePages;
  * canvas of 640 x 360 dots at least); else 0, and the plain arrangement is
  * said in the log once a page.  `name` is the page's word for that line. */
 const UiThemePages *ui_theme_pages(void);
+/* The pages asked for from here on are drawn on a canvas of w x h dots of their own (a small picture of a page), not
+ * on the window's; 0 x 0: on the window's again. */
+void ui_theme_pages_canvas(int w, int h);
 /* For the match of a page's recipe: takes the canvas of 480 x 270 dots for
  * this frame when the theme draws the page that large (UI_LARGE_*). */
 void ui_page_want_large(unsigned page);

@@ -60,6 +60,11 @@ int style_page_plain(EidosUiCtx *c, int page, const UiStyleSample *s);
 extern void eidos_title_scene_now(float *x, float *y) __attribute__((weak));
 extern void eidos_title_scene_menu(float *x, float *y) __attribute__((weak));
 
+/* The canvas a page is drawn on for its card, in dots, and with it the card's shape: the window's (W x H), and that of a
+ * 16:9 window when the window is upright, where the pages have no room. */
+void style_cards_page(int W, int H, int *w, int *h);
+int  style_cards_upright(int W, int H);
+
 /* The game has a carousel. */
 int  style_cards_there(void);
 void style_cards_open(void);

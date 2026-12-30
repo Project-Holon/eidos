@@ -878,11 +878,17 @@ int title_style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
         }
         fine = fx_px(c, 1);
         if (cards) {
-            chh = cw * H / W;           /* (a page as the window has it) */
+            int pw, ph;
+
+            style_cards_page(W, H, &pw, &ph);
+            chh = cw * ph / pw;         /* (a page as the window has it) */
         }
         if (title_has_scene()) {
             /* over the scene: the cards at the foot with the heading on a plate of theirs, the scene free above them */
             top = H - bar - (chh + 20) - 10;
+            if (title_scene_behind()) {
+                view->black_world = 0;      /* (the menu of an upright window has no page of a style and covers it) */
+            }
             scene_ground(c, W, H, left, cw, gap, top, chh + 20);
             scene_heading(c, left, top - 5, 3 * cw + 2 * gap, head, sub);
         } else {

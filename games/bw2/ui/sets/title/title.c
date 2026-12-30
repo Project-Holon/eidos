@@ -18,6 +18,7 @@
 #include "game_mem.h"
 #include "game_text.h"
 #include "theme_pages.h"
+#include "core/core.h"
 #include "title/way.h"
 #include "title/style_cards.h"
 #include "title/light_page.h"
@@ -239,10 +240,12 @@ int eidos_title_way(TitleWay *w)
 #define SCENE_X 4
 #define SCENE_Y (-6)
 #define CHOOSER_X 130
+#define CHOOSER_X_UPRIGHT 2
 #else
 #define SCENE_X (-10)
 #define SCENE_Y (-22)
 #define CHOOSER_X 32
+#define CHOOSER_X_UPRIGHT (-6)
 #endif
 #define CHOOSER_Y (-30)
 
@@ -265,11 +268,11 @@ static void menu_place(int *x, int *y)
 }
 
 /* The style chooser has it over its cards, at the same place in every style: in the middle of where the three menus have
- * it, so that each card's small one finds its own part in the window's picture. */
+ * it, so that each card's small one finds its own part in the window's picture.  An upright window has only its middle. */
 static void scene_place(int *x, int *y)
 {
     if (g_title_style_open) {
-        *x = CHOOSER_X;
+        *x = style_cards_upright(g_ui_canvas.w, g_ui_canvas.h) ? CHOOSER_X_UPRIGHT : CHOOSER_X;
         *y = CHOOSER_Y;
     } else {
         menu_place(x, y);

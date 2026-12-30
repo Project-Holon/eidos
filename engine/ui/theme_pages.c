@@ -33,13 +33,22 @@ int ui_theme_look(void)
 /* The frame whose page has asked for the large canvas. */
 static u32 g_large_frame = UI_NEVER;
 
+static int g_own_w, g_own_h;
+
+void ui_theme_pages_canvas(int w, int h)
+{
+    g_own_w = w;
+    g_own_h = h;
+}
+
 const UiThemePages *ui_theme_pages(void)
 {
     const UiThemeOps *t = ui_theme_active();
     const EidosUiFrame *in = eidos_ui_frame_in();
     const int large = in != NULL && in->frame == g_large_frame;
+    const int w = g_own_w > 0 ? g_own_w : g_ui_canvas.w, h = g_own_w > 0 ? g_own_h : g_ui_canvas.h;
 
-    if (t == NULL || t->pages == NULL || g_ui_canvas.w < (large ? 480 : 640) || g_ui_canvas.h < (large ? 270 : 360)) {
+    if (t == NULL || t->pages == NULL || w < (large ? 480 : 640) || h < (large ? 270 : 360)) {
         return NULL;
     }
     if (!t->fine) {

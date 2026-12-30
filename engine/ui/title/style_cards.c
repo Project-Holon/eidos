@@ -80,6 +80,17 @@ int style_cards_there(void)
     return eidos_ui_game_style_sample != NULL;
 }
 
+int style_cards_upright(int w, int h)
+{
+    return w * 6 < h * 7;               /* (a 5:4 window is none) */
+}
+
+void style_cards_page(int W, int H, int *w, int *h)
+{
+    *w = style_cards_upright(W, H) ? 640 : W;
+    *h = style_cards_upright(W, H) ? 360 : H;
+}
+
 static void say(const char *what, int style, unsigned long long from)
 {
     static int on = -1;
@@ -666,14 +677,16 @@ static int page_at_work(EidosUiCtx *c)
     const int now = title_style_now(), fade = g_ui_fade_left, foot = g_ui_world_foot;
     const unsigned long long from = bw_clock_ns();
     static const char *const name[STYLE_PAGES] = { "title menu", "X menu", "battle", "Bag", "Pokemon list" };
-    int right[4], done, more = 0;
+    int right[4], done, more = 0, w, h;
     EidosUiCtx own = *c;
     FxSpare spare;
 
     memcpy(right, g_ui_world_right, sizeof right);
     g_ui_world_right[2] = -1;
     ui_theme_select(k_id[g.style]);
-    ui_begin_fine(&own, &g_canvas, c->canvas->w, c->canvas->h, c->canvas->k, 2);
+    style_cards_page(c->canvas->w, c->canvas->h, &w, &h);
+    ui_theme_pages_canvas(w, h);
+    ui_begin_fine(&own, &g_canvas, w, h, c->canvas->k, 2);
     own.safe_l = own.safe_t = own.safe_r = own.safe_b = 0;
     ACC_HOOK(acc_drawn_quiet, 1);
     fx_guest(1);
@@ -697,6 +710,7 @@ static int page_at_work(EidosUiCtx *c)
         }
     }
     g.left = g.shown == STYLE_PAGE_MENU ? way_left(&own) : 0;
+    ui_theme_pages_canvas(0, 0);
     ui_theme_select(k_id[now]);
     if (ui_theme_active()->frame_begin != NULL) {
         ui_theme_active()->frame_begin();
@@ -1152,5 +1166,13 @@ void style_cards_scene(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
     view->inset[i].src_y = part_from(s->head_y, dy, part, in->win_h);
     view->inset[i].src_w = (int)((float)in->win_w * part);
     view->inset[i].src_h = (int)((float)in->win_h * part);
+    if (style_cards_upright(in->win_w, in->win_h)) {        /* (the card is wide: the window's whole width, about the same place) */
+        const int high = in->win_w * 9 / 16;
+
+        view->inset[i].src_x = 0;
+        view->inset[i].src_y = ui_clamp((int)((float)in->win_h * s->head_y) - high * 2 / 5, 0, in->win_h - high);
+        view->inset[i].src_w = in->win_w;
+        view->inset[i].src_h = high;
+    }
     view->n_inset++;
 }
