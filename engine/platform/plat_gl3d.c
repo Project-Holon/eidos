@@ -4405,36 +4405,11 @@ static void sunk_effects_draw(EidosGl *g, const G3dBackdrop *b, int w, int h, in
 }
 #endif
 
-static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
+/* The snapshot's pictures to the GPU.  0; 1: `most` nanoseconds are over and some are left (0: all at once); -1: no memory. */
+static int textures_up(EidosGl *g, const G3dSnapshot *s, unsigned long long most)
 {
-    unsigned i, nv = 0;
-    const int wvert = s->wbuffer && wbuf_by_vertex();
-    int zvert = 0;      /* the backdrop sprites' depth is in the vertices (sprite_z_vertices) */
-    float wv_c = 1.0f;
-    size_t need;
-    GpuClear clear;
-    s32 bound_tex = -2;
-    int prev_depth_eq = -1, prev_mask = -1;
-    GLfloat toon[96];
-    unsigned long long t_up, t_dr;
-    int use_ms, edges, fog, backdrop, range, sun = 0, fx_drawn = 0, fx_under = 0;
-    double cdepth;
-
-    if (g == NULL || !g->have3d || s == NULL || w < 1 || h < 1) {
-        return -1;
-    }
-    backdrop = s->backdrop.valid && g_bd.prog != 0 && !s->wbuffer;
-#if defined(__vita__)
-    /* An error an earlier call left is not this frame's (the check at the
-     * end): vitaGL raises GL_INVALID_ENUM for each glPixelStorei parameter
-     * it does not know, which the presenter's uploads and its pictures
-     * set. */
-    while (glGetError() != GL_NO_ERROR) {
-    }
-#endif
-    if (fbo_resize(g, fb, w, h) != 0) {
-        return -1;
-    }
+    const unsigned long long t0 = bw_clock_ns();
+    unsigned i;
 
     /* textures: one GL texture per snapshot texture */
     while (g->n_gtex < s->n_tex) {
@@ -4469,7 +4444,6 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
      * are read as they come, and a row of RGBA texels is whole words) */
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
 #endif
-    t_up = eidos_prof_begin();
     /* Upload only what changed: the same snapshot is drawn twice in a frame
      * (the window's size and the DS size), and most textures stay from one
      * frame to the next.  Re-specifying a texture the GPU is still drawing
@@ -4507,11 +4481,51 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
                          (GLsizei)s->tex[i].h, 0, GL_RGBA, GL_UNSIGNED_BYTE,
                          s->tex[i].rgba);
 #endif
+            if (most != 0u && bw_clock_ns() - t0 > most) {
+                return 1;
+            }
         }
         g->tex_serial = s->serial;
         g->tex_serial_valid = 1;
     }
+    return 0;
+}
 
+static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
+{
+    unsigned i, nv = 0;
+    const int wvert = s->wbuffer && wbuf_by_vertex();
+    int zvert = 0;      /* the backdrop sprites' depth is in the vertices (sprite_z_vertices) */
+    float wv_c = 1.0f;
+    size_t need;
+    GpuClear clear;
+    s32 bound_tex = -2;
+    int prev_depth_eq = -1, prev_mask = -1;
+    GLfloat toon[96];
+    unsigned long long t_up, t_dr;
+    int use_ms, edges, fog, backdrop, range, sun = 0, fx_drawn = 0, fx_under = 0;
+    double cdepth;
+
+    if (g == NULL || !g->have3d || s == NULL || w < 1 || h < 1) {
+        return -1;
+    }
+    backdrop = s->backdrop.valid && g_bd.prog != 0 && !s->wbuffer;
+#if defined(__vita__)
+    /* An error an earlier call left is not this frame's (the check at the
+     * end): vitaGL raises GL_INVALID_ENUM for each glPixelStorei parameter
+     * it does not know, which the presenter's uploads and its pictures
+     * set. */
+    while (glGetError() != GL_NO_ERROR) {
+    }
+#endif
+    if (fbo_resize(g, fb, w, h) != 0) {
+        return -1;
+    }
+
+    t_up = eidos_prof_begin();
+    if (textures_up(g, s, 0u) != 0) {
+        return -1;
+    }
     eidos_prof_end(EIDOS_PROF_GLUP, t_up);
     t_dr = eidos_prof_begin();
 #if !defined(__vita__)
@@ -5135,11 +5149,17 @@ int eidos_gl_picture3d(EidosGl *g, const G3dSnapshot *s, int w, int h, unsigned 
         }
         g->tex_serial_valid = 0;
         pic_textures(g);
-        rc = render_into(g, &g_pic.fb, s, w, h);
+        rc = textures_up(g, s, PIC_NS);
+        if (rc == 0) {
+            rc = render_into(g, &g_pic.fb, s, w, h);
+            g_sun.frame.have = 0;       /* (the game's next frame has its own light) */
+        }
         pic_textures(g);
         g->tex_serial = serial;
         g->tex_serial_valid = valid;
-        g_sun.frame.have = 0;           /* (the game's next frame has its own light) */
+        if (rc == 1) {
+            return 1;                   /* (some milliseconds of them a frame) */
+        }
         if (rc != 0) {
             return -1;
         }
