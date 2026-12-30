@@ -228,6 +228,7 @@ void shot_battle(Shot *q, const BmapScene *s)
     b->clear[0][3] = out.r;
     memcpy(b->clear[1], out.out, out.n * sizeof out.out[0]);
     b->n_clear = 1u + out.n;
+    b->still_ms = 1u;                   /* (pictures of one place are alike in all but what they were asked for) */
 }
 
 void shot_stands(Shot *q, const float at[3], const u32 key[2])

@@ -219,6 +219,7 @@ typedef struct G3dBackdrop {
         float alpha;
         u32 moon;
     } disc;
+    u32 still_ms;           /* the time the map's animations stand at (a picture made beside the game); 0: by the clock */
 } G3dBackdrop;
 
 /* Called on the game's thread while a snapshot is built; fills `out`

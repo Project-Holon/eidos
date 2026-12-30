@@ -10,7 +10,7 @@
 #include "plat_thread.h"
 
 #define SERIAL_OURS 0x80000000u         /* (the game's frames are counted from 1) */
-#define NO_FRAME_MS 2000u
+#define NO_FRAME_MS 60000u              /* (a window held by its edge draws none for as long) */
 #define NAP_MS 2u
 #define IDLE_FRAMES 60u
 

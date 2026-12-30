@@ -21,7 +21,7 @@ extern "C" {
 int g3d_picture_can(void);
 /* From a thread beside the game (sdk/plat_thread.h, bw_thread_start_beside) only: draws `s` w x h into out (RGBA, top
  * down) and waits for it.  s->serial is set here; s and all it names stay the caller's.  0: drawn; -1: it cannot be, *stop
- * was set, or no frame came for two seconds.  Nothing holds on to `s` afterwards, whatever the answer. */
+ * was set, or no frame came for a minute.  Nothing holds on to `s` afterwards, whatever the answer. */
 int g3d_picture_draw(G3dSnapshot *s, int w, int h, u8 *out, const volatile int *stop);
 
 /* The renderer's side (engine/platform): 0 done, 1 again in the next frame, -1 it cannot. */
