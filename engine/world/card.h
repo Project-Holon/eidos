@@ -45,8 +45,9 @@ typedef struct WorldCard {
 typedef struct WorldLight {
     unsigned zone;
     float px, pz, other_x, other_z;     /* the player's place and the other person's */
-    float fight_x, fight_z;             /* ... and where a battle starts: the middle of a tile, as the game's do */
-    int facing, season;
+    unsigned fight_zone;                /* ... and where a battle starts: the middle of a tile, as the game's do */
+    float fight_x, fight_z;
+    int fight_facing, season;           /* (the player's there) */
     float from, to;                     /* the hours the sun goes, in `steps` pictures */
     int steps;
     float tall;                         /* the part of the field's picture that is shown, up and down (1: all of it) */

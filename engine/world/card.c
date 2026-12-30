@@ -610,30 +610,65 @@ static int all_of(unsigned char *const *p, int n)
     return i == n;
 }
 
-static void battles_made(WorldLight *k, WorldCard *c, BmapScene *s, const StillPic *p)
+/* The place of the battles, at `hour`.  `base` goes last: the pictures are its. */
+typedef struct { BmapScene base, s; } FightMap;
+static void fight_free(FightMap *m)
 {
+    if (m != NULL) {
+        bmap_free(&m->s);
+        bmap_free(&m->base);
+        free(m);
+    }
+}
+
+static FightMap *fight_map(const WorldLight *k, int hour)
+{
+    FightMap *m = k->stop ? NULL : (FightMap *)calloc(1, sizeof *m);
+    float y = 0.0f;
+
+    if (m == NULL || bmap_build(&m->base, k->fight_zone, k->fight_x, k->fight_z, k->season, hour, 30) != 0) {
+        free(m);
+        return NULL;
+    }
+    if (bmap_tile_height(&m->base, k->fight_x, k->fight_z, &y)) {
+        bmap_set_ref(&m->base, y);
+    }
+    bmap_scene_mips(&m->base);
+    bmap_take(&m->s, &m->base);
+    return m;
+}
+
+static void battles_made(WorldLight *k, const WorldCard *of, const StillPic *p)
+{
+    FightMap *m = fight_map(k, of->hour);
+    WorldCard c = *of;
     unsigned char *out[WORLD_LOOKS] = { NULL };
     float eye[3], at[3], place[2][3];
     u32 gen = 0u;
     int i;
 
-    c->own = k->own;
-    c->foe = k->foe;
-    battle_place(c, s, eye, at, place, k_slot);
-    for (i = 0; i < WORLD_LOOKS && !k->stop; i++) {
-        c->shadows = 1 + i;
-        out[i] = battle_view(c, s, p, eye, at, (const float (*)[3])place, BATTLE_TAN, &gen);
+    c.zone = k->fight_zone;
+    c.own = k->own;
+    c.foe = k->foe;
+    c.sun = 17.0f;                      /* a battle's shadows lie beside the Pokemon then, not behind them */
+    if (m != NULL) {
+        battle_place(&c, &m->s, eye, at, place, k_slot);
     }
+    for (i = 0; i < WORLD_LOOKS && m != NULL && !k->stop; i++) {
+        c.shadows = 1 + i;
+        out[i] = battle_view(&c, &m->s, p, eye, at, (const float (*)[3])place, BATTLE_TAN, &gen);
+    }
+    fight_free(m);
     bw_shared_lock();
     memcpy(k->battle, out, sizeof out);
     k->battles = all_of(out, WORLD_LOOKS) ? 1 : -1;
     bw_shared_unlock();
 }
 
-/* A second map: the same place at night. */
+/* The place of the battles at night. */
 static void glows_made(WorldLight *k, const WorldCard *of, StillPic *p)
 {
-    BmapScene *base = (BmapScene *)calloc(1, sizeof *base), *s = (BmapScene *)calloc(1, sizeof *s);
+    FightMap *m = fight_map(k, NIGHT);
     unsigned char *out[2] = { NULL, NULL };
     WorldCard c = *of;
     float eye[3], at[3], place[2][3];
@@ -642,31 +677,22 @@ static void glows_made(WorldLight *k, const WorldCard *of, StillPic *p)
 
     p->w = k->glow_w * FINE;
     p->h = k->glow_h * FINE;
+    c.zone = k->fight_zone;
     c.sun = 0.0f;
     c.shadows = 1;
     c.foe = k->lamp;
     memset(&c.own, 0, sizeof c.own);
-    if (base != NULL && s != NULL && !k->stop && bmap_build(base, k->zone, k->fight_x, k->fight_z, k->season, NIGHT, 30) == 0) {
-        float y = 0.0f;
-
+    if (m != NULL) {
         c.hour = NIGHT;
-        if (bmap_tile_height(base, k->fight_x, k->fight_z, &y)) {
-            bmap_set_ref(base, y);
-        }
-        bmap_scene_mips(base);
-        bmap_take(s, base);
-        battle_place(&c, s, eye, at, place, k_slot);
+        battle_place(&c, &m->s, eye, at, place, k_slot);
         memcpy(at, place[0], sizeof at);
         at[1] += LAMP_UP;
         for (i = 0; i < 2 && !k->stop; i++) {
             c.glow = i == 0 ? 1 : 3;
-            out[i] = battle_view(&c, s, p, eye, at, (const float (*)[3])place, BATTLE_TAN * LAMP_NEAR, &gen);
+            out[i] = battle_view(&c, &m->s, p, eye, at, (const float (*)[3])place, BATTLE_TAN * LAMP_NEAR, &gen);
         }
-        bmap_free(s);
-        bmap_free(base);
+        fight_free(m);
     }
-    free(base);
-    free(s);
     bw_shared_lock();
     memcpy(k->glow, out, sizeof out);
     k->glows = all_of(out, 2) ? 1 : -1;
@@ -735,7 +761,7 @@ static int light_wait(WorldLight *k, int step)
 
 int world_light_run(WorldLight *k)
 {
-    BmapScene *base = (BmapScene *)calloc(1, sizeof *base), *s = (BmapScene *)calloc(1, sizeof *s);
+    BmapScene *base = (BmapScene *)calloc(1, sizeof *base);
     StillPic p = { k->w * FINE, k->h * FINE, NULL, NULL, NULL };
     const size_t dots = (size_t)(k->w * k->h > k->glow_w * k->glow_h ? k->w * k->h : k->glow_w * k->glow_h) * FINE * FINE;
     Shot *q[WORLD_LOOKS] = { NULL };
@@ -748,11 +774,11 @@ int world_light_run(WorldLight *k)
     c.zone = k->zone;
     c.px = k->fight_x;
     c.pz = k->fight_z;
-    c.facing = k->facing;
+    c.facing = k->fight_facing;
     c.season = k->season;
     c.hour = 12;
     p.rgb = (unsigned char *)malloc(dots * 3u);
-    if (base == NULL || s == NULL || p.rgb == NULL || !g3d_picture_can() || k->stop) {
+    if (base == NULL || p.rgb == NULL || !g3d_picture_can() || k->stop) {
         goto out;
     }
     bmap_live_set(0xFFFFFFFFu, NULL, 0);
@@ -801,12 +827,7 @@ int world_light_run(WorldLight *k)
         goto done;
     }
     rc = 0;
-    if (bmap_tile_height(base, k->fight_x, k->fight_z, &y)) {
-        bmap_set_ref(base, y);
-    }
-    bmap_take(s, base);                 /* (the pictures of the field's shots are the map's: it stays to the end) */
-    c.sun = 17.0f;                      /* a battle's shadows lie beside the Pokemon then, not behind them */
-    battles_made(k, &c, s, &p);
+    battles_made(k, &c, &p);            /* (the pictures of the field's shots are its map's: that one stays to the end) */
     if (k->lamp.rgba != NULL && eidos_shade_picture != NULL) {
         glows_made(k, &c, &p);
         p.w = k->w * FINE;
@@ -825,13 +846,11 @@ done:
     for (i = 0; i < WORLD_LOOKS; i++) {
         shot_free(q[i]);
     }
-    bmap_free(s);
     bmap_free(base);
 out:
     g3d_texture_free(&under);
     free(p.rgb);
     free(base);
-    free(s);
     return rc;
 }
 

@@ -40,10 +40,11 @@ const UiStyleSample ui_style_sample = {
     .blurred = blurred,
 };
 
-/* The page after it, the shadow style: the beach of Undella Town, where a shadow falls on plain light sand. */
+/* The page after it, the shadow style: the beach of Undella Town, where a shadow falls on plain light sand; the battle on the
+ * paving of Accumula Town: a Pokemon sinks into sand. */
 const UiLightSample ui_light_sample = {
     .zone = 316, .px = 11736.0f, .pz = 4952.0f, .other_x = 11784.0f, .other_z = 4952.0f,
-    .fight_x = 11768.0f, .fight_z = 4936.0f,
+    .fight_zone = 397, .fight_x = 12600.0f, .fight_z = 10488.0f, .fight_facing = 90,
     .facing = 0, .other_dir = 2,
     .season = 0, .girl = 0,
     .from = 7.0f, .to = 18.0f, .tall = 0.40f,
