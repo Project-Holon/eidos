@@ -50,7 +50,7 @@ for f in exit abort malloc calloc realloc free memalign _writev _write pthread_o
 WHOLE="--whole-archive $MESA/src/amd/vulkan/libvulkan_radeon.a --no-whole-archive"
 # (the toolchain's script knows thread-local data by its short names only)
 sed 's/\*(\.tdata);/*(.tdata .tdata.*);/; s/\*(\.tbss);/*(.tbss .tbss.*);/' "$TC/link.x" > "$OUT/link.x"
-$PS4_LD "$OUT"/host/*.o "$OUT"/game/*.o "$OUT/sdl3/libSDL3.a" $WHOLE --start-group $(find "$MESA/src" -name "*.a" ! -path "*/vulkan/libvulkan_radeon.a" ! -path "*/vulkan/runtime/*" ! -path "*/vulkan/wsi/*") --end-group -o "$OUT/eidos.elf" -m elf_x86_64 -pie \
+$PS4_LD "$OUT"/host/*.o "$OUT"/game/*.o "$OUT/sdl3/libSDL3.a" $WHOLE --start-group $(find "$MESA/src" -name "*.a" ! -path "*/vulkan/libvulkan_radeon.a" ! -path "*/vulkan/runtime/*" ! -path "*/vulkan/wsi/*") --end-group -o "$OUT/${EIDOS_HOST_PROGRAM:-eidos}.elf" -m elf_x86_64 -pie \
     --script "$OUT/link.x" --eh-frame-hdr --gc-sections $WRAP -L"$TC/lib" -lc++ -lc++abi -lunwind -lc -lm -lclang_rt.builtins-x86_64 -lkernel -lSceVideoOut -lSceAudioOut -lScePad \
     -lSceUserService -lSceSystemService -lSceNet "$TC/lib/crt1.o"
-ls -l "$OUT/eidos.elf"
+ls -l "$OUT/${EIDOS_HOST_PROGRAM:-eidos}.elf"

@@ -15,6 +15,13 @@ if (sdlSource == null || jniLibsDir == null) {
     throw new GradleException('eidos: build with android/build.py, or pass -Peidos.sdl and -Peidos.jniLibs')
 }
 
+// Black 2 and White 2 are apps of their own beside Black's (android/build.py --game)
+def eidosGame = project.findProperty('eidos.game')
+def eidosNames = [black2: 'eidos Black 2', white2: 'eidos White 2']
+if (eidosGame && !eidosNames.containsKey(eidosGame)) {
+    throw new GradleException("eidos: -Peidos.game is black2 or white2, not ${eidosGame}")
+}
+
 def eidosVersion() {
     def cm = new File(rootDir, '../CMakeLists.txt').text
     def m = cm =~ /(?m)^project\(eidos VERSION ([0-9.]+)/
@@ -31,7 +38,8 @@ android {
     namespace = "org.projectholon.eidos"
     compileSdkVersion 35
     defaultConfig {
-        applicationId "org.projectholon.eidos"
+        applicationId "org.projectholon.eidos" + (eidosGame ? ".${eidosGame}" : "")
+        manifestPlaceholders = [appLabel: eidosGame ? eidosNames[eidosGame] : "@string/app_name"]
         minSdkVersion 26
         targetSdkVersion 35
         // the game's version (project(eidos VERSION x.y.z) of the top-level

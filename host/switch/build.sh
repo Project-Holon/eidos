@@ -7,7 +7,8 @@
 #
 # <host build dir> is a 64-bit host build made with EIDOS_HOST_BOUNDS_CHECKS
 # (tools/build64.py's stage two): its game_*.c, game.h and gl_imports.c are
-# the game.  SDL3's headers give the host its types (host/switch/sw2.h).
+# the game (EIDOS_HOST_PROGRAM: eidos, or eidos_black2, eidos_white2 for
+# those games' modules).  SDL3's headers give the host its types (host/switch/sw2.h).
 set -e
 SRC=$1
 WABT=$2/wasm2c
@@ -18,6 +19,13 @@ HERE=$ROOT/host/switch
 DKA=$DEVKITPRO/devkitA64/bin/aarch64-none-elf
 PORT=$DEVKITPRO/portlibs/switch
 JOBS=${JOBS:-8}
+PROGRAM=${EIDOS_HOST_PROGRAM:-eidos}
+case $PROGRAM in
+    eidos) NAME=eidos ;;
+    eidos_black2) NAME="eidos Black 2" ;;
+    eidos_white2) NAME="eidos White 2" ;;
+    *) echo "EIDOS_HOST_PROGRAM is eidos, eidos_black2 or eidos_white2"; exit 1 ;;
+esac
 mkdir -p $OUT/game $OUT/host
 
 ARCH="-march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE"
@@ -73,11 +81,11 @@ $DKA-gcc $COMMON -I$HERE -include $OUT/sdl2_rename.h -c $HERE/sdl2_side.c -o $OU
 # 4. the program: SDL2's own libraries (Mesa's EGL and GLES, libnx) by its
 #    pkg-config, with the renamed SDL2 in its place
 LIBS=$($PORT/bin/aarch64-none-elf-pkg-config --libs --static sdl2 | sed 's/-lSDL2main//; s/-lSDL2 / /; s/-lSDL2$//')
-$DKA-gcc -specs=$DEVKITPRO/libnx/switch.specs $ARCH -Wl,--gc-sections -Wl,-Map,$OUT/eidos.map \
-    -o $OUT/eidos.elf $OUT/game/*.o $OUT/host/*.o \
+$DKA-gcc -specs=$DEVKITPRO/libnx/switch.specs $ARCH -Wl,--gc-sections -Wl,-Map,$OUT/$PROGRAM.map \
+    -o $OUT/$PROGRAM.elf $OUT/game/*.o $OUT/host/*.o \
     $OUT/libSDL2_s2.a -L$PORT/lib $LIBS -L$DEVKITPRO/libnx/lib -lnx -lstdc++ -lm 2> $OUT/link.log \
     || { grep -o "undefined reference to .*" $OUT/link.log | sort | uniq -c | sort -rn | head -40; exit 1; }
-$DEVKITPRO/tools/bin/nacptool --create "eidos" "Project Holon" "${EIDOS_VERSION:-0.2.4}" $OUT/eidos.nacp
-$DEVKITPRO/tools/bin/elf2nro $OUT/eidos.elf $OUT/eidos.nro --nacp=$OUT/eidos.nacp \
+$DEVKITPRO/tools/bin/nacptool --create "$NAME" "Project Holon" "${EIDOS_VERSION:-0.2.4}" $OUT/$PROGRAM.nacp
+$DEVKITPRO/tools/bin/elf2nro $OUT/$PROGRAM.elf $OUT/$PROGRAM.nro --nacp=$OUT/$PROGRAM.nacp \
     --icon=$HERE/icon.jpg
-ls -l $OUT/eidos.elf $OUT/eidos.nro
+ls -l $OUT/$PROGRAM.elf $OUT/$PROGRAM.nro
