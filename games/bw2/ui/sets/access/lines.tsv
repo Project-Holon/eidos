@@ -1,4 +1,6 @@
 # Single lines that differ: file, Black's line, this game's, reason.
+engine/access/apps.c	static const AccScreen *const k_screens[] = {	extern const AccScreen app_screen_medals; static const AccScreen *const k_screens[] = {	the Medal Box: medals_words.c
+engine/access/apps.c	&app_screen_cgear_help, &app_screen_hall,	&app_screen_cgear_help, &app_screen_hall, &app_screen_medals,	the same
 engine/access/front_name.c	acc_part(&l, ui_trf("up to %d letters"), most);	acc_part(&l, ui_trf("up to %d letters"), most); { extern void acc_ready_messages(AccLine *line, void *work, void *asked); acc_ready_messages(&l, (void *)(uintptr_t)w, (void *)(uintptr_t)args); }	the ready messages: name_words.c
 engine/access/world_things.c	if (rd16(b, BG_TYPE) == BG_HIDDEN) {	if (rd16(b, BG_TYPE) >= BG_HIDDEN) {	type 4 is no thing to look at either (EVENTDATA_SYSTEM, skipped from 3 on)
 engine/access/world_things.c	if (rd16(b, BG_TYPE) != BG_HIDDEN && rd16(b, BG_POSTYPE) != 1u && rds32(b, BG_X) == x && rds32(b, BG_Z) == z) {	if (rd16(b, BG_TYPE) < BG_HIDDEN && rd16(b, BG_POSTYPE) != 1u && rds32(b, BG_X) == x && rds32(b, BG_Z) == z) {	the same
