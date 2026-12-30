@@ -73,12 +73,7 @@ impl Game {
     /// The languages eidos plays the game in: the last letter of the game
     /// code and the name in profile.json.
     pub fn languages(self) -> &'static [(char, &'static str)] {
-        match self {
-            Game::Black | Game::White => {
-                &[('O', "en"), ('F', "fr"), ('D', "de"), ('I', "it"), ('S', "es")]
-            }
-            Game::Black2 | Game::White2 => &[('O', "en")],
-        }
+        &[('O', "en"), ('F', "fr"), ('D', "de"), ('I', "it"), ('S', "es")]
     }
 
     /// The program that plays it, the best name first (without `.exe`).

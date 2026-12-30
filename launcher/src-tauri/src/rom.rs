@@ -421,8 +421,9 @@ mod tests {
         let fr = read(&whole_rom(t.path(), "f2.nds", b"IREF", 0)).unwrap();
         let v = views(&[b2, w2, fr], &["IRDO".into()]);
         assert_eq!(v.iter().map(|v| v.game).collect::<Vec<_>>(), [Some(Game::Black2), Some(Game::White2), Some(Game::Black2)]);
-        // eidos plays the sequels in English only
-        assert_eq!(v.iter().map(|v| v.status).collect::<Vec<_>>(), ["modified", "modified", "unsupported"]);
+        assert_eq!(v.iter().map(|v| v.status).collect::<Vec<_>>(), ["modified", "modified", "modified"]);
+        let jp = read(&whole_rom(t.path(), "j2.nds", b"IREJ", 0)).unwrap();
+        assert_eq!(views(&[jp], &[])[0].status, "unsupported");
         assert_eq!(v.iter().map(|v| v.in_use).collect::<Vec<_>>(), [false, true, false]);
         assert!(read(&t.path().join("none.nds")).is_err());
         let v = views(&[e.clone()], &["IRBF".into()]);
@@ -516,13 +517,14 @@ mod tests {
         assert_eq!(fit_in(&[black_it.clone(), white_it.clone()], "white", "en", true), Some(("white", "it")));
         // two languages of the game: the player chooses
         assert_eq!(fit(&[black_it, black_fr], "black", "en"), None);
-        // the sequels: their own games, in English only
+        // the sequels: their own games, in the same languages
         assert_eq!(code_for("black2", "en").as_deref(), Some("IREO"));
         assert_eq!(code_for("white2", "").as_deref(), Some("IRDO"));
-        assert_eq!(code_for("black2", "fr"), None);
+        assert_eq!(code_for("black2", "fr").as_deref(), Some("IREF"));
         assert_eq!(code_for("green", "en"), None);
         assert_eq!(choice_of("IREO"), Some(("black2", "en")));
-        assert_eq!(choice_of("IREF"), None);
+        assert_eq!(choice_of("IRDS"), Some(("white2", "es")));
+        assert_eq!(choice_of("IREJ"), None);
         assert_eq!(describe("IRDO"), "White 2, English");
         let black2 = dump("e51e6dfb8678a3d19dcd2a10691b96a569ca0abb", "IREO");
         assert_eq!(fit(&[black2.clone()], "black", "en"), Some(("black2", "en")));
