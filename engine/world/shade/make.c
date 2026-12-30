@@ -21,7 +21,6 @@
 #define PI 3.14159265358979323846
 #define UNKNOWN_SPACE (24u << 20)   /* for a sheet that may get a recipe: about the middle */
 
-static const u8 k_glow_level[2] = { 23, 48 };       /* the two strengths of a glow beside the flame */
 
 static u64 fnv(u64 h, const void *p, size_t n)
 {
@@ -303,6 +302,45 @@ void shade_end(Made *o)
     free(o->line);
 }
 
+/* half[i]: where the light falls on the texel, it is still half dark (the drawing's own shade).  Four lights tell; a texel
+   that none of them reaches is like one beside it in the same colours. */
+static void half_lit(Made *o, u8 *half)
+{
+    static const double k_from[4][2] = { { 1, 1 }, { 1, -1 }, { -1, -1 }, { -1, 1 } };
+    enum { NOT_KNOWN = 2 };
+    u16 *pen = (u16 *)shade_arena_get(&o->a, sizeof(u16) * NTEX);
+    int k, i, d, left = 1;
+
+    memset(half, NOT_KNOWN, NTEX);
+    for (k = 0; k < 4; k++) {
+        /* 60 and 120 degrees from the front, to both sides, 42 high */
+        const double l[3] = { k_from[k][0] * .6437, .6690, k_from[k][1] * .3716 };
+
+        shade_made_light(o, l, pen);
+        for (i = 0; i < (int)SHADE_TEXELS; i++) {
+            if ((pen[i] >> 12 & 3) == SHADE_IN_LIGHT && half[i] != 1) {
+                half[i] = (pen[i] >> 8 & 15) == SHADE_HALF;
+            }
+        }
+    }
+    while (left) {
+        left = 0;
+        for (i = AW; i < (int)SHADE_TEXELS - AW; i++) {
+            for (d = 0; d < 4 && half[i] == NOT_KNOWN && o->side->atlas[i] != 0; d++) {
+                const int u = i + k_shade_dy[d] * AW + k_shade_dx[d];
+
+                if (half[u] != NOT_KNOWN && o->side->atlas[u] != 0 && (pen[u] & 255) == (pen[i] & 255)) {
+                    half[i] = half[u];
+                    left = 1;
+                }
+            }
+        }
+    }
+    for (i = 0; i < NTEX; i++) {
+        half[i] &= 1;
+    }
+}
+
 int shade_make_in(const ShadeWho *who, const ShadeFiles *files, int dir, const volatile int *stop, u32 space, u32 *used,
                   u8 **rec, u32 *n)
 {
@@ -343,7 +381,7 @@ int shade_make_in(const ShadeWho *who, const ShadeFiles *files, int dir, const v
     d.pens = pens;
     if (o.recipe.nglow != 0 && who->kind == 0 && files->f[SHADE_PALETTE].p != NULL) {
         People *q = (People *)shade_arena_get(&o.a, sizeof *q);
-        u8 *glow = (u8 *)shade_arena_get(&o.a, NTEX);
+        u8 *glow = (u8 *)shade_arena_get(&o.a, NTEX), *dim = (u8 *)shade_arena_get(&o.a, NTEX);
         double pal[16][3], hue[3];
 
         shade_people_pictures(q, o.sheet, &o.a);
@@ -352,7 +390,8 @@ int shade_make_in(const ShadeWho *who, const ShadeFiles *files, int dir, const v
             goto out;
         }
         shade_side_colours(files, pal, &o.a);
-        d.glow_most = (u32)shade_maps_glow(o.m, q->pic, q->npic, (const double (*)[3])pal, k_glow_level, glow, hue);
+        half_lit(&o, dim);
+        d.glow_most = (u32)shade_maps_glow(o.m, q->pic, q->npic, (const double (*)[3])pal, dim, glow, hue);
         for (k = 0; k < 3; k++) {
             d.hue[k] = (float)hue[k];
         }

@@ -10,7 +10,7 @@
 
 #include "shade.h"
 
-typedef struct Look { float col[3], own[3]; } Look;
+typedef struct Look { float col[3], own[3], lit[3], half[3]; } Look;
 
 /* A pen in one row of the palette. */
 static void look_of(const ShadePen *p, const ShadeLight *l, const u16 *pal, Look *o)
@@ -42,6 +42,8 @@ static void look_of(const ShadePen *p, const ShadeLight *l, const u16 *pal, Look
             break;
         }
         o->own[c] = p->how == SHADE_LINE ? v : lit;
+        o->lit[c] = lit;
+        o->half[c] = (lit + dark) / 2.0f;
         if (p->light < SHADE_OF_ITS_OWN) {
             v *= l->hour[p->light][c];
         }
@@ -49,29 +51,33 @@ static void look_of(const ShadePen *p, const ShadeLight *l, const u16 *pal, Look
     }
 }
 
-/* The flame fills in the light that is missing: next to nothing where light already falls, much in the shade, and never
- * less than before.  `t`: how strong it is here. */
-static void lamp(const ShadePen *p, const Look *k, const ShadeLight *l, const float hue[3], float t, u8 *out)
+/* A lit colour `now` with the flame's light on it: it fills in what the hour takes away. */
+static float lamp(float now, float own, float hue, float t)
 {
-    static const float k_luma[3] = { 0.2126f, 0.7152f, 0.0722f };
-    const int shade = p->light == SHADE_IN_SHADE;
-    float o[3], y = 0.0f, lit = 0.0f, most;
+    const float full = own + 18.0f * hue * (1.0f - fminf(own / 110.0f, 1.0f));
+
+    return now + fmaxf(0.0f, full - now) * fminf(hue * t, 1.0f);
+}
+
+/* The flame on a texel.  Where the sun's light falls too it only warms it.  On its side of the edge it lifts the shade:
+ * the texel looks as a lit one beside it does, so that no edge of the sun's stays there.  now: how strong it burns. */
+static void lamp_on(const ShadePen *p, const Look *k, const ShadeLight *l, const float hue[3], u32 glow, float now, u8 *out)
+{
+    const u32 v = glow & (SHADE_GLOW_HALF - 1u);
+    const float t = (float)v / 255.0f * now * 0.9f, fill = fminf(1.0f, (float)SHADE_GLOW_FULL / 255.0f * now * 3.2f);
     int c;
 
-    t *= shade ? 3.2f : 0.9f;
     for (c = 0; c < 3; c++) {
-        const float now = k->col[c], own = k->own[c];
-        const float full = own + 45.0f * hue[c] * (1.0f - fminf(own / 110.0f, 1.0f)) * (shade ? 1.0f : 0.4f);
-        const float beside = own * l->hour[SHADE_IN_LIGHT][c];
+        float o = k->col[c];
 
-        o[c] = now + fmaxf(0.0f, full - now) * fminf(hue[c] * t, 1.0f);
-        y += o[c] * k_luma[c];
-        lit += (beside + fmaxf(0.0f, full - beside) * fminf(hue[c] * t * 0.28f, 1.0f)) * k_luma[c];
-    }
-    /* the shade never gets brighter than the lit side beside it */
-    most = shade && y > lit * 0.96f ? lit * 0.96f / y : 1.0f;
-    for (c = 0; c < 3; c++) {
-        out[c] = (u8)fminf(255.0f, fmaxf(k->col[c], o[c] * most) + 0.5f);
+        if (p->light == SHADE_IN_LIGHT) {
+            o = lamp(o, k->own[c], hue[c], t);
+        } else if (v >= SHADE_GLOW_EDGE) {
+            const float beside = (glow & SHADE_GLOW_HALF ? k->half[c] : k->lit[c]) * l->hour[SHADE_IN_LIGHT][c];
+
+            o += (lamp(fminf(255.0f, floorf(beside + 0.5f)), k->lit[c], hue[c], t) - o) * fill;
+        }
+        out[c] = (u8)(fminf(255.0f, fmaxf(0.0f, o)) + 0.5f);
     }
 }
 
@@ -105,7 +111,7 @@ void shade_paint(const ShadeSheet *s, const ShadeLight *l, const u8 *texels, con
             }
         }
         if (now > 0.0f && s->glow[i] != 0u && s->glow[i] != 255u && p->light < SHADE_OF_ITS_OWN) {
-            lamp(p, q, l, s->hue, (float)s->glow[i] / 255.0f * now, rgba + 4u * i);
+            lamp_on(p, q, l, s->hue, s->glow[i], now, rgba + 4u * i);
         } else {
             for (k = 0; k < 3u; k++) {
                 rgba[4u * i + k] = (u8)q->col[k];
