@@ -10,7 +10,7 @@
 
 #include "shade.h"
 
-typedef struct Look { float col[3], own[3], lit[3], half[3]; } Look;
+typedef struct Look { float col[3], lit[3], half[3], dark[3]; } Look;
 
 /* A pen in one row of the palette. */
 static void look_of(const ShadePen *p, const ShadeLight *l, const u16 *pal, Look *o)
@@ -41,9 +41,9 @@ static void look_of(const ShadePen *p, const ShadeLight *l, const u16 *pal, Look
         default:
             break;
         }
-        o->own[c] = p->how == SHADE_LINE ? v : lit;
         o->lit[c] = lit;
         o->half[c] = (lit + dark) / 2.0f;
+        o->dark[c] = dark;
         if (p->light < SHADE_OF_ITS_OWN) {
             v *= l->hour[p->light][c];
         }
@@ -59,23 +59,25 @@ static float lamp(float now, float own, float hue, float t)
     return now + fmaxf(0.0f, full - now) * fminf(hue * t, 1.0f);
 }
 
-/* The flame on a texel.  Where the sun's light falls too it only warms it.  On its side of the edge it lifts the shade:
- * the texel looks as a lit one beside it does, so that no edge of the sun's stays there.  now: how strong it burns. */
-static void lamp_on(const ShadePen *p, const Look *k, const ShadeLight *l, const float hue[3], u32 glow, float now, u8 *out)
+/* The flame on a texel, `reach` of whose rings light it in full: there the shade takes the lit tone, with the flame's own
+ * colour a little on both.  In the next two rings the deepest shade is only as dark as the middle one.  So the sun's edges
+ * end where they meet a ring, and no two tones lie side by side that are not neighbours.  now: 1 the flame is all there. */
+static void lamp_on(const ShadePen *p, const Look *k, const ShadeLight *l, const float hue[3], u32 glow, int reach,
+                    float now, u8 *out)
 {
-    const u32 v = glow & (SHADE_GLOW_HALF - 1u);
-    const float t = (float)v / 255.0f * now * 0.9f, fill = fminf(1.0f, (float)SHADE_GLOW_FULL / 255.0f * now * 3.2f);
+    const int ring = (int)(glow & (SHADE_GLOW_HALF - 1u));
+    const int full = ring > SHADE_GLOW_RINGS - reach, some = ring > SHADE_GLOW_RINGS - 2 - reach;
     int c;
 
     for (c = 0; c < 3; c++) {
         float o = k->col[c];
 
-        if (p->light == SHADE_IN_LIGHT) {
-            o = lamp(o, k->own[c], hue[c], t);
-        } else if (v >= SHADE_GLOW_EDGE) {
+        if (full && (p->how != SHADE_LINE || p->light != SHADE_IN_LIGHT)) {
             const float beside = (glow & SHADE_GLOW_HALF ? k->half[c] : k->lit[c]) * l->hour[SHADE_IN_LIGHT][c];
 
-            o += (lamp(fminf(255.0f, floorf(beside + 0.5f)), k->lit[c], hue[c], t) - o) * fill;
+            o += (lamp(fminf(255.0f, floorf(beside + 0.5f)), k->lit[c], hue[c], 0.12f * (float)reach) - o) * now;
+        } else if (some && p->how == SHADE_DEEP) {
+            o += (fminf(255.0f, floorf(k->dark[c] * l->hour[p->light][c] + 0.5f)) - o) * now;
         }
         out[c] = (u8)(fminf(255.0f, fmaxf(0.0f, o)) + 0.5f);
     }
@@ -92,7 +94,8 @@ void shade_paint(const ShadeSheet *s, const ShadeLight *l, const u8 *texels, con
 {
     Look look[SHADE_ROWS][256];
     u8 have[SHADE_ROWS];
-    const float now = sqrtf((float)shade_flame_level(s, flame) / 4.0f) * l->dark / 0.32f * l->glow;
+    const float far_ = l->dark * l->glow, now = fminf(1.0f, sqrtf((float)shade_flame_level(s, flame) / 4.0f) * 1.3f);
+    const int reach = far_ >= 0.55f ? 3 : far_ >= 0.3f ? 2 : far_ >= 0.1f ? 1 : 0;
     u32 i, k;
 
     memset(have, 0, sizeof have);
@@ -110,8 +113,8 @@ void shade_paint(const ShadeSheet *s, const ShadeLight *l, const u8 *texels, con
                 look_of(&s->pen[k], l, pal + 16u * r, &look[r][k]);
             }
         }
-        if (now > 0.0f && s->glow[i] != 0u && s->glow[i] != 255u && p->light < SHADE_OF_ITS_OWN) {
-            lamp_on(p, q, l, s->hue, s->glow[i], now, rgba + 4u * i);
+        if (reach > 0 && now > 0.0f && s->glow[i] != 0u && s->glow[i] != 255u && p->light < SHADE_OF_ITS_OWN) {
+            lamp_on(p, q, l, s->hue, s->glow[i], reach, now, rgba + 4u * i);
         } else {
             for (k = 0; k < 3u; k++) {
                 rgba[4u * i + k] = (u8)q->col[k];

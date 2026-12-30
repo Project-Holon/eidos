@@ -390,6 +390,7 @@ int shade_make_in(const ShadeWho *who, const ShadeFiles *files, int dir, const v
         u8 *glow = (u8 *)shade_arena_get(&o.a, NTEX), *dim = (u8 *)shade_arena_get(&o.a, NTEX);
         double pal[16][3], hue[3];
 
+        q->faced = 1;
         shade_people_pictures(q, o.sheet, &o.a);
         if (stop != NULL && *stop) {
             rc = SHADE_STOPPED;
