@@ -8,6 +8,8 @@
  *     mash KEYS N         press every 20 frames for N frames
  *     talk N              A every 20 frames until no event runs, N at most
  *     touch X Y N         the stylus on the lower screen for N frames
+ *     pad STEP            a gamepad SDL makes up: add xbox, down start, up start (engine/platform/test_pad.h)
+ *     finger ID KIND X Y  a finger of the window system, KIND 0 down, 1 moved, 2 up, X Y in the window
  *     wait N              N frames
  *     shot NAME           a picture, NAME.bmp in the --shot-dir
  *     quit
@@ -32,7 +34,10 @@ static void nap(void) { struct timespec t = { 0, 20000000 }; nanosleep(&t, NULL)
 #include "input.h"
 
 #include "debug.h"
+#include "platform.h"
 #include "live.h"
+
+extern int eidos_platform_test_pad(const char *step);     /* engine/platform/platform.c */
 
 static FILE *g_file;
 static const char *g_dir;
@@ -93,7 +98,7 @@ static u32 keys_of(char *names)
 static int start_step(void)
 {
     char a[80] = "";
-    unsigned n = 0, x, y;
+    unsigned n = 0, x, y, kind;
     u32 now = bw_input_frame_number();
 
     if (strcmp(g_line, "quit") == 0) {
@@ -114,6 +119,14 @@ static int start_step(void)
     } else if (sscanf(g_line, "touch %u %u %u", &x, &y, &n) == 3) {
         (void)bw_input_script_touch(now, (int)x, (int)y, n);
         g_left = n + 2u;
+    } else if (strncmp(g_line, "pad ", 4) == 0) {
+        if (eidos_platform_test_pad(g_line + 4) != 0) {
+            fprintf(stderr, "eidos_bw2: live: no such pad step: %s\n", g_line + 4);
+        }
+        g_left = 2;
+    } else if (sscanf(g_line, "finger %u %u %u %u", &n, &kind, &x, &y) == 4) {
+        eidos_platform_test_finger((int)n, (int)kind, (int)x, (int)y);
+        g_left = 2;
     } else if (sscanf(g_line, "wait %u", &n) == 1) {
         g_left = n;
     } else if (sscanf(g_line, "shot %79s", a) == 1) {
