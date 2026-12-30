@@ -34,6 +34,3 @@ export const CARD_AT: Record<Game, string> = {
 
 /** The games with online games to join. */
 export const JOINABLE: Game[] = ["black", "white"];
-
-/** The save editor knows these games' saves (src-tauri/src/save_edit.rs). */
-export const EDITABLE: Game[] = ["black", "white"];

@@ -1815,6 +1815,10 @@ elevator lever, up	levier du monte-charge, montée	Fahrstuhlhebel, nach oben	lev
 elevator lever, down	levier du monte-charge, descente	Fahrstuhlhebel, nach unten	leva del montacarichi, giù	palanca del montacargas, bajar
 lift lever, up	levier de l'ascenseur, montée	Aufzughebel, nach oben	leva dell'ascensore, su	palanca del ascensor, subir
 lift lever, down	levier de l'ascenseur, descente	Aufzughebel, nach unten	leva dell'ascensore, giù	palanca del ascensor, bajar
+cocoon, goes up	cocon, monte	Kokon, führt nach oben	bozzolo, va su	capullo, sube
+cocoon, goes down	cocon, descend	Kokon, führt nach unten	bozzolo, va giù	capullo, baja
+cocoon, to the Leader	cocon, vers le Champion	Kokon, führt zum Arenaleiter	bozzolo, porta al Capopalestra	capullo, lleva al Líder
+cocoon, the way back	cocon, retour	Kokon, führt zurück	bozzolo, per tornare indietro	capullo, para volver
 cannon, shoots up	canon, tire vers le haut	Kanone, schießt nach oben	cannone, spara in su	cañón, dispara hacia arriba
 cannon, shoots down	canon, tire vers le bas	Kanone, schießt nach unten	cannone, spara in giù	cañón, dispara hacia abajo
 cannon, shoots left	canon, tire vers la gauche	Kanone, schießt nach links	cannone, spara a sinistra	cañón, dispara a la izquierda
@@ -1858,6 +1862,7 @@ Not now	Pas maintenant	Nicht jetzt	Non ora	Ahora no
 Wi-Fi Club	Club Wi-Fi	Wi-Fi Club	Wi-Fi Club	Club Wi-Fi
 Global Terminal	Terminal Mondial	Global Terminal	Terminale Globale	Terminal Global
 The game has stopped on an error. Close it and start it again.	Le jeu s'est arrêté sur une erreur. Fermez-le et relancez-le.	Das Spiel ist wegen eines Fehlers stehen geblieben. Schließe es und starte es neu.	Il gioco si è fermato per un errore. Chiudilo e riavvialo.	El juego se ha detenido por un error. Ciérralo y vuelve a iniciarlo.
+The graphics driver was reset and the game cannot go on. Your save file is untouched. Start the game again.	Le pilote graphique a redémarré et le jeu ne peut pas continuer. Votre sauvegarde est intacte. Relancez le jeu.	Der Grafiktreiber wurde neu gestartet und das Spiel kann nicht weiterlaufen. Dein Spielstand ist unverändert. Starte das Spiel neu.	Il driver grafico si è riavviato e il gioco non può continuare. Il tuo salvataggio è intatto. Riavvia il gioco.	El controlador gráfico se ha reiniciado y el juego no puede continuar. Tu partida guardada está intacta. Vuelve a iniciar el juego.
 Trade with %s	Échange avec %s	Tausch mit %s	Scambio con %s	Intercambio con %s
 nothing yet	rien pour l'instant	noch nichts	ancora niente	nada todavía
 Your side	Votre côté	Deine Seite	La tua parte	Tu lado

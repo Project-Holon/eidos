@@ -58,6 +58,16 @@ impl Game {
         }
     }
 
+    /// The game's number in a save and in a Pokemon's record.
+    pub fn version(self) -> u8 {
+        match self {
+            Game::Black => 21,
+            Game::White => 20,
+            Game::Black2 => 23,
+            Game::White2 => 22,
+        }
+    }
+
     pub fn from_code(code: &str) -> Option<Game> {
         GAMES.into_iter().find(|g| code.len() == 4 && code.starts_with(g.prefix()))
     }

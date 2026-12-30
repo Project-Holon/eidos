@@ -213,6 +213,38 @@ static int damaged(const u8 *whole, size_t n, int ground)
     return 0;
 }
 
+/* A live object's material wears the picture of the frame it is held at; a material the file does not name, or a damaged
+ * file, leaves it as it was. */
+static void held(const u8 *b, size_t n, size_t keys)
+{
+    static const struct { int frame; const char *tex, *pal; } k_at[] = {
+        { -1, "t0", "p0" }, { 0, "t0", "p0" }, { 4, "t1", "p1" }, { 8, "t0", "p0" }, { 11, "t0", "p0" }, { 99, "t0", "p0" }
+    };
+    Mat mt[2];
+    Model md;
+    Buf f;
+    unsigned i;
+
+    memset(&md, 0, sizeof md);
+    md.mats = mt;
+    md.nmats = 2;
+    for (i = 0; i <= sizeof k_at / sizeof k_at[0]; i++) {
+        const int cut = i == sizeof k_at / sizeof k_at[0];
+
+        memset(mt, 0, sizeof mt);
+        strcpy(mt[0].name, "mat0");
+        strcpy(mt[1].name, "other");
+        strcpy(mt[0].tex, "own");
+        strcpy(mt[1].tex, "own");
+        f.p = b;
+        f.n = cut ? keys + 6u : n;
+        bmap_pat_hold(&md, f, cut ? 4 : k_at[i].frame);
+        BW_CHECK_EQ("the held picture", strcmp(mt[0].tex, cut ? "own" : k_at[i].tex), 0);
+        BW_CHECK_EQ("its colours", strcmp(mt[0].pal, cut ? "" : k_at[i].pal), 0);
+        BW_CHECK_EQ("a material without one", strcmp(mt[1].tex, "own"), 0);
+    }
+}
+
 static void whole_plays(const char *what, const u8 *b, size_t n, int ground)
 {
     PatPlay p;
@@ -235,6 +267,7 @@ int main(void)
 
     n = make_btp(b, &at);
     whole_plays("a placed model's file", b, n, 0);
+    held(b, n, at);
     memcpy(c, b, n);
     c[at + 2u] = 255;                                   /* a key's picture past the names */
     BW_CHECK_EQ("a key without its picture", play(c, n, 0, &p), 0);

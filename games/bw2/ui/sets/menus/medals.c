@@ -566,6 +566,11 @@ static int medals_match(void)
         && ov145_MEDALBOX_SetState != NULL && ov145_MEDALBOX_SetFavorite != NULL && ov145_MEDALBOX_DATA_Sort != NULL;
 }
 
+const UiMedalsPage *medals_page_now(void)
+{
+    return medals_match() && g_opened != 0u && rdp(medals_work(), MB_ENTRIES) != NULL ? &g_m : NULL;
+}
+
 /* Where the game would put its cursor: on the Medal of the last visit (MEDALBOX_RestoreCursor). */
 static void first_look(const u8 *w, const EidosUiFrame *in)
 {

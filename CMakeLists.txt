@@ -3023,6 +3023,7 @@ if(EIDOS_SDL_FOUND)
         ${CMAKE_CURRENT_SOURCE_DIR}/tools/spot-editor/spots_views.c
         ${EIDOS_PLACE_SOURCES}
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_spots.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_views.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_npc.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bcam_sim.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bweather.c
@@ -3524,7 +3525,8 @@ if(NOT MSVC AND NOT APPLE AND EIDOS_BOOT AND TARGET eidos_platform)
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk/closeup.c  # N's close-up on wide screens (#99)
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk/field_clouds.c  # the sea of clouds under the Pokemon League, for wide screens (#70)
         ${EIDOS_PLACE_SOURCES}
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_spots.c)
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_spots.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_views.c)
     target_include_directories(eidos_boot PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui
@@ -3747,7 +3749,8 @@ endforeach()
 # reading the built-in rows, finding a battle's row, the placement of each
 # mode, saving the user's rows.  No game data.
 add_executable(test_bmap_spots ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_bmap_spots.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_spots.c)
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_spots.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_views.c)
 target_include_directories(test_bmap_spots PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/engine/world)
 if(BW_HAVE_LIBM)
@@ -3761,6 +3764,19 @@ add_executable(test_starter_caption ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_start
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/starter_caption.c)
 target_include_directories(test_starter_caption PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sdk)
 add_test(NAME test_starter_caption COMMAND test_starter_caption)
+
+# The measured views (engine/world/bmap_views.c, docs/battle-backdrop.md):
+# each start gets its view, and nothing from another floor or far away.
+# No game data.
+add_executable(test_bmap_views ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_bmap_views.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_views.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_spots.c)
+target_include_directories(test_bmap_views PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/engine/world)
+if(BW_HAVE_LIBM)
+    target_link_libraries(test_bmap_views PRIVATE m)
+endif()
+add_test(NAME test_bmap_views COMMAND test_bmap_views)
 
 # Light and shade on the battle's sprites (engine/world/shade,
 # docs/sprite-shading.md): the record, the mosaic and the reader without game

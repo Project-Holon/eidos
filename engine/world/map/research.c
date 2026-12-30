@@ -10,9 +10,11 @@
  * light): the area packs of the open air (a/2/3/0, textures a/1/7/7) and of
  * the insides (a/2/2/9, a/1/7/6).  One file a model, b<inside>_<id>.bmd, in
  * the scene dump's format (place/research.c), and a line a model in
- * models.tsv (inside, id, the first pack that holds it, how many packs do). */
+ * models.tsv (inside, id, the first pack that holds it, how many packs do).
+ * BMAP_MODELS_DONE=1: the remade ones as the battle shows them. */
 void bmap_research_models(const char *dir)
 {
+    const int done = getenv("BMAP_MODELS_DONE") != NULL;
     int indoor;
     char path[600];
     FILE *list;
@@ -71,11 +73,15 @@ void bmap_research_models(const char *dir)
                 memset(&t, 0, sizeof t);
                 snprintf(key, sizeof key, "r%d_%u", indoor, member);
                 g_bmap_research_ids = 1;
+                snprintf(path, sizeof path, "b%d_%05u", indoor, id);
+                g_bmap_done = done ? bmap_done_get_key(c, path, &md, key, bb_of(&btex)) : NULL;
                 if (bmap_add_model(c, &md, key, bb_of(&btex), &base, 2, NULL) != 0 || c->ntag == 0 || bmap_finish(c, &t) != 0) {
                     g_bmap_research_ids = 0;
+                    g_bmap_done = NULL;
                     continue;
                 }
                 g_bmap_research_ids = 0;
+                g_bmap_done = NULL;
                 snprintf(path, sizeof path, "%s/b%d_%05u.bmd", dir, indoor, id);
                 f = fopen(path, "wb");
                 if (f != NULL) {

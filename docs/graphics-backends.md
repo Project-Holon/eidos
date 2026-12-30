@@ -87,6 +87,21 @@ committed `shaders_gen.h`.  Differences from the OpenGL renderer are listed in
 copy the shaders write, clip z moved from GL's -w..w to 0..w, top-down
 frames, and the 2x anti-aliasing everywhere.
 
+A driver reset takes the graphics device away.  The SDL3 backend looks for that
+at every command buffer and before every push of uniforms (`alive` in
+`plat_sdlgpu.c`), sends nothing more, and after that frame's present it makes
+itself again on the same window (`op_recover`).  SDL 3.4 can keep parts of a
+lost Direct3D 12 device, and Direct3D gives no new one while they are held:
+then Vulkan draws the rest of the session, with the same shaders (against
+Direct3D, 139 pixels of a 1920x1080 battle picture differ by rounding, none in
+the field and on the title).  The platform layer sends both
+screens, the interface and the panel once more.  A picture kept on the GPU
+(a held screen during a fade, the display capture) is gone and can be black for
+some frames.  When the device does not come back in ten tries, or is lost six
+times within a minute, a message says so and the game stops as when its window
+is closed.  A small gap is left: a reset between a look at the device and
+SDL's own use of it right after.  The OpenGL backend does not notice a lost context.
+
 Not in the SDL3 backend yet: the GPU 2D compositor (`docs/gpu-2d.md`; the CPU
 composes the 2D), and a tool's window (the spot editor draws with OpenGL).
 

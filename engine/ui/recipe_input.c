@@ -486,6 +486,41 @@ void namein_typing(const NameState *s, const EidosUiFrame *in)
     typed_step(s, in->frame, tx, ty);
 }
 
+static int g_taken = -1;                /* the ready name taken last, lit for a moment */
+static u32 g_taken_at;
+
+int namein_ready_taken(void)
+{
+    return bw_input_frame_number() - g_taken_at < 20u ? g_taken : -1;
+}
+
+void namein_take_ready(const NameState *s, char word[][UI_NAME_READY_MAX], int n, int take)
+{
+    static const void *work;
+    static int last;
+    int i, x, y;
+
+    if (work != s->w) {
+        work = s->w;
+        last = g_taken = -1;
+    }
+    if (n > 0) {
+        eidos_ui_take_keys(BW_KEY_X);           /* the game has no use for it here; only a key that is taken is heard */
+    }
+    if (take < 0 && (eidos_ui_keys_pressed() & BW_KEY_X)) {
+        for (i = 1; i <= n && take < 0; i++) {
+            const int next = (last + i) % n;
+
+            take = word[next][0] == '\0' ? -1 : next;
+        }
+    }
+    if (take >= 0 && take < n && word[take][0] != '\0' && namein_ready_spot(s, take, &x, &y)) {
+        last = g_taken = take;
+        g_taken_at = bw_input_frame_number();
+        eidos_ui_tap(x, y, 3);
+    }
+}
+
 int namein_ours(const NameState *s)
 {
     return eidos_opt_keyboard_args != NULL && eidos_opt_keyboard_args() == s->args;

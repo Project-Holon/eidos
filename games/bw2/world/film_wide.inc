@@ -28,22 +28,22 @@
                  ENDS(31, 0, 5), ENDS(32, 0, 5), ENDS(33, 0, 5), ENDS(34, 0, 5) } },
     { 20, 147, { WIDE(0, 8, 1), LONG(3, 3) } },
     /* Kyurem lands (the smoke at both sides), and draws the other dragon in: the pale card before the camera, the dust at its feet */
-    { 16, 128, { MIRROR(41, 6), MIRROR(42, 6) } },
+    { 16, 128, { MIRROR(41, -2), MIRROR(42, -2) } },
     { 18, 137, { WIDE(21, 8, 1), MIRROR(28, 5), MIRROR(29, 5) } },
     /* the lightning out of the light goes on to the picture's edge */
-    { 18, 166, { ENDS(0, 1, 0), ENDS(1, 1, 0) } },
-    { 19, 169, { ENDS(0, 1, 0), ENDS(1, 1, 0), ENDS(2, 1, 0) } },
+    { 18, 166, { BOLTS(0, 1, 0), BOLTS(1, 1, 0) } },
+    { 19, 169, { BOLTS(0, 1, 0), BOLTS(1, 1, 0), BOLTS(2, 1, 0) } },
     { 21, 152, { WIDE(21, 8, 1), MIRROR(28, 5), MIRROR(29, 5) } },
     /* the changed Kyurem: the dark card over the floor before it steps out, the smoke at its feet */
     { 19, 142, { WIDE(0, 8, 1), WIDE(1, 4, 1), GRID(14, 4, 1) } },
     { 22, 157, { WIDE(8, 8, 1), WIDE(9, 4, 1), GRID(20, 4, 1) } },
     /* a ship at the pier: the sea's two sheets of water */
-    { 4, 256, { MORE_2(14, k_port_sea_left, k_port_sea_back), MORE_2(15, k_port_glint_left, k_port_glint_back) } },
+    { 4, 256, { MORE_3(14, k_port_sea_left, k_port_sea_back, k_port_sea_right), MORE_3(15, k_port_glint_left, k_port_glint_back, k_port_glint_right) } },
     /* the big cruiser at its quay, the harbour's street */
     { 2, 39, { MORE_2(9, k_quay_sea, k_quay_sea_left), MORE_2(10, k_quay_glint, k_quay_glint_left),
                 MORE_2(12, k_quay_sky, k_quay_sky_left), MORE_2(13, k_quay_clouds, k_quay_clouds_left),
                 MORE_2(14, k_quay_hills, k_quay_hills_left) } },
-    { 10, 462, { MORE(12, k_harbour_road) } },
+    { 10, 462, { WIDE(1, 3, 3), WIDE(2, 3, 3), MORE(12, k_harbour_road) } },
     /* the Ferris wheel (four seasons): the water */
     { 3, 208, { MORE(1, k_park_water) } },
     { 3, 211, { MORE(1, k_park_water) } },
@@ -63,10 +63,10 @@
     { 23, 394, { LONG(3, 4), MORE_2(4, k_skyline_right, k_skyline_left) } },
     { 23, 398, { LONG(3, 4), MORE_2(4, k_skyline_right, k_skyline_left) } },
     /* a plane on the airfield (four seasons): the grass, then in the air the fence, the trees, the mountains and the mist */
-#define AIR CARDS(3, 2), WIDE(4, 2, 1), WIDE(5, 2, 1), MORE(10, k_mist_side), MORE(13, k_mountain_side), WIDE(14, 2, 1), WIDE(15, 2, 1)
+#define AIR WIDE(0, 3, 1), CARDS(3, 2), WIDE(4, 2, 1), WIDE(5, 2, 1), MORE(10, k_mist_side), MORE(13, k_mountain_side), WIDE(14, 2, 1), WIDE(15, 2, 1)
     { 24, 346, { MORE_2(22, k_field_left, k_field_right), AIR } },
     { 24, 350, { MORE_2(22, k_field_left, k_field_right), AIR } },
     { 24, 354, { MORE_2(22, k_field_left, k_field_right), AIR } },
     { 24, 358, { MORE_2(22, k_field_left, k_field_right), AIR } },
 #undef AIR
-    { 25, 374, { CARDS(2, 2), WIDE(6, 2, 1), WIDE(7, 2, 1), MORE_2(13, k_mist_mesa, k_mist_mesa_right), MORE_2(14, k_mist_mesa_2, k_mist_mesa_right_2), MORE(15, k_mesa_side), WIDE(17, 2, 1) } },
+    { 25, 374, { WIDE(1, 3, 1), CARDS(2, 2), WIDE(6, 2, 1), WIDE(7, 2, 1), MORE_2(13, k_mist_mesa, k_mist_mesa_right), MORE_2(14, k_mist_mesa_2, k_mist_mesa_right_2), MORE(15, k_mesa_side), WIDE(17, 2, 1) } },
