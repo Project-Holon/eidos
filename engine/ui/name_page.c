@@ -155,6 +155,9 @@ void namein_take_ready(const NameState *s, char word[][UI_NAME_READY_MAX], int n
         work = s->w;
         last = g_taken = -1;
     }
+    if (n > 0) {
+        eidos_ui_take_keys(BW_KEY_X);           /* the game has no use for it here; only a key that is taken is heard */
+    }
     if (take < 0 && (eidos_ui_keys_pressed() & BW_KEY_X)) {
         for (i = 1; i <= n && take < 0; i++) {
             const int next = (last + i) % n;
