@@ -43,7 +43,7 @@ typedef struct SgBuf {
     Uint32 size;
 } SgBuf;
 
-#define SG_PIPES 64
+#define SG_PIPES 96
 
 typedef struct SdlGpu {
     EidosGpu base;              /* first: the backend's head (plat_gpu.h) */
@@ -103,7 +103,8 @@ typedef struct SdlGpu {
     /* the 3D renderer (plat_sdlgpu3d.c) */
     int have3d, edge_mode;
     SgFb fb[3];                 /* the window's size, DS size, 2x for AA */
-    SDL_GPUShader *vs_g3d, *fs_g3d, *fs_g3d_own, *vs_edge, *fs_edge, *fs_fog, *vs_bd, *fs_bd, *fs_dclear;
+    SDL_GPUShader *vs_g3d, *fs_g3d, *fs_g3d_own, *fs_g3d_esr, *fs_g3d_own_esr,
+                  *vs_edge, *fs_edge, *fs_fog, *vs_bd, *fs_bd, *fs_dclear;
     SDL_GPUGraphicsPipeline *p_edge, *p_fog, *p_dclear;
     Uint32 pipe_key[SG_PIPES];
     SDL_GPUGraphicsPipeline *pipe[SG_PIPES];
@@ -115,7 +116,7 @@ typedef struct SdlGpu {
     unsigned tex_serial;
     int tex_serial_valid;
     unsigned fb0_serial;        /* snapshot already rendered into fb[0]  */
-    int fb0_valid, fb0_w, fb0_h, fb0_edge;
+    int fb0_valid, fb0_w, fb0_h, fb0_edge, fb0_esr;
     SDL_GPUTransferBuffer *stage;   /* the frame's texture uploads       */
     Uint32 stage_size;
     SgBuf vbuf;                 /* the polygons' vertices                */

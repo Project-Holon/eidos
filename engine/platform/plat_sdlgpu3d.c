@@ -38,12 +38,11 @@
 #endif
 #include "bmap.h"
 #include "bmap_mips.h"
-#ifdef EIDOS_PS4
 #include "settings.h"
-#endif
 #include "bmap_place.h"
 #include "g3d.h"
 #include "hw3d.h"
+#include "plat_esr.h"
 #include "plat_g3d.h"
 #include "prof.h"
 #include "plat_thread.h"
@@ -79,6 +78,19 @@ typedef struct G3dUniforms {
                            the horizontal factor (G3dSnapshot.cap_sx), 1 to read it from the wide picture */
     float capmap[4];    /* a capture pixel to the wide picture's coordinates (SdlGpu.wide_map) */
 } G3dUniforms;
+
+typedef struct G3dEsrUniforms {
+    G3dUniforms base;
+    int esr_ctl[4];     /* x: esr_on (0 off, 1 albedo+normal, 2 shiny vanilla albedo+normal) */
+    float esr_lcal[4];
+    float esr_ldyn[4];
+    float esr_params[4]; /* w_match, ao_weight, dir_light_str, bloom_gain */
+    float esr_light[4];
+    float esr_shadow[4];
+    float esr_deep[4];
+    float esr_rim[4];
+    float esr_key[4];
+} G3dEsrUniforms;
 
 typedef struct EdgeUniforms {
     int p0[4];          /* step, variant, clear ID */
@@ -130,6 +142,7 @@ typedef struct BdFragmentUniforms {
 #define PKG_DEQ   0x2u          /* the depth test passes equal              */
 #define PKG_DW    0x4u          /* the depth is written                     */
 #define PKG_OWN   0x8u          /* the shader writes none (gpu_own_depth)   */
+#define PKG_ESR   0x10u         /* MasterUnima V5 remastered sprite shader  */
 /* the backdrop's: */
 #define PKB_CULL  0x3u          /* 0 none, 1 back, 2 front                  */
 #define PKB_BLEND 0x4u          /* the see-through pass                     */
@@ -179,7 +192,11 @@ static SDL_GPUGraphicsPipeline *make_game(SdlGpu *s, Uint32 k)
     at[1].location = 1; at[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2; at[1].offset = 16;
     at[2].location = 2; at[2].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3; at[2].offset = 24;
     ci.vertex_shader = s->vs_g3d;
-    ci.fragment_shader = (k & PKG_OWN) && s->fs_g3d_own != NULL ? s->fs_g3d_own : s->fs_g3d;
+    if ((k & PKG_ESR) != 0) {
+        ci.fragment_shader = (k & PKG_OWN) && s->fs_g3d_own_esr != NULL ? s->fs_g3d_own_esr : s->fs_g3d_esr;
+    } else {
+        ci.fragment_shader = (k & PKG_OWN) && s->fs_g3d_own != NULL ? s->fs_g3d_own : s->fs_g3d;
+    }
     ci.vertex_input_state.vertex_buffer_descriptions = &vb;
     ci.vertex_input_state.num_vertex_buffers = 1;
     ci.vertex_input_state.vertex_attributes = at;
@@ -997,6 +1014,137 @@ static void bd_draw(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pas
 }
 
 /* ------------------------------------------------------------------ */
+/* MasterUnima V5 remastered sprite SDL3 GPU binding (plat_esr.h)      */
+/* ------------------------------------------------------------------ */
+
+typedef struct SgEsrMeta {
+    EsrPack *pack;
+    u32 gen;
+    int shiny;
+} SgEsrMeta;
+
+static SgEsrMeta *g_sg_esr_meta;
+static unsigned g_sg_esr_meta_cap;
+static int g_sg_esr_last_en;
+static EsrLightUniforms g_sg_esr_light;
+
+static void esr_sg_evict(EsrPack *p, void *ctx)
+{
+    SdlGpu *s = (SdlGpu *)ctx;
+    unsigned k;
+
+    if (p->sg_ready && s != NULL && s->dev != NULL) {
+        if (p->sg_alb != NULL) SDL_ReleaseGPUTexture(s->dev, (SDL_GPUTexture *)p->sg_alb);
+        if (p->sg_nrm != NULL) SDL_ReleaseGPUTexture(s->dev, (SDL_GPUTexture *)p->sg_nrm);
+        if (p->sg_spill != NULL) SDL_ReleaseGPUTexture(s->dev, (SDL_GPUTexture *)p->sg_spill);
+    }
+    p->sg_alb = p->sg_nrm = p->sg_spill = NULL;
+    p->sg_ready = 0;
+    for (k = 0; k < g_sg_esr_meta_cap; k++) {
+        if (g_sg_esr_meta[k].pack == p) {
+            g_sg_esr_meta[k].pack = NULL;
+            g_sg_esr_meta[k].gen = 0;
+            g_sg_esr_meta[k].shiny = 0;
+        }
+    }
+}
+
+static void esr_ensure_sg(SdlGpu *s, SDL_GPUCopyPass *cp, EsrPack *p)
+{
+    SDL_GPUTexture *alb, *nrm, *spill = NULL;
+    int has_spill;
+    Uint32 stride = (ESR_ATLAS_BYTES + 511u) & ~511u;
+    Uint32 total;
+    SDL_GPUTransferBufferCreateInfo ti;
+    SDL_GPUTransferBuffer *tb;
+    unsigned char *dst;
+
+    if (p->sg_ready || !p->loaded || p->albedo == NULL || p->nrm_ao == NULL) {
+        return;
+    }
+    has_spill = p->has_spill && p->spill != NULL;
+    alb = sg_texture(s, SG_RGBA, (int)ESR_ATLAS_W, (int)ESR_ATLAS_H, 1, 0);
+    nrm = sg_texture(s, SG_RGBA, (int)ESR_ATLAS_W, (int)ESR_ATLAS_H, 1, 0);
+    if (has_spill) {
+        spill = sg_texture(s, SG_RGBA, (int)ESR_ATLAS_W, (int)ESR_ATLAS_H, 1, 0);
+    }
+    if (alb == NULL || nrm == NULL || (has_spill && spill == NULL)) {
+        if (alb != NULL) SDL_ReleaseGPUTexture(s->dev, alb);
+        if (nrm != NULL) SDL_ReleaseGPUTexture(s->dev, nrm);
+        if (spill != NULL) SDL_ReleaseGPUTexture(s->dev, spill);
+        return;
+    }
+    total = stride * (has_spill ? 3u : 2u);
+    memset(&ti, 0, sizeof ti);
+    ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+    ti.size = total;
+    tb = SDL_CreateGPUTransferBuffer(s->dev, &ti);
+    dst = tb != NULL ? (unsigned char *)SDL_MapGPUTransferBuffer(s->dev, tb, false) : NULL;
+    if (dst == NULL) {
+        if (tb != NULL) SDL_ReleaseGPUTransferBuffer(s->dev, tb);
+        SDL_ReleaseGPUTexture(s->dev, alb);
+        SDL_ReleaseGPUTexture(s->dev, nrm);
+        if (spill != NULL) SDL_ReleaseGPUTexture(s->dev, spill);
+        return;
+    }
+    memcpy(dst, p->albedo, ESR_ATLAS_BYTES);
+    memcpy(dst + stride, p->nrm_ao, ESR_ATLAS_BYTES);
+    if (has_spill) {
+        memcpy(dst + stride * 2u, p->spill, ESR_ATLAS_BYTES);
+    }
+    SDL_UnmapGPUTransferBuffer(s->dev, tb);
+    {
+        SDL_GPUTexture *texs[3] = { alb, nrm, spill };
+        unsigned count = has_spill ? 3u : 2u, k;
+
+        for (k = 0; k < count; k++) {
+            SDL_GPUTextureTransferInfo from;
+            SDL_GPUTextureRegion to;
+
+            memset(&from, 0, sizeof from);
+            memset(&to, 0, sizeof to);
+            from.transfer_buffer = tb;
+            from.offset = stride * k;
+            from.pixels_per_row = ESR_ATLAS_W;
+            from.rows_per_layer = ESR_ATLAS_H;
+            to.texture = texs[k];
+            to.w = ESR_ATLAS_W;
+            to.h = ESR_ATLAS_H;
+            to.d = 1;
+            SDL_UploadToGPUTexture(cp, &from, &to, false);
+        }
+    }
+    SDL_ReleaseGPUTransferBuffer(s->dev, tb);
+    p->sg_alb = alb;
+    p->sg_nrm = nrm;
+    p->sg_spill = spill;
+    p->sg_ready = 1;
+}
+
+static int esr_meta_ensure(unsigned n)
+{
+    if (n <= g_sg_esr_meta_cap) {
+        return 0;
+    }
+    {
+        unsigned c = g_sg_esr_meta_cap ? g_sg_esr_meta_cap * 2u : 16u;
+        SgEsrMeta *m;
+
+        while (c < n) {
+            c *= 2u;
+        }
+        m = (SgEsrMeta *)realloc(g_sg_esr_meta, c * sizeof *m);
+        if (m == NULL) {
+            return -1;
+        }
+        memset(m + g_sg_esr_meta_cap, 0, (c - g_sg_esr_meta_cap) * sizeof *m);
+        g_sg_esr_meta = m;
+        g_sg_esr_meta_cap = c;
+    }
+    return 0;
+}
+
+/* ------------------------------------------------------------------ */
 /* The frame                                                           */
 /* ------------------------------------------------------------------ */
 
@@ -1008,6 +1156,8 @@ static int upload_textures(SdlGpu *s, SDL_GPUCopyPass *cp, const G3dSnapshot *sn
     Uint32 total = 0, at = 0;
     unsigned char *dst;
     int any = 0;
+    int esr_en = esr_indexed_count() > 0 && eidos_settings_get(EIDOS_OPT_REMASTER_SPRITES) != 0
+                 && s->fs_g3d_esr != NULL;
 
     while (s->n_gtex < snap->n_tex) {
         if (s->n_gtex == s->cap_gtex) {
@@ -1033,6 +1183,31 @@ static int upload_textures(SdlGpu *s, SDL_GPUCopyPass *cp, const G3dSnapshot *sn
         s->gtex_w[s->n_gtex] = s->gtex_h[s->n_gtex] = 0;
         s->n_gtex++;
     }
+    if (esr_meta_ensure(s->n_gtex) != 0) {
+        return SG_FAIL();
+    }
+    if (esr_en && !g_sg_esr_last_en) {
+        esr_set_evict_cb(esr_sg_evict, s);
+        for (i = 0; i < snap->n_tex && i < g_sg_esr_meta_cap; i++) {
+            const G3dSnapTex *t = &snap->tex[i];
+
+            if (g_sg_esr_meta[i].pack == NULL && t->w == ESR_ATLAS_W && t->h == ESR_ATLAS_H
+                && t->rgba != NULL && !t->cap) {
+                int shiny = 0;
+                EsrPack *ep = esr_lookup(esr_hash_alpha_256x128(t->rgba), t->rgba, &shiny);
+
+                if (ep != NULL) {
+                    esr_ensure_sg(s, cp, ep);
+                    if (ep->sg_ready) {
+                        g_sg_esr_meta[i].pack = ep;
+                        g_sg_esr_meta[i].gen = ep->generation;
+                        g_sg_esr_meta[i].shiny = shiny;
+                    }
+                }
+            }
+        }
+    }
+    g_sg_esr_last_en = esr_en;
     if (s->tex_serial_valid && s->tex_serial == snap->serial) {
         return 0;
     }
@@ -1044,15 +1219,18 @@ static int upload_textures(SdlGpu *s, SDL_GPUCopyPass *cp, const G3dSnapshot *sn
             SDL_GPUTexture *tex = s->gtex[i];
             const unsigned key = s->gtex_key[i];
             const int tw = s->gtex_w[i], th = s->gtex_h[i];
+            const SgEsrMeta em = g_sg_esr_meta[i];
 
             s->gtex[i] = s->gtex[from];
             s->gtex_key[i] = s->gtex_key[from];
             s->gtex_w[i] = s->gtex_w[from];
             s->gtex_h[i] = s->gtex_h[from];
+            g_sg_esr_meta[i] = g_sg_esr_meta[from];
             s->gtex[from] = tex;
             s->gtex_key[from] = key;
             s->gtex_w[from] = tw;
             s->gtex_h[from] = th;
+            g_sg_esr_meta[from] = em;
         }
     }
     for (i = 0; i < snap->n_tex; i++) {
@@ -1133,6 +1311,25 @@ static int upload_textures(SdlGpu *s, SDL_GPUCopyPass *cp, const G3dSnapshot *sn
             to.d = 1;
             SDL_UploadToGPUTexture(cp, &from, &to, true);
             any = 1;
+            g_sg_esr_meta[i].pack = NULL;
+            g_sg_esr_meta[i].gen = 0;
+            g_sg_esr_meta[i].shiny = 0;
+            if (esr_en && snap->tex[i].w == ESR_ATLAS_W && snap->tex[i].h == ESR_ATLAS_H
+                && snap->tex[i].rgba != NULL && !snap->tex[i].cap) {
+                int shiny = 0;
+                EsrPack *ep;
+
+                esr_set_evict_cb(esr_sg_evict, s);
+                ep = esr_lookup(esr_hash_alpha_256x128(snap->tex[i].rgba), snap->tex[i].rgba, &shiny);
+                if (ep != NULL) {
+                    esr_ensure_sg(s, cp, ep);
+                    if (ep->sg_ready) {
+                        g_sg_esr_meta[i].pack = ep;
+                        g_sg_esr_meta[i].gen = ep->generation;
+                        g_sg_esr_meta[i].shiny = shiny;
+                    }
+                }
+            }
         }
         free(where);
     }
@@ -1145,18 +1342,25 @@ static int upload_textures(SdlGpu *s, SDL_GPUCopyPass *cp, const G3dSnapshot *sn
 typedef struct RunState {
     SDL_GPUGraphicsPipeline *pipe;
     SDL_GPUTexture *tex0, *tex1;
+    int esr_on;
+    const EsrPack *esr_pack;
     int stencil;
 } RunState;
 
 static void draw_run(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass,
                      const G3dSnapshot *snap, const GpuRun *d, unsigned first, unsigned verts,
-                     G3dUniforms *u, Uint32 own, RunState *st)
+                     G3dEsrUniforms *eu, int esr_frame_on, Uint32 own, RunState *st)
 {
+    G3dUniforms *u = &eu->base;
     Uint8 xid = (Uint8)(0x40 | d->id);
     int uid = 0x80 | (d->fog ? 0x40 : 0) | d->id;
-    SDL_GPUTextureSamplerBinding tb[2];
+    SDL_GPUTextureSamplerBinding tb[5];
     Uint32 deq = (d->deq ? PKG_DEQ : 0u) | own;     /* (own: PKG_OWN or 0, the same for the whole frame) */
     int capon = 0;
+    int run_e_mode = 0;
+    const EsrPack *run_ep = NULL;
+    Uint32 esr_bit = 0u;
+    Uint32 usize = (Uint32)sizeof(G3dUniforms);
 
     u->a[0] = d->mode;
     u->a[1] = d->a5;
@@ -1187,6 +1391,15 @@ static void draw_run(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pa
             u->cap[0] = (float)t->cap_x;
             u->cap[1] = (float)t->cap_y;
         }
+        if (esr_frame_on && !capon && (unsigned)d->slot < g_sg_esr_meta_cap) {
+            const SgEsrMeta *em = &g_sg_esr_meta[d->slot];
+
+            if (em->pack != NULL && em->pack->loaded && em->pack->sg_ready
+                && em->pack->generation == em->gen) {
+                run_ep = em->pack;
+                run_e_mode = em->shiny ? 2 : 1;
+            }
+        }
         u->b[0] = (int)snap->tex[d->slot].w;
         u->b[1] = (int)snap->tex[d->slot].h;
         u->wrap[0] = d->wrap & 1;
@@ -1201,17 +1414,46 @@ static void draw_run(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pa
     tb[0].sampler = s->nearest;
     tb[1].texture = capon ? s->wide : g_dummy;
     tb[1].sampler = s->linear;
-    if (st->tex0 != tb[0].texture || st->tex1 != tb[1].texture) {
+    if (run_e_mode > 0 && run_ep != NULL) {
+        float bl_gain = run_ep->has_spill
+            ? (run_ep->bloom_strength * ESR_DEFAULT_BLOOM_SCALE * g_sg_esr_light.bloom_mult)
+            : 0.0f;
+
+        esr_bit = PKG_ESR;
+        usize = (Uint32)sizeof(G3dEsrUniforms);
+        eu->esr_ctl[0] = run_e_mode;
+        eu->esr_lcal[0] = run_ep->l_cal[0];
+        eu->esr_lcal[1] = run_ep->l_cal[1];
+        eu->esr_lcal[2] = run_ep->l_cal[2];
+        eu->esr_params[3] = bl_gain;
+        tb[2].texture = (SDL_GPUTexture *)run_ep->sg_alb;
+        tb[2].sampler = s->nearest;
+        tb[3].texture = (SDL_GPUTexture *)run_ep->sg_nrm;
+        tb[3].sampler = s->nearest;
+        tb[4].texture = (bl_gain > 0.001f && run_ep->sg_spill != NULL)
+            ? (SDL_GPUTexture *)run_ep->sg_spill : g_dummy;
+        tb[4].sampler = s->nearest;
+        if (st->tex0 != tb[0].texture || st->tex1 != tb[1].texture
+            || st->esr_on != run_e_mode || st->esr_pack != run_ep) {
+            SDL_BindGPUFragmentSamplers(pass, 0, tb, 5);
+            st->tex0 = tb[0].texture;
+            st->tex1 = tb[1].texture;
+            st->esr_on = run_e_mode;
+            st->esr_pack = run_ep;
+        }
+    } else if (st->tex0 != tb[0].texture || st->tex1 != tb[1].texture || st->esr_on != 0) {
         SDL_BindGPUFragmentSamplers(pass, 0, tb, 2);
         st->tex0 = tb[0].texture;
         st->tex1 = tb[1].texture;
+        st->esr_on = 0;
+        st->esr_pack = NULL;
     }
     if (d->two_pass) {
         /* an opaque polygon whose texture has partly transparent texels:
          * the opaque texels write depth and the ID, the translucent ones
          * keep the ID beneath them (plat_gl3d.c draw_run) */
-        SDL_GPUGraphicsPipeline *p1 = pipe_get(s, PK_GAME | deq | PKG_DW);
-        SDL_GPUGraphicsPipeline *p2 = pipe_get(s, PK_GAME | deq | PKG_XLU |
+        SDL_GPUGraphicsPipeline *p1 = pipe_get(s, PK_GAME | deq | esr_bit | PKG_DW);
+        SDL_GPUGraphicsPipeline *p2 = pipe_get(s, PK_GAME | deq | esr_bit | PKG_XLU |
                                                   (d->xlu_depth ? PKG_DW : 0u));
 
         if (p1 != NULL) {
@@ -1224,7 +1466,7 @@ static void draw_run(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pa
                 SDL_SetGPUStencilReference(pass, (Uint8)STENCIL_GAME);
                 st->stencil = STENCIL_GAME;
             }
-            SDL_PushGPUFragmentUniformData(cmd, 0, u, sizeof *u);
+            SDL_PushGPUFragmentUniformData(cmd, 0, eu, usize);
             SDL_DrawGPUPrimitives(pass, verts, 1, first, 0);
         }
         if (p2 != NULL) {
@@ -1239,7 +1481,7 @@ static void draw_run(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pa
                 SDL_SetGPUStencilReference(pass, (Uint8)sref);
                 st->stencil = sref;
             }
-            SDL_PushGPUFragmentUniformData(cmd, 0, u, sizeof *u);
+            SDL_PushGPUFragmentUniformData(cmd, 0, eu, usize);
             SDL_DrawGPUPrimitives(pass, verts, 1, first, 0);
         }
         u->a[3] = 0;
@@ -1248,7 +1490,7 @@ static void draw_run(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pa
     {
         int opaque = d->a5 >= 31;
         int sref = opaque ? STENCIL_GAME : (int)(xid | STENCIL_GAME);
-        SDL_GPUGraphicsPipeline *p = pipe_get(s, PK_GAME | deq | (opaque ? 0u : PKG_XLU) |
+        SDL_GPUGraphicsPipeline *p = pipe_get(s, PK_GAME | deq | esr_bit | (opaque ? 0u : PKG_XLU) |
                                                  (d->mask ? PKG_DW : 0u));
 
         if (p == NULL) {
@@ -1263,7 +1505,7 @@ static void draw_run(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pa
             SDL_SetGPUStencilReference(pass, (Uint8)sref);
             st->stencil = sref;
         }
-        SDL_PushGPUFragmentUniformData(cmd, 0, u, sizeof *u);
+        SDL_PushGPUFragmentUniformData(cmd, 0, eu, usize);
         SDL_DrawGPUPrimitives(pass, verts, 1, first, 0);
     }
 }
@@ -1451,29 +1693,60 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
         gpu_slow("3D pass: the backdrop's first draw", &t_slow);
     }
     if (nv > 0) {
-        G3dUniforms u;
+        G3dEsrUniforms eu;
+        G3dUniforms *u = &eu.base;
         SDL_GPUBufferBinding vb;
         GpuRuns runs;
         int kind;
+        int esr_frame_on = esr_indexed_count() > 0
+                           && eidos_settings_get(EIDOS_OPT_REMASTER_SPRITES) != 0
+                           && s->fs_g3d_esr != NULL;
 
-        memset(&u, 0, sizeof u);
+        memset(&eu, 0, sizeof eu);
         for (i = 0; i < 32u; i++) {
-            u.toon[i][0] = (float)snap->toon[i * 3 + 0];
-            u.toon[i][1] = (float)snap->toon[i * 3 + 1];
-            u.toon[i][2] = (float)snap->toon[i * 3 + 2];
+            u->toon[i][0] = (float)snap->toon[i * 3 + 0];
+            u->toon[i][1] = (float)snap->toon[i * 3 + 1];
+            u->toon[i][2] = (float)snap->toon[i * 3 + 2];
         }
-        u.b[2] = (int)snap->alpha_ref;
-        u.c[1] = (int)snap->highlight;
-        u.d[0] = (int)snap->wbuffer;
-        u.cap[2] = (float)snap->cap_sx / 4096.0f;
+        u->b[2] = (int)snap->alpha_ref;
+        u->c[1] = (int)snap->highlight;
+        u->d[0] = (int)snap->wbuffer;
+        u->cap[2] = (float)snap->cap_sx / 4096.0f;
         for (i = 0; i < 4u; i++) {
-            u.capmap[i] = s->wide_map[i];
+            u->capmap[i] = s->wide_map[i];
+        }
+        if (esr_frame_on) {
+            int pid = esr_resolve_preset(eidos_settings_get(EIDOS_OPT_REMASTER_LIGHT), &snap->sun);
+
+            esr_preset_params(pid, &g_sg_esr_light);
+            eu.esr_ldyn[0] = g_sg_esr_light.l_dyn[0];
+            eu.esr_ldyn[1] = g_sg_esr_light.l_dyn[1];
+            eu.esr_ldyn[2] = g_sg_esr_light.l_dyn[2];
+            eu.esr_params[0] = g_sg_esr_light.w_match;
+            eu.esr_params[1] = g_sg_esr_light.ao_weight;
+            eu.esr_params[2] = g_sg_esr_light.dir_light_str;
+            eu.esr_light[0] = g_sg_esr_light.light[0];
+            eu.esr_light[1] = g_sg_esr_light.light[1];
+            eu.esr_light[2] = g_sg_esr_light.light[2];
+            eu.esr_shadow[0] = g_sg_esr_light.shadow[0];
+            eu.esr_shadow[1] = g_sg_esr_light.shadow[1];
+            eu.esr_shadow[2] = g_sg_esr_light.shadow[2];
+            eu.esr_deep[0] = g_sg_esr_light.deep[0];
+            eu.esr_deep[1] = g_sg_esr_light.deep[1];
+            eu.esr_deep[2] = g_sg_esr_light.deep[2];
+            eu.esr_rim[0] = g_sg_esr_light.rim[0];
+            eu.esr_rim[1] = g_sg_esr_light.rim[1];
+            eu.esr_rim[2] = g_sg_esr_light.rim[2];
+            eu.esr_rim[3] = g_sg_esr_light.rim_str;
+            eu.esr_key[0] = g_sg_esr_light.key[0];
+            eu.esr_key[1] = g_sg_esr_light.key[1];
+            eu.esr_key[2] = g_sg_esr_light.key[2];
         }
         vb.buffer = s->vbuf.buf;
         vb.offset = 0;
         SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
         const Uint32 own = gpu_own_depth(snap, backdrop) ? PKG_OWN : 0u;
-        RunState rst = { NULL, NULL, NULL, -1 };
+        RunState rst = { NULL, NULL, NULL, 0, NULL, -1 };
 
         gpu_runs_begin(&runs, snap, backdrop, NULL, 0);
         while ((kind = gpu_runs_next(&runs)) != GPU_RUNS_END) {
@@ -1483,9 +1756,11 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
                 rst.pipe = NULL;
                 rst.tex0 = NULL;
                 rst.tex1 = NULL;
+                rst.esr_on = 0;
+                rst.esr_pack = NULL;
                 rst.stencil = -1;
             } else {
-                draw_run(s, cmd, pass, snap, &runs.run, runs.first, runs.verts, &u, own, &rst);
+                draw_run(s, cmd, pass, snap, &runs.run, runs.first, runs.verts, &eu, esr_frame_on, own, &rst);
             }
         }
         gpu_slow("3D pass: the game's polygons", &t_slow_v);
@@ -1553,11 +1828,17 @@ static int aa_off(const G3dSnapshot *snap)
 }
 #endif
 
+static int sg3d_esr_key(void)
+{
+    return (eidos_settings_get(EIDOS_OPT_REMASTER_SPRITES) != 0 ? 1 : 0)
+         | (eidos_settings_get(EIDOS_OPT_REMASTER_LIGHT) << 1);
+}
+
 static int sg3d_fb0_cached(const SdlGpu *s, const G3dSnapshot *snap, int w, int h)
 {
     return s->have3d && s->fb0_valid && snap != NULL && snap->serial != 0u
         && s->fb0_serial == snap->serial && s->fb0_w == w && s->fb0_h == h
-        && s->fb0_edge == s->edge_mode
+        && s->fb0_edge == s->edge_mode && s->fb0_esr == sg3d_esr_key()
         && s->fb[0].color != NULL && s->fb[0].w == w && s->fb[0].h == h
         && !snap->backdrop.valid
         && !(snap->cap_serial != 0u && snap->cap_serial != s->wide_serial);
@@ -1631,6 +1912,7 @@ int sg3d_render(SdlGpu *s, SDL_GPUCommandBuffer *cmd, int fbi, const G3dSnapshot
             s->fb0_w = w;
             s->fb0_h = h;
             s->fb0_edge = s->edge_mode;
+            s->fb0_esr = sg3d_esr_key();
         } else {
             s->fb0_valid = 0;
         }
@@ -1818,6 +2100,8 @@ int sg3d_init(SdlGpu *s)
     s->vs_g3d = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_VERTEX, g3d_vs, G3D_VS);
     s->fs_g3d = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_FRAGMENT, g3d_fs, G3D_FS);
     s->fs_g3d_own = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_FRAGMENT, g3d_own_fs, G3D_OWN_FS);
+    s->fs_g3d_esr = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_FRAGMENT, g3d_esr_fs, G3D_ESR_FS);
+    s->fs_g3d_own_esr = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_FRAGMENT, g3d_own_esr_fs, G3D_OWN_ESR_FS);
     s->vs_edge = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_VERTEX, edge_vs, EDGE_VS);
     s->fs_edge = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_FRAGMENT, edge_fs, EDGE_FS);
     s->fs_fog = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_FRAGMENT, fog_fs, FOG_FS);
@@ -1859,6 +2143,8 @@ int sg3d_init(SdlGpu *s)
     if (g_dummy == NULL) {
         g_dummy = sg_texture(s, SG_RGBA, 1, 1, 1, 0);
     }
+    esr_init();
+    g_sg_esr_last_en = 0;
     s->have3d = 1;
     g3d_hw_gpu_features((s->p_edge != NULL ? G3D_SNAP_EDGE : 0u) |
                         (s->p_fog != NULL ? G3D_SNAP_FOG : 0u) | G3D_SNAP_WBUF | G3D_SNAP_BACKDROP);
@@ -1874,6 +2160,12 @@ void sg3d_destroy(SdlGpu *s)
     if (s->have3d) {
         g3d_hw_gpu_features(0u);
     }
+    esr_set_evict_cb(esr_sg_evict, s);
+    esr_shutdown();
+    free(g_sg_esr_meta);
+    g_sg_esr_meta = NULL;
+    g_sg_esr_meta_cap = 0;
+    g_sg_esr_last_en = 0;
     for (i = 0; i < 3; i++) {
         fb_free(s, &s->fb[i]);
     }
@@ -1887,6 +2179,8 @@ void sg3d_destroy(SdlGpu *s)
     if (s->vs_g3d != NULL) SDL_ReleaseGPUShader(s->dev, s->vs_g3d);
     if (s->fs_g3d != NULL) SDL_ReleaseGPUShader(s->dev, s->fs_g3d);
     if (s->fs_g3d_own != NULL) SDL_ReleaseGPUShader(s->dev, s->fs_g3d_own);
+    if (s->fs_g3d_esr != NULL) SDL_ReleaseGPUShader(s->dev, s->fs_g3d_esr);
+    if (s->fs_g3d_own_esr != NULL) SDL_ReleaseGPUShader(s->dev, s->fs_g3d_own_esr);
     if (s->vs_edge != NULL) SDL_ReleaseGPUShader(s->dev, s->vs_edge);
     if (s->fs_edge != NULL) SDL_ReleaseGPUShader(s->dev, s->fs_edge);
     if (s->fs_fog != NULL) SDL_ReleaseGPUShader(s->dev, s->fs_fog);

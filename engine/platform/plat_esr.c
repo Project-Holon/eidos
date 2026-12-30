@@ -157,6 +157,8 @@ static int dir_exists(const char *path)
 static int resolve_remaster_dir(char *out, size_t n)
 {
     const char *env = getenv("EIDOS_REMASTER_DIR");
+    const char *euser = getenv("EIDOS_USER_DIR");
+    const char *epub = getenv("EIDOS_PUBLIC_DIR");
     const char *ehome = getenv("EIDOS_HOME");
     const char *xdg = getenv("XDG_DATA_HOME");
     const char *home = getenv("HOME");
@@ -164,6 +166,18 @@ static int resolve_remaster_dir(char *out, size_t n)
     if (env != NULL && env[0] != '\0' && dir_exists(env)) {
         snprintf(out, n, "%s", env);
         return 1;
+    }
+    if (euser != NULL && euser[0] != '\0') {
+        snprintf(out, n, "%s/remaster", euser);
+        if (dir_exists(out)) {
+            return 1;
+        }
+    }
+    if (epub != NULL && epub[0] != '\0') {
+        snprintf(out, n, "%s/remaster", epub);
+        if (dir_exists(out)) {
+            return 1;
+        }
     }
     if (ehome != NULL && ehome[0] != '\0') {
         snprintf(out, n, "%s/remaster", ehome);
@@ -340,6 +354,10 @@ static void unload_pack(EsrPack *p)
     p->gl_alb = 0;
     p->gl_nrm = 0;
     p->gl_spill = 0;
+    p->sg_ready = 0;
+    p->sg_alb = NULL;
+    p->sg_nrm = NULL;
+    p->sg_spill = NULL;
     p->generation++;
 }
 

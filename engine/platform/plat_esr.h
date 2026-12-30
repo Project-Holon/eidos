@@ -60,11 +60,15 @@ typedef struct EsrPack {
     u8 *nrm_ao; /* 256x128 RGBA8: R=Nx, G=Ny, B=AO, A=(mat_id | (near_sil << 3)) */
     u8 *spill;  /* 256x128 RGBA8: RGB=blur(br,bg,bb), A=protected spill factor */
 
-    /* Renderer-owned GPU handles (managed by plat_gl3d.c) */
+    /* Renderer-owned GPU handles (managed by plat_gl3d.c / plat_sdlgpu3d.c) */
     int gl_ready;
     unsigned gl_alb;
     unsigned gl_nrm;
     unsigned gl_spill;
+    int sg_ready;
+    void *sg_alb;
+    void *sg_nrm;
+    void *sg_spill;
 
     /* Internal LRU tracking */
     u64 last_used;
