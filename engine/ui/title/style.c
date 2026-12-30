@@ -7,6 +7,7 @@
 #include "ui_styles.h"
 #include "fine.h"
 #include "style_cards.h"
+#include "light_page.h"
 #include "../../access/hooks.h"
 
 /* ------------------------------------------------------------------ */
@@ -695,6 +696,19 @@ static void style_close(int keep)
     eidos_ui_crossfade();
 }
 
+/* A style is chosen: the first time the shadows are asked for next, where the program has them. */
+static void style_chosen(void)
+{
+    if (g_title_style_first && light_page_begin()) {
+        (void)eidos_settings_set(EIDOS_OPT_UI_THEME, title_style_now());
+        (void)eidos_settings_commit();
+        style_cards_close();
+        eidos_ui_crossfade();
+    } else {
+        style_close(1);
+    }
+}
+
 void title_style_show(void)
 {
     char path[600];
@@ -818,6 +832,20 @@ int title_style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
         k = 0;
     }
     eidos_ui_take_keys(BW_KEY_GAME);
+    if (light_page_up()) {
+        switch (light_page_screen(c, in, W, H, k, ready)) {
+        case LIGHT_PAGE_BACK:
+            style_cards_open();
+            eidos_ui_crossfade();
+            break;
+        case LIGHT_PAGE_DONE:
+            style_close(1);
+            break;
+        default:
+            break;
+        }
+        return 1;
+    }
     if (k & BW_KEY_LEFT) {
         style_set(style_at(style_place(title_style_now()) - 1));
     } else if (k & BW_KEY_RIGHT) {
@@ -966,7 +994,7 @@ int title_style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
             style_set(act);
         } else if (act == cur || (k & BW_KEY_A)) {
             eidos_ui_sound(0x54C);
-            style_close(1);
+            style_chosen();
         } else if ((k & BW_KEY_Y) && g_title_style_demo) {
             /* the real game, on the chooser's save: its X menu, party, Bag
              * and a battle (engine/ui/core/); back here from its START */
@@ -978,7 +1006,11 @@ int title_style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
             eidos_ui_try_begin();
         } else if ((k & BW_KEY_B) || (ready && eidos_ui_right_click())) {
             eidos_ui_sound(g_title_style_first ? 0x54C : 0x551);
-            style_close(g_title_style_first);     /* the first time there is no style to go back to */
+            if (g_title_style_first) {
+                style_chosen();                   /* the first time there is no style to go back to */
+            } else {
+                style_close(0);
+            }
         }
     }
     return 1;

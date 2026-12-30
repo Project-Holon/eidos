@@ -10,6 +10,7 @@
 #include "front.h"
 #include "offsets.h"
 #include "title/title.h"
+#include "title/light_page.h"
 #include "platform.h"
 #include "settings.h"
 
@@ -97,12 +98,56 @@ static int style_match(void)
     return g_title_style_open && menu_work(&state) != NULL && state <= SM_STATE_SELECT;
 }
 
+/* The page after it: the shadows and the Glow switch. */
+static void light_poll(int entering)
+{
+    static int last = -1, was;
+    const char *name;
+    int glow;
+    const int cur = light_page_now(&name, &glow);
+    AccLine l;
+
+    if (!entering && cur == last && glow == was) {
+        return;
+    }
+    acc_line_start(&l);
+    if (entering) {
+        acc_part(&l, "%s", ui_tr("Choose the shadows"));
+        acc_part(&l, "%s", ui_tr("You can change this later in Settings, under Display."));
+    }
+    if (entering || cur != last) {
+        acc_part(&l, "%s", ui_tr(name));
+        acc_position(&l, cur + 1, 3);
+    }
+    if (glow >= 0 && (entering || glow != was)) {
+        acc_part(&l, "%s: %s", ui_tr("Glow"), ui_tr(glow ? "On" : "Off"));
+    }
+    if (entering) {
+        acc_part(&l, "%s", acc_keys(ui_tr("{LEFT} and {RIGHT} to change, {A} to choose")));
+        if (glow >= 0) {
+            acc_part(&l, "%s: %s", acc_keys("{Y}"), ui_tr("Glow"));
+        }
+    }
+    last = cur;
+    was = glow;
+    acc_line_say(&l, ACC_NOW);
+}
+
 static void style_poll(int entering)
 {
+    static int lights;
     static int last;
     const int cur = title_style_now();
     AccLine l;
 
+    if (light_page_up() != lights) {
+        lights = !lights;
+        entering = 1;
+    }
+    if (lights) {
+        light_poll(entering);
+        return;
+    }
     if (!entering && cur == last) {
         return;
     }

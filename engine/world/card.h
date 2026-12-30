@@ -37,6 +37,34 @@ typedef struct WorldCard {
     unsigned char *battle;      /* out: w x h, RGBA                            */
 } WorldCard;
 
+/* The pictures of the shadow page (engine/ui/title/light_page.c): one place with the sun going over it, again and again,
+ * and a battle there, each in the three styles of EIDOS_OPT_SHADOWS; and a Pokemon that carries a flame, at night, with
+ * EIDOS_OPT_GLOW at 0 and at 2.  All from `out` on, and `taken` and `again`, under bw_shared_lock. */
+#define WORLD_LOOKS 3
+#define WORLD_KEPT  3
+typedef struct WorldLight {
+    unsigned zone;
+    float px, pz, other_x, other_z;     /* the player's place and the other person's */
+    int facing, season;
+    float from, to;                     /* the hours the sun goes, in `steps` pictures */
+    int steps;
+    float tall;                         /* the part of the field's picture that is shown, up and down (1: all of it) */
+    int w, h, glow_w, glow_h;
+    WorldCardFigure hero, other, own, foe, lamp;
+    volatile int stop;
+    /* out */
+    unsigned char *field[WORLD_KEPT][WORLD_LOOKS];      /* the nth three (from 1) at n % WORLD_KEPT */
+    int made, taken;                    /* how many threes; the last one the page took: one more is made then */
+    int step;                           /* which one of the sun's way the newest is, from 0 */
+    int again;                          /* set at the last step: from the morning on */
+    unsigned char *battle[WORLD_LOOKS], *glow[2];
+    int battles, glows;                 /* 1: they are there, -1: they cannot be made */
+} WorldLight;
+
+/* Works until k->stop.  0, or -1: nothing could be made. */
+int world_light_run(WorldLight *k);
+void world_light_free(WorldLight *k);
+
 /* 0 when both are there.  Uses the map's builder: one map at a time (sdk/battle_view.h, bw_battle_beside). */
 int world_card_draw(WorldCard *k);
 /* A picture's row and the size of a figure's dot there, for the player in the field picture (its middle is there). */

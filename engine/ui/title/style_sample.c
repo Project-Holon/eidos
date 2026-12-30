@@ -6,6 +6,7 @@
  * library that every program with the interface holds.
  */
 #include "style_cards.h"
+#include "light_page.h"
 
 #include "../../world/card.h"
 
@@ -37,4 +38,14 @@ const UiStyleSample ui_style_sample = {
     .place = world_card_draw,
     .page = style_page_plain,
     .blurred = blurred,
+};
+
+/* The page after it, the shadow style: the same place, someone else on the path. */
+const UiLightSample ui_light_sample = {
+    .zone = 319, .px = 12312.0f, .pz = 10136.0f, .other_x = 12360.0f, .other_z = 10136.0f,
+    .facing = 180, .other_dir = 2,
+    .season = 0, .girl = 0,
+    .from = 7.0f, .to = 18.0f, .tall = 0.58f,
+    .own = 501, .foe = 504, .lamp = 607,                /* Oshawott, Patrat; Litwick */
+    .run = world_light_run, .drop = world_light_free,
 };

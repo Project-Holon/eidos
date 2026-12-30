@@ -19,6 +19,7 @@
 #include "port.h"
 #include "../g3d/g3d.h"
 #include "../g3d/picture.h"
+#include "plat_thread.h"
 #include "shot.h"
 #include "still.h"
 
@@ -560,4 +561,287 @@ int world_card_draw(WorldCard *k)
     free(base);
     free(s);
     return rc;
+}
+
+/* ------------------------------------------------------------------ */
+/* The shadow page                                                     */
+/* ------------------------------------------------------------------ */
+
+#define NIGHT 23
+#define LAMP_NEAR 0.42f                 /* the part of the battle's picture the one with the flame is shown in */
+#define LAMP_UP   0.9f
+
+/* One battle at the placed scene: the figures' own dots stay as they are. */
+static unsigned char *battle_view(const WorldCard *of, BmapScene *s, const StillPic *p, const float eye[3], const float at[3],
+                                  const float place[2][3], float tan_half, u32 *gen)
+{
+    WorldCard k = *of;
+    unsigned char *out = NULL;
+    WorldCardFigure *const f[2] = { &k.foe, &k.own };
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        const size_t n = (size_t)f[i]->w * (size_t)f[i]->h * 4u;
+        unsigned char *dots = f[i]->rgba != NULL ? (unsigned char *)malloc(n) : NULL;
+
+        if (dots != NULL) {
+            memcpy(dots, f[i]->rgba, n);
+        }
+        f[i]->rgba = dots;
+    }
+    if (battle_shot(&k, s, p, eye, at, place, k_slot, tan_half, gen) == 0) {
+        out = brought_down(p);
+    }
+    free(k.foe.rgba);
+    free(k.own.rgba);
+    return out;
+}
+
+static int all_of(unsigned char *const *p, int n)
+{
+    int i;
+
+    for (i = 0; i < n && p[i] != NULL; i++) {
+    }
+    return i == n;
+}
+
+static void battles_made(WorldLight *k, WorldCard *c, BmapScene *s, const StillPic *p)
+{
+    unsigned char *out[WORLD_LOOKS] = { NULL };
+    float eye[3], at[3], place[2][3];
+    u32 gen = 0u;
+    int i;
+
+    c->own = k->own;
+    c->foe = k->foe;
+    battle_place(c, s, eye, at, place, k_slot);
+    for (i = 0; i < WORLD_LOOKS && !k->stop; i++) {
+        c->shadows = 1 + i;
+        out[i] = battle_view(c, s, p, eye, at, (const float (*)[3])place, BATTLE_TAN, &gen);
+    }
+    bw_shared_lock();
+    memcpy(k->battle, out, sizeof out);
+    k->battles = all_of(out, WORLD_LOOKS) ? 1 : -1;
+    bw_shared_unlock();
+}
+
+/* A second map: the same place at night. */
+static void glows_made(WorldLight *k, const WorldCard *of, StillPic *p)
+{
+    BmapScene *base = (BmapScene *)calloc(1, sizeof *base), *s = (BmapScene *)calloc(1, sizeof *s);
+    unsigned char *out[2] = { NULL, NULL };
+    WorldCard c = *of;
+    float eye[3], at[3], place[2][3];
+    u32 gen = 0u;
+    int i;
+
+    p->w = k->glow_w * FINE;
+    p->h = k->glow_h * FINE;
+    c.sun = 0.0f;
+    c.shadows = 1;
+    c.foe = k->lamp;
+    memset(&c.own, 0, sizeof c.own);
+    if (base != NULL && s != NULL && !k->stop && bmap_build(base, k->zone, k->px, k->pz, k->season, NIGHT, 30) == 0) {
+        float y = 0.0f;
+
+        c.hour = NIGHT;
+        if (bmap_tile_height(base, k->px, k->pz, &y)) {
+            bmap_set_ref(base, y);
+        }
+        bmap_scene_mips(base);
+        bmap_take(s, base);
+        battle_place(&c, s, eye, at, place, k_slot);
+        memcpy(at, place[0], sizeof at);
+        at[1] += LAMP_UP;
+        for (i = 0; i < 2 && !k->stop; i++) {
+            c.glow = i == 0 ? 1 : 3;
+            out[i] = battle_view(&c, s, p, eye, at, (const float (*)[3])place, BATTLE_TAN * LAMP_NEAR, &gen);
+        }
+        bmap_free(s);
+        bmap_free(base);
+    }
+    free(base);
+    free(s);
+    bw_shared_lock();
+    memcpy(k->glow, out, sizeof out);
+    k->glows = all_of(out, 2) ? 1 : -1;
+    bw_shared_unlock();
+}
+
+/* The next three of the sun's way.  0, or -1. */
+static int light_step(WorldLight *k, WorldCard *c, Shot *q[WORLD_LOOKS], const StillPic *p, int step)
+{
+    unsigned char *out[WORLD_LOOKS] = { NULL };
+    int i, n;
+
+    c->sun = k->from + (k->to - k->from) * (float)step / (float)(k->steps > 1 ? k->steps - 1 : 1);
+    for (i = 0; i < WORLD_LOOKS && !k->stop; i++) {
+        c->shadows = 1 + i;
+        sunlight(c, &q[i]->snap.sun, 0, 0.0f);
+        if (k->made == 0) {
+            shot_painted(q[i]);         /* (once: the sky is clear all day) */
+        }
+        if (taken(c, q[i], p) == 0) {
+            out[i] = brought_down(p);
+        }
+    }
+    if (!all_of(out, WORLD_LOOKS)) {
+        for (i = 0; i < WORLD_LOOKS; i++) {
+            free(out[i]);
+        }
+        return -1;
+    }
+    bw_shared_lock();
+    n = (k->made + 1) % WORLD_KEPT;     /* (the page shows the last two it took) */
+    for (i = 0; i < WORLD_LOOKS; i++) {
+        unsigned char *const old = k->field[n][i];
+
+        k->field[n][i] = out[i];
+        out[i] = old;
+    }
+    k->step = step;
+    k->made++;
+    bw_shared_unlock();
+    for (i = 0; i < WORLD_LOOKS; i++) {
+        free(out[i]);
+    }
+    return 0;
+}
+
+/* Until the page has taken the newest three (and, after the last of them, asks for the morning).  The next step. */
+static int light_wait(WorldLight *k, int step)
+{
+    int go = 0;
+
+    while (!go && !k->stop) {
+        bw_shared_lock();
+        go = k->taken == k->made && (step + 1 < k->steps || k->again);
+        if (go && k->again) {
+            k->again = 0;
+            step = -1;
+        }
+        bw_shared_unlock();
+        if (!go) {
+            bw_beside_nap(4);
+        }
+    }
+    return step + 1;
+}
+
+int world_light_run(WorldLight *k)
+{
+    BmapScene *base = (BmapScene *)calloc(1, sizeof *base), *s = (BmapScene *)calloc(1, sizeof *s);
+    StillPic p = { k->w * FINE, k->h * FINE, NULL, NULL, NULL };
+    const size_t dots = (size_t)(k->w * k->h > k->glow_w * k->glow_h ? k->w * k->h : k->glow_w * k->glow_h) * FINE * FINE;
+    Shot *q[WORLD_LOOKS] = { NULL };
+    G3dTexture under = { 0 };
+    WorldCard c;
+    float y = 0.0f, oy = 0.0f;
+    int i, step, rc = -1;
+
+    memset(&c, 0, sizeof c);
+    c.zone = k->zone;
+    c.px = k->px;
+    c.pz = k->pz;
+    c.facing = k->facing;
+    c.season = k->season;
+    c.hour = 12;
+    p.rgb = (unsigned char *)malloc(dots * 3u);
+    if (base == NULL || s == NULL || p.rgb == NULL || !g3d_picture_can() || k->stop) {
+        goto out;
+    }
+    bmap_live_set(0xFFFFFFFFu, NULL, 0);
+    bmap_set_wfbc(NULL);
+    bmap_set_field_matrix(NULL);
+    bmap_set_rider(0.0f, 0.0f, 0.0f, 0);
+    bmap_set_weather(-1);
+    if (bmap_build(base, k->zone, k->px, k->pz, k->season, c.hour, 30) != 0) {
+        goto out;
+    }
+    if (bmap_tile_height(base, k->px, k->pz, &y)) {
+        bmap_set_ref(base, y);
+    }
+    if (!bmap_tile_height(base, k->other_x, k->other_z, &oy)) {
+        oy = y;
+    }
+    bmap_scene_mips(base);
+    round_picture(&under);
+    {
+        const float at[3] = { (k->px + k->other_x) / 2.0f, y + FIELD_LOOK, (k->pz + k->other_z) / 2.0f };
+        const float eye[3] = { at[0], y + FIELD_FAR * sinf(FIELD_DOWN), at[2] + FIELD_FAR * cosf(FIELD_DOWN) };
+
+        for (i = 0; i < WORLD_LOOKS && !k->stop; i++) {
+            q[i] = shot_new(eye, at, FIELD_TAN * k->tall, (float)k->w / (float)k->h);
+            if (q[i] == NULL) {
+                goto done;
+            }
+            shot_field(q[i], base);
+            person(q[i], &k->hero, k->px, y, k->pz, 1u, 0);
+            person(q[i], &k->other, k->other_x, oy, k->other_z, 2u, 0);
+            if (base->outdoors) {
+                G3dSun *l = &q[i]->snap.sun;
+
+                memcpy(l->eye, eye, sizeof l->eye);
+                memcpy(l->target, at, sizeof l->target);
+                shot_world(q[i], l->world);
+                stands(base, l);
+            }
+            if (i == 2) {
+                round_under(q[i], &under, k->px, y, k->pz);
+                round_under(q[i], &under, k->other_x, oy, k->other_z);
+            }
+        }
+    }
+    if (k->stop || light_step(k, &c, q, &p, 0) != 0) {
+        goto done;
+    }
+    rc = 0;
+    bmap_take(s, base);                 /* (the pictures of the field's shots are the map's: it stays to the end) */
+    c.sun = 16.5f;                      /* a battle's shadows lie beside the Pokemon then, not behind them */
+    battles_made(k, &c, s, &p);
+    if (k->lamp.rgba != NULL && eidos_shade_picture != NULL) {
+        glows_made(k, &c, &p);
+        p.w = k->w * FINE;
+        p.h = k->h * FINE;
+    } else {
+        bw_shared_lock();
+        k->glows = -1;
+        bw_shared_unlock();
+    }
+    for (step = light_wait(k, 0); !k->stop; step = light_wait(k, step)) {
+        if (light_step(k, &c, q, &p, step) != 0) {
+            break;
+        }
+    }
+done:
+    for (i = 0; i < WORLD_LOOKS; i++) {
+        shot_free(q[i]);
+    }
+    bmap_free(s);
+    bmap_free(base);
+out:
+    g3d_texture_free(&under);
+    free(p.rgb);
+    free(base);
+    free(s);
+    return rc;
+}
+
+void world_light_free(WorldLight *k)
+{
+    WorldCardFigure *const f[5] = { &k->hero, &k->other, &k->own, &k->foe, &k->lamp };
+    int i, j;
+
+    for (i = 0; i < 5; i++) {
+        free(f[i]->rgba);
+    }
+    for (i = 0; i < WORLD_LOOKS; i++) {
+        for (j = 0; j < WORLD_KEPT; j++) {
+            free(k->field[j][i]);
+        }
+        free(k->battle[i]);
+    }
+    free(k->glow[0]);
+    free(k->glow[1]);
 }

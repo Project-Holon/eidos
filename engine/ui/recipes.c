@@ -7,6 +7,7 @@
 
 #include "ui.h"
 #include "title/style_cards.h"
+#include "title/light_page.h"
 
 extern const EidosUiRecipe *const ui_recipes_settings[];
 extern const u32 ui_recipes_settings_count;
@@ -81,4 +82,11 @@ extern const UiStyleSample ui_style_sample;
 const UiStyleSample *eidos_ui_game_style_sample(void)
 {
     return &ui_style_sample;
+}
+
+extern const UiLightSample ui_light_sample;
+
+const UiLightSample *eidos_ui_game_light_sample(void)
+{
+    return &ui_light_sample;
 }

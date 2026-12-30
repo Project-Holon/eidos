@@ -96,6 +96,7 @@ set(EIDOS_TITLE_UI_SOURCES
     ${_ui}/title/saves.c
     ${_ui}/title/style.c
     ${_ui}/title/style_cards.c
+    ${_ui}/title/light_page.c
     ${_ui}/title/title.c
     ${_ui}/title/update.c
     ${_ui}/title/version.c)
