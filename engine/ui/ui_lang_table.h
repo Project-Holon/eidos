@@ -1541,6 +1541,7 @@ static const UiLangRow k_ui_lang[] = {
     { 0xFCBB60F3u, "Defense", { "D\303\251fense", "Verteidigung", "Difesa", "Defensa" } },
     { 0xFCCB837Cu, "FULL", { "PLEIN", "VOLL", "PIENO", "COMPLETO" } },
     { 0xFD01310Fu, "ONE", { "UN", "EINS", "UNO", "UNA" } },
+    { 0xFD0BD6EEu, "Left %u", { "Reste %u", "Frei: %u", "Restano %u", "Quedan %u" } },
     { 0xFD68DF04u, "something to look at", { "quelque chose \303\240 examiner", "etwas zum Ansehen", "qualcosa da esaminare", "algo que mirar" }, 1 },
     { 0xFD8FC87Au, "through", { "par", "durch", "attraverso", "por" }, 1 },
     { 0xFDBD0776u, "the news board of a gate", { "le panneau d'informations d'un poste", "die Anzeigetafel eines Durchgangs", "il tabellone di un varco", "el tablero de noticias de un control" }, 1 },

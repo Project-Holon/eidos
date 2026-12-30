@@ -529,6 +529,7 @@ With a screen reader: short tones =
 Up = 
 Down = 
 Left = 
+Left %u = 
 Right = 
 Window mode = 
 Pixel scale = 
