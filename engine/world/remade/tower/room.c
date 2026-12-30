@@ -130,12 +130,17 @@ static double draw_upright(const Ft *f, unsigned nf, const RmBatch *b)
 const Ft *tw_near_wall(const Ft *f, unsigned nf, const double mid[3], double ym)
 {
     const Ft *best = NULL;
+    const RmBatch *asked = NULL;        /* (the draw looked at last: its faces come one after another) */
     double bd = 1e30, most = 0.0;
     unsigned i;
-    int mixed;
+    int mixed, of_walls = 0;
 
     /* (the largest upright draw that is not a floor's: the room's walls) */
     for (i = 0; i < nf; i++) {
+        if (f[i].b == asked) {
+            continue;
+        }
+        asked = f[i].b;
         if (f[i].b->tex >= 0 && !tw_draw_is_floor(f, nf, f[i].b)) {
             const double u = draw_upright(f, nf, f[i].b);
 
@@ -144,6 +149,7 @@ const Ft *tw_near_wall(const Ft *f, unsigned nf, const double mid[3], double ym)
     }
     /* (first the walls of a wall draw; where none stands at that height, the walls of a draw that holds floors too:
      * a brick band drawn with the wall tops and a pool's bed) */
+    asked = NULL;
     for (mixed = 0; mixed < 2 && best == NULL; mixed++)
     for (i = 0; i < nf; i++) {
         const RmTri *t = f[i].t;
@@ -164,7 +170,11 @@ const Ft *tw_near_wall(const Ft *f, unsigned nf, const double mid[3], double ym)
 
             d += k == 1 ? 0.25 * m * m : m * m;    /* (height counts less: the wall's band over it) */
         }
-        if (d < bd && (mixed || (!tw_draw_is_floor(f, nf, f[i].b) && draw_upright(f, nf, f[i].b) >= 0.25 * most))) {
+        if (d < bd && !mixed && f[i].b != asked) {
+            asked = f[i].b;
+            of_walls = !tw_draw_is_floor(f, nf, asked) && draw_upright(f, nf, asked) >= 0.25 * most;
+        }
+        if (d < bd && (mixed || of_walls)) {
             bd = d;
             best = &f[i];
         }
