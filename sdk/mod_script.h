@@ -33,6 +33,9 @@ typedef BwScriptHandler BwModScriptHandler;
 /* The two VMs the port hooks, in the ABI's names. */
 #define BW_MOD_SCRIPT_FIELD  BW_SCRIPT_VM_FIELD
 #define BW_MOD_SCRIPT_BATTLE BW_SCRIPT_VM_BATTLE
+/* The port's own commands behind the game's in the battle effects' table
+ * (PORT_CMDS in stubs/ov/patch_ov094_btlv_effvm.c). */
+#define BW_MOD_SCRIPT_BATTLE_PORT 3u
 #define BW_MOD_SCRIPT_VM_COUNT 2
 
 /* What a handler answers, in the ABI's names. */
