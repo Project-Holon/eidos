@@ -261,10 +261,16 @@ static void add_hint(UiPageHints *h, const char *key, const char *what)
 
 static void read_hints(UiTitlePage *m, const TitleMenuNow *now)
 {
+    const int quit = now->still ? title_quit_on() : title_quit_keys(now->in, now->state);
     int i;
 
     m->hints.n = 0;
     m->hints.right = "";
+    if (quit && title_quit_asked()) {
+        add_hint(&m->hints, "A", ui_tr("Quit the game?"));
+        add_hint(&m->hints, "B", ui_tr("Cancel"));
+        return;
+    }
     add_hint(&m->hints, "A", ui_tr("Choose"));
     if (m->card.there && m->card.n_save > 1 && (!m->one_list || now->cursor == now->card)) {
         add_hint(&m->hints, m->one_list ? "Left Right" : "Up Down", ui_tr("Save"));
@@ -274,6 +280,9 @@ static void read_hints(UiTitlePage *m, const TitleMenuNow *now)
         if (m->chip[i].shown) {
             add_hint(&m->hints, m->chip[i].key, m->chip[i].label);
         }
+    }
+    if (quit) {
+        add_hint(&m->hints, "START", ui_tr("Quit"));
     }
 }
 

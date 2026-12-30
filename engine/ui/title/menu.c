@@ -938,19 +938,14 @@ int title_quit_on(void)
 #endif
 }
 
-/* `used`: how far the bar's other keys reach.  The button leaves its key out where it is short of room, and stays away
- * where there is none: START asks all the same. */
-static void menu_quit(MenuFrame *mf, int used)
+/* The question's clock: 1 while the menu has the button.  START is then its own, `*k`: the keys of this frame. */
+static int quit_there(const EidosUiFrame *in, int state, u32 *k)
 {
-    EidosUiCtx *c = mf->c;
-    const u32 now = mf->in->frame != 0u ? mf->in->frame : 1u;
-    int bh, top = ui_bottom_bar(c, mf->H - ui_bar_h(c), 17, &bh);
-    int tx = mf->W - 4 - c->safe_r, by = top + (bh - 17) / 2, yes, no = 0;
-    u32 k;
+    const u32 now = in->frame != 0u ? in->frame : 1u;
 
-    if (!title_quit_on() || mf->state != SM_STATE_SELECT || eidos_ui_try_state() != 0) {
+    if (!title_quit_on() || state != SM_STATE_SELECT || eidos_ui_try_state() != 0) {
         g_quit.asked = 0;
-        return;
+        return 0;
     }
     if (now - g_quit.last > 20u) {
         g_quit.asked = 0;               /* (the menu was away) */
@@ -959,32 +954,68 @@ static void menu_quit(MenuFrame *mf, int used)
     if (g_quit.asked != 0u && now - g_quit.asked >= 180u) {
         g_quit.asked = 0;
     }
-    k = eidos_ui_keys_pressed();
+    *k = eidos_ui_keys_pressed();
     eidos_ui_take_keys(BW_KEY_START);
-    if (g_quit.asked == 0u) {
-        const int w = ui_text_w(ui_tr("Quit"), UI_FONT_SMALL) + 12, key = ui_keycap_w("START") + 3;
+    return 1;
+}
 
-        yes = tx - w < used ? 0 : field_small_button(c, &tx, by, "Quit", 17, tx - w - key < used ? NULL : "START");
-        if ((yes & EIDOS_UI_CLICK) || (k & BW_KEY_START)) {
+/* What the keys and a click on the button, or on the question's two, do. */
+static void quit_answer(const EidosUiFrame *in, u32 k, int yes, int no)
+{
+    const u32 now = in->frame != 0u ? in->frame : 1u;
+
+    if (g_quit.asked == 0u) {
+        if (yes || (k & BW_KEY_START)) {
             g_quit.asked = now;
             eidos_ui_sound(0x54C);
         }
-    } else {
-        no = field_small_button(c, &tx, by, "Cancel", 17, "B");
-        yes = field_small_button(c, &tx, by, "Quit the game?", 17, "A");
-        if ((no & EIDOS_UI_CLICK) || (k & BW_KEY_B)) {
-            g_quit.asked = 0;
-            g_quit.quiet = now + 20u;
-            eidos_ui_sound(0x551);
-        } else if ((yes & EIDOS_UI_CLICK) || (k & BW_KEY_A)) {
-            g_quit.asked = 0;
-            g_quit.quiet = now + 60u;
-            eidos_platform_ask_quit();
-        }
+    } else if (no || (k & BW_KEY_B)) {
+        g_quit.asked = 0;
+        g_quit.quiet = now + 20u;
+        eidos_ui_sound(0x551);
+    } else if (yes || (k & BW_KEY_A)) {
+        g_quit.asked = 0;
+        g_quit.quiet = now + 60u;
+        eidos_platform_ask_quit();
     }
     if (g_quit.asked != 0u || (s32)(g_quit.quiet - now) > 0) {
         eidos_ui_take_keys(BW_KEY_A | BW_KEY_B);
     }
+}
+
+/* For the menu as a theme's page, whose hints press their keys: 1 while it has the button. */
+int title_quit_keys(const EidosUiFrame *in, int state)
+{
+    u32 k;
+
+    if (!quit_there(in, state, &k)) {
+        return 0;
+    }
+    quit_answer(in, k, 0, 0);
+    return 1;
+}
+
+/* `used`: how far the bar's other keys reach.  The button leaves its key out where it is short of room, and stays away
+ * where there is none: START asks all the same. */
+static void menu_quit(MenuFrame *mf, int used)
+{
+    EidosUiCtx *c = mf->c;
+    int bh, top = ui_bottom_bar(c, mf->H - ui_bar_h(c), 17, &bh);
+    int tx = mf->W - 4 - c->safe_r, by = top + (bh - 17) / 2, yes, no = 0;
+    u32 k;
+
+    if (!quit_there(mf->in, mf->state, &k)) {
+        return;
+    }
+    if (g_quit.asked == 0u) {
+        const int w = ui_text_w(ui_tr("Quit"), UI_FONT_SMALL) + 12, key = ui_keycap_w("START") + 3;
+
+        yes = tx - w < used ? 0 : field_small_button(c, &tx, by, "Quit", 17, tx - w - key < used ? NULL : "START");
+    } else {
+        no = field_small_button(c, &tx, by, "Cancel", 17, "B");
+        yes = field_small_button(c, &tx, by, "Quit the game?", 17, "A");
+    }
+    quit_answer(mf->in, k, (yes & EIDOS_UI_CLICK) != 0, (no & EIDOS_UI_CLICK) != 0);
 }
 
 static void menu_foot(MenuFrame *mf)
