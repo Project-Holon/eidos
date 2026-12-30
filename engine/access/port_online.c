@@ -400,7 +400,7 @@ static void poll(int entering)
     const int on = eidos_ui_mp_focus(&act, &arg, &pos, &count, &trainer);
     static int asked = -1;          /* the question's answer said last, -1 with none up */
     const char *q, *help, *answer[2];
-    const int ask = eidos_sui_question(&q, &help, answer);
+    const int ask = eidos_sui_lobby_question(&q, &help, answer);
 
     if (ask >= 0) {
         if (entering || ask != asked) {
@@ -468,7 +468,7 @@ static void lines(void)
 
     const char *q, *help, *answer[2];
 
-    if (eidos_sui_question(&q, &help, answer) >= 0) {
+    if (eidos_sui_lobby_question(&q, &help, answer) >= 0) {
         acc_lines_add("%s", q);
         acc_lines_text(help);
         return;

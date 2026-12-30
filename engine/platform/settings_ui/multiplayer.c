@@ -89,7 +89,7 @@ const char *eidos_sui_mp_mode_owner(void)
     return g_sui_mode_mod >= 0 ? bw_mod_menu_name_at((u32)g_sui_mode_mod) : "";
 }
 
-int eidos_sui_question(const char **ask, const char **help, const char *answer[2])
+int eidos_sui_lobby_question(const char **ask, const char **help, const char *answer[2])
 {
     const QuestionText *q = &k_sui_questions[g_sui_q.asking];
 
