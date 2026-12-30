@@ -19,9 +19,9 @@ engine/g3d/hw3d.c        asks for each 256 x 128 picture it decodes
 
 ## Making a sheet
 
-There is a recipe for 466 sheets: the Pokémon of Unova (494 and up) from the
-front and from behind, those that Black 2 has drawn in other colours or added, and
-the trainers of a/0/7/2 and a/0/7/3. A recipe is
+There is a recipe for 537 sheets: the Pokémon of Unova (494 and up) from the
+front and from behind, 80 of them once more for Black 2, those that Black 2 has
+added, and the trainers of a/0/7/2 and a/0/7/3. A recipe is
 text (`recipes.txt`, `people.txt`). A Pokémon's says which colours belong
 together as light and shade, and which places are kept as they are drawn. A
 trainer's says which parts the figure has and how they are rounded. Neither holds
@@ -94,7 +94,11 @@ The other forms of a Pokémon (block 650 of a/0/0/4 and up) have other numbers i
 Black 2 than in Black. There the sums alone say which recipe is theirs.
 
 A sprite can have a recipe for each game. The second one is a second line for the
-same number in `recipes.txt` and in `sums.txt`. A shiny one or a player in their
+same number in `recipes.txt` and in `sums.txt`. 80 sprites that Black 2 has drawn
+again have one: 71 with the places and notes of Black's line, because the drawing
+is nearly the same, the others with their own. Where the places held but the parts
+of the movement had other numbers (500 from behind, 502, 604, 606, 638), the line has
+no forms and no notes. A shiny one or a player in their
 own look changes none of the sums, their colours are put in later.
 
 ## When the sheets are made
