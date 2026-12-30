@@ -51,6 +51,10 @@ engine/ui/menus/ending.c	rdp(args, 0x04	=	HallOfFameArgs.myStatus
 engine/ui/menus/ending.c	rdp(args, 0x08	=	HallOfFameArgs.playTime
 engine/ui/menus/ending.c	rdp(w, 0x14	=	SaveScreenNoticeWork.bmpWin, SaveScreenWork.msgBank (ov295)
 engine/ui/menus/ending.c	rdp(w, 0x1C	=	SaveScreenWork.bmpWin (ov295)
+engine/ui/menus/egg.c	rdp(w, 0x58	=	EggDemoWork.window (ov307/egg_demo_types.h), the same struct
+engine/ui/menus/egg.c	rdp(w, 0x78	=	EggDemoWork.bmpMenu
+engine/ui/menus/egg.c	menu[0x2D]	menu[0x29]	BmpMenu.selected (arm9/bmp_menu_types.h: the header is 4 shorter)
+engine/ui/menus/egg.c	rd32(w, 0x20	=	EggDemoWork.dialogState
 engine/ui/menus/trade.c	rd32(ev, 4	=	GameEvent.func, the same struct
 engine/ui/menus/trade.c	rdp(ev, 0x0C	=	GameEvent.work
 engine/ui/menus/trade.c	rdp(ev, 0	=	GameEvent.parent

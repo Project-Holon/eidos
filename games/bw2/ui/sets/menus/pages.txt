@@ -14,5 +14,7 @@ engine/ui/menus/diploma.c
 engine/ui/menus/wireless.c
 # a trade with a person of the game (the scene is ov194's)
 engine/ui/menus/trade.c
+# an Egg hatching (ov307)
+engine/ui/menus/egg.c
 # the end of the story
 engine/ui/menus/ending.c
