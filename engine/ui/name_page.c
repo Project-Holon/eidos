@@ -43,8 +43,18 @@ static const NameCell g_cells[2][UI_NAME_BUTTONS] = {
 static UiNamePage g_m;
 static struct { int x, y; } g_tap[UI_NAME_KEYS];
 
-static const char *page_title(int kind)
+/* A question whose answer is no name but words for others (the questions' bank: 5 greeting, 6 thanks, 7 message;
+ * in Black 2 and White 2 also 10 a favorite phrase, 13 an exclamation, 14 and 15 messages). */
+static int is_message(int asked)
 {
+    return (asked >= 5 && asked <= 7) || asked == 10 || (asked >= 13 && asked <= 15);
+}
+
+static const char *page_title(int kind, int asked)
+{
+    if (kind == UI_NAME_WORDS && is_message(asked)) {
+        return ui_tr("MESSAGE");
+    }
     switch (kind) {
     case UI_NAME_PLAYER: return ui_tr("YOUR NAME");
     case UI_NAME_POKEMON: return ui_tr("NICKNAME");
@@ -251,7 +261,7 @@ void name_page(EidosUiCtx *c, const EidosUiFrame *in, const NameState *s)
     m->in.age = in->frame - opened;
     m->in.closing = UI_NEVER;
     m->kind = page_kind(s);
-    ui_page_top(&m->top, page_title(m->kind), "", clock, (int)sizeof clock);
+    ui_page_top(&m->top, page_title(m->kind, s->kind), "", clock, (int)sizeof clock);
     m->done = namein_done(s);
     namein_question(s, question, (int)sizeof question);
     if (question[0] == '\0') {
