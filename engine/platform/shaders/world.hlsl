@@ -123,7 +123,7 @@ float4 fs_main(VSOut i) : SV_Target0
             bool xflat = all(X == zero.Load(int3(eo, 0)).rgb) && all(X == zero.Load(int3(ec, 0)).rgb);
             if (any(T != X) && (max(X.r, max(X.g, X.b)) < 0.03 || xflat)) {
                 float w = clamp((T.g - X.g) / sent.g, 0.0, 1.0);
-                return float4(X + w * P, 1.0);
+                return float4(X + w * (m.x == 1 ? P - bfac * A : P), 1.0);
             }
         }
     }
@@ -160,6 +160,7 @@ float4 fs_main(VSOut i) : SV_Target0
         float3 X = zero.Load(int3(c, 0)).rgb;
         if (any(T != X)) {
             float w = clamp((T.g - X.g) / sent.g, 0.0, 1.0);
+            if (m.x == 1) d = max(d - bfac, 0.0);
             d = min(float3(1.0, 1.0, 1.0), sharp(zero, s3, duv, texsize, dstsize) + w * d);
         }
     }

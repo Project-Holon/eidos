@@ -159,6 +159,7 @@ static void sent_colour(GLfloat out[3], int bmode, float bfac)
  * and the difference over the sentinel colour `sent` (the 3D layer `tex`
  * was composed with) is how much of the 3D shows:
  *   result = zero + w * (the 3D as above),  w = (tex - zero) / sent
+ * where the 3D goes without the white of the brightness: `zero` has it.
  * A pixel the dilation adds, where the two agree, shows the 3D as before.
  */
 static const char *k_fs3 =
@@ -205,6 +206,7 @@ static const char *k_fs3 =
     "        vec3 X = texelFetch(zero, c, 0).rgb;\n"
     "        if (any(notEqual(T, X))) {\n"
     "            float w = clamp((T.g - X.g) / sent.g, 0.0, 1.0);\n"
+    "            if (bmode == 1) { d = max(d - vec3(bfac), vec3(0.0)); }\n"
     "            d = min(vec3(1.0), sharp(zero, uv, texsize, dstsize) + w * d);\n"
     "        }\n"
     "    }\n"
@@ -424,7 +426,7 @@ static const char *k_fsw =
     "            bool xflat = all(equal(X, texelFetch(zero, eo, 0).rgb)) && all(equal(X, texelFetch(zero, ec, 0).rgb));\n"
     "            if (any(notEqual(T, X)) && (max(X.r, max(X.g, X.b)) < 0.03 || xflat)) {\n"
     "                float w = clamp((T.g - X.g) / sent.g, 0.0, 1.0);\n"
-    "                res = vec4(X + w * P, 1.0);\n"
+    "                res = vec4(X + w * (bmode == 1 ? P - vec3(bfac * A) : P), 1.0);\n"
     "                done = true;\n"
     "            }\n"
     "        }\n"
@@ -466,6 +468,7 @@ static const char *k_fsw =
     "                    vec3 X = texelFetch(zero, c, 0).rgb;\n"
     "                    if (any(notEqual(T, X))) {\n"
     "                        float w = clamp((T.g - X.g) / sent.g, 0.0, 1.0);\n"
+    "                        if (bmode == 1) { d = max(d - vec3(bfac), vec3(0.0)); }\n"
     "                        d = min(vec3(1.0), sharp(zero, duv, texsize, dstsize) + w * d);\n"
     "                    }\n"
     "                }\n"
