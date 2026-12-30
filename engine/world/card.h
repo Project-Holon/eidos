@@ -25,8 +25,11 @@ typedef struct WorldCard {
     int w, h;                   /* a picture's size                            */
     int side;                   /* the field's goes on this far past both sides */
     WorldCardFigure hero, own, foe;     /* in the field; in the battle          */
+    int want_blurred;           /* `blurred` too                               */
     volatile int stop;          /* set: it ends as soon as it can              */
     unsigned char *field;       /* out: (w + 2 * side) x h, RGBA               */
+    unsigned char *blurred;     /* out: the field as it is behind a window that
+                                   covers it (EidosUiView.blur), its size      */
     unsigned char *battle;      /* out: w x h, RGBA                            */
 } WorldCard;
 

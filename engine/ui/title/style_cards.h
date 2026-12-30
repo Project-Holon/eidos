@@ -16,6 +16,9 @@
 #include "../kit.h"
 #include "../../world/card.h"
 
+/* The pages, in their order on the cards. */
+enum { STYLE_PAGE_TITLE, STYLE_PAGE_MENU, STYLE_PAGE_BATTLE, STYLE_PAGE_BAG, STYLE_PAGE_PARTY, STYLE_PAGES };
+
 typedef struct UiStyleSampleMon {
     u16 species;
     u8 level, gender;           /* gender 0 male, 1 female, 2 none             */
@@ -37,9 +40,20 @@ typedef struct UiStyleSample {
     int girl;
     float head_x, head_y;       /* what the title's scene is looked at for, 0 to 1 of the window while the chooser is open */
     int (*place)(WorldCard *k);  /* world_card_draw, named here so that the program holds it */
+    /* style_page_plain, named here for the same reason, or NULL: a style's page that its theme has no drawing of
+     * (ui_theme_pages) */
+    int (*page)(EidosUiCtx *c, int page, const struct UiStyleSample *s);
+    /* 1: that style (EIDOS_UI_STYLE_*) has its Bag or its Pokemon list over the blurred field, and leaves it clear.
+     * NULL: none has. */
+    int (*blurred)(int style, int page);
 } UiStyleSample;
 
 extern const UiStyleSample *eidos_ui_game_style_sample(void) __attribute__((weak));
+
+/* A game's own drawing of `page` (STYLE_PAGE_*) in the style in use, from the sample: 1 it is drawn, 0 not yet (it is
+ * asked again), -1 there is none.  It is called several times for one card: with the costly parts asked for ahead
+ * (fine.h, fx_part_begin), when nothing it draws is kept, and last for the picture. */
+int style_page_plain(EidosUiCtx *c, int page, const UiStyleSample *s);
 
 /* The title's scene behind the menu, in dots of a window 360 high to the right and down: where it stands now, and where
  * the page of the style in use has it (called right after that page was drawn). */

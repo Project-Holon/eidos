@@ -23,8 +23,9 @@
 #define OPENING 16              /* the frames of the change from the menu to the chooser */
 #define PATIENCE 120            /* frames a picture of the game may take to load */
 
-enum { SHOWN_TITLE, SHOWN_MENU, SHOWN_BATTLE, SHOWN_BAG, SHOWN_PARTY, SHOWN };
-
+/* backdrop.c: the moving floor behind the title menu, small, of a game that has no scene there */
+extern void title_backdrop_small(EidosUiCtx *c, int x, int y, int w, int h) TT_WEAK;
+extern void title_backdrop_small_drop(void) TT_WEAK;
 extern int bw_battle_beside(void (*fn)(void *arg), void *arg) TT_WEAK;
 extern const char *bt_prompt_for(const char *name, char *buf, int cap) TT_WEAK;
 extern void field_menu_label(int id, char *out, int cap) TT_WEAK;
@@ -51,7 +52,7 @@ typedef struct Face {
 static struct {
     int open, w, h;             /* a card's pixels                             */
     float k;                    /* a card's pixels to a dot of the page        */
-    Shown pic[SHOWN][STYLES];
+    Shown pic[STYLE_PAGES][STYLES];
     Face face[STYLES];
     float place[STYLES][2];     /* the title's scene behind each style's menu  */
     int at, next;               /* what the cards show; next -1: it stays      */
@@ -87,7 +88,7 @@ static void say(const char *what, int style, unsigned long long from)
         size_t held = 0;
         int i, j;
 
-        for (i = 0; i < SHOWN; i++) {
+        for (i = 0; i < STYLE_PAGES; i++) {
             for (j = 0; j < STYLES; j++) {
                 held += g.pic[i][j].px != NULL ? (size_t)g.w * (size_t)g.h * 4u : 0u;
             }
@@ -100,6 +101,7 @@ static void say(const char *what, int style, unsigned long long from)
         }
         if (g.ground_state == 2) {
             held += (size_t)(2 * g.w + 2 * g.ground->card.side) * (size_t)g.h * 4u;
+            held += g.ground->card.blurred != NULL ? (size_t)(g.w + 2 * g.ground->card.side) * (size_t)g.h * 4u : 0u;
         }
         fprintf(stderr, "eidos: style cards: %s%s%s: %.2f ms, %u KB held\n", what, style >= 0 ? ", " : "",
                 style >= 0 ? k_id[style] : "", (double)(bw_clock_ns() - from) / 1e6, (unsigned)(held / 1024u));
@@ -114,6 +116,7 @@ static void ground_free(Ground *q)
     free(q->card.own.rgba);
     free(q->card.foe.rgba);
     free(q->card.field);
+    free(q->card.blurred);
     free(q->card.battle);
     free(q);
 }
@@ -196,6 +199,7 @@ static void ground_ask(const UiStyleSample *s)
     q->card.w = g.w;
     q->card.h = g.h;
     q->card.side = g.w * 3 / 8;
+    q->card.want_blurred = s->blurred != NULL;
     q->card.hero = figure_of(hero_picture(s));
     q->card.own = figure_of(ui_mon_front_form_anim(s->party[0].species, 0, s->party[0].gender | UI_MON_BACK, 0, 0, &ox, &oy));
     q->card.foe = figure_of(ui_mon_front_form_anim(s->foe.species, 0, s->foe.gender, 0, 0, &ox, &oy));
@@ -217,7 +221,9 @@ static void ground_look(void)
     done = g.ground->done;
     bw_shared_unlock();
     if (done) {
-        g.ground_state = g.ground->card.field != NULL && g.ground->card.battle != NULL ? 2 : 3;
+        const WorldCard *k = &g.ground->card;
+
+        g.ground_state = k->field != NULL && k->battle != NULL && (!k->want_blurred || k->blurred != NULL) ? 2 : 3;
         say(g.ground_state == 2 ? "the place" : "the place could not be made", -1, g.from);
     }
 }
@@ -585,41 +591,57 @@ static int way_left(const EidosUiCtx *c)
            ? ui_world_left(g_ui_world_right, c->canvas->w, h, 0.0f, 96.0f, 1.0f) : 0;
 }
 
+/* The theme in use has a drawing of the page. */
+static int page_of_theme(const UiThemePages *t)
+{
+    if (t == NULL) {
+        return 0;
+    }
+    switch (g.shown) {
+    case STYLE_PAGE_TITLE:
+        return t->title_menu != NULL;
+    case STYLE_PAGE_MENU:
+        return t->field_menu != NULL;
+    case STYLE_PAGE_BATTLE:
+        return t->battle != NULL;
+    case STYLE_PAGE_BAG:
+        return t->bag != NULL;
+    default:
+        return t->party != NULL;
+    }
+}
+
 /* 1 done, 0 not yet, -1 there is none. */
 static int page_draw(EidosUiCtx *c)
 {
     const UiStyleSample *s = eidos_ui_game_style_sample();
-    const UiThemePages *t = ui_theme_pages();
 
-    if (g.shown == SHOWN_TITLE) {
-        return title_menu_card(c);
-    }
-    if (t == NULL || s == NULL) {
+    if (s == NULL) {
         return -1;
     }
+    if (!page_of_theme(ui_theme_pages())) {
+        return s->page != NULL ? s->page(c, g.shown, s) : -1;
+    }
+    if (g.shown == STYLE_PAGE_TITLE) {
+        return title_menu_card(c);
+    }
     switch (g.shown) {
-    case SHOWN_MENU:
-        if (t->field_menu == NULL || field_menu_label == NULL) {
+    case STYLE_PAGE_MENU:
+        if (field_menu_label == NULL) {
             return -1;
         }
         draw_menu(c, s);
         break;
-    case SHOWN_BATTLE:
-        if (t->battle == NULL || bt_prompt_for == NULL) {
+    case STYLE_PAGE_BATTLE:
+        if (bt_prompt_for == NULL) {
             return -1;
         }
         draw_battle(c, s);
         break;
-    case SHOWN_BAG:
-        if (t->bag == NULL) {
-            return -1;
-        }
+    case STYLE_PAGE_BAG:
         draw_bag(c, s);
         break;
     default:
-        if (t->party == NULL) {
-            return -1;
-        }
         draw_party(c, s);
         break;
     }
@@ -635,7 +657,7 @@ static int page_at_work(EidosUiCtx *c)
 {
     const int now = title_style_now(), fade = g_ui_fade_left, foot = g_ui_world_foot;
     const unsigned long long from = bw_clock_ns();
-    static const char *const name[SHOWN] = { "title menu", "X menu", "battle", "Bag", "Pokemon list" };
+    static const char *const name[STYLE_PAGES] = { "title menu", "X menu", "battle", "Bag", "Pokemon list" };
     int right[4], done, more = 0;
     EidosUiCtx own = *c;
     FxSpare spare;
@@ -660,13 +682,13 @@ static int page_at_work(EidosUiCtx *c)
     }
     fx_guest(0);
     ACC_HOOK(acc_drawn_quiet, 0);
-    if (g.shown == SHOWN_TITLE && done > 0) {
+    if (g.shown == STYLE_PAGE_TITLE && done > 0) {
         g.place[g.style][0] = g.place[g.style][1] = 0.0f;
         if (eidos_title_scene_menu != NULL) {
             eidos_title_scene_menu(&g.place[g.style][0], &g.place[g.style][1]);
         }
     }
-    g.left = g.shown == SHOWN_MENU ? way_left(&own) : 0;
+    g.left = g.shown == STYLE_PAGE_MENU ? way_left(&own) : 0;
     ui_theme_select(k_id[now]);
     if (ui_theme_active()->frame_begin != NULL) {
         ui_theme_active()->frame_begin();
@@ -678,14 +700,29 @@ static int page_at_work(EidosUiCtx *c)
     return done > 0 && more ? 2 : done;
 }
 
+/* The page stands over the blurred field in that style. */
+static int page_blurred(int page, int style)
+{
+    const UiStyleSample *s = eidos_ui_game_style_sample();
+
+    return (page == STYLE_PAGE_BAG || page == STYLE_PAGE_PARTY) && s->blurred != NULL && s->blurred(style, page);
+}
+
+/* It needs the place's pictures. */
+static int page_wants_place(int page, int style)
+{
+    return page == STYLE_PAGE_MENU || page == STYLE_PAGE_BATTLE || page_blurred(page, style);
+}
+
 /* The canvas brought down to the card, each pixel the mean of those it stands for, over the place's picture. */
 static int bring_down(Shown *to)
 {
     const int sw = g_canvas.w * g_canvas.sub, sh = g_canvas.h * g_canvas.sub, w = g.w, h = g.h;
-    const WorldCard *k = g.shown != SHOWN_TITLE && g.ground_state == 2 ? &g.ground->card : NULL;
-    const u8 *ground = k == NULL ? NULL : g.shown == SHOWN_BATTLE ? k->battle : k->field;
-    const int gw = k == NULL ? 0 : g.shown == SHOWN_BATTLE ? w : w + 2 * k->side;
-    const int gx = k == NULL || g.shown == SHOWN_BATTLE ? 0
+    const WorldCard *k = g.shown != STYLE_PAGE_TITLE && g.ground_state == 2 ? &g.ground->card : NULL;
+    const u8 *ground = k == NULL ? NULL : g.shown == STYLE_PAGE_BATTLE ? k->battle
+                       : page_blurred(g.shown, g.style) ? k->blurred : k->field;
+    const int gw = k == NULL ? 0 : g.shown == STYLE_PAGE_BATTLE ? w : w + 2 * k->side;
+    const int gx = k == NULL || g.shown == STYLE_PAGE_BATTLE ? 0
                    : ui_clamp(k->side + (int)((float)g.left * (float)w / (float)g_canvas.w + 0.5f), 0, 2 * k->side);
     u8 *px = (u8 *)malloc((size_t)w * (size_t)h * 4u), *out = px;
     int x, y, xx, yy;
@@ -711,7 +748,7 @@ static int bring_down(Shown *to)
                     a += sp[3];
                 }
             }
-            if (g.shown == SHOWN_TITLE) {
+            if (g.shown == STYLE_PAGE_TITLE) {
                 out[0] = (u8)(a > 0u ? r / a : 0u);
                 out[1] = (u8)(a > 0u ? gr / a : 0u);
                 out[2] = (u8)(a > 0u ? b / a : 0u);
@@ -739,7 +776,7 @@ static void pictures_forget(void)
 {
     int i, j;
 
-    for (i = 0; i < SHOWN; i++) {
+    for (i = 0; i < STYLE_PAGES; i++) {
         for (j = 0; j < STYLES; j++) {
             free(g.pic[i][j].px);
         }
@@ -752,6 +789,9 @@ static void pictures_forget(void)
     free(g_canvas.rgba);
     memset(&g_canvas, 0, sizeof g_canvas);
     fx_guest_forget();
+    if (title_backdrop_small_drop != NULL) {
+        title_backdrop_small_drop();
+    }
     g.pass = REST;
     g.in = 0;
     g.at = 0;
@@ -796,9 +836,9 @@ static int all_there(void)
 {
     int i;
 
-    for (i = 0; i < SHOWN && page_there(i) != 0; i++) {
+    for (i = 0; i < STYLE_PAGES && page_there(i) != 0; i++) {
     }
-    return i == SHOWN;
+    return i == STYLE_PAGES;
 }
 
 /* The next one that is there. */
@@ -806,9 +846,9 @@ static int page_after(int shown)
 {
     int i;
 
-    for (i = 1; i < SHOWN && page_there((shown + i) % SHOWN) <= 0; i++) {
+    for (i = 1; i < STYLE_PAGES && page_there((shown + i) % STYLE_PAGES) <= 0; i++) {
     }
-    return (shown + i) % SHOWN;
+    return (shown + i) % STYLE_PAGES;
 }
 
 /* The next page to draw into g.shown and g.style: 0, there is none now. */
@@ -817,8 +857,8 @@ static int page_pick(void)
     const UiStyleSample *s = eidos_ui_game_style_sample();
     int i, j;
 
-    for (i = 0; i < SHOWN; i++) {
-        if (i == SHOWN_MENU) {
+    for (i = 0; i < STYLE_PAGES; i++) {
+        if (i == STYLE_PAGE_MENU) {
             /* the title menus stand: what the others need, a frame each */
             if (!load_ahead(s)) {
                 return 0;
@@ -829,14 +869,14 @@ static int page_pick(void)
                 ground_look();
             }
         }
-        if ((i == SHOWN_MENU || i == SHOWN_BATTLE) && g.ground_state < 2) {
-            continue;                   /* (the place is not made yet: the pages that need none go first) */
-        }
         for (j = 0; j < STYLES && page_there(i) == 0; j++) {
             if (g.pic[i][j].px == NULL) {
+                if (page_wants_place(i, j) && g.ground_state < 2) {
+                    continue;           /* (it is not made yet: the pages that need none go first) */
+                }
                 g.shown = i;
                 g.style = j;
-                if ((i == SHOWN_MENU || i == SHOWN_BATTLE) && g.ground_state == 3) {
+                if (page_wants_place(i, j) && g.ground_state == 3) {
                     g.pic[i][j].none = 1;       /* (nothing to stand on) */
                     break;
                 }
@@ -879,7 +919,7 @@ void style_cards_step(EidosUiCtx *c, int w, int h)
         g.wait++;
         return;
     }
-    if (page_there(SHOWN_TITLE) > 0 && g.in < FADE) {
+    if (page_there(STYLE_PAGE_TITLE) > 0 && g.in < FADE) {
         g.in++;
     }
     go_on();
@@ -1026,6 +1066,9 @@ int style_cards_draw(EidosUiCtx *c, int style, int x, int y, int shade)
         }
         im.rgba = f->px != NULL ? (const u8 *)f->px : p;
     }
+    if ((g.at == STYLE_PAGE_TITLE || (g.next == STYLE_PAGE_TITLE && to != NULL)) && title_backdrop_small != NULL) {
+        title_backdrop_small(c, x, y, g.w, g.h);    /* (nothing where a scene stands behind the menu) */
+    }
     fx_image(c, (float)x, (float)y, &im, 1, 255, 0, 0);
     return 1;
 }
@@ -1035,7 +1078,7 @@ void style_cards_dots(EidosUiCtx *c, int x, int y, int w)
     const int now = g.next >= 0 && g.frames * 2 >= FADE ? g.next : g.at;
     int i, n = 0, at = 0;
 
-    for (i = 0; i < SHOWN; i++) {
+    for (i = 0; i < STYLE_PAGES; i++) {
         if (page_there(i) >= 0) {
             at = i == now ? n : at;
             n++;
@@ -1067,7 +1110,7 @@ void style_cards_scene(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
     const UiStyleSample *s = eidos_ui_game_style_sample();
     float nx = 0.0f, ny = 0.0f, dx, dy, part;
 
-    if (!g.open || (g.at != SHOWN_TITLE && g.next != SHOWN_TITLE) || g.pic[SHOWN_TITLE][style].px == NULL
+    if (!g.open || (g.at != STYLE_PAGE_TITLE && g.next != STYLE_PAGE_TITLE) || g.pic[STYLE_PAGE_TITLE][style].px == NULL
         || eidos_title_scene_now == NULL || !title_scene_behind() || i >= EIDOS_VIEW_INSETS) {
         return;
     }

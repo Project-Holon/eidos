@@ -177,6 +177,65 @@ static void field_picture(WorldCard *k, const BmapScene *s, const StillPic *p, f
     k->field = brought_down(p);
 }
 
+/* As the renderer has it behind a window (engine/platform/plat_gl.c, one_blur): thirteen dots a 180th of the picture's
+ * height apart, across and then down, and darker. */
+#define BLUR_TAPS 6
+#define BLUR_TINT 0.45f
+static unsigned char *blurred(const unsigned char *from, int w, int h)
+{
+    const float step = (float)h / 180.0f;
+    float weight[BLUR_TAPS + 1], all = 0.0f, part[2 * BLUR_TAPS + 1];
+    int at[2 * BLUR_TAPS + 1], pass, x, y, i, j;
+    unsigned char *half = (unsigned char *)malloc((size_t)w * (size_t)h * 4u);
+    unsigned char *out = (unsigned char *)malloc((size_t)w * (size_t)h * 4u);
+
+    if (half == NULL || out == NULL) {
+        free(half);
+        free(out);
+        return NULL;
+    }
+    for (i = 0; i <= BLUR_TAPS; i++) {
+        weight[i] = expf(-(float)(i * i) / 18.0f);
+        all += i == 0 ? weight[i] : 2.0f * weight[i];
+    }
+    for (i = 0; i <= 2 * BLUR_TAPS; i++) {
+        const float d = (float)(i - BLUR_TAPS) * step;
+
+        at[i] = (int)floorf(d);         /* between this dot and the next one */
+        part[i] = d - floorf(d);
+    }
+    for (pass = 0; pass < 2; pass++) {
+        const unsigned char *src = pass == 0 ? from : half;
+        unsigned char *dst = pass == 0 ? half : out;
+        const int n = pass == 0 ? w : h, stride = pass == 0 ? 4 : 4 * w;
+        const float scale = (pass == 0 ? 1.0f : BLUR_TINT) / all;
+
+        for (y = 0; y < h; y++) {
+            for (x = 0; x < w; x++) {
+                const int here = pass == 0 ? x : y;
+                const unsigned char *line = pass == 0 ? src + 4 * y * w : src + 4 * x;
+                float sum[3] = { 0.0f, 0.0f, 0.0f };
+
+                for (i = 0; i <= 2 * BLUR_TAPS; i++) {
+                    const int a = here + at[i] < 0 ? 0 : here + at[i] > n - 1 ? n - 1 : here + at[i];
+                    const int b = here + at[i] + 1 < 0 ? 0 : here + at[i] + 1 > n - 1 ? n - 1 : here + at[i] + 1;
+                    const float m = weight[i < BLUR_TAPS ? BLUR_TAPS - i : i - BLUR_TAPS];
+
+                    for (j = 0; j < 3; j++) {
+                        sum[j] += m * ((float)line[a * stride + j] * (1.0f - part[i]) + (float)line[b * stride + j] * part[i]);
+                    }
+                }
+                for (j = 0; j < 3; j++) {
+                    dst[4 * (y * w + x) + j] = (unsigned char)(sum[j] * scale + 0.5f);
+                }
+                dst[4 * (y * w + x) + 3] = 255;
+            }
+        }
+    }
+    free(half);
+    return out;
+}
+
 static void battle_picture(WorldCard *k, BmapScene *s, const StillPic *p)
 {
     const unsigned facing = (unsigned)(k->facing * 65536 / 360) & 0xFFFFu;
@@ -228,13 +287,16 @@ int world_card_draw(WorldCard *k)
             if (!k->stop) {
                 field_picture(k, base, &p, y);
             }
+            if (!k->stop && k->want_blurred && k->field != NULL) {
+                k->blurred = blurred(k->field, k->w + 2 * k->side, k->h);
+            }
             bmap_take(s, base);
             if (!k->stop) {
                 p.w = k->w * FINE;
                 battle_picture(k, s, &p);
             }
             bmap_free(s);
-            rc = k->field != NULL && k->battle != NULL ? 0 : -1;
+            rc = k->field != NULL && k->battle != NULL && (!k->want_blurred || k->blurred != NULL) ? 0 : -1;
         }
         bmap_free(base);
     }
