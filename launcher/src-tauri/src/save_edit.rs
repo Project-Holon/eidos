@@ -14,6 +14,9 @@
 //!                    the table
 //! ```
 //!
+//! Black 2 and White 2 have the same build with other blocks: where each
+//! game keeps what is edited is in save_layout.rs.
+//!
 //! Everything is edited in place on the file's own bytes, so what this file
 //! does not know stays as it is, and a save without a change is not written.
 //! A block that changed gets count + 1 and a new CRC, the save count goes up
@@ -33,33 +36,14 @@ use std::sync::Arc;
 use nds::save::{crc16_ccitt, IMAGE_SIZE};
 use serde::{Deserialize, Serialize};
 
+use crate::game::{Game, GAMES};
 use crate::gamedata::{GameData, Stats};
+use crate::save_layout::{Layout, BLACK, BLACK2};
+use crate::sequel;
 
 type R<T> = Result<T, String>;
 
-const COPY: usize = 0x24000;
-const TABLE: usize = 0x23F00;
-const TABLE_SIZE: usize = 0x8C;
-const FOOTER: usize = TABLE + TABLE_SIZE;
-const DATA_SIZE: usize = 0x23F9C;
 const MAGIC: u32 = 0x3105_3527;
-
-/// Offset and payload size of each block, in order.
-#[rustfmt::skip]
-const BLOCKS: [(usize, usize); 69] = [
-    (0x0, 0x3E0), (0x400, 0xFF0), (0x1400, 0xFF0), (0x2400, 0xFF0), (0x3400, 0xFF0), (0x4400, 0xFF0),
-    (0x5400, 0xFF0), (0x6400, 0xFF0), (0x7400, 0xFF0), (0x8400, 0xFF0), (0x9400, 0xFF0), (0xA400, 0xFF0),
-    (0xB400, 0xFF0), (0xC400, 0xFF0), (0xD400, 0xFF0), (0xE400, 0xFF0), (0xF400, 0xFF0), (0x10400, 0xFF0),
-    (0x11400, 0xFF0), (0x12400, 0xFF0), (0x13400, 0xFF0), (0x14400, 0xFF0), (0x15400, 0xFF0), (0x16400, 0xFF0),
-    (0x17400, 0xFF0), (0x18400, 0x9C0), (0x18E00, 0x534), (0x19400, 0x68), (0x19500, 0x9C), (0x19600, 0x1338),
-    (0x1AA00, 0x7C4), (0x1B200, 0xD54), (0x1C000, 0x2C), (0x1C100, 0x658), (0x1C800, 0xA94), (0x1D300, 0x1AC),
-    (0x1D500, 0x3EC), (0x1D900, 0x5C), (0x1DA00, 0x1E0), (0x1DC00, 0xA8), (0x1DD00, 0x460), (0x1E200, 0x1400),
-    (0x1F700, 0x2A4), (0x1FA00, 0x2DC), (0x1FD00, 0x34C), (0x20100, 0x3EC), (0x20500, 0xF8), (0x20600, 0x2FC),
-    (0x20900, 0x94), (0x20A00, 0x35C), (0x20E00, 0x1CC), (0x21000, 0x168), (0x21200, 0xEC), (0x21300, 0x1B0),
-    (0x21500, 0x1C), (0x21600, 0x4D4), (0x21B00, 0x34), (0x21C00, 0x3C), (0x21D00, 0x1AC), (0x21F00, 0xB90),
-    (0x22B00, 0x9C), (0x22C00, 0x850), (0x23500, 0x28), (0x23600, 0x284), (0x23900, 0x10), (0x23A00, 0x5C),
-    (0x23B00, 0x16C), (0x23D00, 0x40), (0x23E00, 0xFC),
-];
 
 const BOX_HEADER: usize = 0;
 const BOXES: usize = 0x400;
@@ -76,14 +60,7 @@ const PLAY_TIME: usize = SYSTEM + 0x24;
 /// Set in a new game that was never saved.
 const NEVER_SAVED: usize = SYSTEM + 0x2C;
 const ZONE: usize = 0x19500 + 0x80;
-const BATTLE_BOX: usize = 0x20A00;
-const BATTLE_LOCK: usize = BATTLE_BOX + 0x358;
-const DAYCARE: usize = 0x20E00;
 const DAYCARE_STEP: usize = 0xE4;
-const EGG_READY: usize = DAYCARE + 0x1C8;
-const MONEY: usize = 0x21200;
-const BADGES: usize = MONEY + 4;
-const DEX: usize = 0x21600;
 
 pub const MONEY_MAX: u32 = 9_999_999;
 pub const HOURS_MAX: u16 = 999;
@@ -128,6 +105,7 @@ fn crc32(data: &[u8]) -> u32 {
 
 /// A save file: its bytes, and the copy of the main save the game would use.
 pub struct Image {
+    pub lay: &'static Layout,
     raw: Vec<u8>,
     /// The copy's blocks before any edit, and as edited.
     before: Vec<u8>,
@@ -138,46 +116,53 @@ pub struct Image {
 impl Image {
     pub fn open(raw: Vec<u8>) -> R<Image> {
         if raw.len() != IMAGE_SIZE {
-            return Err("This file is not a Pokémon Black or White save.".into());
+            return Err("This file is not a save of a game eidos plays.".into());
         }
-        let footer_ok = |c: &[u8]| {
-            get32(c, FOOTER + 4) as usize == DATA_SIZE
-                && get32(c, FOOTER + 8) == MAGIC
-                && get16(c, FOOTER + 14) == crc16_ccitt(&c[TABLE..FOOTER])
+        let footer_ok = |l: &Layout, c: &[u8]| {
+            get32(c, l.footer() + 4) as usize == l.size
+                && get32(c, l.footer() + 8) == MAGIC
+                && get16(c, l.footer() + 14) == crc16_ccitt(&c[l.table..l.footer()])
         };
-        let blocks_ok = |c: &[u8]| {
-            BLOCKS.iter().enumerate().all(|(i, &(o, n))| {
+        let blocks_ok = |l: &Layout, c: &[u8]| {
+            l.blocks.iter().enumerate().all(|(i, &(o, n))| {
                 let crc = get16(c, o + n + 2);
-                crc == get16(c, TABLE + i * 2) && crc == crc16_ccitt(&c[o..o + n])
+                crc == get16(c, l.table + i * 2) && crc == crc16_ccitt(&c[o..o + n])
             })
         };
-        let ok = [0, COPY].map(|at| {
-            let c = &raw[at..at + DATA_SIZE];
-            footer_ok(c) && blocks_ok(c)
-        });
-        match ok {
+        // the layout with a footer that holds says which game's save it is
+        let copies = |l: &'static Layout| [0, l.copy].map(|at| &raw[at..at + l.size]);
+        let lay = [&BLACK, &BLACK2].into_iter().find(|l| copies(l).iter().any(|c| footer_ok(l, c)));
+        let lay = lay.ok_or(DAMAGED)?;
+        match copies(lay).map(|c| footer_ok(lay, c) && blocks_ok(lay, c)) {
             [false, false] => return Err(DAMAGED.into()),
             [true, true] => {}
             _ => return Err(HALF_DAMAGED.into()),
         }
         // the higher save count, the first when equal; the count goes from
         // 0xFFFFFFFF to 0
-        let counts = [get32(&raw, FOOTER), get32(&raw, COPY + FOOTER)];
+        let counts = copies(lay).map(|c| get32(c, lay.footer()));
         let second = match counts {
             [u32::MAX, 0] => true,
             [0, u32::MAX] => false,
             [a, b] => b > a,
         };
-        let at = if second { COPY } else { 0 };
-        let main = raw[at..at + DATA_SIZE].to_vec();
+        let main = copies(lay)[usize::from(second)].to_vec();
         if main[NEVER_SAVED] != 0 {
             return Err("This game has not been saved yet. Save in-game first.".into());
         }
-        Ok(Image { before: main.clone(), count: counts[usize::from(second)], raw, main })
+        Ok(Image { lay, before: main.clone(), count: counts[usize::from(second)], raw, main })
+    }
+
+    /// The game that made it (MyStatus's version).
+    pub fn game(&self) -> Game {
+        let version = self.main[TRAINER + 0x1B];
+        let own = |g: &Game| g.sequel() == self.lay.sequel.is_some();
+        let made = GAMES.into_iter().filter(own).find(|g| g.version() == version);
+        made.unwrap_or(if self.lay.sequel.is_some() { Game::Black2 } else { Game::Black })
     }
 
     pub fn changed(&self) -> bool {
-        BLOCKS.iter().any(|&(o, n)| self.main[o..o + n] != self.before[o..o + n])
+        self.lay.blocks.iter().any(|&(o, n)| self.main[o..o + n] != self.before[o..o + n])
     }
 
     /// The file with the edits, both copies written as the game does. The
@@ -187,25 +172,26 @@ impl Image {
         if !self.changed() {
             return out;
         }
+        let l = self.lay;
         let mut c = self.main.clone();
-        for (i, &(o, n)) in BLOCKS.iter().enumerate() {
+        for (i, &(o, n)) in l.blocks.iter().enumerate() {
             if c[o..o + n] != self.before[o..o + n] {
                 let count = get16(&c, o + n).wrapping_add(1);
                 let crc = crc16_ccitt(&c[o..o + n]);
                 put16(&mut c, o + n, count);
                 put16(&mut c, o + n + 2, crc);
-                put16(&mut c, TABLE + i * 2, crc);
+                put16(&mut c, l.table + i * 2, crc);
             }
         }
-        put32(&mut c, FOOTER, self.count.wrapping_add(1));
-        let crc = crc16_ccitt(&c[TABLE..FOOTER]);
-        put16(&mut c, FOOTER + 14, crc);
+        put32(&mut c, l.footer(), self.count.wrapping_add(1));
+        let crc = crc16_ccitt(&c[l.table..l.footer()]);
+        put16(&mut c, l.footer() + 14, crc);
         // the bytes between the blocks stay each copy's own
-        for at in [0, COPY] {
-            for &(o, n) in &BLOCKS {
+        for at in [0, l.copy] {
+            for &(o, n) in l.blocks {
                 out[at + o..at + o + n + 4].copy_from_slice(&c[o..o + n + 4]);
             }
-            out[at + TABLE..at + DATA_SIZE].copy_from_slice(&c[TABLE..DATA_SIZE]);
+            out[at + l.table..at + l.size].copy_from_slice(&c[l.table..l.size]);
         }
         out
     }
@@ -899,6 +885,14 @@ impl Session {
     pub fn open(saves: &Path, path: &Path, data: Arc<GameData>) -> R<Session> {
         let raw = fs::read(path).map_err(|e| format!("Could not read the save: {e}"))?;
         let image = Image::open(raw)?;
+        let (made, game) = (image.game(), data.game);
+        if made.sequel() != game.sequel() || (game.sequel() && made != game) {
+            return Err(format!(
+                "That is a save of Pokémon {}. This profile plays Pokémon {}.",
+                made.name(),
+                game.name()
+            ));
+        }
         let rel = path.strip_prefix(saves).unwrap_or(path).with_extension("");
         let stem = rel.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>().join("-");
         let secs = now();
@@ -968,6 +962,14 @@ impl Session {
         &self.image.main
     }
 
+    fn lay(&self) -> &'static Layout {
+        self.image.lay
+    }
+
+    fn daycare(&self, index: usize) -> usize {
+        self.lay().daycare + index * DAYCARE_STEP
+    }
+
     fn rand(&mut self) -> u32 {
         // xorshift64
         let mut x = self.random.max(1);
@@ -996,8 +998,8 @@ impl Session {
             Place::Box { number, index } if number < self.boxes() && index < BOX_ROOM => {
                 (BOXES + number * BOX_STEP + index * BOX_MON, BOX_MON)
             }
-            Place::Battle { index } if index < PARTY_ROOM => (BATTLE_BOX + index * BOX_MON, BOX_MON),
-            Place::Daycare { index } if index < 2 => (DAYCARE + index * DAYCARE_STEP + 4, PARTY_MON),
+            Place::Battle { index } if index < PARTY_ROOM => (self.lay().battle_box + index * BOX_MON, BOX_MON),
+            Place::Daycare { index } if index < 2 => (self.daycare(index) + 4, PARTY_MON),
             _ => return Err(none()),
         };
         Ok(o..o + n)
@@ -1007,7 +1009,7 @@ impl Session {
     fn mon(&self, p: Place) -> R<Option<Mon>> {
         let used = match p {
             Place::Party { index } => index < self.party_count(),
-            Place::Daycare { index } if index < 2 => get32(self.m(), DAYCARE + index * DAYCARE_STEP) == 1,
+            Place::Daycare { index } if index < 2 => get32(self.m(), self.daycare(index)) == 1,
             _ => true,
         };
         let r = self.at(p)?;
@@ -1178,17 +1180,17 @@ impl Session {
         let own = Self::places().filter_map(|p| self.mon(p).ok()?).filter(|x| self.is_own(x)).count();
         View {
             dirty: self.dirty(),
-            game: if t[0x1B] == 20 { "white" } else { "black" },
+            game: self.image.game().id(),
             trainer: TrainerView {
                 name: text(&read_name(&t[..16])),
                 female: t[0x1D] == 1,
                 id: get16(t, 0x10),
                 secret: get16(t, 0x12),
-                money: get32(m, MONEY),
+                money: get32(m, self.lay().money),
                 hours: get16(m, PLAY_TIME),
                 minutes: m[PLAY_TIME + 2],
                 seconds: m[PLAY_TIME + 3],
-                badges: m[BADGES],
+                badges: m[self.lay().badges()],
                 own,
             },
             party: slots(PARTY_ROOM, &|index| Place::Party { index }),
@@ -1199,7 +1201,7 @@ impl Session {
                 })
                 .collect(),
             battle: slots(PARTY_ROOM, &|index| Place::Battle { index }),
-            battle_locked: get32(m, BATTLE_LOCK) != 0,
+            battle_locked: get32(m, self.lay().battle_lock()) != 0,
             daycare: slots(2, &|index| Place::Daycare { index }),
             bag: (0..POCKETS.len())
                 .map(|p| PocketView {
@@ -1722,7 +1724,7 @@ impl Session {
             Place::Daycare { index } => {
                 self.give_tail(&mut m);
                 self.put(at, &m)?;
-                let o = DAYCARE + index * DAYCARE_STEP;
+                let o = self.daycare(index);
                 put32(&mut self.image.main, o, 1);
                 put32(&mut self.image.main, o + 0xE0, 0);
             }
@@ -1760,7 +1762,7 @@ impl Session {
     }
 
     fn check_battle(&self, at: Place) -> R<()> {
-        if matches!(at, Place::Battle { .. }) && get32(self.m(), BATTLE_LOCK) != 0 {
+        if matches!(at, Place::Battle { .. }) && get32(self.m(), self.lay().battle_lock()) != 0 {
             return Err("The Battle Box is locked for a competition.".into());
         }
         Ok(())
@@ -1777,7 +1779,7 @@ impl Session {
                     .any(|m| !m.bad && !m.egg());
                 left.then_some(()).ok_or("The party needs at least one non-Egg Pokémon.".into())
             }
-            Place::Daycare { .. } if get32(self.m(), EGG_READY) != 0 => {
+            Place::Daycare { .. } if get32(self.m(), self.lay().egg_ready()) != 0 => {
                 Err("An Egg is waiting at the Day Care. Pick it up in-game first.".into())
             }
             _ => Ok(()),
@@ -1795,7 +1797,10 @@ impl Session {
                 Mon::clear(&mut self.image.main[last]);
                 put32(&mut self.image.main, PARTY + 4, n as u32 - 1);
             }
-            Place::Daycare { index } => put32(&mut self.image.main, DAYCARE + index * DAYCARE_STEP, 0),
+            Place::Daycare { index } => {
+                let o = self.daycare(index);
+                put32(&mut self.image.main, o, 0);
+            }
             _ => {
                 let r = self.at(at)?;
                 Mon::clear(&mut self.image.main[r]);
@@ -1880,6 +1885,7 @@ impl Session {
         } else {
             Vec::new()
         };
+        let lay = self.lay();
         let m = &mut self.image.main;
         if let Some(units) = name {
             // the characters after the end stay as they were
@@ -1898,7 +1904,7 @@ impl Session {
             m[TRAINER + 0x1D] = u8::from(v);
         }
         if let Some(v) = set.money {
-            put32(m, MONEY, v);
+            put32(m, lay.money, v);
         }
         if let Some(v) = set.hours {
             put16(m, PLAY_TIME, v);
@@ -1910,7 +1916,7 @@ impl Session {
             m[PLAY_TIME + 3] = v;
         }
         if let Some(v) = set.badges {
-            m[BADGES] = v;
+            m[lay.badges()] = v;
         }
         let v = self.view_trainer();
         for p in own {
@@ -2020,7 +2026,7 @@ impl Session {
     fn dex_bit(&self, row: usize, species: u16) -> bool {
         let bit = species as usize - 1;
         let byte = if bit >> 3 < 0x54 {
-            self.m()[DEX + 8 + row * 0x54 + (bit >> 3)]
+            self.m()[self.lay().dex + 8 + row * 0x54 + (bit >> 3)]
         } else {
             self.dex_files.get(&self.owner_file(species)).map_or(0, |f| f.head[8 + row * DEX_ROW + (bit >> 3)])
         };
@@ -2032,8 +2038,9 @@ impl Session {
             return;
         }
         let bit = species as usize - 1;
+        let dex = self.lay().dex;
         let byte = if bit >> 3 < 0x54 {
-            &mut self.image.main[DEX + 8 + row * 0x54 + (bit >> 3)]
+            &mut self.image.main[dex + 8 + row * 0x54 + (bit >> 3)]
         } else {
             let name = self.owner_file(species);
             &mut self.dex_file(&name).head[8 + row * DEX_ROW + (bit >> 3)]
@@ -2053,11 +2060,15 @@ impl Session {
         None
     }
 
+    fn form_byte(&self, row: usize, bit: usize) -> usize {
+        self.lay().dex_forms() + row * self.lay().dex_form_row + (bit >> 3)
+    }
+
     /// A form seen (`shown` false) or the one shown, normal or shiny.
     fn dex_form(&self, shown: bool, shiny: bool, species: u16, form: u16) -> bool {
         let row = usize::from(shown) * 2 + usize::from(shiny);
         match self.form_bit(species, form) {
-            Some(b) => self.m()[DEX + 0x2FC + row * 9 + (b >> 3)] >> (b & 7) & 1 != 0,
+            Some(b) => self.m()[self.form_byte(row, b)] >> (b & 7) & 1 != 0,
             None => self
                 .dex_files
                 .get(&self.owner_file(species))
@@ -2080,7 +2091,8 @@ impl Session {
         }
         let row = usize::from(shown) * 2 + usize::from(shiny);
         if let Some(b) = self.form_bit(species, form) {
-            self.image.main[DEX + 0x2FC + row * 9 + (b >> 3)] ^= 1 << (b & 7);
+            let o = self.form_byte(row, b);
+            self.image.main[o] ^= 1 << (b & 7);
             return;
         }
         // a new record starts with what the species' rows say
@@ -2153,20 +2165,23 @@ impl Session {
 
     fn set_language(&mut self, species: u16, language: u8, on: bool) {
         if let Some(b) = Self::language_bit(species, language) {
-            let byte = &mut self.image.main[DEX + 0x320 + (b >> 3)];
+            let o = self.lay().dex_languages() + (b >> 3);
+            let byte = &mut self.image.main[o];
             *byte = *byte & !(1 << (b & 7)) | u8::from(on) << (b & 7);
         }
     }
 
     fn has_language(&self, species: u16, language: u8) -> bool {
-        Self::language_bit(species, language).is_some_and(|b| self.m()[DEX + 0x320 + (b >> 3)] >> (b & 7) & 1 != 0)
+        let row = &self.m()[self.lay().dex_languages()..];
+        Self::language_bit(species, language).is_some_and(|b| row[b >> 3] >> (b & 7) & 1 != 0)
     }
 
     /// A Pokemon caught (ZUKAN_SAVE_RegisterCaught).
     fn dex_catch(&mut self, m: &Mon) {
         let s = m.species();
-        if s == SPINDA && get32(self.m(), DEX + 0x4D0) == 0 {
-            put32(&mut self.image.main, DEX + 0x4D0, m.pv);
+        let spinda = self.lay().dex_spinda();
+        if s == SPINDA && get32(self.m(), spinda) == 0 {
+            put32(&mut self.image.main, spinda, m.pv);
         }
         self.dex_see(s, m.gender() == 1, m.shiny(), m.form() as u16);
         self.set_language(s, m.data[A + 0xF], true);
@@ -2195,7 +2210,7 @@ impl Session {
     pub fn dex(&self) -> DexView {
         let list = self.data.lists();
         DexView {
-            national: get32(self.m(), DEX + 4) & 1 != 0,
+            national: get32(self.m(), self.lay().dex + 4) & 1 != 0,
             species: list
                 .species
                 .into_iter()
@@ -2397,8 +2412,9 @@ impl Session {
                 Ok(())
             }
             Change::National { on } => {
-                let v = get32(self.m(), DEX + 4) & !1 | u32::from(*on);
-                put32(&mut self.image.main, DEX + 4, v);
+                let o = self.lay().dex + 4;
+                let v = get32(self.m(), o) & !1 | u32::from(*on);
+                put32(&mut self.image.main, o, v);
                 Ok(())
             }
         }
@@ -2415,7 +2431,7 @@ impl Session {
             path: PathBuf::new(),
             stem: String::new(),
             data: self.data.clone(),
-            image: Image { raw: Vec::new(), before: Vec::new(), main: self.image.before.clone(), count: 0 },
+            image: Image { lay: self.image.lay, raw: Vec::new(), before: Vec::new(), main: self.image.before.clone(), count: 0 },
             ext: Vec::new(),
             dex_files: self.dex_before.clone(),
             bag_files: BTreeMap::new(),
@@ -2535,10 +2551,13 @@ impl Session {
         // what will be written must read back as this save, here and by the
         // reader the Home page uses
         let check = Image::open(new.to_vec())?;
-        if BLOCKS.iter().any(|&(o, n)| check.main[o..o + n] != self.image.main[o..o + n]) {
+        if self.lay().blocks.iter().any(|&(o, n)| check.main[o..o + n] != self.image.main[o..o + n]) {
             return Err("Save verification failed. Nothing was written.".into());
         }
-        let read = nds::save::read(new).ok().flatten();
+        let read = match self.lay().sequel {
+            None => nds::save::read(new).ok().flatten(),
+            Some(_) => sequel::read(new).filter(|r| r.1 == self.image.game()).map(|r| r.0),
+        };
         // that reader leaves out a Bad Egg whose data is broken
         let sure = (0..self.party_count())
             .filter(|&index| self.mon(Place::Party { index }).is_ok_and(|m| m.is_some_and(|m| !m.bad)))

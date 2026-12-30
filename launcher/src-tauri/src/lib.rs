@@ -22,6 +22,7 @@ mod profile;
 mod remote;
 mod rom;
 mod save_edit;
+mod save_layout;
 mod saves;
 mod sequel;
 mod settings;

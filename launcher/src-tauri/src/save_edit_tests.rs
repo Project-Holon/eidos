@@ -6,6 +6,16 @@
 
 use super::*;
 
+// Black's layout, by the names the tests use
+const COPY: usize = 0x24000;
+const TABLE: usize = 0x23F00;
+const FOOTER: usize = 0x23F8C;
+const DATA_SIZE: usize = 0x23F9C;
+const BATTLE_BOX: usize = 0x20A00;
+const MONEY: usize = 0x21200;
+const DEX: usize = 0x21600;
+const BLOCKS: &[(usize, usize)] = BLACK.blocks;
+
 const SMALL: u16 = 1; // growth 0, half female, two Abilities
 const SLOW: u16 = 2; // growth 1, always male, forms at 715
 const FORM_SLOT: u16 = 715;
@@ -269,7 +279,7 @@ fn an_edit_is_written_as_the_game_writes_a_save() {
     // both copies the same, the money block written once more, the rest not
     assert_eq!(new[..DATA_SIZE], new[COPY..COPY + DATA_SIZE]);
     assert_eq!(get32(&new, FOOTER), 8);
-    for &(o, n) in &BLOCKS {
+    for &(o, n) in BLOCKS {
         let count = u16::from(o == MONEY);
         assert_eq!(get16(&new, o + n), get16(&old, o + n) + count);
         assert_eq!(new[o..o + n] == old[o..o + n], count == 0);
