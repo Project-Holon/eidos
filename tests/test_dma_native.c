@@ -29,6 +29,17 @@ int main(void)
     memcpy(bw_ds_ptr(0x02010000u), source, 64);
     MIi_DmaSetParameters(1, 0x02010000u, 0x02020000u, 0x84000010u, 2);
     BW_CHECK_EQ("raw DS addresses", memcmp(source, bw_ds_ptr(0x02020000u), 64), 0);
+    /* what no DMA reaches: a copy from there reads zeros, a copy or a fill to there writes nothing */
+    memset(dest, 0xFF, 64);
+    MIi_DmaCopy32(1, NULL, dest, 32, 1);
+    BW_CHECK_EQ("from address 0", dest[7], 0u);
+    BW_CHECK_EQ("from address 0, bounds", dest[8], 0xFFFFFFFFu);
+    MIi_DmaCopy32(1, source, (void *)(uintptr_t)0x1C0, 0x20, 1);
+    MIi_DmaCopy32(1, source, NULL, 64, 1);
+    MIi_DmaCopy16(1, source, (void *)(uintptr_t)0x8000, 62, 1);
+    MIi_DmaFill32(1, (void *)(uintptr_t)0x1C0, 1u, 64, 1);
+    MIi_DmaCopy32(1, NULL, NULL, 64, 1);
+    BW_CHECK_EQ("the source after copies to nowhere", source[15], 0x1234000Fu);
     free(source);
     free(dest);
     BW_REPORT("test_dma_native");
