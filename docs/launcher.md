@@ -68,11 +68,11 @@ English only, and have no invite links or mods list yet.
 ## Save editor
 
 `src-tauri/src/save_edit.rs` reads and writes the save (`save_layout.rs` says
-where each game keeps what), `gamedata.rs` reads
-the names, pictures and limits from the profile's ROM and enabled mods, and
-`src/pages/Editor.svelte` shows them: Trainer, Pokémon (party and Boxes), Bag
-and Pokédex. Data the save cannot hold (added species, added TMs) is in the
-mods' own files beside it, and those are edited too.
+where each game keeps what), `gamedata.rs` reads the names, pictures and
+limits from the profile's ROM and enabled mods, and `src/pages/Editor.svelte`
+shows them: Trainer, Pokémon (party and Boxes), Bag and Pokédex. Data the save
+cannot hold (added species, added TMs) is in the mods' own files beside it,
+and those are edited too.
 
 A profile's editor opens the saves its game loads: Black's and White's in both
 of those, Black 2's in Black 2 and White 2's in White 2. In those two:
@@ -82,8 +82,12 @@ of those, Black 2's in Black 2 and White 2's in White 2. In those two:
   back into one when Kyurem changes back. Kyurem's own moves and the DNA
   Splicers in the Bag change with it. One Kyurem can be fused, and a fused one
   cannot be removed.
+- Keldeo's Resolute Form needs the move Secret Sword: without it the game
+  takes the form away.
 - An item kept in the Free Space is listed in its own pocket and stays in the
   Free Space.
+
+For every game:
 
 - Edits stay in memory until Save. The launcher refuses to open or write a
   save while a game it started runs with that profile. It does not know of a

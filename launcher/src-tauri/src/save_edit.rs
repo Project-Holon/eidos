@@ -72,6 +72,8 @@ const SPINDA: u16 = 327;
 const RESHIRAM: u16 = 643;
 const ZEKROM: u16 = 644;
 const KYUREM: u16 = 646;
+const KELDEO: u16 = 647;
+const SECRET_SWORD: u16 = 548;
 /// Kyurem's own moves: as itself, White and Black (plist_demo.c).
 const KYUREM_MOVES: [[u16; 3]; 2] = [[184, 558, 559], [549, 554, 553]];
 /// The DNA Splicers among the Y Button's shortcuts, in the order of
@@ -1466,8 +1468,15 @@ impl Session {
             if form >= g.form_count(m.species()) {
                 return Err("This Pokémon does not have that form.".into());
             }
-            if m.species() == KYUREM && self.lay().sequel.is_some() {
-                self.fuse(at, &mut m, form)?;
+            if self.lay().sequel.is_some() {
+                // without the move the game takes the form away as soon as
+                // the player is on the map (EVENT_KELDEO_ResetForm)
+                if m.species() == KELDEO && form == 1 && !(0..4).any(|i| m.mv(i).0 == SECRET_SWORD) {
+                    return Err(format!("This form needs the move {}.", g.move_name(SECRET_SWORD)));
+                }
+                if m.species() == KYUREM {
+                    self.fuse(at, &mut m, form)?;
+                }
             }
             self.set_form(&mut m, form);
             self.update_ability(&mut m);

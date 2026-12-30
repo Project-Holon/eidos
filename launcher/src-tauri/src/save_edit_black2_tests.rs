@@ -20,11 +20,12 @@ fn game(dir: &Path, code: &[u8; 4]) -> Arc<GameData> {
         put(&format!("a/0/1/6/{id}.bin"), &stats(base, 0xFF, 0, [4, 0, 0], (0, 1)));
     }
     put("a/0/1/6/646.bin", &stats(90, 0xFF, 0, [1, 0, 0], (700, 3)));
+    put("a/0/1/6/647.bin", &stats(90, 0xFF, 0, [1, 0, 0], (700, 2)));
     put("a/0/1/6/700.bin", &stats(120, 0xFF, 0, [2, 0, 0], (0, 1)));
     put("a/0/1/6/701.bin", &stats(130, 0xFF, 0, [3, 0, 0], (0, 1)));
     let t: Vec<u8> = (0..=100u32).flat_map(|l| (l * l * l).to_le_bytes()).collect();
     put("a/0/1/7/0.bin", &t);
-    for (id, pp) in [(1u16, 35u8), (184, 10), (549, 10), (553, 5), (554, 5), (558, 5), (559, 5)] {
+    for (id, pp) in [(1u16, 35u8), (184, 10), (548, 10), (549, 10), (553, 5), (554, 5), (558, 5), (559, 5)] {
         put(&format!("a/0/2/1/{id}.bin"), &[0, 0, 0, 0, 0, pp]);
     }
     let item = |pocket: u16| [&[0u8; 8][..], &(pocket << 7).to_le_bytes(), &[0; 4]].concat();
@@ -33,7 +34,7 @@ fn game(dir: &Path, code: &[u8; 4]) -> Arc<GameData> {
     }
     put("a/0/0/2/90.msg", b"1 = Small\n643 = Reshiram\n644 = Zekrom\n646 = Kyurem\n650 = Egg\n");
     put("a/0/0/2/64.msg", b"1 = Ball\n113 = ???\n628 = DNA Splicers\n629 = DNA Splicers\n638 = Reveal Glass\n");
-    put("a/0/0/2/403.msg", b"1 = One\n184 = Scary Face\n");
+    put("a/0/0/2/403.msg", b"1 = One\n184 = Scary Face\n548 = Secret Sword\n");
     put("a/0/0/2/374.msg", b"1 = A1\n2 = A2\n3 = A3\n4 = A4\n");
     put("a/0/0/2/109.msg", b"0 = --\n4 = Town\n");
     put("a/0/1/2/0.bin", &[&[0u8; 0x1A][..], &[4, 0], &[0; 20]].concat());
@@ -259,6 +260,17 @@ fn kyurem_changes_as_with_the_dna_splicers() {
     assert!(s.mon(Place::Fused).unwrap().is_none());
     s.change(&Change::Remove { at: P0 }).unwrap();
     s.save().unwrap();
+}
+
+#[test]
+fn keldeo_needs_its_move_for_its_form() {
+    let t = setup();
+    let mut s = t.open();
+    add(&mut s, B0, KELDEO, 50);
+    assert_eq!(set(&mut s, B0, |m| m.form = Some(1)).unwrap_err(), "This form needs the move Secret Sword.");
+    set(&mut s, B0, |m| m.mv = Some(MoveSet { slot: 0, id: Some(SECRET_SWORD), ..Default::default() })).unwrap();
+    set(&mut s, B0, |m| m.form = Some(1)).unwrap();
+    assert_eq!(see(&s, B0).form, 1);
 }
 
 #[test]
