@@ -14,7 +14,7 @@
  *   word 32     jmp +18, behind word 36
  *   word 36     the rest of the sum
  */
-#define FOLDED_WORDS(target)                             \
+#define FOLDED_WORDS(target, ...)                        \
     __asm__(".long 0x00007EEB, 0x80003F75\n\t"           \
             ".fill 30, 4, 0\n\t"                         \
             ".long 0x000012EB, 0, 0, 0\n\t"              \
@@ -22,7 +22,14 @@
             "jmp _" #target)
 #define FOLDED_ENTRY __attribute__((naked, aligned(16)))
 #else
-#error "the entry words of this processor are not written yet"
+/* No words before the code: the game reads them from bw2_code_words
+ * (tools/dsaddr.py, BW_CODE_WORDS). */
+#define FOLDED_WORDS(target, ...) return target(__VA_ARGS__)
+#define FOLDED_ENTRY
+void *bw2_check_overlay165(void *(*done)(void *arg0, void *arg1), void *arg0, void *arg1);
+#ifndef BW_CODE_WORDS
+#error "this processor's build does not say where the entry words are (games/bw2/wasm.cmake)"
+#endif
 #endif
 
 #endif

@@ -7,6 +7,12 @@ tools/build64.py -- the 64-bit game program, both stages (docs/lp64.md,
         [--aletheia-root DIR] [--data-root DIR] [--sdl3-prefix DIR]
         [--cc HOST-CC] [--relay URL] [--fetch] [--fast] [--parts N]
         [--host-jobs N] [--generate] [--define NAME=VALUE]
+        [--game black2|white2 --black-root DIR --black-extract DIR]
+
+--game builds Black 2 or White 2 (games/bw2, docs/bw2.md): --aletheia-root and
+--data-root are then that game's, --black-root is Black's source tree and
+--black-extract the folder of Black's extracted programs.  The module is
+BUILD/module/eidos_bw2.wasm and the program eidos_black2 or eidos_white2.
 
 --fast is for testing: the generated C at -O1, in 96 smaller files, 8
 compiled at once.  Releases keep the default (-O2, 32 files, 4 at once).
@@ -150,18 +156,32 @@ def main():
     ap.add_argument("--host-jobs", type=int, default=None,
                     help="stage two's parallel compiles: each generated file takes "
                          "1-2 GB to compile")
+    ap.add_argument("--module-jobs", type=int, default=None,
+                    help="stage one's parallel compiles (the build tool's own number without it)")
     ap.add_argument("--generate", action="store_true",
                     help="stage two writes the generated C and compiles none of it")
     ap.add_argument("--access-tests", action="store_true",
                     help="build the test tools of the speech in (EIDOS_ACCESS_TESTS, docs/test-switches.md)")
     ap.add_argument("--define", action="append", default=[], metavar="NAME=VALUE",
                     help="a macro for the module's C")
+    ap.add_argument("--game", choices=("black2", "white2"), help="Black 2 or White 2 in the place of Black and White")
+    ap.add_argument("--black-root", help="--game: Black's source tree (EIDOS_BLACK_ROOT)")
+    ap.add_argument("--black-extract", help="--game: Black's extracted programs (EIDOS_BLACK_EXTRACT); "
+                    "without them the shared patches are not compared")
     a = ap.parse_args()
+    if a.game:
+        lacks = [o for o, v in (("--aletheia-root", a.aletheia_root), ("--data-root", a.data_root),
+                                ("--black-root", a.black_root)) if not v]
+        if lacks:
+            ap.error("--game needs %s" % ", ".join(lacks))
+    target = "eidos_bw2" if a.game else "eidos_boot"
     # the release build: 32 files of 1-2 GB each to compile, 4 at a time;
     # the quick one: 96 smaller files at -O1, which need much less memory
     # each, so 8 at a time
     parts = a.parts if a.parts is not None else (96 if a.fast else 32)
     jobs = a.host_jobs if a.host_jobs is not None else (8 if a.fast else 4)
+
+    module_jobs = ["--parallel", str(a.module_jobs)] if a.module_jobs else []
 
     t = tool_paths(a.fetch)
     sdl = sdl3_prefix(a.sdl3_prefix)
@@ -175,15 +195,21 @@ def main():
         "-DCMAKE_TOOLCHAIN_FILE=%s/share/cmake/wasi-sdk-p1.cmake" % sdk,
         "-DWASI_SDK_PREFIX=%s" % sdk,
         "-DCMAKE_C_FLAGS=%s" % " ".join([MODULE_FLAGS] + ["-D" + d for d in a.define]),
-        "-DEIDOS_BOOT=ON", "-DEIDOS_BOOT_ALL_GAME=ON", "-DEIDOS_OVERLAYS=ALL",
-        # the relay's TLS (cmake/mbedtls_wasm.h) and the code mods' runtime
-        # (cmake/wamr/wasi) are in the module
-        "-DEIDOS_TLS=ON", "-DEIDOS_WASM=ON",
+        "-DEIDOS_OVERLAYS=ALL",
+        # the code mods' runtime (cmake/wamr/wasi) is in the module
+        "-DEIDOS_WASM=ON",
         "-DEIDOS_RELEASE=%s" % ("ON" if a.release else "OFF"),
-        "-DEIDOS_ACCESS_TESTS=%s" % ("ON" if a.access_tests else "OFF"),
         # SDL3's headers (the module's SDL calls are the host's imports):
         # cmake/sdl3.cmake takes them from fetch_sdl.py's MinGW package
         "-DEIDOS_SDL_FETCH=ON"]
+    if a.game:
+        args += ["-DEIDOS_GAME=bw2", "-DEIDOS_BW2_VERSION=%s" % a.game,
+                 "-DEIDOS_BLACK_ROOT=%s" % a.black_root, "-DEIDOS_BLACK_EXTRACT=%s" % (a.black_extract or "")]
+    else:
+        args += ["-DEIDOS_BOOT=ON", "-DEIDOS_BOOT_ALL_GAME=ON",
+                 # the relay's TLS (cmake/mbedtls_wasm.h)
+                 "-DEIDOS_TLS=ON",
+                 "-DEIDOS_ACCESS_TESTS=%s" % ("ON" if a.access_tests else "OFF")]
     # Mbed TLS's and WAMR's sources, where their fetch scripts keep them
     # (the module's defaults would look under $HOME, which a Windows host
     # lacks); each script's last line is the folder
@@ -200,21 +226,23 @@ def main():
     if a.relay is not None:
         args.append("-DEIDOS_DEFAULT_RELAY=%s" % a.relay)
     run(args)
-    run_module_build(["cmake", "--build", mod, "--target", "eidos_boot"])
+    run_module_build(["cmake", "--build", mod, "--target", target] + module_jobs)
     # a weak function called with another type than the game's counts as
     # absent in the module, without an error
     run([sys.executable, os.path.join(ROOT, "tools", "wasm_weakcheck.py"),
-         os.path.join(mod, "eidos_boot.wasm"), os.path.join(mod, "CMakeFiles")])
+         os.path.join(mod, target + ".wasm"), os.path.join(mod, "CMakeFiles")])
 
     # stage two: the program
     args = ["cmake", "-S", os.path.join(ROOT, "host"), "-B", host] + gen + [
-        "-DEIDOS_WASM_MODULE=%s" % os.path.join(mod, "eidos_boot.wasm"),
+        "-DEIDOS_WASM_MODULE=%s" % os.path.join(mod, target + ".wasm"),
         "-DWABT_ROOT=%s" % t["WABT_ROOT"], "-DWASM2C=%s" % t["WASM2C"],
         "-DWASM_OPT=%s" % t["WASM_OPT"], "-DSDL3_PREFIX=%s" % sdl,
         "-DEIDOS_HOST_OPT=%s" % a.host_opt,
         "-DCMAKE_C_FLAGS=%s" % ("-O1" if a.fast else "-O2"),
         "-DEIDOS_HOST_PARTS=%d" % parts,
         "-DEIDOS_HOST_WINDOWED=%s" % ("ON" if a.release else "OFF")]
+    if a.game:
+        args.append("-DEIDOS_HOST_PROGRAM=eidos_%s" % a.game)
     if a.discord_app_id is not None:
         args.append("-DEIDOS_DISCORD_APP_ID=%s" % a.discord_app_id)
     if a.cc:

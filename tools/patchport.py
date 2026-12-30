@@ -38,6 +38,10 @@ number of an overlay or a text that changed is seen as well.
 Given twice, the second folder's file takes the place of the first's.
 --names is the interface's names.tsv: names the other game spells another way.
 
+Without the two games' programs (a release is built on a machine with no ROM)
+nothing can be compared: the list is then taken as it stands, as the last
+build with them left it.
+
 A patch whose function differs any other way stops the build: it needs a file
 of its own in the game's folder (games/bw2/ov).  So does one with a symbol the
 other game does not have.
@@ -206,6 +210,7 @@ class Port:
     def __init__(self, args):
         self.b = Program(args.black_root, args.black_extract)
         self.o = Program(args.root, args.extract)
+        self.compares = all(d and os.path.exists(os.path.join(d, "arm9_dec.bin")) for d in (args.black_extract, args.extract))
         if getattr(args, "names", None):
             self.b.alias = {r[0]: r[1] for r in uibind.rows(args.names, 3) if r[1] != "-"}
 
@@ -246,6 +251,9 @@ class Port:
                 got[f] = None
                 continue
             news.add(r)
+            if not self.compares:
+                got[f] = []
+                continue
             got[f] = differences(self.b, self.o, (region,) + self.b.funcs[(region, f)], (r,) + self.o.funcs[(r, f)])
         return text, unit, news.pop() if len(news) == 1 else None, got
 
@@ -328,8 +336,10 @@ class Port:
 
 def main():
     ap = argparse.ArgumentParser()
-    for a in ("--black-root", "--black-extract", "--root", "--extract"):
+    for a in ("--black-root", "--root"):
         ap.add_argument(a, required=True)
+    for a in ("--black-extract", "--extract"):
+        ap.add_argument(a, help="the folder of that game's extracted programs (arm9_dec.bin, overlays_dec/)")
     ap.add_argument("--list")
     ap.add_argument("--names")
     ap.add_argument("--own", action="append", default=[])
@@ -337,6 +347,8 @@ def main():
     ap.add_argument("--scan", nargs="*")
     args = ap.parse_args()
     p = Port(args)
+    if args.scan is not None and not p.compares:
+        raise SystemExit("--scan compares the two games' programs: --black-extract and --extract")
     if args.scan is not None:
         names = args.scan or sorted(os.path.basename(f) for f in glob.glob(os.path.join(PORT, "stubs", "ov", "patch_*.c")))
         for n in names:
@@ -401,7 +413,7 @@ def main():
                                                               re.sub(r"\s+%s\b" % f, "", m.group(4))), text, 1)
             got.pop(f, None)
         for f in [f for f, w in allowed[n].items() if w != "-"]:
-            if f not in got or not got[f]:
+            if f not in got or p.compares and not got[f]:
                 errors.append("%s: the row for %s is not needed" % (n, f))
         for kind, a, c in swaps[n]:
             if text.count(a) != 1 if kind == "~" else a not in text:
@@ -436,7 +448,8 @@ def main():
         print("patchport: " + e, file=sys.stderr)
     for e in left:
         print("patchport: " + e)
-    print("patchport: %d patches, %d written, %d errors" % (len(order), written, len(errors)))
+    print("patchport: %d patches, %d written, %d errors%s" % (
+        len(order), written, len(errors), "" if p.compares else "; not compared: no programs here"))
     return 1 if errors else 0
 
 

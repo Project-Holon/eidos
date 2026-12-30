@@ -1085,13 +1085,23 @@ def overlay_ids_in_tables(src: str) -> str:
     return _OVERLAY_ID_RE.sub(number, src)
 
 
+# (const u32 *)SEALED_CHECK_RunFirst: Black 2 adds up the first machine words
+# of its protection library's functions before it calls one.  In a wasm
+# module a function has no words at its address, so its build gives them
+# (BW_CODE_WORDS, games/bw2/wasm.cmake); elsewhere the macro is its argument.
+_CODE_WORDS_RE = re.compile(r"(\(const u32 \*\))\s*(SEALED_CHECK_Run\w+|DSPROT_CallRunChecks)\b(?!\s*\()")
+CODE_WORDS_DECL = ("#ifdef BW_CODE_WORDS\nconst unsigned int *bw2_code_words(void);\n"
+                   "#else\n#define BW_CODE_WORDS(function) function\n#endif")
+
+
 def rewrite(src: str, name: str):
     """The rewritten text of `src` (identical when there is nothing to
     rewrite) and the analysis behind it."""
     src = _IOREG_ADDR_RE.sub(r"\1", src)
     src = overlay_ids_in_tables(src)
+    src, code_words = _CODE_WORDS_RE.subn(r"\1BW_CODE_WORDS(\2)", src)
     rewrites, residue = analyse(src)
-    if not rewrites:
+    if not rewrites and not code_words:
         return src, rewrites, residue
     parts, pos = [], 0
     for s in rewrites:
@@ -1107,7 +1117,7 @@ def rewrite(src: str, name: str):
     body = "".join(parts)
     shown = name.replace("\\", "/").replace('"', '\\"')
     prelude = ("/* tools/dsaddr.py: fixed DS addresses go through bw_ds_ptr */\n"
-               "%s\n#line 1 \"%s\"\n" % (PRELUDE_DECL, shown))
+               "%s\n#line 1 \"%s\"\n" % (PRELUDE_DECL + ("\n" + CODE_WORDS_DECL if code_words else ""), shown))
     return prelude + body, rewrites, residue
 
 

@@ -72,6 +72,19 @@ __attribute__((used)) void *bw2_check_overlay165(Answer done, void *arg0, void *
     return done != NULL ? done(arg0, arg1) : NULL;
 }
 
+#ifdef BW_CODE_WORDS
+/* The 37 words the game adds up where a function's own cannot be read: the
+ * last one is turned right by one bit, and is the whole sum. */
+const unsigned int *bw2_code_words(void);
+
+const unsigned int *bw2_code_words(void)
+{
+    static const unsigned int words[37] = { [36] = 0x3EEB51ADu };
+
+    return words;
+}
+#endif
+
 void *SEALED_CHECK_RunFirst(void *arg0, void *arg1);
 void *SEALED_CHECK_RunSecond(void *arg0, void *arg1);
 void *SEALED_CHECK_RunThird(void *arg0, void *arg1);
@@ -79,20 +92,20 @@ void *SEALED_CHECK_RunFourth(void *arg0, void *arg1);
 
 FOLDED_ENTRY void *SEALED_CHECK_RunFirst(void *arg0, void *arg1)
 {
-    FOLDED_WORDS(bw2_check_overlay337);
+    FOLDED_WORDS(bw2_check_overlay337, arg0, arg1);
 }
 
 FOLDED_ENTRY void *SEALED_CHECK_RunSecond(void *arg0, void *arg1)
 {
-    FOLDED_WORDS(bw2_check_overlay337);
+    FOLDED_WORDS(bw2_check_overlay337, arg0, arg1);
 }
 
 FOLDED_ENTRY void *SEALED_CHECK_RunThird(void *arg0, void *arg1)
 {
-    FOLDED_WORDS(bw2_check_overlay337);
+    FOLDED_WORDS(bw2_check_overlay337, arg0, arg1);
 }
 
 FOLDED_ENTRY void *SEALED_CHECK_RunFourth(void *arg0, void *arg1)
 {
-    FOLDED_WORDS(bw2_check_overlay337);
+    FOLDED_WORDS(bw2_check_overlay337, arg0, arg1);
 }
