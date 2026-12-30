@@ -3,10 +3,10 @@
 games/bw2/world/battle_spots.py -- Black 2's battle spot table.
 
 tools/battle_spots.py with Black 2's archives, script commands and zone
-header.  Nobody has placed a battle of this game by hand yet, so every row is
-on Auto: the table gives the search its wild areas and its trainers' places.
-There is no list of story scenes read off their scripts either
-(SCENE_PLACES): a fight whose script nobody stands on starts at the way in.
+header.  Most rows are on Auto: the table gives the search its wild areas and
+its trainers' places.
+SCENE_PLACES holds two of the fights whose script nobody stands on; the others
+start at the way in.
 
   gen --data DIR    build battle_spots.tsv and its .inc from the extracted
                     ROM (DIR holds a/0/0/8 and the rest); rows already in the
@@ -30,7 +30,11 @@ base.STRAY_TRAINERS = set()
 base.WFBC = {}
 base.WFBC_WILD = set()
 base.CATCH_LESSON = {}
-base.SCENE_PLACES = {}
+base.SCENE_PLACES = {
+    # a Pokemon that stands on the map and is fought by another script than its own
+    'T365.s6': (468, 170, 1, None),     # Route 11: Virizion (object 0)
+    'T584.s3': (41, 35, 1, None),       # Nature Preserve: Haxorus (object 1)
+}
 base.STORY_PHANTOMS = set()
 # the script commands' numbers (ov012's table): 0x85, 0x86 and 0x94 are Black's
 base.WILD_BATTLE = {0x174, 0x297}   # StartScriptedWildBattle, StartWildBattleEx
