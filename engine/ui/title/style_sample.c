@@ -30,7 +30,7 @@ const UiStyleSample ui_style_sample = {
     .foe = { 504, 4, 0, 100, { 0 } },                   /* Patrat */
     .pocket = 1,
     .item = { { 17, 5 }, { 26, 2 }, { 18, 3 }, { 22, 2 }, { 21, 1 }, { 28, 1 } },
-    .zone = 319, .px = 12312.0f, .pz = 10136.0f, .facing = 270,
+    .zone = 319, .px = 12312.0f, .pz = 10136.0f, .facing = 180,
     .season = 0, .hour = 12, .minute = 30,
     .player = "Hilbert",
     .head_x = 0.70f, .head_y = 0.24f,                   /* not used: the title menu has no scene here */

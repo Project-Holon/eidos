@@ -1101,6 +1101,7 @@ int title_menu_plain(EidosUiCtx *c)
     mf = *g_menu_now;
     mf.c = c;
     mf.way = NULL;
+    mf.theme = ui_theme_active();       /* (the card's, not the one the menu itself is in) */
     menu_read(&mf);
     if (mf.n == 0 || (mf.card >= 0 && mf.info == NULL)) {
         return 0;
