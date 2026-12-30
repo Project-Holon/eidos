@@ -514,7 +514,7 @@ static int foam_line(const Rk *r, unsigned p, double *top, double *thick)
     for (c = r->W / 4; c < r->W - r->W / 4; c++) {
         int first = -1;
 
-        for (j = r->H * 2 / 5; j < r->H; j++) {
+        for (j = r->H * 2 / 5; j < r->pat_h; j++) {
             if (key_of(r, r->pat[p] + ((size_t)j * (size_t)r->W + (size_t)c) * 4u) == 0) {
                 first = first < 0 ? j : first;
                 *thick += 1.0;
