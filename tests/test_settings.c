@@ -696,6 +696,76 @@ int bw_game_option_set(int which, int value)
     return 0;
 }
 
+/* The game's own shadows by default where the GPU is weak, also with a file that has the old default. */
+static void test_light_shadows(void)
+{
+    char line[256];
+    int kept = 0;
+    FILE *fp = fopen(INI, "w");
+
+    BW_CHECK_EQ("light: the old file", fp != NULL, 1);
+    if (fp == NULL) {
+        return;
+    }
+    fputs("[display]\nshadows = soft\n", fp);
+    fclose(fp);
+    eidos_settings_set_path(INI);
+    eidos_settings_load();
+    BW_CHECK_EQ("elsewhere the file's choice", eidos_settings_get(EIDOS_OPT_SHADOWS), EIDOS_SHADOWS_SOFT);
+
+    SDL_setenv_unsafe("EIDOS_LIGHT_SHADOWS", "1", 1);
+    eidos_settings_load();
+    BW_CHECK_EQ("light: the old default is dropped", eidos_settings_get(EIDOS_OPT_SHADOWS), EIDOS_SHADOWS_ORIGINAL);
+    BW_CHECK_EQ("light: Defaults gives the same", eidos_settings_option(EIDOS_OPT_SHADOWS)->def, EIDOS_SHADOWS_ORIGINAL);
+
+    eidos_settings_set(EIDOS_OPT_SHADOWS, EIDOS_SHADOWS_SOFT);
+    BW_CHECK_EQ("light: saved", eidos_settings_commit(), 0);
+    eidos_settings_load();
+    BW_CHECK_EQ("light: the player's soft is kept", eidos_settings_get(EIDOS_OPT_SHADOWS), EIDOS_SHADOWS_SOFT);
+    fp = fopen(INI, "r");
+    while (fp != NULL && fgets(line, sizeof line, fp) != NULL) {
+        kept |= strcmp(line, "outdoor_shadows = soft\n") == 0;
+    }
+    if (fp != NULL) {
+        fclose(fp);
+    }
+    BW_CHECK_EQ("light: under its own key", kept, 1);
+
+    fp = fopen(INI, "w");
+    if (fp != NULL) {
+        fputs("[display]\nshadows = sharp\n", fp);
+        fclose(fp);
+    }
+    eidos_settings_load();
+    BW_CHECK_EQ("light: a Sharp chosen before is kept", eidos_settings_get(EIDOS_OPT_SHADOWS), EIDOS_SHADOWS_SHARP);
+
+    fp = fopen(INI, "w");
+    if (fp != NULL) {
+        fputs("[display]\noutdoor_shadows = original\nshadows = sharp\n", fp);
+        fclose(fp);
+    }
+    eidos_settings_load();
+    BW_CHECK_EQ("light: the own key wins over an old sharp before or after it",
+                eidos_settings_get(EIDOS_OPT_SHADOWS), EIDOS_SHADOWS_ORIGINAL);
+    fp = fopen(INI, "w");
+    if (fp != NULL) {
+        fputs("[display]\nshadows = sharp\noutdoor_shadows = original\n", fp);
+        fclose(fp);
+    }
+    eidos_settings_load();
+    BW_CHECK_EQ("light: the own key wins after an old sharp too",
+                eidos_settings_get(EIDOS_OPT_SHADOWS), EIDOS_SHADOWS_ORIGINAL);
+
+    SDL_setenv_unsafe("EIDOS_LIGHT_SHADOWS", "0", 1);
+    BW_CHECK_EQ("light: 0 is off", strcmp(eidos_settings_option(EIDOS_OPT_SHADOWS)->key, "shadows"), 0);
+    SDL_setenv_unsafe("EIDOS_LIGHT_SHADOWS", "1", 1);
+    BW_CHECK_EQ("light: 1 is on", strcmp(eidos_settings_option(EIDOS_OPT_SHADOWS)->key, "outdoor_shadows"), 0);
+
+    SDL_unsetenv_unsafe("EIDOS_LIGHT_SHADOWS");
+    eidos_settings_load();
+    remove(INI);
+}
+
 static void test_game_options(void)
 {
     char text[4096];
@@ -996,6 +1066,7 @@ int main(void)
     eidos_settings_detach();
     eidos_platform_quit(p);
     test_file();
+    test_light_shadows();
     test_game_options();
     /* The relay's port: 4141 by default, and typed as digits. */
     eidos_settings_net_defaults();

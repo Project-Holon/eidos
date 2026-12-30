@@ -758,3 +758,52 @@ What was wrong, each found by test:
   `main`, the code after it went on in the Switch's OpenGL (seen in an
   emulator): the sides of the wide view got the backdrop colour added to the
   3D.  It has one exit now, and the desktop's pictures did not change.
+
+### The Switch, the sun's shadows (2026-12-27)
+
+A console in handheld mode (SDL2 opens a 1920x1080 window there too), the same save outdoors, the 3D capped at 720 rows,
+`--profile 60`, pictures a second. "Before" is the desktop's way of drawing them; docked mode was not measured:
+
+| Shadows | Field, standing still, before | Field now | Wild battle outdoors, the action menu, now |
+|---|---|---|---|
+| Soft (the default elsewhere) | 6.6 | 19 to 20 | 8 to 9 |
+| Sharp | 6.8 | 20 | not measured |
+| Original | 30 | 28 to 30 | 16 to 26 |
+
+The time is the GPU's, for the sun's map and its look-ups at each pixel, and about 7 ms of the CPU's. `host/main.c` sets
+`EIDOS_LIGHT_SHADOWS` (`sun_light`, `engine/platform/plat_sun.c`), and with it:
+
+- the sun's map is 1024 texels a side with 16 bits, not 2048 with 24;
+- a pixel takes 4 or 8 reads of four texels each (`textureGather`), not 16 or 41 of one. The shadows are the same but for
+  their edges, a little rougher;
+- Original is the default, under a key of its own in the settings file (`outdoor_shadows`). Soft and Sharp stay in the
+  settings.
+
+Every platform also draws the casters without holes with an empty shader, looks for the ground under people once a frame,
+and looks no shadow up for a pixel it does not draw. The pictures are the same.
+
+Tried on the console and left out, as they gave nothing: a small map of the highest casters to skip the lit pixels (even
+with every look-up skipped the longer shader took about 5 ms more a frame), the CPU's part on four threads, and a 720-row
+window. `glFinish` times for Soft: the sun's map 5 to 6 ms, the scene 33 (21 without the look-ups).
+
+### The Switch, battles on the real map (2026-12-27)
+
+The idea of a lower cap for these battles alone, and of no anti-aliasing there, is from PR #110. Handheld mode, stock
+clocks, Original shadows, the same wild battle outdoors, one run each (three of the default), pictures a second after the opening second:
+
+| Rows of the 3D | Anti-aliasing | Standing still | The action menu |
+|---|---|---|---|
+| 720 | 4 samples | 15 | 18 to 26 |
+| 720 | none | 20 to 21 | 17 to 31 |
+| 540 | none | 31 to 41 | 28 to 46 |
+| 480 | 4 samples | 33 to 34 | 29 to 44 |
+| 480 (the default) | none | 36 to 47 | 33 to 55 |
+| 480 (the default, the build of the branch itself, two runs) | none | 36 to 46 | 32 to 52 |
+| 360 | 4 samples | 40 to 55 | 41 to 59 |
+| 360 | none | 49 to 57 | 40 to 60 |
+| 192 | 4 samples | 55 to 59 | 42 to 59 |
+
+The branch's own build made 45 and 46 fps on average in the action menu, and 31 to 38 in the field. `host/main.c` sets
+`EIDOS_BACKDROP_ROWS=480` and `EIDOS_BACKDROP_AA=0`; the field and every other scene keep 720 rows and
+their anti-aliasing, and the interface is drawn at the window's size. 192 rows blur the sprites and the map. The Vita's
+shaders (`EIDOS_GL_BD_ES2=1`) gave nothing on this GPU.

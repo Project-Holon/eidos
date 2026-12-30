@@ -254,6 +254,9 @@ void w2c_env_glReadPixels(struct w2c_env *env, u32 x, u32 y, u32 w, u32 h, u32 f
             switch_gl_read_note(0, SDL_GetTicksNS() - t0);
             return;
         }
+        if (pack != 0) {
+            switch_gl_read_pbo_invalidate((unsigned)pack);
+        }
         for (i = 0; i < h; i++) {
             fn((GLint)x, (GLint)(y + i), (GLsizei)w, 1, format, type,
                pack != 0 ? (void *)(uintptr_t)(pixels + (u32)(i * row)) : (void *)(out + i * row));
@@ -284,6 +287,11 @@ void w2c_env_glReadPixels(struct w2c_env *env, u32 x, u32 y, u32 w, u32 h, u32 f
         free(rgba);
         return;
     }
+#if defined(__SWITCH__)
+    if (pack != 0) {
+        switch_gl_read_pbo_invalidate((unsigned)pack);
+    }
+#endif
     fn((GLint)x, (GLint)y, (GLsizei)w, (GLsizei)h, format, type,
        pack != 0 ? (void *)(uintptr_t)pixels : gl_ptr(pixels));
 }
@@ -382,7 +390,7 @@ void w2c_env_glColorMaski(struct w2c_env *env, u32 buf, u32 r, u32 g, u32 b, u32
 
 /* A mapped buffer: copied into module memory (the module's own malloc), and
  * back on unmap when it was mapped for writing. */
-static struct { u32 target, access, addr; void *host; GLint size; } g_map[4];
+static struct { u32 target, access, addr; void *host; GLint size; int cache_only; } g_map[4];
 
 u32 w2c_env_glMapBuffer(struct w2c_env *env, u32 target, u32 access)
 {
@@ -405,6 +413,29 @@ u32 w2c_env_glMapBuffer(struct w2c_env *env, u32 target, u32 access)
         }
     }
     getp(target, 0x8764 /* GL_BUFFER_SIZE */, &size);
+#if defined(__SWITCH__)
+    if (target == 0x88EBu /* GL_PIXEL_PACK_BUFFER */ && access == 0x88B8 /* GL_READ_ONLY */ && size > 0) {
+        addr = host_malloc((u32)size);
+        if (addr != 0 && switch_gl_read_pbo_copy((int)size, (unsigned char *)host_ptr(addr, (u32)size))) {
+            for (k = 0; k < 4; k++) {
+                if (g_map[k].addr == 0) {
+                    g_map[k].target = target;
+                    g_map[k].access = access;
+                    g_map[k].addr = addr;
+                    g_map[k].host = NULL;
+                    g_map[k].size = size;
+                    g_map[k].cache_only = 1;
+                    return addr;
+                }
+            }
+            host_free(addr);
+            return 0;
+        }
+        if (addr != 0) {
+            host_free(addr);
+        }
+    }
+#endif
     if (range != NULL) {
         /* GL_MAP_READ_BIT 1, GL_MAP_WRITE_BIT 2 */
         p = range(target, 0, (GLsizeiptr)size,
@@ -430,6 +461,7 @@ u32 w2c_env_glMapBuffer(struct w2c_env *env, u32 target, u32 access)
             g_map[k].addr = addr;
             g_map[k].host = p;
             g_map[k].size = size;
+            g_map[k].cache_only = 0;
             break;
         }
     }
@@ -447,6 +479,12 @@ u32 w2c_env_glUnmapBuffer(struct w2c_env *env, u32 target)
     }
     for (k = 0; k < 4; k++) {
         if (g_map[k].addr != 0 && g_map[k].target == target) {
+            if (g_map[k].cache_only) {
+                host_free(g_map[k].addr);
+                g_map[k].addr = 0;
+                g_map[k].cache_only = 0;
+                return 1;
+            }
             if (g_map[k].access != 0x88B8 /* GL_READ_ONLY */) {
                 memcpy(g_map[k].host, host_ptr(g_map[k].addr, (u32)g_map[k].size), (size_t)g_map[k].size);
             }
