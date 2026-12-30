@@ -393,6 +393,7 @@ typedef struct {
     EidosUiView *view;
     const EidosUiFrame *in;
     int msgw;                           /* the message's width, its left and its foot */
+    int entry_y;                        /* the top of CONFIRM and CANCEL (a list to enter Pokemon from) */
     int menu_x;                         /* the menu's box */
     PartyView v;                        /* the game's list, as read */
     UiPartyLayout pl;                   /* the places */
@@ -707,7 +708,13 @@ static void party_message_place(PartyFrame *pf)
 
     /* The message line and the menu. */
     pf->bh = pf->pl.msg.h;
+    if (entry && pf->v.phase == 2 && pf->pl.column) {
+        /* a band across the window (Plasma's): CONFIRM and CANCEL stand at
+         * its right end, not on the message */
+        pf->pl.msg.w = pf->pl.frame.w - 2 * pf->pl.msg.x;
+    }
     pf->msgw = pf->pl.msg.w;
+    pf->entry_y = pf->pl.msg.y + pf->pl.msg.h - 30 + 6;
     pf->menu_x = 0;
     pf->menu_y = 0;
     pf->menu_w = 0;
@@ -721,6 +728,21 @@ static void party_message_place(PartyFrame *pf)
         pf->msgw -= 2 * 72 + 2;
     }
     party_prompt(&pf->v, sel_mon, pf->prompt, (int)sizeof pf->prompt);
+    if (entry && pf->v.phase == 2 && ui_text_w(pf->prompt, UI_FONT_LARGE) + 20 > pf->msgw) {
+        /* no room for the message beside the two buttons (Harmonia in a 4:3
+         * window): they stand over it when the plates leave the room */
+        int i, foot = 0;
+
+        for (i = 0; i < 6; i++) {
+            if (pf->pl.slot[i].y + pf->pl.slot[i].h > foot) {
+                foot = pf->pl.slot[i].y + pf->pl.slot[i].h;
+            }
+        }
+        if (foot + 4 <= pf->pl.msg.y - 22) {
+            pf->entry_y = pf->pl.msg.y - 22;
+            pf->msgw = pf->pl.msg.w;
+        }
+    }
     /* a message the game prints (after a Rare Candy, a move to learn):
      * as the battle shows its own, page by page as the game prints it */
     pf->stream_msg = pf->v.phase == 7 || pf->v.phase == 9 || pf->v.phase == 10 || pf->v.phase == 11;
@@ -929,7 +951,7 @@ static void party_bottom(PartyFrame *pf)
                 rr.w = 68;
                 rr.h = 18;
                 rr.x = pf->pl.msg.x + pf->pl.msg.w - (nb - b) * (rr.w + 4) + 4;
-                rr.y = pf->pl.msg.y + pf->pl.msg.h - 30 + 6;
+                rr.y = pf->entry_y;
                 hit = eidos_ui_hit(rr);
                 lit = (hit & EIDOS_UI_HOVER) || (pf->v.selected == 6 + b && pf->v.touch_mode == 0 && eidos_ui_keys_lit());
                 (void)msg_text(BANK_PARTY, (u32)b, bt, (int)sizeof bt, 0);

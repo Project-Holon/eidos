@@ -419,7 +419,7 @@ static void harmonia_party_backdrop(EidosUiCtx *c, const UiPartyLayout *l, const
 
 static void harmonia_party_plate(EidosUiCtx *c, const EidosUiRect *r, const UiPartyMon *m)
 {
-    int x = r->x, y = r->y, w = r->w, h = r->h, sel = m->sel, fainted, tw, bx, bw;
+    int x = r->x, y = r->y, w = r->w, h = r->h, sel = m->sel, fainted, tw, bx, bw, nx;
     const int cut = 6;
     char s[48];
 
@@ -466,14 +466,21 @@ static void harmonia_party_plate(EidosUiCtx *c, const EidosUiRect *r, const UiPa
     }
     snprintf(s, sizeof(s), "%s%d", ui_tr("Lv."), m->level);
     ui_text(c, x + 9, y + h - 13 - (h - 36) / 8, s, R(RX_WHITE), (s32)R(0x0A3050u), UI_FONT_SMALL, 1);
+    /* the note under the name, further left on a narrow plate; the badge then
+     * stands over it, in the row of the HP that a note takes the place of */
+    nx = x + 76;
+    if (m->note != NULL && nx + ui_text_w(m->note, UI_FONT_SMALL) > x + w - 8) {
+        nx = x + w - 8 - ui_text_w(m->note, UI_FONT_SMALL);
+        nx = nx < x + 40 ? x + 40 : nx;
+    }
     if (m->status >= 0) {
-        ui_status_badge(c, x + 44, y + h - 13 - (h - 36) / 8, m->status);
+        ui_status_badge(c, x + 44, nx < x + 76 ? y + h / 2 - 4 : y + h - 13 - (h - 36) / 8, m->status);
     }
     if (m->moving) {
         ui_text(c, x + w - 20 - 30, y + 6, ui_tr("MOVE"), R(0xFFFFFFu), (s32)R(0x0A3050u), UI_FONT_SMALL, 1);
     }
     if (m->note != NULL) {
-        ui_text(c, x + 76, y + h - 13 - (h - 36) / 8, m->note, R(rx_mix(m->note_rgb, 0xFFFFFFu, 50, 100)), (s32)R(0x0A3050u),
+        ui_text(c, nx, y + h - 13 - (h - 36) / 8, m->note, R(rx_mix(m->note_rgb, 0xFFFFFFu, 50, 100)), (s32)R(0x0A3050u),
                 UI_FONT_SMALL, 1);
         return;
     }
@@ -559,11 +566,14 @@ static void harmonia_party_detail(EidosUiCtx *c, const EidosUiRect *r, const UiP
 /* The DS's white window in its black frame. */
 static void harmonia_party_prompt(EidosUiCtx *c, const EidosUiRect *r, const char *text)
 {
+    char fit[160];
+
     ui_fill(c, r->x, r->y, r->w, r->h, R(0x000000u), 255);
     ui_fill(c, r->x + 2, r->y + 2, r->w - 4, r->h - 4, R(0xFFFFFFu), 255);
     ui_fill(c, r->x + 2, r->y + r->h - 5, r->w - 4, 3, R(0xD0D0D8u), 255);
-    ui_text(c, r->x + 10, r->y + ui_text_y(r->h, UI_FONT_LARGE), text, R(0x404048u), (s32)R(0xB8B8C0u), UI_FONT_LARGE,
-            1);
+    ui_text(c, r->x + 10, r->y + ui_text_y(r->h, UI_FONT_LARGE),
+            ui_text_fit(fit, sizeof fit, text, r->w - 18, UI_FONT_LARGE), R(0x404048u), (s32)R(0xB8B8C0u),
+            UI_FONT_LARGE, 1);
 }
 
 /* The DS's menu button: slate with pointed ends in a double outline; the
