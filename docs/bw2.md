@@ -115,10 +115,13 @@ Rows that would do nothing here are left out:
 | row | what it needs to work here |
 |---|---|
 | Renderer | the second renderer (`engine/platform/plat_sdlgpu.c`) in this program's build |
-| the Accessibility tab | the speech library (`engine/access`), bound to this game's pages |
 | the Multiplayer screen's own saves (`games/game<k>.sav`) and a built-in preview save in the style chooser | multiplayer (`sdk/save_games.c`) and a Black 2 save packed as `sdk/preview_save.c` has Black's |
 | the Network tab (title menu) | multiplayer (`games/bw2/nomods.c`) |
 | rules on five events and some calls of a mod's code ("The mods' events", "The mods' code", below), hooks on functions (`override`), native mod libraries | the parts that run them; until then a mod that has one is not loaded, and the Mods tab says why (`sdk/mod_check.c`) |
+
+The Accessibility tab is there: menus, messages and battles are read aloud
+(`games/bw2/access.cmake`, `ui/sets/access/`). Walking is silent for now: the
+map list, the directions and the auto-walk are not bound to this game yet.
 
 With one screen the end of the story is Black's (`engine/ui/menus/ending.c`):
 the Hall of Fame's first show, the save and The End. The page with the Challenge
