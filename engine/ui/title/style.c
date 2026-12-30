@@ -902,8 +902,7 @@ int title_style_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
              * floor is drawn: the world behind it is no picture of its own (after a
              * preview it is still the preview's last one) */
             (void)view;
-            title_backdrop(c, W, H, (int)in->frame);
-            ui_fill(c, 0, 0, W, H, UI_RAW(0x000000u), title_dim(150));
+            title_backdrop_dim(c, W, H, (int)in->frame, title_dim(150));
             ui_text(c, (W - ui_text_w(head, UI_FONT_LARGE) * 2) / 2, top - 52, head, UI_RAW(0xFFFFFFu),
                     (s32)UI_RAW(0x101014u), UI_FONT_LARGE, 2);
             ui_text(c, (W - ui_text_w(sub, UI_FONT_SMALL)) / 2, top - 16, sub, UI_RAW(0xBEC4D0u), (s32)UI_RAW(0x101014u),

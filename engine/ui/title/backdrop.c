@@ -227,7 +227,52 @@ void title_backdrop_small(EidosUiCtx *c, int x, int y, int w, int h)
     fx_image(c, (float)x, (float)y, &im, 1, 255, 0, 0);
 }
 
+/* The floor over the whole canvas from the kept colours: a line of pixels for each line of cells, and its copies. */
+static void floor_lay(EidosUiCanvas *cv, float scroll, int dim)
+{
+    const int W = cv->w, H = cv->h, s = ui_canvas_sub(cv), nx = (W + 1) / 2;
+    const size_t line = (size_t)W * (size_t)s * 4u;
+    u8 dark[256];
+    int x, y, i;
+
+    for (i = 0; i < 256; i++) {
+        const int v = i * (255 - dim) + 127;
+
+        dark[i] = (u8)((v + 1 + (v >> 8)) >> 8);        /* ui_fill's own sum over an opaque pixel */
+    }
+    for (y = 0; y < H; y += 2) {
+        const int row = floor_row(y, H, scroll), lines = ui_min(2, H - y) * s;
+        const u32 *col = g_floor.col + (size_t)(y / 2) * (size_t)nx * 2u;
+        const u8 *odd = g_floor.odd + (size_t)(y / 2) * (size_t)nx;
+        u8 *first = cv->rgba + (size_t)(y * s) * line, *d = first;
+        u32 cur = ~0u, out = 0;
+
+        for (x = 0; x < nx; x++) {
+            const u32 is = col[2 * x + (odd[x] ^ row)];
+
+            if (is != cur) {
+                const u32 rgb = ui_theme_color(is);
+
+                cur = is;
+                out = (u32)dark[rgb >> 16 & 255u] | (u32)dark[rgb >> 8 & 255u] << 8 | (u32)dark[rgb & 255u] << 16
+                      | 0xFF000000u;
+            }
+            for (i = ui_min(2, W - 2 * x) * s; i > 0; i--, d += 4) {
+                memcpy(d, &out, 4);
+            }
+        }
+        for (i = 1; i < lines; i++) {
+            memcpy(first + (size_t)i * line, first, line);
+        }
+    }
+}
+
 void title_backdrop(EidosUiCtx *c, int W, int H, int frame)
+{
+    title_backdrop_dim(c, W, H, frame, 0);
+}
+
+void title_backdrop_dim(EidosUiCtx *c, int W, int H, int frame, int dim)
 {
     const int hy = H * 30 / 100, nx = (W + 1) / 2, white = tt_white();
     const float scroll = (float)frame * 0.010f;
@@ -238,6 +283,11 @@ void title_backdrop(EidosUiCtx *c, int W, int H, int frame)
         return;
     }
     g_floor_frame = frame;
+    if (ready && c->ox == 0 && c->oy == 0 && c->canvas->w == W && c->canvas->h == H && c->clip.x <= 0 && c->clip.y <= 0
+        && c->clip.x + c->clip.w >= W && c->clip.y + c->clip.h >= H) {
+        floor_lay(c->canvas, scroll, dim);
+        return;
+    }
     for (y = 0; y < H; y += 2) {
         float t = y < hy ? 0.0f : (float)(y - hy + 1) / (float)(H - hy);
         float z = 1.0f / (t + 0.07f);
@@ -269,6 +319,7 @@ void title_backdrop(EidosUiCtx *c, int W, int H, int frame)
             ui_fill(c, from, y, ((W + 1) / 2) * 2 - from, 2, cur, 255);
         }
     }
+    ui_fill(c, 0, 0, W, H, UI_RAW(0x000000u), dim);
 }
 
 /* ---- pieces ---- */

@@ -306,6 +306,8 @@ int title_quit_asked(void);     /* ... and asks */
 
 /* backdrop.c: the title's ground behind a window (a game with a scene there: the scene, which is in the view) */
 void title_backdrop(EidosUiCtx *c, int W, int H, int frame);
+/* The same with black over it, `dim` of 255 (what ui_fill makes of it), in one go. */
+void title_backdrop_dim(EidosUiCtx *c, int W, int H, int frame, int dim);
 /* The same floor as it was last drawn, at w x h pixels with its corner at (x, y): the style cards' title menus. */
 void title_backdrop_small(EidosUiCtx *c, int x, int y, int w, int h);
 void title_backdrop_small_drop(void);
