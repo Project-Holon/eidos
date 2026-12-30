@@ -34,7 +34,58 @@
 
 #define GAME_DEX_ARCHIVE   "a/0/9/7"
 #define GAME_DEX_RECORDS   733u
+/* Its block in the save (arm9 zukan_save.c): the bytes of a row of form bits
+ * and of the whole block, whose second bit is the habitat list's; a new block
+ * says that the player has the Pokedex */
+#define GAME_DEX_FORM_BYTES 11
+#define GAME_DEX_SAVE_BYTES 0x4DC
+#define GAME_DEX_HABITATS  1
 
 #define GAME_MACHINE_TABLE "sMachineMoves"
+
+/* The sound archive: its name, the sound effects' sequences, the sequence
+ * count (a mod's are appended from there), the bytes of the game's sound heap
+ * (GFL_USE_InitSound). */
+#define GAME_SOUND_ARCHIVE "swan_sound_data.sdat"
+#define GAME_SE_FIRST      0x546u
+#define GAME_SE_END        0x96Fu
+#define GAME_SEQ_COUNT     0x970u
+#define GAME_SOUND_HEAP    0x9D000u
+
+/* Cries (arm9 pm_voice.c): the last wave archive that is one of the game's,
+ * and an empty slot after them. */
+#define GAME_CRY_ARCHIVES  690u
+#define GAME_CRY_EMPTY     691u
+/* the forms with a cry of their own: { species, form, wave archive } */
+#define GAME_CRY_FORMS     bw_dsref__VoiceFormCryTable
+#define GAME_CRY_FORM_ROWS 6u
+#define GAME_CRY_ACTOR_LAST 684u        /* the last actor with a cry of its own number */
+
+/* The shops' lists (the mart lists, the BP lists) */
+#define GAME_SHOP_MARTS    32
+#define GAME_SHOP_BP       2
+
+/* The arguments a battle message can hold (hand_common_types.h, BtlStrParam) */
+#define GAME_MESSAGE_ARGS  9
+
+/* Archives whose number is not the same in every game */
+#define GAME_ARC_MMDL_TABLE      "a/0/4/7"
+#define GAME_ARC_MMDL_PICTURES   "a/0/4/8"
+#define GAME_ARC_MMDL_KINDS      "a/0/5/7"
+#define GAME_ARC_BATTLE_POCKETS  "a/2/2/8"
+
+/* The banks of a/0/0/2 the port reads or adds lines to */
+#define GAME_TEXT_MOVE_USED      16u
+#define GAME_TEXT_BATTLE_SETS    18u
+#define GAME_TEXT_BATTLE_LINES   19u
+#define GAME_TEXT_ITEMS          64u
+#define GAME_TEXT_ITEM_ARTICLES  481u
+#define GAME_TEXT_ITEM_PLURALS   482u
+#define GAME_TEXT_MOVES          403u
+#define GAME_TEXT_MOVES_CAPS     488u
+#define GAME_TEXT_TYPES          398u
+#define GAME_TEXT_DEX_SEARCH     479u
+#define GAME_TEXT_DEX_HEIGHTS    451u
+#define GAME_TEXT_DEX_WEIGHTS    471u
 
 #endif

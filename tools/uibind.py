@@ -64,6 +64,11 @@ together; two different rows for one place are an error:
                                                  the sizes and the offsets of MEMBERS (`a b=c`:
                                                  the port's b is the game's c; `first: a b` when
                                                  the port knows only its first members)
+                FILE NAME laid SOURCE STRUCT MEMBERS REASON
+                                                 a copy whose members lie elsewhere in this game:
+                                                 the copy keeps the MEMBERS alone, each at the
+                                                 game's offset, and gets the game's size.  The
+                                                 file's own checks of Black's offsets go
   own/NAME.inc  a table of the game's numbers that a page includes, for this
                 game: a page's .inc without one here is an error
 
@@ -123,6 +128,7 @@ OVERLAY_CALLS = {"ui_game_app": 0, "app_work": 0, "bw_overlay_is_loaded": 0, "ui
 OVERLAY_PARAM = re.compile(r"\b(\w+)\(([^(){};]*\b(?:int|s32|u32) overlay\b[^(){};]*)\)")
 OVERLAY_DEFINE = re.compile(r"^(?:\w+_)?(?:OVERLAY|OV)(?:_\w+)?$")
 OVERLAY_TEST = re.compile(r"((?:(?:PROC_OVERLAY|\+ 0x04u?|, 0x04u?)\s*\)|\bov|\boverlayId)\s*[!=]=\s*)(\d{2,3})(?=u?\b)")
+PAIR = re.compile(r"\b(BW_MOD_REGION_(?:ARM9|OVL\((\d+)\)))(\s*,\s*)0x([0-9A-Fa-f]{8})u?")
 ADDR_ROW = re.compile(r"^(#define\s+(GA_\w+)\s+)0x([0-9A-F]{8})u(\s+/\*\s(\w+) (\w+))", re.M)
 
 
@@ -486,6 +492,26 @@ class Binder:
                 json.dump({"key": key, "offsets": {"\t".join(k): v for k, v in self.offsets.items()},
                            "errors": errors}, f)
 
+    @staticmethod
+    def with_types(text, found, name):
+        """A struct of the file with the file's own types that stand in it before it."""
+        own = {m.group(2): m.group(1) for m in re.finditer(r"^(typedef [^;{]*\(\*(\w+)\)\([^;{]*\);)", text, re.M)}
+        own.update(found)
+        out, seen = [], set()
+
+        def add(n):
+            if n in seen:
+                return
+            seen.add(n)
+            for word in re.findall(r"struct \w+|\w+", own[n]):
+                for w in (word, word.split(" ")[-1]):
+                    if w in own:
+                        add(w)
+            out.append(own[n])
+
+        add(name)
+        return "\n".join(out)
+
     def check_structs(self, rel, text):
         """The structs of a sdk/ file's copy against the game's."""
         found = {name: text[a:b] for name, a, b in structs(text)}
@@ -498,7 +524,7 @@ class Binder:
             if name not in found:
                 self.fail("structs.tsv", "%s has no %s" % (rel, name))
                 continue
-            if row[0] == "own":
+            if row[0] in ("own", "laid"):
                 continue
             source = os.path.join(self.o.root, "src", "game", row[0]).replace("\\", "/")
             members = row[2].split()
@@ -507,14 +533,69 @@ class Binder:
             for pair in [x for x in members if x != "first:"]:
                 a, b = (pair.split("=") * 2)[:2]
                 check.append('_Static_assert(offsetof(%s, %s) == offsetof(%s, %s), "%s");' % (name, a, row[1], b, a))
-            body = '#include <stddef.h>\n#include "%s"\n%s\n%s\n' % (source, found[name], "\n".join(check))
+            body = '#include <stddef.h>\n#include "game_numbers.h"\n#include "%s"\n%s\n%s\n' % (
+                source, self.with_types(text, found, name), "\n".join(check))
             run = subprocess.run([self.cc, "-fsyntax-only", "-xc", "-std=gnu11", "-w", "-mno-ms-bitfields",
                                   "-mno-align-double", "-DBW_GAME_TYPE_LIMIT=1", "-I" + os.path.dirname(source),
-                                  "-I" + os.path.join(PORT, "sdk"),
+                                  "-I" + os.path.join(PORT, "games", "bw2"), "-I" + os.path.join(PORT, "sdk"),
                                   "-I" + os.path.join(self.o.root, "src", "game", "arm9"), "-"],
                                  input=body, capture_output=True, text=True, errors="replace")
             for m in re.finditer(r"error: (.*)", run.stderr):
                 self.fail(rel, "%s is not %s of %s: %s" % (name, row[1], row[0], m.group(1)))
+
+    def lay_out(self, rel, text):
+        """The file with its `laid` structs as this game has them."""
+        for (at, name), row in sorted(self.structs.items()):
+            if at != rel or row[0] != "laid":
+                continue
+            spot = {n: (a, b) for n, a, b in structs(text)}.get(name)
+            if spot is None:
+                self.fail("structs.tsv", "%s has no %s" % (rel, name))
+                continue
+            old = text[spot[0]:spot[1]]
+            body = CODE.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), old)
+            body = body[body.index("{") + 1:body.rindex("}")]
+            has = {}
+            for d in body.split(";"):
+                m = re.search(r"\(\s*\*\s*(\w+)\s*\)\s*\(|(\w+)\s*(?:\[[^\]]*\]\s*)*$", d)
+                if m:
+                    has[m.group(1) or m.group(2)] = " ".join(d.split())
+            source = os.path.join(self.o.root, "src", "game", row[1]).replace("\\", "/")
+            pairs = [(x.split("=") * 2)[:2] for x in row[3].split()]
+            places = self.ask(self.o, source, [(row[2], "sizeof")] + [(row[2], b) for _, b in pairs])
+            parts = []
+            for (a, b), at_ in zip([("", "sizeof")] + pairs, places):
+                if isinstance(at_, str) or (a and a not in has):
+                    self.fail(rel, "%s: %s of %s: %s" % (name, b, row[2], at_ if isinstance(at_, str) else "the copy has no " + a))
+                elif not a:
+                    parts.append("unsigned char whole_[%d];" % at_[0])
+                elif at_[0] == 0:
+                    parts.append("%s;" % has[a])
+                else:
+                    parts.append("struct { unsigned char at_%s_[%d]; %s; };" % (a, at_[0], has[a]))
+            typed = old.startswith("typedef")
+            new = "%s { union { %s }; }%s;" % ("typedef struct" if typed else re.match(r"struct\s+\w+", old).group(0),
+                                              " ".join(parts), " " + name if typed else "")
+            text = text[:spot[0]] + new + "\n" * old.count("\n") + text[spot[1]:]
+            text = re.sub(r"^\w*STATIC_ASSERT\((?:(?!\);).)*?\b%s\b(?:(?!\);).)*\);" % name,
+                          lambda m: "\n" * m.group(0).count("\n"), text, flags=re.M | re.S)
+        return text
+
+    def pairs(self, rel, text):
+        """The functions the events are bound to, by region and address, with this game's."""
+        def one(m):
+            region = "arm9" if m.group(2) is None else "ov%03d" % int(m.group(2))
+            a = int(m.group(4), 16)
+            names = {n for n, places in self.b.at.items() for r, x in places if r == region and x & ~1 == a}
+            here = {(r, x & ~1) for n in names for r, x in self.o.at.get(self.names.get(n, n), ())}
+            if len(names) != 1 or len(here) != 1:
+                self.fail("%s:%d" % (rel, text.count("\n", 0, m.start()) + 1),
+                          "no one place for %s 0x%08X %s" % (region, a, sorted(names)))
+                return m.group(0)
+            r, x = next(iter(here))
+            return "%s%s0x%08Xu" % ("BW_MOD_REGION_ARM9" if r == "arm9" else "BW_MOD_REGION_OVL(%d)" % int(r[2:]),
+                                    m.group(3), x)
+        return PAIR.sub(one, text) if PAIR.search(text) else text
 
     # -- a file -----------------------------------------------------------
 
@@ -808,6 +889,7 @@ def main():
     texts = {rel: b.file(rel, text, defines) for rel, text in seen.items()}
     for rel, text in list(texts.items()):
         b.check_structs(rel, text)
+        texts[rel] = b.pairs(rel, b.lay_out(rel, text))
     texts["sdk/game_addr.h"] = b.addresses(read(os.path.join(PORT, "sdk", "game_addr.h")))
     for rel, by in sorted(tables.items()):
         own = next((p for p in (os.path.join(d, "own", os.path.basename(rel)) for d in folders(args.tables))

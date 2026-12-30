@@ -290,7 +290,7 @@ static void test_parts(void)
          "api = 7\nrule = battle.faint rules/x.rule\nrule = battle.faint rules/gone.rule\ncode = x.wasm\n");
     text(T "/m6/rules/x.rule", "message \"hello\"\n");
     text(T "/m6/x.wasm", "x");
-    text(T "/m6/games/bw2/eidos/tables/balls.txt", "x\n");
+    text(T "/m6/games/bw2/eidos/tables/types.txt", "x\n");
     look(T "/m6", k_data);
     CHECK_EQ_INT(g_bad, 1);
     CHECK(line_of(BLACK, BW_MOD_CHECK_MISSING_FILE, "rules/gone.rule") != NULL);
@@ -300,7 +300,7 @@ static void test_parts(void)
     /* (these change as the parts come to run: sdk/mod_check.c, docs/bw2.md) */
     CHECK_EQ_INT(BLACK2->parts, BW_MOD_PART_RULES | BW_MOD_PART_CODE | BW_MOD_PART_TABLES);
     CHECK(line_of(BLACK2, BW_MOD_CHECK_NOT_SUPPORTED, "rules/x.rule") != NULL);
-    CHECK(line_of(BLACK2, BW_MOD_CHECK_NOT_SUPPORTED, "games/bw2/eidos/tables/balls.txt") != NULL);
+    CHECK(line_of(BLACK2, BW_MOD_CHECK_NOT_SUPPORTED, "games/bw2/eidos/tables/types.txt") != NULL);
     /* the JSON: the head, and a string with quotes in it */
     f = fopen(T "/out.json", "wb");
     CHECK(f != NULL);

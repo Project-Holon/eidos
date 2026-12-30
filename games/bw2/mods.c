@@ -1,15 +1,19 @@
 /*
  * games/bw2/mods.c -- the mods of Black 2 and White 2: the player's list, each
- * mod's manifest, and the files a mod lays over the game's (sdk/vfs.c).
+ * mod's manifest, the files a mod lays over the game's (sdk/vfs.c) and its
+ * tables (docs/game-tables.md).
  *
- * This is the loader's part that needs no address of the game.  What runs on
- * the game's own functions is not in this program yet: a mod's rules, its
- * tables, its code and its hooks.  A mod that has them is not loaded
+ * What is not in this program yet: a mod's rules, its code and its hooks, and
+ * the tables that sdk/mod_check.c names.  A mod that has them is not loaded
  * (sdk/mod_check.c, docs/bw2.md).  sdk/mod_loader.c, with those parts, takes
  * this file's place.
  */
 
+#include "balls.h"
+#include "battle_gimmick.h"
+#include "battle_handlers.h"
 #include "bw_limits.h"
+#include "item_heal.h"
 #include "mod_check.h"
 #include "mod_event.h"
 #include "mod_loader.h"
@@ -20,13 +24,19 @@
 #include "mod_strings.h"
 #include "mod_table.h"
 #include "mod_v6.h"
+#include "move_anims.h"
+#include "ow_sprites.h"
+#include "shops.h"
+#include "trainer_mons.h"
 #include "mods.h"
 #include "vfs.h"
+#include "wild_forms.h"
 
 #include <stddef.h>
 #include <stdio.h>
 
 extern void bw_set_mod_root(const char *path);    /* sdk/vfs.c */
+extern void bw_text_from_apply(void);           /* sdk/text_from.c */
 
 /* sdk/mod_manifest.c, which takes and gives the record as a void pointer */
 extern void *bw_mod_manifest_new(const char *dir_name);
@@ -128,8 +138,19 @@ void bw2_mods_start(void)
     } else {
         bw_mod_menu_start();
     }
+    bw_ow_sprites_apply();
     (void)bw_limits_apply();
     bw2_items_reset();
+    /* the tables, in the order of Black's program (engine/boot/run.c) */
+    bw_bh_load();
+    bw_gimmick_load();
+    bw_text_from_apply();
+    bw_trmons_load();
+    bw_shops_load();
+    bw_move_anims_load();
+    bw_item_heal_load();
+    bw_balls_load();
+    bw_wild_forms_load();
     (void)bw_mod_loader_load_all();
     count = bw_mod_count();
     for (i = 0; i < count; i++) {

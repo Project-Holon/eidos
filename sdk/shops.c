@@ -71,7 +71,10 @@ int bw_shops_parse_line(const char *text, char *why, int why_size)
     }
     v = strtol(s, &e, 10);
     if (e == s || v < 0 || v >= (bp ? BW_SHOP_BP : BW_SHOP_MARTS)) {
-        return fail(why, why_size, bp ? "the BP list is 0 to 2" : "the mart list is 0 to 25");
+        char text[40];
+
+        snprintf(text, sizeof text, "the %s list is 0 to %d", bp ? "BP" : "mart", (bp ? BW_SHOP_BP : BW_SHOP_MARTS) - 1);
+        return fail(why, why_size, text);
     }
     n = (int)v;
     s = e;

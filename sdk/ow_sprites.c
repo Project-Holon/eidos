@@ -19,6 +19,7 @@
 #include "ow_sprites.h"
 #include "png.h"
 #include "port.h"
+#include "game_numbers.h"
 #include "vfs.h"
 
 #define ROW         0x1Cu
@@ -329,7 +330,7 @@ static void export_all(const char *dir, const u8 *table, u32 rows)
         if (row[2] != 1) {
             continue;
         }
-        file = read_member("a/0/4/9", rd16(row + 0x10), &size, &sprites);
+        file = read_member(GAME_ARC_MMDL_PICTURES, rd16(row + 0x10), &size, &sprites);
         if (file == NULL || btx_parse(file, size, &b) != 0
             || (idx = (u8 *)malloc((size_t)b.frames * b.cw * b.ch)) == NULL) {
             free(file);
@@ -465,11 +466,11 @@ static void sync_caches(const u8 *table, u32 rows)
     u32 count = 0, m;
     unsigned synced = 0;
 
-    free(read_member("a/0/5/8", 0, &m, &count));
+    free(read_member(GAME_ARC_MMDL_KINDS, 0, &m, &count));
     for (m = 0; m < count; m++) {
         u32 size = 0, n, slots, i;
         int changed = 0;
-        u8 *c = read_member("a/0/5/8", m, &size, NULL);
+        u8 *c = read_member(GAME_ARC_MMDL_KINDS, m, &size, NULL);
 
         if (c == NULL || size < 2) {
             free(c);
@@ -488,12 +489,12 @@ static void sync_caches(const u8 *table, u32 rows)
             }
         }
         if (changed) {
-            (void)bw_vfs_mem_set("", "a/0/5/8", m, c, size);
+            (void)bw_vfs_mem_set("", GAME_ARC_MMDL_KINDS, m, c, size);
         }
         free(c);
     }
     if (synced > 0) {
-        bw_vfs_flush_path("a/0/5/8");
+        bw_vfs_flush_path(GAME_ARC_MMDL_KINDS);
         fprintf(stderr, "eidos: overworld: %u copies in the zones' sprite lists brought in line with the table\n",
                 synced);
     }
@@ -509,20 +510,20 @@ void bw_ow_sprites_apply(void)
     g_built = 1;
     g_built_gen = bw_data_generation();
     memset(g_mod_row, 0, sizeof g_mod_row);   /* (no mod codes until the table is read) */
-    (void)bw_vfs_mem_clear("", "a/0/4/8", BW_VFS_MEM_ALL);
-    (void)bw_vfs_mem_clear("", "a/0/4/9", BW_VFS_MEM_ALL);
-    (void)bw_vfs_mem_clear("", "a/0/5/8", BW_VFS_MEM_ALL);
-    bw_vfs_flush_path("a/0/4/8");
-    bw_vfs_flush_path("a/0/4/9");
-    bw_vfs_flush_path("a/0/5/8");
+    (void)bw_vfs_mem_clear("", GAME_ARC_MMDL_TABLE, BW_VFS_MEM_ALL);
+    (void)bw_vfs_mem_clear("", GAME_ARC_MMDL_PICTURES, BW_VFS_MEM_ALL);
+    (void)bw_vfs_mem_clear("", GAME_ARC_MMDL_KINDS, BW_VFS_MEM_ALL);
+    bw_vfs_flush_path(GAME_ARC_MMDL_TABLE);
+    bw_vfs_flush_path(GAME_ARC_MMDL_PICTURES);
+    bw_vfs_flush_path(GAME_ARC_MMDL_KINDS);
     read_lines();
-    table = read_member("a/0/4/8", 0, &tsize, NULL);
+    table = read_member(GAME_ARC_MMDL_TABLE, 0, &tsize, NULL);
     if (table == NULL || tsize < 4 + ROW) {
         free(table);
         return;
     }
     rows = (tsize - 4) / ROW;
-    free(read_member("a/0/4/9", 0, &i, &sprites));
+    free(read_member(GAME_ARC_MMDL_PICTURES, 0, &i, &sprites));
     grown = g_nlines > 0 ? (u8 *)malloc(tsize + (size_t)g_nlines * ROW) : NULL;
     if (grown != NULL) {
         memcpy(grown, table, tsize);
@@ -567,7 +568,7 @@ void bw_ow_sprites_apply(void)
             fprintf(stderr, "eidos: %s: %s: %s; left out\n", where, l->png, why);
             continue;
         }
-        tmpl = read_member("a/0/4/9", rd16(table + 4 + (u32)src * ROW + 0x10), &size, NULL);
+        tmpl = read_member(GAME_ARC_MMDL_PICTURES, rd16(table + 4 + (u32)src * ROW + 0x10), &size, NULL);
         sprite = tmpl != NULL ? make_sprite(tmpl, size, &png, why, sizeof why) : NULL;
         bw_png_free(&png);
         if (sprite == NULL) {
@@ -575,7 +576,7 @@ void bw_ow_sprites_apply(void)
             free(tmpl);
             continue;
         }
-        if (bw_vfs_mem_set("", "a/0/4/9", sprites + made, sprite, size) != 0) {
+        if (bw_vfs_mem_set("", GAME_ARC_MMDL_PICTURES, sprites + made, sprite, size) != 0) {
             free(tmpl);
             free(sprite);
             continue;
@@ -598,9 +599,9 @@ void bw_ow_sprites_apply(void)
         if (rd32(grown) == rows) {
             wr32(grown, rows + added);  /* (the table's first word is its row count) */
         }
-        (void)bw_vfs_mem_set("", "a/0/4/8", 0, grown, tsize + added * ROW);
-        bw_vfs_flush_path("a/0/4/8");
-        bw_vfs_flush_path("a/0/4/9");
+        (void)bw_vfs_mem_set("", GAME_ARC_MMDL_TABLE, 0, grown, tsize + added * ROW);
+        bw_vfs_flush_path(GAME_ARC_MMDL_TABLE);
+        bw_vfs_flush_path(GAME_ARC_MMDL_PICTURES);
         fprintf(stderr, "eidos: overworld: %u sprites from the mods, %u new codes\n", (unsigned)made,
                 (unsigned)added);
     }

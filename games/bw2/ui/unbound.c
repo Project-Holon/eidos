@@ -12,8 +12,6 @@
 #include "egg_repair.h"
 #include "game_addr.h"
 
-#define GAME_TYPES        17u
-
 /* A function of cuts.tsv was called: said once each. */
 void ui_not_bound(const char *what)
 {
@@ -137,9 +135,3 @@ int avatar_recolor(const u8 *idx, int w, int h, const u16 *pal, int c0_clear, co
     (void)idx; (void)w; (void)h; (void)pal; (void)c0_clear; (void)look; (void)rgba;
     return 0;
 }
-
-/* ---- what Black's limits and added content answer (sdk/) ----------------- */
-
-int bw_type_ui_color(u32 type, u32 *rgb) { (void)type; (void)rgb; return 0; }           /* no added types */
-u32 bw_type_count(void) { return GAME_TYPES; }
-u32 bw_move_anim_request(u32 move) { return move; }                                     /* no added moves */

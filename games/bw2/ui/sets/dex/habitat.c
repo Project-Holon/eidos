@@ -103,7 +103,7 @@ _Static_assert(sizeof(HabMon) == 28 && sizeof(HabPlace) == 868 && sizeof(HabRow)
 extern u32  ZONEDATA_GetPlaceNameId(u32 zone) WEAK;
 extern u32  SYMBOL_MAP_ResolveZoneId(void *gameData, u32 zone) WEAK;
 extern u8   ZUKAN_HABITAT_SAVE_GetSeason(void *habitat) WEAK;
-extern u32  bw_dex_view_form(void *save, u32 species, u32 *shiny);          /* dex_facts.c */
+extern u32  bw_dex_view_form(void *save, u32 species, u32 *shiny);          /* sdk/dex_save.c */
 extern u32  bw_dex_view_gender(void *save, u32 species);
 extern u32  ZUKAN_SAVE_HasSeenGenderForm(void *dex, u16 species, u16 gender, int shiny, u16 form) WEAK;
 extern void ov303_ZUKAN_HABITAT_SetCursor(void *work, int cell, int shown) WEAK;

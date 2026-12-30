@@ -27,7 +27,10 @@ number of an overlay or a text that changed is seen as well.
                                             it is not wanted yet)
     PATCH  ~         A => B  REASON         the patch's text A is B here
                                             (a table's length); `\n` in it is a line's end,
-                                            `\\n` the two characters
+                                            `\\n` the two characters.  A symbols
+                                            line it adds may name what only the
+                                            other game has (any address)
+    PATCH  ~~        A => B  REASON         the same, for every place A stands at
     =      NAME      REGION:ADDRESS  REASON the place of a name that this game's
                                             tree gives to two
 
@@ -98,7 +101,8 @@ class Program:
                 self.images[region] = (open(os.path.join(self.extract, "arm9_dec.bin"), "rb").read(), ARM9_AT)
             else:
                 ov = int(region[2:])
-                p = glob.glob(os.path.join(self.extract, "overlays_dec", "*%04d*" % ov))
+                p = (glob.glob(os.path.join(self.extract, "overlays_dec", "*%04d*" % ov))
+                     or glob.glob(os.path.join(self.extract, "overlays", "*%04d*" % ov)))  # (stored unpacked)
                 self.images[region] = (open(p[0], "rb").read(), self.load[ov])
         d, base = self.images[region]
         b = d[addr - base:addr - base + n]
@@ -282,6 +286,8 @@ class Port:
             n, region = m.group(2), m.group(8) or "arm9"
             addr = int(m.group(4), 16)
             here = {(r, a) for r, a in self.b.game.at.get(n, ()) if a & ~1 == addr & ~1}
+            if not here and not self.b.game.at.get(n):
+                here = {(old, 0)}           # (a swap's: the other game's own)
             if not here:
                 errors.append("%s: %s is not at 0x%08X in Black" % (name, n, addr))
                 return m.group(0)
@@ -368,8 +374,8 @@ def main():
         if len(row) > 1:
             if len(row) < 4:
                 raise SystemExit("%s: %s: want PATCH FUNCTION WHAT REASON" % (args.list, row[0]))
-            if row[1] == "~":
-                swaps[row[0]].append(re.sub(r"\\\\n|\\n", lambda m: "\n" if len(m.group()) == 2 else "\\n", row[2]).split(" => "))
+            if row[1] in ("~", "~~"):
+                swaps[row[0]].append([row[1]] + re.sub(r"\\\\n|\\n", lambda m: "\n" if len(m.group()) == 2 else "\\n", row[2]).split(" => "))
             else:
                 what = row[2].split("|")
                 allowed[row[0]][row[1]] = what[white2 and len(what) > 1]
@@ -397,8 +403,8 @@ def main():
         for f in [f for f, w in allowed[n].items() if w != "-"]:
             if f not in got or not got[f]:
                 errors.append("%s: the row for %s is not needed" % (n, f))
-        for a, c in swaps[n]:
-            if text.count(a) != 1:
+        for kind, a, c in swaps[n]:
+            if text.count(a) != 1 if kind == "~" else a not in text:
                 errors.append("%s: \"%s\" stands in it %d times" % (n, a, text.count(a)))
             text = text.replace(a, c)
         out = p.translate(n, text, new, errors)

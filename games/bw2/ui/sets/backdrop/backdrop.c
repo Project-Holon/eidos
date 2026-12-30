@@ -108,9 +108,7 @@ void eidos_field_clouds_frame(void) { }
 int eidos_battle_has_scene(const void *setup);
 int eidos_battle_has_scene(const void *setup) { return (((const unsigned char *)setup)[0xDD] >> 3 & 3) != 0; }
 
-/* What only a mod asks for: a picture held behind the battle, sprite sheets of
- * more than one page. */
-int bw_held_bg_shown(void) { return 0; }
+/* What only a mod asks for: sprite sheets of more than one page. */
 void bw_mcss_pages_draw(void *sys) { (void)sys; }
 int bw_mcss_pages_has(const void *work) { (void)work; return 0; }
 
@@ -133,7 +131,3 @@ void __wrap_MCSS_ReloadResource(void *sys, void *work, const void *addWork)
     __real_MCSS_ReloadResource(sys, work, addWork);
     bw_mcss_loaded(sys, work, addWork);
 }
-
-/* The ball's shadow follows what the effect script does with its picture
- * (stubs/ov/patch_ov094_btlv_effvm.c), which is not noted here yet: none. */
-BwAnimBall bw_anim_ball[BW_ANIM_CLACTS];

@@ -37,6 +37,7 @@
 #include "bw_limits.h"
 #include "dsmem.h"
 #include "port.h"
+#include "game_numbers.h"
 #include "vfs.h"
 
 #if defined(__GNUC__) || defined(__clang__)
@@ -529,7 +530,7 @@ void bw_balls_clear(void)
  * bytes taken from their records.  A mod's own table member is kept: only
  * the items past its end are added.
  */
-#define BATTLE_POCKET_ARC     "a/2/3/2"
+#define BATTLE_POCKET_ARC     GAME_ARC_BATTLE_POCKETS
 #define ITEM_DATA_ARC         "a/0/2/4"
 #define ITEM_RECORD_POCKETS   8u
 

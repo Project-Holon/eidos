@@ -534,3 +534,25 @@ Defines each added type's graphics and colors.
 Arceus and Genesect show an added form only when the mod adds it. Without one they keep their base form's look and stats, and their type still follows the plate. The base game stores every species' alternate forms in one block, so a mod adds a form to Arceus or Genesect by moving the species' forms to its own stats slots: set `formStatsIndex` and `formSpriteIndex` in the species' stats record to a slot from 715, raise its form count, and provide every form's stats record and pictures at those slots (see New species below).
 
 A type without an entry or a valid icon falls back to Normal's icon. A later mod's entry for a type overrides an earlier one. Each screen allocates colors for the added types it displays, so up to six added types can appear on one screen at a time.
+
+## In Black 2 and White 2
+
+The tables have the same names and the same lines there and lie in the mod's `games/bw2/eidos/tables/` ([mods.md](mods.md), "Black 2 and White 2"). The numbers in them are that pair's own: where this page names a number of Black and White, it is this one in both Black 2 and White 2.
+
+| | Black, White | Black 2, White 2 |
+|---|---|---|
+| first number of an added species or form, item, move | 715, 627, 560 | 754, 639, 560 |
+| text banks: species, items, moves, types | 70, 54, 203, 199 | 90, 64, 403, 398 |
+| text banks: a move's "used" lines, its name in capitals | 13, 286 | 16, 488 |
+| text banks: an item's article and plural | 279, 280 | 481, 482 |
+| text banks: Pokedex heights, weights | 245, 268 | 451, 471 |
+| the Pokedex record of an added species or form `n` | `727 + n - 715` | `733 + n - 754` |
+| `shops.txt`: `mart` and `bp` lists | 26, 3 | 32, 2 |
+| move scripts, shared effects, effect pictures | a/0/6/6, a/0/6/7, a/0/9/5 | a/0/6/5, a/0/6/6, a/0/9/4 |
+| members of those three, and of the particles (a/0/0/6) | 601, 98, 165, 733 | 601, 115, 267, 739 |
+| the overworld sprites' table and pictures | a/0/4/8, a/0/4/9 | a/0/4/7, a/0/4/8 |
+| the sound archive | `wb_sound_data.sdat` | `swan_sound_data.sdat` |
+
+These are read there: `ability_handlers.txt`, `balls.txt`, `cries.txt`, `icon_palette.txt`, `item_handlers.txt`, `item_heal.txt`, `item_icons.txt`, `machine_items.txt`, `machine_moves.txt`, `move_anims.txt`, `move_handlers.txt`, `move_kinds.txt`, `overworld.txt`, `particles.txt`, `pokedex.txt`, `regional_dex.txt`, `shops.txt`, `text_from.txt` and `wild_forms.txt`. A mod with one of the others is not loaded in Black 2 or White 2, and `--check-mod` names the table.
+
+Added TMs share the 8 free places of that game's TM pocket, and an added item cannot be put into the Free Space ([bw2.md](bw2.md), "What mods add").

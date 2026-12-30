@@ -15,6 +15,7 @@ its reader is among their sources (games/bw2/port_sources.txt).
     python -I tools/check_features.py <eidos root>
 """
 import json
+import glob
 import os
 import re
 import sys
@@ -58,11 +59,15 @@ for k in sorted(limits - {"limit.items", "limit.moves", "limit.species"}):
 
 checked = re.search(r"k_tables\[\] = \{(.*?)\n\};", open(os.path.join(ROOT, "sdk", "mod_check.c"), encoding="utf-8").read(), re.S)
 listed = {n: int(v) for n, v in re.findall(r'\{ "([a-z_]+\.txt)", \w+, ([01]) \}', checked.group(1))}
-ported = set(open(os.path.join(ROOT, "games", "bw2", "port_sources.txt"), encoding="utf-8").read().split())
+ported = set()
+for f in [os.path.join(ROOT, "games", "bw2", "port_sources.txt")] + glob.glob(os.path.join(ROOT, "games", "bw2", "ui", "**", "pages.txt"), recursive=True):
+    ported |= set(open(f, encoding="utf-8").read().split())
 for t in sorted({k[7:] for k in feats if re.fullmatch(r"tables/[a-z_]+\.txt", k)} - set(listed)):
     bad.append("tables/%s is not in the list of sdk/mod_check.c" % t)
+# (its reader is there, what asks for it in the game is not yet)
+waits = set(re.findall(r'\{ "([a-z_]+\.txt)", \w+, 0 \}, /\* waits \*/', checked.group(1)))
 for t, in_bw2 in sorted(listed.items()):
-    if bool(readers.get(t, set()) & ported) != bool(in_bw2):
+    if t not in waits and bool(readers.get(t, set()) & ported) != bool(in_bw2):
         bad.append("sdk/mod_check.c says Black 2 %s tables/%s, and its readers are %s"
                    % ("reads" if in_bw2 else "does not read", t, ", ".join(sorted(readers.get(t, ["nowhere"])))))
 

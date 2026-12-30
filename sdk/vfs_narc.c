@@ -1657,8 +1657,6 @@ void bw_vfs_release(u32 handle)
     bw_shared_unlock();
 }
 
-#define SOUND_ARCHIVE "wb_sound_data.sdat"
-
 struct BwSoundNames {
     const u8      *img;     /* the merged archive, held by `handle` */
     u32            size;
@@ -1674,7 +1672,7 @@ struct BwSoundNames *bw_vfs_sound_names_open(u32 kind)
 {
     struct BwSoundNames *names = (struct BwSoundNames *)calloc(1, sizeof(*names));
 
-    if (names != NULL && bw_vfs_acquire(SOUND_ARCHIVE, &names->img, &names->size, &names->handle) < 0) {
+    if (names != NULL && bw_vfs_acquire(GAME_SOUND_ARCHIVE, &names->img, &names->size, &names->handle) < 0) {
         free(names);
         return NULL;
     }
@@ -1700,7 +1698,7 @@ int bw_vfs_sound_names_find(struct BwSoundNames *names, const char *name)
     }
     if (!names->tried) {
         names->tried = 1;
-        if (bw_data_path(path, sizeof(path), SOUND_ARCHIVE) == 0) {
+        if (bw_data_path(path, sizeof(path), GAME_SOUND_ARCHIVE) == 0) {
             (void)bw_sdat_names_read(path, names->kind, &names->file);
         }
     }

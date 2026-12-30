@@ -42,9 +42,54 @@
 /* The Pokedex's archive and its records (sdk/dex_data.c) */
 #define GAME_DEX_ARCHIVE   "a/0/9/8"
 #define GAME_DEX_RECORDS   727u
+/* Its block in the save (arm9 zukan_save.c): the bytes of a row of form bits
+ * and of the whole block */
+#define GAME_DEX_FORM_BYTES 9
+#define GAME_DEX_SAVE_BYTES 0x4D4
 
 /* The name of the table of the moves TMs teach (arm9 file_util.c) */
 #define GAME_MACHINE_TABLE "g_0209EAA0"
+
+/* The sound archive: its name, the sound effects' sequences, the sequence
+ * count (a mod's are appended from there), the bytes of the game's sound heap
+ * (GFL_USE_InitSound). */
+#define GAME_SOUND_ARCHIVE "wb_sound_data.sdat"
+#define GAME_SE_FIRST      0x546u
+#define GAME_SE_END        0x81Bu
+#define GAME_SEQ_COUNT     0x81Cu
+#define GAME_SOUND_HEAP    0x95AD0u
+
+/* Cries (arm9 pm_voice.c): the last wave archive that is one of the game's,
+ * and an empty slot after them. */
+#define GAME_CRY_ARCHIVES  650u
+#define GAME_CRY_EMPTY     651u
+
+/* The shops' lists (the mart lists, the BP lists) */
+#define GAME_SHOP_MARTS    26
+#define GAME_SHOP_BP       3
+
+/* The arguments a battle message can hold (hand_common_types.h, BtlStrParam) */
+#define GAME_MESSAGE_ARGS  8
+
+/* Archives whose number is not the same in every game */
+#define GAME_ARC_MMDL_TABLE      "a/0/4/8"
+#define GAME_ARC_MMDL_PICTURES   "a/0/4/9"
+#define GAME_ARC_MMDL_KINDS      "a/0/5/8"
+#define GAME_ARC_BATTLE_POCKETS  "a/2/3/2"
+
+/* The banks of a/0/0/2 the port reads or adds lines to */
+#define GAME_TEXT_MOVE_USED      13u
+#define GAME_TEXT_BATTLE_SETS    14u
+#define GAME_TEXT_BATTLE_LINES   15u
+#define GAME_TEXT_ITEMS          54u
+#define GAME_TEXT_ITEM_ARTICLES  279u
+#define GAME_TEXT_ITEM_PLURALS   280u
+#define GAME_TEXT_MOVES          203u
+#define GAME_TEXT_MOVES_CAPS     286u
+#define GAME_TEXT_TYPES          199u
+#define GAME_TEXT_DEX_SEARCH     277u
+#define GAME_TEXT_DEX_HEIGHTS    245u
+#define GAME_TEXT_DEX_WEIGHTS    268u
 
 #endif
 #endif

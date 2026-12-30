@@ -35,6 +35,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "game_numbers.h"
 #include "types.h"
 #include "vfs.h"
 #include "vfs_sdat.h"
@@ -241,22 +242,41 @@ static int lookup(u32 species, u32 form, u32 *wave)
 /* The game's two functions                                            */
 /* ------------------------------------------------------------------ */
 
-#define GAME_CRY_LAST 649u      /* the game's last species with a cry of its own number */
-#define NO_CRY_SLOT   651u      /* an empty wave archive slot */
+#ifdef GAME_CRY_FORMS
+extern void *GAME_CRY_FORMS;        /* { species, form, wave archive }, u16 each */
+#endif
 
 /* The cry of a species without a line. */
 static u32 game_cry(u32 species, u32 form)
 {
-    /* the game's: the species' own number, Shaymin's Sky Forme 650 */
+    /* the game's: the species' own number, and a form's (Shaymin's Sky
+     * Forme 650, in Black and White the only one) */
+#ifdef GAME_CRY_FORMS
+    const u16 *row = (const u16 *)GAME_CRY_FORMS;
+    u32 i;
+
+    for (i = 0; i < GAME_CRY_FORM_ROWS; i++, row += 3) {
+        if (row[0] == species && row[1] == form) {
+            return row[2];
+        }
+    }
+#else
     if (species == 492 && form == 1) {
         return 650;
     }
-    /* an added species with no line plays no cry: wave archive 651, past
-     * the game's cries.  The archive's slots 651..999 hold nothing, and the
-     * merge appends a mod's wave archives past the game's 1986 (sdk/
-     * vfs_sdat.h), so 651 stays empty; the species' own number would reach
-     * the game's music and sound effect waves (1000..1985) and mods' waves. */
-    return species > GAME_CRY_LAST ? NO_CRY_SLOT : species;
+#endif
+#ifdef GAME_FIRST_ACTOR
+    if (species >= GAME_FIRST_ACTOR && species <= GAME_CRY_ACTOR_LAST) {
+        return species;
+    }
+#endif
+    /* an added species with no line plays no cry: wave archive 651 (691 in
+     * Black 2 and White 2), past the game's cries.  The archive's slots from
+     * there to 999 hold nothing, and the merge appends a mod's wave archives
+     * past the game's (sdk/vfs_sdat.h), so it stays empty; the species' own
+     * number would reach the game's music and sound effect waves (1000 on)
+     * and mods' waves. */
+    return species > GAME_SPECIES_LAST ? GAME_CRY_EMPTY : species;
 }
 
 void PM_VOICE_GetCryIndex(u32 species, u32 form, u32 *cryIndex)
@@ -269,7 +289,7 @@ void PM_VOICE_GetCryIndex(u32 species, u32 form, u32 *cryIndex)
     }
     *cryIndex = game_cry(species, form);
     if (!cry_plays(*cryIndex)) {
-        *cryIndex = NO_CRY_SLOT;
+        *cryIndex = GAME_CRY_EMPTY;
     }
 }
 

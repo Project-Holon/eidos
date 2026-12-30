@@ -20,6 +20,7 @@
 #ifndef BW_PORT_BATTLE_GIMMICK_H
 #define BW_PORT_BATTLE_GIMMICK_H
 
+#include "game_numbers.h"
 #include "types.h"
 
 #ifdef __cplusplus
@@ -73,7 +74,7 @@ void bw_gimmick_load(void);
  * bw_gimmick_battle_line: the row, or 0 when it has no line in the game's
  * language (the game's own line is shown, or none).
  */
-#define BW_GIMMICK_LINE_BANK        14u
+#define BW_GIMMICK_LINE_BANK        GAME_TEXT_BATTLE_SETS
 #define BW_GIMMICK_LINE_MEGA        0
 #define BW_GIMMICK_LINE_Z_POWER     1
 #define BW_GIMMICK_LINE_Z_MOVE      2

@@ -113,7 +113,7 @@ Rows that would do nothing here are left out:
 | the Accessibility tab | the speech library (`engine/access`), bound to this game's pages |
 | the Multiplayer screen's own saves (`games/game<k>.sav`) and a built-in preview save in the style chooser | multiplayer (`sdk/save_games.c`) and a Black 2 save packed as `sdk/preview_save.c` has Black's |
 | the Network tab (title menu) | multiplayer (`games/bw2/nomods.c`) |
-| a mod's rules, most of its tables (`docs/game-tables.md`: read are `item_icons.txt`, `icon_palette.txt`, `machine_moves.txt`, `machine_items.txt`, `regional_dex.txt` and `pokedex.txt`), its code, hooks and interface words | the events on this game's functions; until then the log says which parts of a mod do not run (`games/bw2/mods.c`) |
+| a mod's rules, its code, hooks and interface words, and of its tables (`docs/game-tables.md`) `trainer_mons.txt`, `types.txt`, `type_chart.txt` and those of the battle gimmicks | the events on this game's functions; until then a mod that has them is not loaded, and the Mods tab says why (`sdk/mod_check.c`, `k_tables`) |
 
 ### What mods add
 
@@ -123,6 +123,18 @@ thing is kept elsewhere: the Bag pocket of an item is a table in the program
 with a row for each of the game's items. `games/bw2/items.c` reads it from the
 item's record, where Black has it and where both versions of this game hold the
 same value.
+
+Three things differ from Black for the player or the mod's maker:
+
+- The Bag has room for 8 added TMs, the free places of this game's TM pocket.
+  Black's larger pocket (`sdk/tm_pocket.c`) is not taken: this Bag's lists are
+  made for the pocket as it is. The game says that the Bag is full.
+- An added item cannot be put into the Free Space. The save has one mark for
+  each of the game's own items there, and none after them
+  (`games/bw2/items.c`, `ov/patch_ov142_itemmenu_free_space.c`).
+- The cry of a species past the game's last one plays at Bulbasaur's volume:
+  the game reads the volume of a species from a table and takes the first row
+  for a number it does not know.
 
 ### The title menu
 
@@ -264,7 +276,7 @@ Parts that give a fixed answer instead of doing the work:
 | `games/bw2/window_off.c` | the native renderer: off |
 | `games/bw2/mods.c` | `sdk/mod_loader.c`'s place: the list, the manifests and the files are the real ones, no address is offered to a hook |
 | `bw_starter_caption` in `games/bw2/ui/recipes.c` | the line of a first Pokemon is the game's own: it does not name a type that a mod changed |
-| `games/bw2/ui/unbound.c` | the interface's parts that are not bound: the look of other players, added types and moves |
+| `games/bw2/ui/unbound.c` | the interface's parts that are not bound: the look of other players |
 | `games/bw2/port.c`, wireless | the game is told that wireless is off, so the C-Gear stays off; `EIDOS_DEBUG_WIRELESS=1` says on, to see its pages |
 
 Screens the wide window shows as the two DS screens, because the interface has no page for them yet: a name entry that
@@ -280,12 +292,15 @@ of one. The rest of `stubs/ov` is not taken at all:
 |---|---|---|
 | `ov021_event_fieldmap_control` | the setting Map transitions | the exits' effect numbers of this game's `event_fieldmap_control.c` |
 | `ov021_field_ground_anime` | the shorter walk through a door with the setting Map transitions | the arrival (`FIELD_GROUND_ANIME_MainA`) is written another way in this game |
-| `ov021_event_trainer_eye`, `scrcmd_trainer_lines`, `field_encount*`, `field_event_check_ability`, `scrcmd_proc_fld` | what a mod's scripts, shops and wild Pokemon change | the mod layer |
-| `ov010_script_sys`, `scrcmd_proc` | the same for field scripts | the mod layer |
-| `ov093_*`, `ov095_*`, `ov096_*` but the YES/NO of `btlv_core` | mods' moves, abilities, items, balls and battle gimmicks, the message service | the mod layer, and each function compared with this game's (`tools/patchport.py`) |
-| `ov094_btlv_effvm_ball`, `btlv_mcss_size` | a mod's own balls, the size of a Dynamax | the mod layer |
-| `ov070_itemmenu`, `ov131_*`, `ov170_box2_seq`, `ov173_*`, `ov198_*`, `ov206_*` to `ov212_*` | the pictures of types a mod adds | the mod layer |
-| `ov091_*`, `ov092_*` | Heal Ball and abilities after a battle for mods, the repair of eggs of an old fault in Black's saves | the mod layer; the eggs never came to be here |
+| `ov021_event_trainer_eye`, `scrcmd_trainer_lines`, `field_encount`, `field_encount_ability` | a Double trainer who stands alone, a mod's trainer lines, a mod's ability of the first Pokemon and an added item on a wild one | the mods' events |
+| `ov021_scrcmd_proc_fld` | a mod's shops | done in another way (`ov/patch_ov036_scrcmd_proc_fld_shops.c`) |
+| `ov010_scrcmd_proc` | mods that change who knows a move of the field | the mods' events |
+| `ov010_scrcmd_proc_gift` | the ability of an added form that a script gives | nothing: this game gives a Pokemon the ability of its form (`POKE_TOOL_ChangeForm`) |
+| `ov010_script_sys` | the scenes changed for wide screens (`sdk/scene_walks.c`) | the same work for this game's scenes |
+| `ov093_btlv_scu_message` | a mod's texts and questions in a battle | the mods' events |
+| `ov070_itemmenu`, `ov094_btlv_input`, `ov131_*`, `ov170_box2_seq`, `ov173_*`, `ov198_*`, `ov206_*` to `ov212_*` | the pictures of types a mod adds | each function compared with this game's (`tools/patchport.py`) |
+| `ov091_plist_menu` | the form of an Arceus or a Genesect that holds a mod's plate or drive | the mods' events |
+| `ov091_*egg` | the repair of eggs of an old fault in Black's saves | nothing: the eggs never came to be here |
 | `ov111_viewer_main`, `ov133_dup_fitting`, `ov180_*`, `ov204_intro_cmd` | small corrections of single screens in the wide window | not looked at in this game yet |
 | `ov119_*`, `ov019_*`, `ov121_*`, `ov009_net_devwifi` | trades and gifts over the internet | multiplayer |
 | `ov088_*` | the title menu | done in another way (`ov/patch_ov162_startmenu.c`) |

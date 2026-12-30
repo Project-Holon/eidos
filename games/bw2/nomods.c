@@ -8,16 +8,17 @@
  */
 
 #include "discord_ipc.h"
+#include "mod_api.h"
+#include "mod_loader.h"
 #include "mod_panel_draw.h"
 #include "mod_net.h"
 #include "mod_title.h"
 #include "mod_v6.h"
-#include "move_anims.h"
 #include "mp.h"
-#include "ow_sprites.h"
 #include "save_games.h"
 
 #include <stddef.h>
+#include <string.h>
 
 /* discord_ipc.h */
 int bw_discord_available(void) { return 0; }
@@ -90,11 +91,28 @@ int bw_mod_move_known_ask(int slot, int species, int move, int site, int known)
     return known;
 }
 
-/* ow_sprites.h */
-void bw_ow_sprites_ready(void) { }
-
-/* move_anims.h */
-u32 bw_preview_move(void) { return 0; }
+/* sdk/mod_event_battle.c, sdk/mod_loader.c: no mod with code hears of a battle, none names a handler of its own */
+int bw_mod_battle_gimmick(void *flow, void *poke, u32 kind, u32 *value, int ending);
+int bw_mod_battle_gimmick(void *flow, void *poke, u32 kind, u32 *value, int ending)
+{
+    (void)flow; (void)poke; (void)kind; (void)value; (void)ending;
+    return 0;                               /* (not refused) */
+}
+int bw_mod_battle_code(void *flow, void *poke, u32 battle_id, u32 point, u32 kind, u32 id, u32 side, u32 owner,
+                       const char *ns);
+int bw_mod_battle_code(void *flow, void *poke, u32 battle_id, u32 point, u32 kind, u32 id, u32 side, u32 owner,
+                       const char *ns)
+{
+    (void)flow; (void)poke; (void)battle_id; (void)point; (void)kind; (void)id; (void)side; (void)owner; (void)ns;
+    return 0;
+}
+void bw_mod_battle_ref(void *flow, void *poke, BwMonRef *out);
+void bw_mod_battle_ref(void *flow, void *poke, BwMonRef *out)
+{
+    (void)flow; (void)poke;
+    memset(out, 0, sizeof *out);
+}
+int bw_mod_loader_owner_at(u32 index, const char **ns, u32 *owner) { (void)index; (void)ns; (void)owner; return -1; }
 
 /* sdk/preview_save.c, the style chooser's save: that one is Black's, so there is none here */
 extern const unsigned char bw_preview_save_z[];

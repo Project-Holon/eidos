@@ -89,35 +89,36 @@ static const struct { short first, last, shift; } k_shifts[] = {
 };
 
 /* The table files eidos reads, what the number at the start of a row is, and
- * whether Black 2 and White 2 read the file. */
+ * whether Black 2 and White 2 read the file.  One that `waits` has its reader
+ * there and not yet what asks for it in the game. */
 static const struct { const char *name; int by; int bw2; } k_tables[] = {
-    { "ability_handlers.txt", BY_NOTHING, 0 },
-    { "balls.txt", BY_ITEM, 0 },
-    { "cries.txt", BY_SPECIES, 0 },
-    { "gimmick_items.txt", BY_ITEM, 0 },
+    { "ability_handlers.txt", BY_NOTHING, 1 },
+    { "balls.txt", BY_ITEM, 1 },
+    { "cries.txt", BY_SPECIES, 1 },
+    { "gimmick_items.txt", BY_ITEM, 0 }, /* waits */
     { "icon_palette.txt", BY_SPECIES, 1 },
-    { "item_handlers.txt", BY_ITEM, 0 },
-    { "item_heal.txt", BY_ITEM, 0 },
+    { "item_handlers.txt", BY_ITEM, 1 },
+    { "item_heal.txt", BY_ITEM, 1 },
     { "item_icons.txt", BY_ITEM, 1 },
     { "machine_items.txt", BY_NOTHING, 1 },
     { "machine_moves.txt", BY_NOTHING, 1 },
-    { "max_moves.txt", BY_NOTHING, 0 },
-    { "mega.txt", BY_NOTHING, 0 },
-    { "move_anims.txt", BY_MOVE, 0 },
-    { "move_handlers.txt", BY_MOVE, 0 },
-    { "move_kinds.txt", BY_NOTHING, 0 },
-    { "overworld.txt", BY_NOTHING, 0 },
-    { "particles.txt", BY_NOTHING, 0 },
+    { "max_moves.txt", BY_NOTHING, 0 }, /* waits */
+    { "mega.txt", BY_NOTHING, 0 }, /* waits */
+    { "move_anims.txt", BY_MOVE, 1 },
+    { "move_handlers.txt", BY_MOVE, 1 },
+    { "move_kinds.txt", BY_NOTHING, 1 },
+    { "overworld.txt", BY_NOTHING, 1 },
+    { "particles.txt", BY_NOTHING, 1 },
     { "pokedex.txt", BY_SPECIES, 1 },
     { "regional_dex.txt", BY_SPECIES, 1 },
-    { "shops.txt", BY_NOTHING, 0 },
-    { "tera.txt", BY_NOTHING, 0 },
-    { "text_from.txt", BY_NOTHING, 0 },
-    { "trainer_mons.txt", BY_NOTHING, 0 },
-    { "type_chart.txt", BY_NOTHING, 0 },
-    { "types.txt", BY_NOTHING, 0 },
-    { "wild_forms.txt", BY_NOTHING, 0 },
-    { "z_moves.txt", BY_NOTHING, 0 },
+    { "shops.txt", BY_NOTHING, 1 },
+    { "tera.txt", BY_NOTHING, 0 }, /* waits */
+    { "text_from.txt", BY_NOTHING, 1 },
+    { "trainer_mons.txt", BY_NOTHING, 0 }, /* waits */
+    { "type_chart.txt", BY_NOTHING, 0 }, /* waits */
+    { "types.txt", BY_NOTHING, 0 }, /* waits */
+    { "wild_forms.txt", BY_NOTHING, 1 },
+    { "z_moves.txt", BY_NOTHING, 0 }, /* waits */
 };
 
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
