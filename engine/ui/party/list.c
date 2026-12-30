@@ -135,10 +135,9 @@ static int party_match(void)
      * from the party's menu); the battle order list keeps the DS screens. */
     if (v.mode != 0 && v.mode != 1 && v.mode != 3 && v.mode != 5 && v.mode != 6 && v.mode != 7 && v.mode != 8
         && v.mode != 9 && v.mode != 10 && v.mode != 11 && v.mode != 12 && v.mode != 14
-        && v.mode != 16
+        && v.mode != 16 && v.mode != 18
         && v.mode != 21 && v.mode != 22 && v.mode != 23 && v.mode != 25 && rds32(v.work, PL_RESTORE18) == 0) {
-        /* a mode with no screen here (POKELIST_StartMode has 18 besides):
-         * named in the log once, the two screens show */
+        /* a mode with no screen here: named in the log once, the two screens show */
         static u32 told;
 
         if (v.mode >= 0 && v.mode < 32 && (told & (1u << v.mode)) == 0) {
@@ -159,6 +158,7 @@ static int party_match(void)
      * mode 21: the Egg the Spin Trade takes (no back button);
      * mode 3: the Pokemon a script takes (EVENT_POKE_STATUS_CreatePokeSelectEvent:
      * an in-game trade's, #77);
+     * mode 18: the Pokemon left at the Day Care, with STORE, SUMMARY and QUIT (message 0x10, #114);
      * mode 25: the Pokemon a script takes with CONFIRM, SUMMARY and QUIT
      * (the Musical's dress-up; #50's log line named it);
      * mode 9: the Pokemon the Bag gives an item to (pokelist.c: the
@@ -229,7 +229,7 @@ static void party_prompt(const PartyView *v, void *sel_mon, char *out, int cap)
         } else if (v->mode == 21) {
             idx = 0xA2;                 /* What will you do with the Egg? */
         } else if (first == 0 || first == 3 || first == 6 || (first >= 16 && first <= 19)
-            || v->mode == 1 || v->mode == 3 || v->mode == 22 || v->mode == 23 || v->mode == 25) {
+            || v->mode == 1 || v->mode == 3 || v->mode == 18 || v->mode == 22 || v->mode == 23 || v->mode == 25) {
             idx = 18;
         } else {
             idx = 19;
@@ -239,7 +239,7 @@ static void party_prompt(const PartyView *v, void *sel_mon, char *out, int cap)
     case 3: idx = 11; break;
     case 2:
         idx = v->mode == 5 || v->mode == 16 ? 13 : (v->mode == 9 || v->mode == 14) ? 12 : v->mode == 6 ? 14
-              : (v->mode == 21 ? 0xA3 : 9);
+              : v->mode == 18 ? 16 : (v->mode == 21 ? 0xA3 : 9);
         break;
     default:
         break;
