@@ -171,6 +171,8 @@ static inline int strip_tab(int pos)
 
 #define HELP_MOD_NOT_LOADED "Not loaded in this game."
 
+#define HELP_MOD_PARTS_OFF "Not used in this game:"
+
 #define HELP_MOD_NEEDS_EIDOS  "Made for a newer eidos."
 
 #define HELP_MOD_UPDATE_EIDOS "Update eidos to use it."

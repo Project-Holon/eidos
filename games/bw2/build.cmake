@@ -93,6 +93,9 @@ foreach(_f ${_bw2_files})
     endif()
 endforeach()
 list(APPEND BW_SDK_SOURCES ${_bw2}/port.c ${_bw2}/items.c)
+# (the release number, for a mod's `eidos` line)
+set_property(SOURCE ${_bw2_port}/sdk/vfs.c APPEND PROPERTY
+    COMPILE_DEFINITIONS "EIDOS_RELEASE_VERSION=\"${PROJECT_VERSION}\"")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/tools/portcopy.py ${_bw2}/port_sources.txt
     ${_bw2_addrs} ${_bw2}/tables.py)
@@ -249,7 +252,7 @@ set(_bw2_window
     ${_e}/platform/plat_sun.c ${_e}/platform/plat_gl3d.c ${_e}/platform/plat_gl2d.c
     ${_e}/platform/plat_gl_view.c ${_e}/platform/plat_gl_ops.c
     # the player's start: the ROM read, the window that asks for it, the folders
-    ${_bw2}/start.c ${_bw2}/family.c ${_e}/boot/user_dir.c ${_e}/platform/wizard.c
+    ${_bw2}/start.c ${_bw2}/family.c ${_e}/boot/user_dir.c ${_e}/boot/check_mod.c ${_e}/platform/wizard.c
     ${CMAKE_CURRENT_SOURCE_DIR}/install/sha1.c ${CMAKE_CURRENT_SOURCE_DIR}/install/blz.c
     ${CMAKE_CURRENT_SOURCE_DIR}/install/ndsrom.c ${CMAKE_CURRENT_SOURCE_DIR}/install/setup.c
     ${CMAKE_CURRENT_SOURCE_DIR}/install/profiles.c ${CMAKE_CURRENT_SOURCE_DIR}/install/location.c)

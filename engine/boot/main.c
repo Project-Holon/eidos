@@ -3,6 +3,7 @@
  */
 
 #include "boot.h"
+#include "check_mod.h"
 #include "vita_step.h"
 
 u64         g_boot_shots[BOOT_MAX_SHOTS];
@@ -122,7 +123,8 @@ static void usage(void)
                     "[--input SCRIPT] [--fullscreen|--borderless|--windowed] "
                     "[--resolution N|auto] [--pixel-scale N|auto] "
                     "[--layout vertical|horizontal|one] [--two-screens] [--swap-screens] "
-                    "[--gap N] [--volume N] [--speech on|off] [--mod FOLDER] [--mod-log FILE] [--standalone]\n");
+                    "[--gap N] [--volume N] [--speech on|off] [--mod FOLDER] [--mod-log FILE] [--standalone]\n"
+                    "       eidos_boot --check-mod PATH [--json] [--data-root PATH]...\n");
     fputs(bw_setup_usage(), stderr);
 }
 
@@ -160,6 +162,9 @@ int main(int argc, char **argv)
 #if defined(__vita__)
     argv = boot_vita_args(&argc);
 #endif
+    if (boot_check_mod(argc, argv, &i)) {
+        return i;                   /* --check-mod: no game starts */
+    }
 
     {
         /* The DS address space at its own addresses (docs/boot.md,

@@ -192,6 +192,10 @@ const char *bw_mod_menu_needs_eidos_at(u32 index);
  * the other game, or for a newer eidos). */
 int bw_mod_menu_unavailable_at(u32 index);
 
+/* The parts of a mod that the loaded game takes and that do not run in it
+ * (BW_MOD_PART_*, sdk/mod_check.h): 0 in Black and White. */
+unsigned int bw_mod_menu_parts_off_at(u32 index);
+
 /* A line of the mod's manifest for a mod list: what 0 its `description`
  * (`description.<lang>` for the game's language first), 1 its `author`, 2
  * its `version`.  "" when the manifest has no such line. */

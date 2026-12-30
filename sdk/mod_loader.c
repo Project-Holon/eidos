@@ -121,6 +121,7 @@
 #include "battle_code.h"
 #include "mod_api.h"
 #include "mod_avatar.h"
+#include "mod_check.h"
 #include "mod_event.h"
 #include "mod_export.h"
 #include "mod_frame.h"
@@ -1497,6 +1498,9 @@ int bw_mod_loader_load_all(void)
 
     for (i = 0; i < count; i++) {
         loaded += loader_load(i);
+    }
+    for (i = 0; i < count; i++) {
+        bw_mod_check_say(bw_mod_root_at(i), bw_mod_name_at(i));
     }
     return loaded;
 }

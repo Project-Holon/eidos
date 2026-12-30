@@ -104,13 +104,19 @@ int         bw_mod_order_at(u32 i);
  *   - the mod's own files (settings, strings, rules, code) come from games/bw2/
  *     where it has that file, else from the root.
  *
- * Without the folder both come from the root.  The manifest is always the
+ * For a mod that names Black or White too, that holds without the folder as
+ * well: its root is theirs.  One for Black 2 or White 2 alone may do without
+ * the folder, and both come from its root then.  The manifest is always the
  * root's.  In Black and White the root is all there is.
  *
  * Both write the host path of `rel` in the mod's folder `root` to `out`: 0, or
  * -1 when it does not fit.  The file need not exist.
  */
 #define BW_MOD_GAMES_BW2 "games/bw2"
+/* Whether Black 2 and White 2 read the game's files of the mod in `root`, made
+ * for `games`, from its games/bw2 alone: always when it is for Black or White
+ * too, else when it has that folder. */
+int         bw_mod_reads_own(const char *root, int games);
 int         bw_mod_game_path(char *out, size_t size, const char *root, const char *rel);
 int         bw_mod_own_path(char *out, size_t size, const char *root, const char *rel);
 

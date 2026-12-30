@@ -682,6 +682,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_restart.c      # the run restart
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_handoff.c      # the save handoff
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_menu.c        # the mod menu's model
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_check.c       # what a mod is in each of the four games
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_panel.c       # the run-status panel's model
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_input.c       # the input injection service
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_manifest.c   # the run-time manifest: the record, the parse, the apply
@@ -2211,7 +2212,7 @@ target_compile_definitions(test_mod_lib PRIVATE BW_MOD_TEST_LIBRARY=1)
 target_include_directories(test_mod_lib PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests)
 
-foreach(t test_mod_loader test_mod_manifest test_mod_savedata)
+foreach(t test_mod_loader test_mod_manifest test_mod_savedata test_mod_check)
     add_executable(${t} ${CMAKE_CURRENT_SOURCE_DIR}/tests/${t}.c)
     target_include_directories(${t} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests)
@@ -2223,6 +2224,7 @@ add_dependencies(test_mod_loader test_mod_lib)
 add_test(NAME test_mod_loader COMMAND test_mod_loader $<TARGET_FILE:test_mod_lib>)
 add_test(NAME test_mod_manifest COMMAND test_mod_manifest)
 add_test(NAME test_mod_savedata COMMAND test_mod_savedata)
+add_test(NAME test_mod_check COMMAND test_mod_check)
 
 # test_mod_endtoend walks the whole mod path at once: a real library, a real
 # manifest, the port's own loader and a real event reaching a handler through
@@ -3289,6 +3291,7 @@ if(EIDOS_BOOT)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/audio.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/speed.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/capture.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/check_mod.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/discord.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/flash.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/frame.c

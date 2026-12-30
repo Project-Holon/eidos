@@ -3,6 +3,7 @@
  */
 
 #include "sui.h"
+#include "mod_check.h"
 
 /*
  * The port's own network settings (engine/platform/settings.c): the
@@ -232,6 +233,24 @@ static const char *mod_games_help(int games)
          : games == BW_MOD_GAME_WHITE2 ? HELP_MOD_FOR_WHITE2 : games == BW_MOD_GAME_BW2 ? HELP_MOD_FOR_BW2 : HELP_MOD_FOR_NONE;
 }
 
+/* The parts of a mod that do not run in this game, by name. */
+static void mod_parts_text(unsigned int parts, char *out, size_t n)
+{
+    static const struct { unsigned int bit; const char *name; } k_parts[] = {
+        { BW_MOD_PART_RULES, "rules" }, { BW_MOD_PART_TABLES, "tables" }, { BW_MOD_PART_CODE, "code" },
+        { BW_MOD_PART_WORDS, "text" }, { BW_MOD_PART_FILES, "game files" },
+    };
+    size_t at = 0;
+    unsigned int i;
+
+    out[0] = '\0';
+    for (i = 0; i < sizeof k_parts / sizeof k_parts[0]; i++) {
+        if ((parts & k_parts[i].bit) != 0u && at < n) {
+            at += (size_t)snprintf(out + at, n - at, "%s%s", at == 0u ? "" : ", ", ui_tr(k_parts[i].name));
+        }
+    }
+}
+
 static void option_value(int id, char *out, int n)
 {
     sui_option_value_of(id, eidos_settings_get(id), out, n);
@@ -381,6 +400,11 @@ void eidos_sui_row_text(int row, char *label, int nl, char *value, int nv)
             put(label, nl, buf);
             put(value, nv, ui_tr(STR_UNAVAILABLE));
             break;
+        } else if (bw_mod_menu_parts_off_at((u32)r->arg) != 0u) {
+            /* Loaded, and some of it does not run in this game: said on the
+             * row, whatever its switch says (which parts: the help line). */
+            snprintf(buf, sizeof buf, ui_trf("%s (in part)"), bw_mod_menu_name_at((u32)r->arg));
+            put(label, nl, buf);
         } else {
             put(label, nl, bw_mod_menu_name_at((u32)r->arg));
         }
@@ -831,6 +855,15 @@ void eidos_sui_help_line(int i, char *out, int n)
                 /* (made for the other game: why it has no switch) */
                 l[0] = mod_games_help(bw_mod_menu_needs_game_at((u32)r->arg));
                 l[1] = HELP_MOD_NOT_LOADED;
+                break;
+            }
+            if (bw_mod_menu_parts_off_at((u32)r->arg) != 0u) {
+                static char parts[96];
+
+                mod_parts_text(bw_mod_menu_parts_off_at((u32)r->arg), parts, sizeof parts);
+                l[0] = HELP_MOD_PARTS_OFF;
+                l[1] = parts;
+                data |= 2;              /* (translated word by word above) */
                 break;
             }
             l[0] = HELP_MOD_SWITCH1;

@@ -21,6 +21,7 @@ sdk/save_move.c
 sdk/firmware.c
 sdk/mod_restart.c
 sdk/mod_menu.c
+sdk/mod_check.c
 sdk/mod_manifest.c
 sdk/mod_savedata.c
 sdk/mod_strings.c

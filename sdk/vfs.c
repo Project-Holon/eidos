@@ -731,21 +731,40 @@ static int join(char *out, size_t out_size, const char *root, const char *rel)
     return 0;
 }
 
-/* Whether the mod in `root` has files of its own for the game that is
- * loaded: Black 2 or White 2, and a folder games/bw2 in the mod. */
+/* The games of a mod in the list; of another folder, its manifest's. */
+static int games_of_root(const char *root)
+{
+    u32 i;
+
+    for (i = 0; i < g_mod_count; i++) {
+        if (strcmp(g_mods[i].root, root) == 0) {
+            return g_mods[i].games;
+        }
+    }
+    return bw_mod_games_at(root);
+}
+
+int bw_mod_reads_own(const char *root, int games)
+{
+    char dir[1200];
+
+    return (games & BW_MOD_GAME_BW) != 0 ||
+           (join(dir, sizeof dir, root, BW_MOD_GAMES_BW2) == 0 && bw_plat_path_kind(dir) == BW_PATH_DIR);
+}
+
+/* Whether the loaded game, Black 2 or White 2, takes the game's files of the
+ * mod in `root` from its games/bw2. */
 static int own_folder(const char *root)
 {
     static int family;              /* the loaded game's bits, asked once a data root */
     static u32 asked = 0xFFFFFFFFu;
-    char dir[1200];
 
     (void)bw_data_root();
     if (asked != g_data_generation) {
         family = bw_mod_game_loaded();
         asked = g_data_generation;
     }
-    return (family & BW_MOD_GAME_BW2) != 0 && join(dir, sizeof dir, root, BW_MOD_GAMES_BW2) == 0 &&
-           bw_plat_path_kind(dir) == BW_PATH_DIR;
+    return (family & BW_MOD_GAME_BW2) != 0 && bw_mod_reads_own(root, games_of_root(root));
 }
 
 static int join_own(char *out, size_t size, const char *root, const char *rel)

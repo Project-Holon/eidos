@@ -257,6 +257,59 @@ A packed mod is one `.bw` file with the same tree and manifest inside. The
 port unpacks it into its own cache at start-up and reads the directory
 (`docs/mod-rules.md`, section 2).
 
+### Checking a mod
+
+```
+eidos --check-mod PATH [--json] [--data-root DIR]...
+```
+
+says, for each of the four games, whether the mod in the folder or `.bw` file
+`PATH` loads and why not, what is read of it, and what is wrong with it. No
+game starts, and the program of any of the games does it. The data of the
+games installed is found by itself; `--data-root` names a game's, once a game.
+For a game without data the mod's archives and member numbers are not
+compared, and the result says so. The exit code is 0 when nothing is wrong, 1
+when something is (a problem in a game the manifest names, a game it names and
+that does not load it, or no game at all), and 2 for a wrong command line.
+
+`--json` writes this to the standard output:
+
+| Field | What it is |
+|---|---|
+| `format` | 1. It goes up when a field changes its meaning or goes away |
+| `eidos` | the version that made the check |
+| `mod` | `PATH` |
+| `ok` | true for exit code 0 |
+| `games` | four entries, `game` = `black`, `white`, `black2`, `white2` |
+| `games[].loads` | true or false; false comes with `reason`, a `code` and a `text` |
+| `games[].compared` | the game's own files were there to compare with |
+| `games[].read` | what the game reads: `file` (an archive's folder, a table, a file of the mod's own) and `count`, the files in it |
+| `games[].problems` | what is wrong: `file` (the path in the package), `number` (the member's or the table row's, left out when there is none), `count` (how many files or rows), `code` and `text`, one sentence |
+| `games[].notes` | the same fields, for what is as it should be |
+
+The codes stay the same from release to release:
+
+| Code | Meaning |
+|---|---|
+| `other-game` | not loaded: the manifest names other games |
+| `unknown-game` | not loaded: the manifest names no game eidos knows |
+| `needs-eidos` | not loaded: it asks for a newer eidos |
+| `wrong-api` | the mod's code or `api` line is for an interface this eidos does not have |
+| `unreadable` | a file or folder that cannot be read as what it should be, two files for one member, or the whole mod |
+| `games-line` | files in `games/bw2` and a manifest that does not name Black 2 or White 2 |
+| `missing-counterpart` | a file for Black and White, and none for Black 2 and White 2 |
+| `no-archive` | the game has no archive of this path (a note for a whole file, which a mod's code may read) |
+| `gap` | a member or text bank past the end of the archive that leaves empty ones before it, where the game does not ask for it by a species, item or move number |
+| `number-taken` | a species, item or move number the game uses itself |
+| `not-supported` | a rule, table, code or text that does not run in this game yet |
+| `missing-file` | the manifest names a file that is not there |
+| `left-out` | a note: the files of the other pair of games |
+| `unknown-table` | a note: a file in `eidos/tables` eidos does not read |
+
+The same look (`sdk/mod_check.c`) gives the log its lines at the start: why a
+mod that is on is not loaded, and one line for each kind of thing left out. A
+player sees it in the Mods tab: a mod that runs in part says so there.
+
 ## 4. Events and state
 
 The event and state API is `docs/mod-events.md`: the stable events (section 1),

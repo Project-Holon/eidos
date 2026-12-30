@@ -6,10 +6,11 @@
  * the game's own functions is not in this program yet: a mod's rules, its
  * tables, its code and its hooks.  A mod that has them is loaded for its
  * files and its settings, and the log says which parts of it do not run
- * (docs/bw2.md).  sdk/mod_loader.c, with those parts, takes this file's place.
+ * (sdk/mod_check.c, docs/bw2.md).  sdk/mod_loader.c, with those parts, takes this file's place.
  */
 
 #include "bw_limits.h"
+#include "mod_check.h"
 #include "mod_event.h"
 #include "mod_loader.h"
 #include "mod_manifest.h"
@@ -20,7 +21,6 @@
 #include "mod_table.h"
 #include "mod_v6.h"
 #include "mods.h"
-#include "plat_dir.h"
 #include "vfs.h"
 
 #include <stddef.h>
@@ -38,42 +38,6 @@ extern void  bw_mod_manifest_set_port_version(const char *version);
 
 static void *g_manifests[MODS_MAX];
 static u32 g_manifest_count;
-
-static void say_not_run(const BwModManifest *m, const char *label)
-{
-    if (m->rule_count != 0u) {
-        fprintf(stderr, "eidos: mod %s: its %u rule(s) do not run in this game yet\n", label, (unsigned)m->rule_count);
-    }
-    if (m->table_count != 0u) {
-        fprintf(stderr, "eidos: mod %s: its %u table(s) are not read in this game yet\n", label,
-                (unsigned)m->table_count);
-    }
-    if (m->code != NULL && m->code[0] != '\0') {
-        fprintf(stderr, "eidos: mod %s: its code (%s) does not run in this game yet\n", label, m->code);
-    }
-    if (m->ui_text != NULL && m->ui_text[0] != '\0') {
-        fprintf(stderr, "eidos: mod %s: its interface words (%s) are not read in this game yet\n", label, m->ui_text);
-    }
-}
-
-/* A table at the root of a mod that has files of its own for this game is not
- * read (sdk/vfs.h, bw_mod_table_path): said, so that nobody looks for it. */
-static int table_entry(void *user, const char *name)
-{
-    const char *root = *(const char *const *)user;
-    char path[1200];
-    FILE *f;
-
-    if (bw_mod_table_path(path, sizeof path, root, name) != 0) {
-        return 0;
-    }
-    if ((f = fopen(path, "rb")) != NULL) {
-        fclose(f);
-        return 0;
-    }
-    fprintf(stderr, "eidos: mod %s: eidos/tables/%s is for Black and White, " BW_MOD_GAMES_BW2 " has none\n", root, name);
-    return 0;
-}
 
 static void load_one(u32 index)
 {
@@ -102,14 +66,7 @@ static void load_one(u32 index)
     }
     g_manifests[g_manifest_count++] = m;
     bw_mod_strings_bind(m->state, root);
-    {
-        char dir[1200];
-
-        if (snprintf(dir, sizeof dir, "%s/eidos/tables", root) < (int)sizeof dir) {
-            (void)bw_plat_list_dir(dir, table_entry, &root);
-        }
-    }
-    say_not_run(m, label);
+    bw_mod_check_say(root, label);
 }
 
 /* mod_loader.h */

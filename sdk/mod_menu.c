@@ -103,6 +103,7 @@
 #include <string.h>
 
 #include "types.h"
+#include "mod_check.h"
 #include "mod_event.h"
 #include "mod_loader.h"
 #include "mod_manifest.h"
@@ -280,6 +281,8 @@ typedef struct BwModMenuMod {
     char needs_eidos[16];               /* its `eidos` line when that asks
                                          * for a newer eidos than this one,
                                          * else "": the port does not load it */
+    u32  parts_off;                     /* what of it does not run in this
+                                         * game (BW_MOD_PART_*, sdk/mod_check.h) */
     int  has_code;                      /* the mod ships code            */
     u32  option_count;
     u32  option_cap;
@@ -2086,6 +2089,7 @@ static void model_build(void)
         g_mods[i].base_pos = i;
         if (!unavailable(&g_mods[i])) {
             read_settings(&g_mods[i]);      /* (a mod for the other game offers no options and no modes) */
+            g_mods[i].parts_off = g_mods[i].present ? bw_mod_check_parts(g_mods[i].root) : 0u;
         }
     }
     g_player_order_base = g_player_order;
@@ -2273,6 +2277,9 @@ void bw_mod_menu_start(void)
     }
     for (i = 0; i < g_count; i++) {
         g_mods[i].running = g_mods[i].enabled && !unavailable(&g_mods[i]);
+        if (g_mods[i].enabled && (unavailable(&g_mods[i]) || !g_mods[i].present)) {
+            bw_mod_check_say_not_loaded(g_mods[i].root, g_mods[i].name);
+        }
     }
 }
 
@@ -2343,6 +2350,12 @@ const char *bw_mod_menu_needs_eidos_at(u32 index)
 {
     model_ready();
     return index < g_count && g_mods[index].needs_eidos[0] != '\0' ? g_mods[index].needs_eidos : NULL;
+}
+
+unsigned int bw_mod_menu_parts_off_at(u32 index)
+{
+    model_ready();
+    return index < g_count ? g_mods[index].parts_off : 0u;
 }
 
 int bw_mod_menu_unavailable_at(u32 index)

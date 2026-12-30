@@ -34,6 +34,7 @@
 #include "arm7/snd.h"
 #include "armdata.h"
 #include "audio.h"
+#include "../../engine/boot/check_mod.h"
 #include "dsmem.h"
 #include "firmware.h"
 #include "frame.h"
@@ -577,7 +578,8 @@ static int usage(void)
                     "                 [--shot-every N] [--shot-dir DIR] [--read-log FILE] [--ram-dump N] [--g3d-trace N]\n"
                     "                 [--wav FILE] [--compose all]\n"
                     "                 [--window on] [--layout one|vertical|horizontal] [--outlines 0|1] [--scale 0..6]\n"
-                    "                 [--live FILE]\n",
+                    "                 [--live FILE]\n"
+                    "       eidos_bw2 --check-mod PATH [--json] [--data-root PATH]...\n",
             bw_setup_usage());
     return 2;
 }
@@ -638,6 +640,14 @@ int main(int argc, char **argv)
     int i, status = 0;
     u32 addr;
 
+    {
+        int count = argc;
+        char **names = bw_os_utf8_argv(&count, argv);
+
+        if (boot_check_mod(count, names, &status)) {
+            return status;          /* --check-mod: no game starts */
+        }
+    }
     /* Main RAM at its own address first, before anything takes the range
      * (this may start the program again: sdk/dsmem.h). */
     if (bw_ds_identity_prepare(&status)) {
