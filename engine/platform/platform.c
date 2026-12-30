@@ -2667,6 +2667,16 @@ int eidos_platform_init(EidosPlatform **out, const EidosPlatformConfig *cfg)
     return 0;
 }
 
+/* The interface closes the game: what the window's close button sends, read at the next pump like it. */
+void eidos_platform_ask_quit(void)
+{
+    SDL_Event e;
+
+    SDL_zero(e);
+    e.type = SDL_EVENT_QUIT;
+    (void)SDL_PushEvent(&e);
+}
+
 void eidos_platform_quit(EidosPlatform *p)
 {
     int i;

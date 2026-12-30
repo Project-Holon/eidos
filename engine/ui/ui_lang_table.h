@@ -1471,6 +1471,7 @@ static const UiLangRow k_ui_lang[] = {
     { 0xF1143494u, "a boulder has to be pushed", { "il faut pousser un rocher", "ein Fels muss verschoben werden", "bisogna spingere un masso", "hay que empujar una roca" }, 1 },
     { 0xF1226DF9u, "Take item", { "Prendre l'objet", "Item nehmen", "Prendi strumento", "Coger objeto" } },
     { 0xF13CE4AFu, "MONEY", { "ARGENT", "GELD", "SOLDI", "DINERO" } },
+    { 0xF165E3FAu, "Quit the game?", { "Quitter le jeu ?", "Spiel beenden?", "Uscire dal gioco?", "\302\277Salir del juego?" } },
     { 0xF18B9F54u, "Large", { "Grande", "Gro\303\237", "Grande", "Grande" } },
     { 0xF1A30C85u, "%s, inside", { "%s, int\303\251rieur", "%s, innen", "%s, interno", "%s, interior" }, 1 },
     { 0xF1DBC98Au, "man in a suit", { "homme en costume", "Mann im Anzug", "uomo in giacca e cravatta", "hombre con traje" }, 1 },

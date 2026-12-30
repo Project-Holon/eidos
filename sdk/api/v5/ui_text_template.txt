@@ -274,6 +274,7 @@ Your message to passersby? =
 Your name? = 
 Your rival's name? = 
 lower = 
+Quit the game? = 
 Title screen = 
 Show controller = 
 Hide controller = 

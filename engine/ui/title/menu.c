@@ -873,6 +873,80 @@ static void menu_carry(MenuFrame *mf)
     }
 }
 
+/* Closing the game from its menu (#118), at the bar's right end: START or a click asks, A or a second click does it, and
+ * B or three seconds of nothing takes the question back.  The window closes as its own close button closes it.  Not on a
+ * phone or a console, whose system closes its programs. */
+extern int field_small_button(EidosUiCtx *c, int *x, int y, const char *label, int h, const char *key);
+extern void eidos_platform_ask_quit(void) TT_WEAK;
+static struct {
+    u32 last;           /* the frame the button was last there */
+    u32 asked;          /* ... and the question began: 0 not asked */
+    u32 quiet;          /* A and B stay from the menu until this frame: the answer's key is not a press of its own */
+} g_quit;
+
+int title_quit_asked(void)
+{
+    return g_quit.asked != 0u;
+}
+
+int title_quit_on(void)
+{
+#ifdef EIDOS_PS4
+    return 0;
+#else
+    return eidos_platform_ask_quit != NULL && getenv("EIDOS_PHONE") == NULL && getenv("EIDOS_CONSOLE") == NULL;
+#endif
+}
+
+/* `used`: how far the bar's other keys reach.  The button leaves its key out where it is short of room, and stays away
+ * where there is none: START asks all the same. */
+static void menu_quit(MenuFrame *mf, int used)
+{
+    EidosUiCtx *c = mf->c;
+    const u32 now = mf->in->frame != 0u ? mf->in->frame : 1u;
+    int bh, top = ui_bottom_bar(c, mf->H - ui_bar_h(c), 17, &bh);
+    int tx = mf->W - 4 - c->safe_r, by = top + (bh - 17) / 2, yes, no = 0;
+    u32 k;
+
+    if (!title_quit_on() || mf->state != SM_STATE_SELECT || eidos_ui_try_state() != 0) {
+        g_quit.asked = 0;
+        return;
+    }
+    if (now - g_quit.last > 20u) {
+        g_quit.asked = 0;               /* (the menu was away) */
+    }
+    g_quit.last = now;
+    if (g_quit.asked != 0u && now - g_quit.asked >= 180u) {
+        g_quit.asked = 0;
+    }
+    k = eidos_ui_keys_pressed();
+    eidos_ui_take_keys(BW_KEY_START);
+    if (g_quit.asked == 0u) {
+        const int w = ui_text_w(ui_tr("Quit"), UI_FONT_SMALL) + 12, key = ui_keycap_w("START") + 3;
+
+        yes = tx - w < used ? 0 : field_small_button(c, &tx, by, "Quit", 17, tx - w - key < used ? NULL : "START");
+        if ((yes & EIDOS_UI_CLICK) || (k & BW_KEY_START)) {
+            g_quit.asked = now;
+            eidos_ui_sound(0x54C);
+        }
+    } else {
+        no = field_small_button(c, &tx, by, "Cancel", 17, "B");
+        yes = field_small_button(c, &tx, by, "Quit the game?", 17, "A");
+        if ((no & EIDOS_UI_CLICK) || (k & BW_KEY_B)) {
+            g_quit.asked = 0;
+            g_quit.quiet = now + 20u;
+            eidos_ui_sound(0x551);
+        } else if ((yes & EIDOS_UI_CLICK) || (k & BW_KEY_A)) {
+            g_quit.asked = 0;
+            g_quit.quiet = now + 60u;
+            eidos_platform_ask_quit();
+        }
+    }
+    if (g_quit.asked != 0u || (s32)(g_quit.quiet - now) > 0) {
+        eidos_ui_take_keys(BW_KEY_A | BW_KEY_B);
+    }
+}
+
 static void menu_foot(MenuFrame *mf)
 {
     EidosUiCtx *c = mf->c;
@@ -963,7 +1037,20 @@ static void menu_foot(MenuFrame *mf)
         hk[hn] = BW_KEY_R;
         hn++;
     }
-    ui_hints(c, H - ui_bar_h(c), W, hp, hn, hk);
+    if (title_quit_asked()) {
+        hn = 0;                         /* A and B are the question's */
+    }
+    {
+        int used = 6 + ui_safe_left(c);
+
+        for (j = 0; j < hn; j++) {
+            const int kw = ui_keycap_w(hp[2 * j]);
+
+            used += (kw < 13 ? 13 : kw) + 4 + ui_text_w(ui_tr(hp[2 * j + 1]), UI_FONT_SMALL) + 10;
+        }
+        ui_hints(c, H - ui_bar_h(c), W, hp, hn, hk);
+        menu_quit(mf, used);
+    }
 }
 
 static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)

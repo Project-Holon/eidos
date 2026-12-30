@@ -307,6 +307,7 @@ typedef struct EidosPlatform EidosPlatform;
  */
 int  eidos_platform_init(EidosPlatform **out, const EidosPlatformConfig *cfg);
 void eidos_platform_quit(EidosPlatform *p);
+void eidos_platform_ask_quit(void);         /* as the window's close button */
 
 /*
  * Drain the event queue, update the button word and the stylus, and hand
