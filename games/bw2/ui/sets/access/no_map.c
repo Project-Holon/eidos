@@ -1,57 +1,61 @@
 /*
- * games/bw2/ui/sets/access/no_map.c -- the spoken map is not bound to this game
- * yet: Black's field.c, nav.c, nav_path.c, nav_route.c and world*.c stay out of
- * pages.txt.  What the other pages ask of them answers "nothing known".
- * This file goes when those are bound.
+ * games/bw2/ui/sets/access/no_map.c -- the parts of the spoken map that know one
+ * game's story and Gyms: Black's world_gimmick.c (the Gyms' machines),
+ * world_lead.c (the way to a Leader) and world_story.c (where a story event
+ * waits) hold Black's zones and are not in pages.txt; world_others.c is
+ * multiplayer's.  Here each says "there is none", so a machine is a plain wall
+ * or floor.  world_cast.c is cast.c here.
  */
-#include "nav_int.h"
-#include "types.h"
-#include "world_map.h"
-#include "ui_lang.h"
+#include <stddef.h>
 
-extern void *GAME_DATA_GetEventWork(void *gameData) __attribute__((weak));
+#include "world_int.h"
 
-const AccGroup acc_group_field = { "field", NULL, NULL, NULL, NULL, NULL, NULL };
-
-const AccPlayer *nav_player(void)
+/* world_gimmick.c */
+int wg_event_work(u32 id) { (void)id; return 0; }
+u32 wg_words(int id, int n, int bytes) { (void)id; (void)n; (void)bytes; return 0; }
+int wg_word(int id, int i) { (void)id; (void)i; return 0; }
+void wg_was_read(int zone, unsigned script) { (void)zone; (void)script; }
+int wg_sign(int zone, unsigned script, int x, int z, int h, AccThing *out)
 {
-    return NULL;
-}
-
-int nav_route_dowses(void)
-{
+    (void)zone; (void)script; (void)x; (void)z; (void)h; (void)out;
     return 0;
 }
+int wg_ramp(int zone, int x, int z, int dir) { (void)zone; (void)x; (void)z; (void)dir; return 0; }
+int wg_fill(int zone, AccThing *out, int cap) { (void)zone; (void)out; (void)cap; return 0; }
+int wg_exit_hidden(int zone, int index) { (void)zone; (void)index; return 0; }
+const char *wg_exit_state(int zone, int to_zone) { (void)zone; (void)to_zone; return NULL; }
+const char *wg_sign_state(int zone, unsigned script) { (void)zone; (void)script; return NULL; }
+u32 wg_sum(int zone, int player_z) { (void)zone; (void)player_z; return 0; }
+int wg_switch(int zone, int x, int z) { (void)zone; (void)x; (void)z; return 0; }
+int wg_push_through(int zone, int x, int z, int dir) { (void)zone; (void)x; (void)z; (void)dir; return 0; }
+int wg_cart_at(void) { return -1; }
+int acc_world_ride(void) { return ACC_RIDE_NONE; }
+const char *acc_world_hint(int zone) { (void)zone; return ""; }
 
-const char *acc_world_hint(int zone)
+/* world_lead.c */
+void wl_name(int zone, char *out, int cap) { (void)zone; if (cap > 0) { out[0] = '\0'; } }
+int wl_away(int zone) { (void)zone; return 0; }
+int wl_thing(int zone, u32 key, const AccTile *hidden, AccThing *t) { (void)zone; (void)key; (void)hidden; (void)t; return 0; }
+int wl_figure(int zone, int *home) { (void)zone; *home = -1; return -1; }
+u32 acc_world_lead_state(void) { return 0; }
+int acc_world_leads_out(const AccThing *t) { (void)t; return 0; }
+int acc_world_lead(const AccSearch *reach, int end, AccLead *out) { (void)reach; (void)end; (void)out; return 0; }
+int acc_world_ride_at(void) { return -1; }
+
+/* world_story.c */
+int st_places(int zone, StPlace *out, int cap) { (void)zone; (void)out; (void)cap; return 0; }
+int st_waits(int zone, unsigned script, int leader) { (void)zone; (void)script; (void)leader; return 0; }
+u32 st_sum(int zone) { (void)zone; return 0; }
+
+/* world_others.c */
+int wo_is_avatar(u32 object_id) { (void)object_id; return 0; }
+u32 wo_sum(void) { return 0; }
+int wo_fill(int zone, int curved, s32 player_y, AccThing *out, int cap)
 {
-    (void)zone;
-    return "";
+    (void)zone; (void)curved; (void)player_y; (void)out; (void)cap;
+    return 0;
 }
-
-/* The word of the Dowsing Machine's level (world_dowse.c); -1, the one now, is the map's. */
-const char *acc_world_rods_word(int level)
-{
-    static const char *const word[8] = {
-        "up", "down", "left", "right", "up and left", "down and left", "up and right", "down and right"
-    };
-
-    return level >= 0 && level < 8 ? ui_tr(word[level]) : "";
-}
-
-/* The other players on the map (world_others.c). */
-void wo_tick(void)
-{
-}
-
-void wo_forget(void)
-{
-}
-
-/* The save's event work (world_zone.c). */
-void *wz_event_work(void)
-{
-    void *gd = acc_game_data();
-
-    return gd != NULL && GAME_DATA_GetEventWork != NULL ? GAME_DATA_GetEventWork(gd) : NULL;
-}
+const char *wo_name_at(int zone, u32 object_id, int x, int z) { (void)zone; (void)object_id; (void)x; (void)z; return ""; }
+void wo_gone(u32 key) { (void)key; }
+void wo_forget(void) { }
+void wo_tick(void) { }
