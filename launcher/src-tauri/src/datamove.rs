@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use crate::layout::Layout;
 use crate::profile;
+use crate::rom;
 
 const MANIFEST: &str = "eidos_manifest.json";
 const PARTIAL: &str = ".eidos_partial";
@@ -43,6 +44,21 @@ pub fn source_for(home: &Path, data_root: &str) -> PathBuf {
     home.join("extract")
 }
 
+/// The folder a game and language have for themselves while a profile names
+/// none: English Black's is the game's default one (None).
+pub fn own_folder(home: &Path, code: &str) -> Option<PathBuf> {
+    (code != "IRBO").then(|| home.join(format!("extract-{code}")))
+}
+
+/// Where the data a profile starts with is.
+pub fn source_of(home: &Path, p: &profile::Profile) -> PathBuf {
+    let own = rom::code_for(&p.game, &p.language).and_then(|code| own_folder(home, &code));
+    match own {
+        Some(own) if p.data_root.is_empty() => own,
+        _ => source_for(home, &p.data_root),
+    }
+}
+
 /// What the tests change: a step between the copy and the check.
 pub struct Options<'a> {
     pub no_rename: bool,
@@ -67,7 +83,7 @@ pub fn move_with(
     to: &str,
     opts: &Options,
 ) -> Result<String, String> {
-    let current = profile::get(layout, name)?.data_root;
+    let moved = profile::get(layout, name)?;
     let target = PathBuf::from(to.trim());
     if !target.is_absolute() {
         return Err("The folder must be a full path.".into());
@@ -75,7 +91,7 @@ pub fn move_with(
     if target.is_file() {
         return Err("That path is a file, not a folder.".into());
     }
-    let source = source_for(home, &current);
+    let source = source_of(home, &moved);
     if !source.join(MANIFEST).is_file() {
         return Err("There is no game data to move.".into());
     }
@@ -96,7 +112,7 @@ pub fn move_with(
     let shared = profile::list(layout)
         .map_err(|e| format!("Could not read the profiles: {e}"))?
         .iter()
-        .any(|p| p.name != name && key(&source_for(home, &p.data_root)) == s);
+        .any(|p| p.name != name && key(&source_of(home, p)) == s);
 
     if !shared && !opts.no_rename && try_rename(&source, &target) {
         if let Err(e) = profile::set_data_root(layout, name, &target_text) {
@@ -305,10 +321,9 @@ mod tests {
     fn env() -> Env {
         let t = tempfile::tempdir().unwrap();
         let layout = Layout::new(t.path().join("user"));
-        profile::create(&layout, "p", "latest").unwrap();
-        // the Black and White profiles elsewhere: "p" alone uses the data moved
+        profile::create(&layout, "p", "black").unwrap();
+        // the Black profile elsewhere: "p" alone uses the data moved
         profile::set_data_root(&layout, profile::BLACK, &t.path().join("other").to_string_lossy()).unwrap();
-        profile::set_data_root(&layout, profile::WHITE, &t.path().join("other").to_string_lossy()).unwrap();
         let home = t.path().join("home");
         let src = home.join("extract");
         fs::create_dir_all(src.join("sub")).unwrap();
@@ -392,7 +407,7 @@ mod tests {
     #[test]
     fn a_folder_other_profiles_use_is_copied_not_moved() {
         let e = env();
-        profile::create(&e.layout, "q", "").unwrap();
+        profile::create(&e.layout, "q", "black").unwrap();
         let to = e.dir.join("mine");
         let msg = run(&e, &to, false, &|_| {}).unwrap();
         assert!(msg.contains("other profiles use it"), "{msg}");
@@ -400,6 +415,26 @@ mod tests {
         assert!(e.home.join("extract").join(MANIFEST).is_file());
         assert_eq!(root(&e), to.to_string_lossy());
         assert_eq!(profile::get(&e.layout, "q").unwrap().data_root, "");
+    }
+
+    #[test]
+    fn another_game_moves_its_own_data() {
+        let e = env();
+        let white = e.home.join("extract-IRAO");
+        fs::create_dir_all(&white).unwrap();
+        fs::write(white.join(MANIFEST), "white").unwrap();
+        let to = e.dir.join("white");
+        move_with(
+            &e.layout,
+            &e.home,
+            profile::WHITE,
+            &to.to_string_lossy(),
+            &Options { no_rename: false, after_copy: &|_| {} },
+        )
+        .unwrap();
+        assert_eq!(fs::read_to_string(to.join(MANIFEST)).unwrap(), "white");
+        assert!(!white.exists());
+        assert!(e.home.join("extract").join(MANIFEST).is_file());
     }
 
     #[test]

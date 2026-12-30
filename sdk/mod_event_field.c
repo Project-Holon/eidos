@@ -46,6 +46,7 @@
  *   FIELD_PLAYER_GetPos                  0x021A3038  thumb  ov021
  *   FIELD_PLAYER_GetRideEffect           0x021A2F98  thumb  ov021
  *   SCRIPT_WORK_ReadWorkPointer          0x02159AE8  thumb  ov010
+ *   SCRIPT_WORK_ReadWorkValue            0x02159B10  thumb  ov010
  */
 #include "mod_event.h"
 #include "mod_avatar.h"
@@ -180,6 +181,9 @@ extern void BMP_WIN_TransferChars(void *bmpWin) BW_PORT_WEAK;      /* 0x02045334
 extern u16 *SCRIPT_WORK_ReadWorkPointer(struct ScriptVm *vm,
                                          struct ScrcmdWork *cmdWork)
     BW_PORT_WEAK;                                        /* 0x02159AE8 */
+extern u16 SCRIPT_WORK_ReadWorkValue(struct ScriptVm *vm,
+                                     struct ScrcmdWork *cmdWork)
+    BW_PORT_WEAK;                                        /* 0x02159B10 */
 
 /* The battle setup. */
 extern void *BTL_SETUP_GetParty(struct BattleSetupParam *param, int client)
@@ -558,12 +562,16 @@ BW_PORT_STATIC_ASSERT(encount_param_flags, sizeof(BwPortEncountParam) ==
  * The record holds no pointer, so its layout is the game's at every pointer
  * width and these hold at every width.
  */
+/* The game knows no "always shiny" here (it writes 1 for some scripted battles and reads only 2), so a mod's shiny
+ * one has a value of its own (stubs/ov/patch_ov021_field_encount_ability.c). */
+#define BW_ENCOUNT_SHINY 3u
+
 typedef struct BwPortEncountMon {
     u16 species;        /* 0x00 */
     u16 heldItem;       /* 0x02 */
     u8  level;          /* 0x04 */
     u8  form;           /* 0x05 */
-    u8  shinyMode;      /* 0x06: 0 the roll, 1 always shiny, 2 never */
+    u8  shinyMode;      /* 0x06: 2 never shiny, any other value the roll; BW_ENCOUNT_SHINY: the port's, shiny */
     u8  hiddenAbility;  /* 0x07 */
     u8  reserved08[8];  /* 0x08 */
     u8  forcedGender;   /* 0x10 */
@@ -1320,6 +1328,9 @@ static void refuse_pc_open(BwEventCall *call)
     if (SCRIPT_WORK_ReadWorkPointer != NULL) {
         resultVar = SCRIPT_WORK_ReadWorkPointer(vm, cmdWork);
     }
+    if (SCRIPT_WORK_ReadWorkValue != NULL) {
+        (void)SCRIPT_WORK_ReadWorkValue(vm, cmdWork);   /* the screen's mode: read, so the script goes on after it */
+    }
     if (resultVar != NULL) {
         *resultVar = 0u;
     }
@@ -1355,7 +1366,7 @@ static void build_encounter_wild(const BwEventCall *call, BwEventPayload *out)
         if (mons != NULL) {
             out->encounter_wild.species = mons[0].species;
             out->encounter_wild.level = mons[0].level;
-            out->encounter_wild.shiny = (mons[0].shinyMode == 1u) ? 1u : 0u;
+            out->encounter_wild.shiny = (mons[0].shinyMode == BW_ENCOUNT_SHINY) ? 1u : 0u;
             if (call->ret > 1) {
                 out->encounter_wild.species2 = mons[1].species;
                 out->encounter_wild.level2 = mons[1].level;
@@ -1382,7 +1393,7 @@ static void write_encounter_wild(const BwEventPayload *in,
         mons[0].level = in->encounter_wild.level;
     }
     if (in->encounter_wild.shiny != 0u) {
-        mons[0].shinyMode = 1u;   /* 1 is always shiny, 2 is never */
+        mons[0].shinyMode = BW_ENCOUNT_SHINY;
     }
     if (call->ret > 1) {
         if (in->encounter_wild.species2 != 0u) {

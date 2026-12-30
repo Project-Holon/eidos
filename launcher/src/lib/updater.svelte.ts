@@ -26,7 +26,7 @@ export type UpdateState =
   | { kind: "current" }
   | { kind: "downloading"; version: string; done: number; total: number | null }
   | { kind: "installing"; version: string }
-  | { kind: "failed"; message: string };
+  | { kind: "failed"; message: string; quiet?: boolean };
 
 export const updates = $state<{ state: UpdateState; overlay: boolean }>({
   state: { kind: "idle" },
@@ -144,7 +144,9 @@ export async function checkForUpdate(manual = false): Promise<void> {
   try {
     update = await withTimeout(check(), CHECK_TIMEOUT_MS);
   } catch (e) {
-    updates.state = { kind: "failed", message: `Could not check for updates: ${text(e)}` };
+    // offline, mostly: the start says nothing, Settings does
+    console.warn("update check:", text(e));
+    updates.state = { kind: "failed", message: "Could not check for updates. Check your connection.", quiet: !manual };
     return;
   }
   if (!update) {

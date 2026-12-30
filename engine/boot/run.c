@@ -560,7 +560,8 @@ static int boot_run_start(EidosFrameHooks *hooks, int own_thread)
     bw_text_from_apply();
     /* (the move a preview plays is one there is, now the mods' limit is known) */
     if (bw_preview_move() > bw_limit_get(BW_PORT_LIMIT_MOVE_LAST)) {
-        fprintf(stderr, "eidos: --preview-move: no move %u (the moves are 1 to %u)\n", (unsigned)bw_preview_move(),
+        fprintf(stderr, "eidos: --preview-move: no move %u (with the mods that loaded the moves are 1 to %u; "
+                "a mod left out has a line above that says why)\n", (unsigned)bw_preview_move(),
                 (unsigned)bw_limit_get(BW_PORT_LIMIT_MOVE_LAST));
         exit(2);
     }

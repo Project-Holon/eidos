@@ -10,6 +10,36 @@ use crate::rom;
 
 pub const DEFAULT_REPO: &str = "Project-Holon/eidos";
 
+/// A repository as GitHub names it, `owner/name`; a pasted address of its page
+/// is cut down to that.
+pub fn repo_name(text: &str) -> Result<String, String> {
+    let t = text.trim().trim_end_matches('/');
+    let t = ["https://github.com/", "http://github.com/", "github.com/"]
+        .iter()
+        .find_map(|p| t.strip_prefix(p))
+        .unwrap_or(t);
+    let t = t.strip_suffix(".git").unwrap_or(t);
+    let part = |p: &str| {
+        !p.is_empty()
+            && !p.chars().all(|c| c == '.')
+            && p.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    };
+    match t.split_once('/') {
+        Some((owner, name)) if part(owner) && part(name) => Ok(t.to_string()),
+        _ => Err("Release repository: enter it as owner/name.".to_string()),
+    }
+}
+
+/// The address of a mod index; empty for the launcher's own.
+pub fn index_address(text: &str) -> Result<String, String> {
+    let t = text.trim();
+    let host = t.strip_prefix("https://").or_else(|| t.strip_prefix("http://"));
+    if t.is_empty() || host.is_some_and(|h| !h.is_empty() && !h.starts_with('/') && !h.contains(char::is_whitespace)) {
+        return Ok(t.to_string());
+    }
+    Err("Mod index URL: enter an address that starts with https://.".to_string())
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -98,6 +128,23 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn advanced_fields() {
+        for ok in ["a/b", " Project-Holon/eidos ", "https://github.com/Project-Holon/eidos/", "github.com/x/y.z.git"] {
+            assert!(repo_name(ok).is_ok(), "{ok}");
+        }
+        assert_eq!(repo_name("https://github.com/Project-Holon/eidos.git").unwrap(), "Project-Holon/eidos");
+        for bad in ["", "eidos", "not a repo", "a/b/c", "/b", "a/", "../x", "https://example.com/a/b"] {
+            assert!(repo_name(bad).is_err(), "{bad}");
+        }
+        for ok in ["", "  ", "https://x/i.json", "http://127.0.0.1:8000/i.json"] {
+            assert!(index_address(ok).is_ok(), "{ok}");
+        }
+        for bad in ["ftp://x", "https://", "x/i.json", "https:///i.json", "https://a b"] {
+            assert!(index_address(bad).is_err(), "{bad}");
+        }
+    }
 
     #[test]
     fn round_trip_and_defaults() {

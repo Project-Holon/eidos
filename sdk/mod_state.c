@@ -225,6 +225,8 @@ extern int BOX_SAVEDATA_AddPokemon(struct GameData *gameData,
     __attribute__((weak));                                    /* 0x020074D8 */
 extern u8 BOX_SAVEDATA_GetUsableBoxCount(struct GameData *gameData)
     __attribute__((weak));                                    /* 0x020076A4 */
+extern u8 BOX_SAVEDATA_UnlockBoxes(struct GameData *gameData)
+    __attribute__((weak));                                    /* 0x020076B4 */
 
 /* The battle record: src/game/ov093/btl_pokeparam.c. */
 extern int BTL_POKEPARAM_GetValue(struct BtlPokeParam *pp, int valueId)
@@ -614,25 +616,31 @@ static void *live_battle_side(u32 side)
            side * BW_BTL_SIDE_STRIDE;
 }
 
+void *bw_battle_server_side(void *battle_main)
+{
+    return battle_main != NULL ? (char *)battle_main + BW_BTL_SIDE_OFFSET + BW_BTL_SIDE_STRIDE : NULL;
+}
+
 /*
- * The battle record of one member of one side's party, or NULL.
+ * The battle record of one member of one client's party, or NULL.
  *
  * Each of the main object's two BtlSide blocks holds every client's party
  * (slots[clientId]); in a single or double battle the player is client 0
- * and the opponent client 1, so the side is the client.  The slot is the
- * member's place in that party (BTL_SIDE_GetClientPokeParam's nth), the
- * same place the battle events name (BTL_MAIN_GetTrainerSlotOfPoke).
+ * and the opponent client 1; with partners the player's is client 2 and the
+ * opponent's client 3.  The slot is the member's place in that party
+ * (BTL_SIDE_GetClientPokeParam's nth), as the battle events name it
+ * (sdk/mod_event_battle.c, fill_battle_ref).
  *
  * BTL_SIDE_GetPokeAtPos, used here before, takes a battle position
  * instead (0 the player's front, 1 the opponent's front in a single
  * battle) and ignores the block's side, so every side read the field's
  * front Pokemon and no read reached the bench.
  */
-static struct BtlPokeParam *battle_record_in(u32 copy, u32 side, u32 slot)
+static struct BtlPokeParam *battle_record_in(u32 copy, u32 client, u32 slot)
 {
     void *side_block;
 
-    if (ov093_BTL_SIDE_GetClientPokeParam == NULL || slot > 5u || side > 1u) {
+    if (ov093_BTL_SIDE_GetClientPokeParam == NULL || slot > 5u || client > 3u) {
         return NULL;
     }
     side_block = live_battle_side(copy);
@@ -640,7 +648,14 @@ static struct BtlPokeParam *battle_record_in(u32 copy, u32 side, u32 slot)
         return NULL;
     }
     return (struct BtlPokeParam *)ov093_BTL_SIDE_GetClientPokeParam(
-        (struct BtlSide *)side_block, side, slot);
+        (struct BtlSide *)side_block, client, slot);
+}
+
+/* The client a battle reference names: its box number, or the side's first
+ * trainer where a mod filled in the side alone. */
+static u32 client_of(BwMonRef mon)
+{
+    return mon.box < 4u && ((u32)mon.box & 1u) == mon.side ? mon.box : mon.side;
 }
 
 /*
@@ -655,9 +670,9 @@ static struct BtlPokeParam *battle_record_in(u32 copy, u32 side, u32 slot)
 #define BW_BTL_SERVER_COPY 1u
 #define BW_BTL_CLIENT_COPY 0u
 
-static struct BtlPokeParam *live_battle_record(u32 side, u32 slot)
+static struct BtlPokeParam *live_battle_record(u32 client, u32 slot)
 {
-    return battle_record_in(BW_BTL_SERVER_COPY, side, slot);
+    return battle_record_in(BW_BTL_SERVER_COPY, client, slot);
 }
 
 /*
@@ -823,13 +838,13 @@ static int state_box_set(BwMonRef mon, u32 field, u32 value)
 
 static int state_battle_ref(u32 side, u32 slot, BwMonRef *out)
 {
-    if (out == NULL || live_battle_record(side, slot) == NULL) {
+    if (out == NULL || side > 1u || live_battle_record(side, slot) == NULL) {
         return -1;
     }
     out->handle = mon_handle((u8)BW_MON_BATTLE, (u8)side, 0, (u8)slot);
     out->place = (u8)BW_MON_BATTLE;
     out->side = (u8)side;
-    out->box = 0;
+    out->box = (u8)side;
     out->slot = (u8)slot;
     return 0;
 }
@@ -842,7 +857,7 @@ static int state_battle_get(BwMonRef mon, u32 field, u32 *out)
     if (out == NULL) {
         return -1;
     }
-    record = live_battle_record(mon.side, mon.slot);
+    record = live_battle_record(client_of(mon), mon.slot);
     if (record == NULL) {
         return -1;
     }
@@ -955,7 +970,7 @@ static int set_battle_record(struct BtlPokeParam *record, u32 field, u32 value);
 
 static int state_battle_set(BwMonRef mon, u32 field, u32 value)
 {
-    struct BtlPokeParam *server = battle_record_in(BW_BTL_SERVER_COPY, mon.side, mon.slot);
+    struct BtlPokeParam *server = battle_record_in(BW_BTL_SERVER_COPY, client_of(mon), mon.slot);
     struct BtlPokeParam *client = NULL;
     int rc;
     u32 i;
@@ -968,7 +983,7 @@ static int state_battle_set(BwMonRef mon, u32 field, u32 value)
      * differ for a moment after a switch */
     if (BTL_POKEPARAM_GetMon != NULL) {
         for (i = 0; i < 6u; i++) {
-            struct BtlPokeParam *c = battle_record_in(BW_BTL_CLIENT_COPY, mon.side, i);
+            struct BtlPokeParam *c = battle_record_in(BW_BTL_CLIENT_COPY, client_of(mon), i);
 
             if (c != NULL && c != server && BTL_POKEPARAM_GetMon(c) == BTL_POKEPARAM_GetMon(server)) {
                 client = c;
@@ -1449,6 +1464,16 @@ static int move_to_box_n(u32 slot, u32 box)
     if (member == NULL) {
         return -1;
     }
+    /* A save starts with 8 of its 24 boxes and the game opens 8 more when they are full.  A Pokemon put into a
+     * closed one is in no box the player can open, so the boxes up to this one are opened first. */
+    if (BOX_SAVEDATA_GetUsableBoxCount != NULL && BOX_SAVEDATA_UnlockBoxes != NULL) {
+        u32 open = BOX_SAVEDATA_GetUsableBoxCount(live_game_data()), before = 0u;
+
+        while (open <= box && open > before) {
+            before = open;
+            open = BOX_SAVEDATA_UnlockBoxes(live_game_data());
+        }
+    }
     box_mon = POKE_TOOL_CastToBoxParam(member);
     if (box_mon == NULL ||
         BOX_SAVEDATA_AddPokemonToBox(live_game_data(), box, box_mon) == 0) {
@@ -1613,9 +1638,9 @@ static int state_mon_release(BwMonRef mon)
     }
     if (mon.place == (u8)BW_MON_PARTY) {
         member = live_member(mon.slot);
-    } else if (mon.place == (u8)BW_MON_BATTLE && mon.side == 0u &&
+    } else if (mon.place == (u8)BW_MON_BATTLE && client_of(mon) == 0u &&
                BTL_POKEPARAM_GetMon != NULL) {
-        struct BtlPokeParam *record = live_battle_record(mon.side, mon.slot);
+        struct BtlPokeParam *record = live_battle_record(0u, mon.slot);
 
         if (record != NULL) {
             member = BTL_POKEPARAM_GetMon(record);

@@ -193,14 +193,14 @@ void bmap_debug_backs(BmapScene *s)
 
 /* Does the camera's clearance leave the face out at the point `p` (sdk/battle_view.c camera_clearance, the renderers' rule:
  * a steep face near the eye, between it and the battle or seen nearly edge-on)?  `n` its normal, `r` the clearance. */
-static int sight_cleared(const float e[3], const float mid[3], const float p[3], const float n[3], float r)
+static int sight_cleared(const float e[3], const float mid[3], const float p[3], const float n[3], float r, float steep)
 {
     const float ln = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
     const float a[3] = { e[0] - p[0], e[1] - p[1], e[2] - p[2] }, far = sqrtf(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
     const float to_eye = n[0] * a[0] + n[1] * a[1] + n[2] * a[2];
     const float to_mid = n[0] * (mid[0] - p[0]) + n[1] * (mid[1] - p[1]) + n[2] * (mid[2] - p[2]);
 
-    return far < r && ln > 0.0f && fabsf(n[1]) < 0.7f * ln && (to_eye * to_mid < 0.0f || fabsf(to_eye) < 0.35f * ln * far);
+    return far < r && ln > 0.0f && fabsf(n[1]) < steep * ln && (to_eye * to_mid < 0.0f || fabsf(to_eye) < 0.35f * ln * far);
 }
 
 /* Research (BMAP_SIGHT="ex ey ez x y z half height", battle units): how much of an upright picture standing at
@@ -289,7 +289,7 @@ void bmap_sight_log(const BmapScene *s)
                     {
                         const float on[3] = { e[0] + h * d[0], e[1] + h * d[1], e[2] + h * d[2] };
 
-                        if (sight_cleared(e, mid, on, n, clear)) {
+                        if (sight_cleared(e, mid, on, n, clear, BMAP_STEEP(s))) {
                             continue;
                         }
                     }

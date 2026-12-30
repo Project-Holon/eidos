@@ -20,7 +20,10 @@
  * stops the delay at once (FIELD_CAMERA_StopDelay, the camera's own way to
  * drop it) and goes on; the picture that fades in is the one the drained
  * camera would show.  It also goes on in the same frame after a state
- * that moved on (0x21, as the "B" task does with chainSteps).
+ * that moved on (0x21, as the "B" task does with chainSteps).  The first
+ * state hides the player, and the field must update once for that to show:
+ * at seamless the fade-in is the cross-fade, which stops the field's
+ * updates, so there the next state waits a frame.
  *
  * symbols:
  *   EVENT_MAPCHANGE_SetPlayerVanish  0x02185B88  thumb  ov020
@@ -119,6 +122,8 @@ _Static_assert(__builtin_offsetof(GroundAnimeWork, chainSteps) == 0x38, "GroundA
 
 /* GAME_EVENT_Control: run the current event again in this frame */
 #define GAME_EVENT_RESULT_AGAIN 0x21
+
+#define TRANSITION_SEAMLESS 2       /* the "Map transitions" setting */
 
 extern int eidos_field_transition(void);
 
@@ -266,6 +271,9 @@ int FIELD_GROUND_ANIME_MainA(struct GameEvent *task, int *state, void *workPtr)
         ENTRANCE_CAMERA_Delete(work->entrance);
         FIELD_GROUND_ANIME_DeleteBuildModel(work);
         return 1;
+    }
+    if (before == GROUND_A_LOCK_CAMERA && eidos_field_transition() == TRANSITION_SEAMLESS) {
+        return 0;
     }
     if (*state != before && eidos_field_transition() != 0) {
         return GAME_EVENT_RESULT_AGAIN;     /* the next state, or the event it called, now */
