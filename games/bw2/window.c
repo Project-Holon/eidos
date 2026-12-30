@@ -48,7 +48,11 @@ int bw2_window_open(const Bw2WindowConfig *cfg)
         option("--resolution", scale);
     }
     memset(&c, 0, sizeof c);
-    c.title = "eidos: Pokemon Black 2 (test build)";
+#ifdef EIDOS_BW2_WHITE2
+    c.title = "eidos: Pokemon White 2";
+#else
+    c.title = "eidos: Pokemon Black 2";
+#endif
     eidos_settings_fill_config(&c);
     c.audio = 1;
     c.audio_push = 1;
