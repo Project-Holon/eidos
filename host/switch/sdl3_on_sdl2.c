@@ -14,6 +14,7 @@
  */
 
 #include <errno.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,6 +33,16 @@ static void *g_window;
 static bool fail(const char *what)
 {
     snprintf(g_error, sizeof g_error, "%s", what);
+    return false;
+}
+
+bool SDL_SetError(const char *fmt, ...)
+{
+    va_list ap;
+
+    va_start(ap, fmt);
+    vsnprintf(g_error, sizeof g_error, fmt, ap);
+    va_end(ap);
     return false;
 }
 

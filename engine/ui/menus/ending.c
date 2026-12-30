@@ -1,5 +1,5 @@
 /*
- * engine/ui/menus/ending.c -- the Hall of Fame, the staff roll and The End.
+ * engine/ui/menus/ending.c -- the Hall of Fame, the staff roll, the save after it and The End.
  */
 
 #include "menus.h"
@@ -21,7 +21,7 @@ static int ending_overlay(void)
         return -1;
     }
     ov = (int)rd32(cur, 0x04);
-    return ov == 180 || ov == 181 || ov == 182 ? ov : -1;
+    return ov == 180 || ov == 181 || ov == 182 || ov == 205 ? ov : -1;
 }
 
 static int ending_match(void)
@@ -29,34 +29,12 @@ static int ending_match(void)
     return ending_overlay() >= 0;
 }
 
-/* screen s of the game (0 upper, 1 lower) at (x, y), scaled by num/den,
- * the black left out */
-static void ending_screen(EidosUiCtx *c, const u8 *px, int x, int y, int num, int den, int key_black)
-{
-    int w = 256 * num / den, h = 192 * num / den, dx, dy;
-
-    if (px == NULL) {
-        return;
-    }
-    for (dy = 0; dy < h; dy++) {
-        const u8 *row = px + (size_t)(dy * den / num) * 256 * 4;
-
-        for (dx = 0; dx < w; dx++) {
-            const u8 *p = row + (size_t)(dx * den / num) * 4;
-
-            if (key_black && p[0] < 12 && p[1] < 12 && p[2] < 12) {
-                continue;
-            }
-            ui_fill(c, x + dx, y + dy, 1, 1, UI_RAW((u32)p[0] << 16 | (u32)p[1] << 8 | p[2]), 255);
-        }
-    }
-}
-
 extern void bw_ui_hof_mark(void) MN_WEAK;
 extern void bw_ui_hof_view_set(s32 top, s32 bottom, s32 left, s32 right) MN_WEAK;
 extern void bw_ui_hof_stage_set(s32 x0, s32 y0, s32 w, s32 h) MN_WEAK;
 extern u16 bw_io_read16(u32 addr) MN_WEAK;
 extern int g2d_hw_main_bgs_dsmem(int sx, int sy, u8 *out) MN_WEAK;
+extern int g2d_hw_sub_graphics_dsmem(u8 *out) MN_WEAK;
 extern int g2d_hw_objs_at_dsmem(int screen, int dx, int dy, u8 *out) MN_WEAK;
 
 /* HallOfFameWork (ov180 hall_of_fame_types.h): what the scene follows */
@@ -715,6 +693,143 @@ static void hof_champion(EidosUiCtx *c, const EidosUiFrame *in, const u8 *hw)
     }
 }
 
+/* A pixel of a DS picture under its engine's MASTER_BRIGHT `mb`. */
+static u32 roll_lit(const u8 *p, u32 mb)
+{
+    const u32 mode = mb >> 14 & 3u, by = (mb & 31u) > 16u ? 16u : mb & 31u, to = mode == 1u ? 255u : 0u;
+    const u32 f = mode == 1u || mode == 2u ? by : 0u;
+
+    return UI_RAW(((p[0] * (16u - f) + to * f) / 16u) << 16 | ((p[1] * (16u - f) + to * f) / 16u) << 8
+                  | (p[2] * (16u - f) + to * f) / 16u);
+}
+
+/* Rows of a DS picture, a canvas pixel a pixel, without its ground (the
+ * colour of the picture's corner, where no text comes: black, in White
+ * white).  What lies outside the canvas is not drawn. */
+static void roll_rows(EidosUiCtx *c, const u8 *px, int from, int n, int x, int y, u32 mb)
+{
+    int dx, dy;
+
+    for (dy = 0; dy < n; dy++) {
+        const u8 *p = px + (size_t)(from + dy) * 256 * 4;
+
+        if (y + dy < 0 || y + dy >= c->canvas->h) {
+            continue;
+        }
+        for (dx = 0; dx < 256; dx++, p += 4) {
+            if (p[3] != 0 && (p[0] != px[0] || p[1] != px[1] || p[2] != px[2])) {
+                ui_fill(c, x + dx, y + dy, 1, 1, roll_lit(p, mb), 255);
+            }
+        }
+    }
+}
+
+/*
+ * The staff roll.  Its text runs through two planes: the upper screen's is
+ * 200 rows tall (ov181 staff_roll.c, STAFF_ROLL_ScrollWindows: 25 rows of
+ * tiles), of which the DS shows 192, the lower screen's goes on under it.
+ * The eight rows between them stood behind the DS's hinge.  Here the three
+ * are one column, a canvas pixel a pixel, in the window's middle.  At first
+ * the ground is the screens' (black, in White white).  From its second part
+ * on the upper screen has a 3D scene behind the names, which fades in with a
+ * brightness of its own (STAFF_ROLL_UpdateBrightness): the scene is the
+ * window's world, and that fade is laid over it here (own_fade: the words
+ * stay lit through it).  Both planes are read as they stand now: the
+ * screens' last pictures (eidos_ui_screen) are a frame older, a row of the
+ * roll lower.
+ */
+#define ROLL_TOP   200
+#define ROLL_ALL   (ROLL_TOP + 192)
+#define ROLL_ABOVE 24   /* rows of it over the window at most: the first lines stand from row 40 on */
+
+#define ROLL_MAIN_BRIGHT (bw_io_read16(0x0400006Cu))
+#define ROLL_SUB_BRIGHT  (bw_io_read16(0x0400106Cu))
+
+/* One DS picture to compose into, or NULL (the window is then left black). */
+static u8 *roll_buffer(EidosUiCtx *c, EidosUiView *view)
+{
+    static u8 *buf;
+
+    view->zoom = 1.0f;
+    view->hide_2d = 1;
+    view->own_fade = 1;
+    if (g2d_hw_main_bgs_dsmem != NULL && g2d_hw_sub_graphics_dsmem != NULL && bw_io_read16 != NULL
+        && (buf != NULL || (buf = (u8 *)malloc((size_t)256 * 192 * 4)) != NULL)) {
+        return buf;
+    }
+    ui_fill(c, 0, 0, c->canvas->w, c->canvas->h, 0x000000u, 255);
+    return NULL;
+}
+
+static void roll_run(EidosUiCtx *c, EidosUiView *view)
+{
+    u8 *buf = roll_buffer(c, view);
+    const int cw = c->canvas->w, ch = c->canvas->h, x = (cw - 256) / 2;
+    int y = (ch - ROLL_ALL) / 2, mode, step;
+
+    if (buf == NULL || g2d_hw_sub_graphics_dsmem(buf) != 0) {
+        return;
+    }
+    y = y < -ROLL_ABOVE ? -ROLL_ABOVE : y;
+    if ((bw_io_read16(0x04000000u) & 0x0108u) != 0x0108u) {     /* DISPCNT: BG0 is not shown, or not the 3D */
+        ui_fill(c, 0, 0, cw, ch, roll_lit(buf, ROLL_SUB_BRIGHT), 255);
+    } else {
+        /* BLDCNT's effect (2 brighter, 3 darker) on the 3D's plane, and BLDY */
+        mode = (bw_io_read16(0x04000050u) >> 6) & 3;
+        step = bw_io_read16(0x04000054u) & 31;
+        step = step > 16 ? 16 : step;
+        if (mode >= 2 && (bw_io_read16(0x04000050u) & 1u) != 0u && step > 0) {
+            ui_fill(c, 0, 0, cw, ch, mode == 2 ? UI_RAW(0xFFFFFFu) : UI_RAW(0x000000u), step * 255 / 16);
+        }
+    }
+    roll_rows(c, buf, 0, 192, x, y + ROLL_TOP, ROLL_SUB_BRIGHT);
+    if (g2d_hw_main_bgs_dsmem(0, 0, buf) == 0) {
+        roll_rows(c, buf, 0, 192, x, y, ROLL_MAIN_BRIGHT);
+    }
+    if (g2d_hw_main_bgs_dsmem(0, ROLL_TOP - 192, buf) == 0) {
+        roll_rows(c, buf, 192 - (ROLL_TOP - 192), ROLL_TOP - 192, x, y + 192, ROLL_MAIN_BRIGHT);
+    }
+}
+
+/* The End (ov182 the_end_graphic.c): a picture in the upper screen's BG1 on a
+ * plain ground, which is the whole window's here. */
+static void ending_end(EidosUiCtx *c, EidosUiView *view)
+{
+    u8 *buf = roll_buffer(c, view);
+    const int cw = c->canvas->w, ch = c->canvas->h;
+
+    if (buf != NULL && g2d_hw_main_bgs_dsmem(0, 0, buf) == 0) {
+        ui_fill(c, 0, 0, cw, ch, roll_lit(buf, ROLL_MAIN_BRIGHT), 255);
+        roll_rows(c, buf, 0, 192, (cw - 256) / 2, (ch - 192) / 2, ROLL_MAIN_BRIGHT);
+    }
+}
+
+/*
+ * The save after the ending (ov205 save_screen.c): one text window on the
+ * screen's ground (black, in White white).  Here the window is the style's
+ * box, the ground the whole window's.  Two programs share the overlay: the
+ * save (SaveScreenWork, its window at 0x1C) and the notice that nothing can
+ * be saved (SaveScreenNoticeWork, 0x14, where the other has its message bank).
+ */
+static void ending_save(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+{
+    const u8 *w = (const u8 *)app_work(205), *top = eidos_ui_screen(in, 0), *win = NULL;
+    const int cw = c->canvas->w, ch = c->canvas->h, bw = cw - 16 < 300 ? cw - 16 : 300;
+    int bh;
+
+    view->hide_2d = 1;
+    ui_fill(c, 0, 0, cw, ch, top != NULL ? UI_RAW((u32)top[0] << 16 | (u32)top[1] << 8 | top[2]) : 0x000000u, 255);
+    if (w != NULL) {
+        win = (const u8 *)rdp(w, 0x14);
+        if (ui_bmpwin_bmp(win) == NULL) {
+            win = (const u8 *)rdp(w, 0x1C);
+        }
+    }
+    if (win != NULL && ui_bmpwin_bmp(win) != NULL && (bh = ui_textbox_h(win)) > 0) {
+        ui_textbox_draw(c, UI_TEXTBOX_SYSTEM, (cw - bw) / 2, ch - ui_bar_h(c) - 6 - bh, bw, win, -1, -1);
+    }
+}
+
 static void ending_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     int cw = c->canvas->w, ch = c->canvas->h, ov = ending_overlay();
@@ -766,17 +881,12 @@ static void ending_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         if (fade > 0 && mode != 1u) {
             ui_fill(c, 0, 0, cw, ch, 0x000000u, fade >= 16 ? 255 : fade * 16);
         }
+    } else if (ov == 182) {
+        ending_end(c, view);
+    } else if (ov == 205) {
+        ending_save(c, view, in);
     } else {
-        /* the roll: the two screens as one column, the black left out */
-        int num = ch * 1000 / 384 * 256 / 1000, den = 256, sh;
-
-        view->hide_2d = 1;
-        view->hold_world = 1;
-        ui_fill(c, 0, 0, cw, ch, 0x000000u, 255);
-        if (num < den / 2) num = den / 2;
-        sh = 192 * num / den;
-        ending_screen(c, eidos_ui_screen(in, 0), (cw - 256 * num / den) / 2, (ch - 2 * sh) / 2, num, den, 1);
-        ending_screen(c, eidos_ui_screen(in, 1), (cw - 256 * num / den) / 2, (ch - 2 * sh) / 2 + sh, num, den, 1);
+        roll_run(c, view);
     }
     all.x = 0; all.y = 0; all.w = cw; all.h = ch;
     if (eidos_ui_hit(all) & EIDOS_UI_CLICK) {

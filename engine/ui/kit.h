@@ -176,7 +176,6 @@ void ui_begin_fine(EidosUiCtx *c, EidosUiCanvas *canvas, int w, int h, int k, in
 /* For fine.c: one colour blended over n of the buffer's pixels at d, and the
  * next code point of a UTF-8 text. */
 void ui_blend_run(u8 *d, int n, u32 rgb, int a);
-u32  ui_code_next(const char **sp);
 /* Move the origin by (dx, dy), saving the clip into *saved_clip (may be
  * NULL).  ui_pop moves the origin back and restores the saved clip.  Between
  * them ui_clip narrows the clip to a box in the current origin's pixels. */
@@ -207,6 +206,8 @@ void ui_pixel(EidosUiCtx *c, int x, int y, u32 rgb, int a);
 int  ui_text(EidosUiCtx *c, int x, int y, const char *utf8, u32 color,
              s32 shadow, int font, int k);
 int  ui_text_w(const char *utf8, int font);
+/* The next letter of a text ('?' for a broken one), *sp behind it. */
+u32  ui_text_next(const char **sp);
 /* The y that centres capital letters in a box of height h. */
 int  ui_text_y(int h, int font);
 /* Word-wrap utf8 to width; calls back each line.  Returns the line count. */

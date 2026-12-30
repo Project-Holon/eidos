@@ -407,7 +407,7 @@ float fx_text(EidosUiCtx *c, float x, float y, const char *utf8, u32 rgb, s32 sh
     X = at_px(&p, x);
     Y = at_px(&p, y);
     while (*s != '\0') {
-        const u32 code = ui_code_next(&s);
+        const u32 code = ui_text_next(&s);
         UiGlyph g;
         int gx, gy, dy;
 

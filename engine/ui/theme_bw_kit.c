@@ -1543,8 +1543,21 @@ void rx_info_row(EidosUiCtx *c, int x, int y, int w, const char *label, const ch
         ui_fill(c, x, y, w, 14, R(0x1A1A1Au), 150);
         ui_fill(c, x, y + 14, w, 1, R(0x626262u), 255);
     }
-    rx_label(c, x + 6, y + ty, label, 0, RX_MUTED, UI_FONT_LARGE);
-    rx_label(c, x + w - 6 - ui_text_w(value, UI_FONT_LARGE), y + ty, value, 0, RX_TEXT, UI_FONT_LARGE);
+    {
+        int room = w - 12 - 6, vf = UI_FONT_LARGE, lf = UI_FONT_LARGE;
+
+        /* side by side: a value too long for the row takes the small letters,
+         * then the label too */
+        if (ui_text_w(label, lf) + ui_text_w(value, vf) > room) {
+            vf = UI_FONT_SMALL;
+        }
+        if (ui_text_w(label, lf) + ui_text_w(value, vf) > room) {
+            lf = UI_FONT_SMALL;
+        }
+
+        rx_label(c, x + 6, y + ui_text_y(15, lf), label, 0, RX_MUTED, lf);
+        rx_label(c, x + w - 6 - ui_text_w(value, vf), y + ui_text_y(15, vf), value, 0, RX_TEXT, vf);
+    }
 }
 
 /* ---------------------------------------------------------------- */

@@ -295,6 +295,21 @@ static const char *card_hint(int slots)
     return slots > 1 ? acc_keys(ui_tr("{LEFT} and {RIGHT} for other saves")) : "";
 }
 
+/* The menu's Quit button: its question, once as it comes up. */
+static void quit_poll(void)
+{
+    static int was;
+    const int now = title_quit_asked();
+
+    if (now && !was) {
+        char yes[48];
+
+        (void)snprintf(yes, sizeof yes, "%s", acc_keys("{A}"));
+        acc_sayf(ACC_NOW, "%s %s: %s, %s: %s", ui_tr("Quit the game?"), yes, ui_tr("Quit"), acc_keys("{B}"), ui_tr("Cancel"));
+    }
+    was = now;
+}
+
 static void menu_poll(int entering)
 {
     static int wait, last_cur, last_n, last_slot;
@@ -302,6 +317,7 @@ static void menu_poll(int entering)
     const void *work = menu_work(&state);
     AccLine l;
 
+    quit_poll();
     if (work == NULL || state != SM_STATE_SELECT) {
         if (entering) {
             wait = 6;
@@ -384,6 +400,11 @@ const char *acc_title_help(void)
     }
     /* (Saves, Mods and Version: port.c, by their keys) */
     (void)snprintf(out, sizeof out, "%s", acc_keys(ui_tr("In this menu, {SELECT}: style.")));
+    if (title_quit_on()) {
+        const size_t n = strlen(out);
+
+        (void)snprintf(out + n, sizeof out - n, " %s: %s.", acc_keys("{START}"), ui_tr("Quit"));
+    }
     return out;
 }
 

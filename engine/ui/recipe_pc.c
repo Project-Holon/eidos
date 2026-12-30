@@ -477,6 +477,12 @@ static void msg_line(EidosUiCtx *c, int x, int y, int w, const char *text, u32 c
 {
     int font = ui_text_w(text, UI_FONT_LARGE) <= w - 12 ? UI_FONT_LARGE : UI_FONT_SMALL;
 
+    if (ui_text_w(text, font) > w - 12) {
+        /* two rows of small letters: the field grows upwards, over the foot of the grid */
+        ui_panel(c, x, y - 10, w, 26, UI_CUT_TL | UI_CUT_BR, 3, 0x06182Cu, UI_NAVY2, 255);
+        (void)ui_text_wrapped(c, x + 6, y - 10 + ui_text_y(16, font), w - 12, 10, 2, text, col, UI_EDGE, font);
+        return;
+    }
     ui_panel(c, x, y, w, 16, UI_CUT_TL | UI_CUT_BR, 3, 0x06182Cu, UI_NAVY2, 255);
     ui_text(c, x + 6, y + ui_text_y(16, font), text, col, UI_EDGE, font, 1);
 }

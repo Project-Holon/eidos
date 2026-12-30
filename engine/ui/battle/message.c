@@ -43,7 +43,7 @@ int bt_plain_match(void)
  * so far (three letters or more) is coloured.
  */
 #define MV_MAX   700
-#define MV_NAME  20
+#define MV_NAME  40         /* bytes of UTF-8: accents and kana take two and three */
 #define MV_FONT  UI_FONT_LARGE
 #define MV_FILL  1      /* the letters' colour in the window (GF_FONT_SetTextColor 1, 9, 12) */
 
@@ -195,7 +195,7 @@ static int mv_find(const char *text, int *at)
     return best;
 }
 
-/* How many times the name's first k letters stand in the text before `at`:
+/* How many times the name's first k bytes stand in the text before `at`:
  * the words before the move's that start as it does ("Diglett used Dig!"). */
 static int mv_before(const char *text, int at, const char *name, int k)
 {
@@ -243,16 +243,18 @@ static int mv_mark(const u8 *px, int bw, int bh, int ground, int ink, const char
                    const char *text, int at, u8 (*hit)[256])
 {
     UiGlyph g[MV_NAME];
+    u8 to[MV_NAME];                 /* the bytes up to and with letter i */
+    const char *s = name;
     int n = 0, k, ox, oy, end, x, y, skip;
 
-    for (; name[n] != '\0' && n < MV_NAME; n++) {
-        if ((u8)name[n] >= 0x80 || !ui_font_glyph(MV_FONT, (u32)(u8)name[n], &g[n])
-            || g[n].bitmap == NULL) {
+    for (; *s != '\0' && n < MV_NAME; n++) {
+        if (!ui_font_glyph(MV_FONT, ui_text_next(&s), &g[n]) || g[n].bitmap == NULL) {
             return 0;
         }
+        to[n] = (u8)(s - name);
     }
     for (k = n; k >= 3; k--) {
-        skip = mv_before(text, at, name, k);
+        skip = mv_before(text, at, name, to[k - 1]);
         for (oy = 0; oy + g[0].cell_h <= bh; oy++) {
             for (ox = -2; ox < bw; ox++) {
                 if (mv_fit(px, bw, bh, ink, g, k, ox, oy, &end)) {

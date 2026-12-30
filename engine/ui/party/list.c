@@ -135,10 +135,9 @@ static int party_match(void)
      * from the party's menu); the battle order list keeps the DS screens. */
     if (v.mode != 0 && v.mode != 1 && v.mode != 3 && v.mode != 5 && v.mode != 6 && v.mode != 7 && v.mode != 8
         && v.mode != 9 && v.mode != 10 && v.mode != 11 && v.mode != 12 && v.mode != 14
-        && v.mode != 16
+        && v.mode != 16 && v.mode != 18
         && !party_wants_egg(v.mode) && v.mode != 22 && v.mode != 23 && v.mode != 25 && rds32(v.work, PL_RESTORE18) == 0) {
-        /* a mode with no screen here (POKELIST_StartMode has 18 besides):
-         * named in the log once, the two screens show */
+        /* a mode with no screen here: named in the log once, the two screens show */
         static u32 told;
 
         if (v.mode >= 0 && v.mode < 32 && (told & (1u << v.mode)) == 0) {
@@ -159,6 +158,7 @@ static int party_match(void)
      * mode 21: the Egg the Spin Trade takes (no back button);
      * mode 3: the Pokemon a script takes (EVENT_POKE_STATUS_CreatePokeSelectEvent:
      * an in-game trade's, #77);
+     * mode 18: the Pokemon left at the Day Care, with STORE, SUMMARY and QUIT (message 0x10, #114);
      * mode 25: the Pokemon a script takes with CONFIRM, SUMMARY and QUIT
      * (the Musical's dress-up; #50's log line named it);
      * mode 9: the Pokemon the Bag gives an item to (pokelist.c: the
@@ -252,7 +252,7 @@ static void party_prompt(const PartyView *v, void *sel_mon, char *out, int cap)
         } else if (v->mode == 21) {
             idx = 0xA2;                 /* What will you do with the Egg? */
         } else if (first == 0 || first == 3 || first == 6 || (first >= 16 && first <= 19)
-            || v->mode == 1 || v->mode == 3 || v->mode == 22 || v->mode == 23 || v->mode == 25) {
+            || v->mode == 1 || v->mode == 3 || v->mode == 18 || v->mode == 22 || v->mode == 23 || v->mode == 25) {
             idx = 18;
         } else {
             idx = 19;
@@ -261,7 +261,7 @@ static void party_prompt(const PartyView *v, void *sel_mon, char *out, int cap)
     }
     case 2:
         idx = v->mode == 5 || v->mode == 16 ? 13 : (v->mode == 9 || v->mode == 14) ? 12 : v->mode == 6 ? 14
-              : (party_wants_egg(v->mode) ? 0xA3 : 9);
+              : v->mode == 18 ? 16 : (party_wants_egg(v->mode) ? 0xA3 : 9);
         break;
     default:
         break;
@@ -275,7 +275,13 @@ static void party_prompt(const PartyView *v, void *sel_mon, char *out, int cap)
 
         mon_nick(sel_mon, nick, (int)sizeof nick);
         /* "Do what with<nl>[name]?": the name takes the placeholder's place */
-        snprintf(out, (size_t)cap, ui_trf("Do what with %s?"), nick);
+        {
+            const UiTextTags tags = { .any = nick };
+
+            if (ui_bank_text(2, BANK_PARTY, 18, out, cap, 0, &tags) <= 0) {
+                snprintf(out, (size_t)cap, ui_trf("Do what with %s?"), nick);
+            }
+        }
         return;
     }
     snprintf(out, (size_t)cap, "%s", tmp);
@@ -452,6 +458,7 @@ typedef struct {
     EidosUiView *view;
     const EidosUiFrame *in;
     int msgw;                           /* the message's width, its left and its foot */
+    int entry_y;                        /* the top of CONFIRM and CANCEL (a list to enter Pokemon from) */
     int menu_x;                         /* the menu's box */
     PartyView v;                        /* the game's list, as read */
     const UiStyleSample *sample;        /* a made-up player's in its place (party_plain), or NULL */
@@ -785,7 +792,13 @@ static void party_message_place(PartyFrame *pf)
 
     /* The message line and the menu. */
     pf->bh = pf->pl.msg.h;
+    if (entry && pf->v.phase == 2 && pf->pl.column) {
+        /* a band across the window (Plasma's): CONFIRM and CANCEL stand at
+         * its right end, not on the message */
+        pf->pl.msg.w = pf->pl.frame.w - 2 * pf->pl.msg.x;
+    }
     pf->msgw = pf->pl.msg.w;
+    pf->entry_y = pf->pl.msg.y + pf->pl.msg.h - 30 + 6;
     pf->menu_x = 0;
     pf->menu_y = 0;
     pf->menu_w = 0;
@@ -799,6 +812,21 @@ static void party_message_place(PartyFrame *pf)
         pf->msgw -= 2 * 72 + 2;
     }
     party_prompt(&pf->v, sel_mon, pf->prompt, (int)sizeof pf->prompt);
+    if (entry && pf->v.phase == 2 && ui_text_w(pf->prompt, UI_FONT_LARGE) + 20 > pf->msgw) {
+        /* no room for the message beside the two buttons (Harmonia in a 4:3
+         * window): they stand over it when the plates leave the room */
+        int i, foot = 0;
+
+        for (i = 0; i < 6; i++) {
+            if (pf->pl.slot[i].y + pf->pl.slot[i].h > foot) {
+                foot = pf->pl.slot[i].y + pf->pl.slot[i].h;
+            }
+        }
+        if (foot + 4 <= pf->pl.msg.y - 22) {
+            pf->entry_y = pf->pl.msg.y - 22;
+            pf->msgw = pf->pl.msg.w;
+        }
+    }
     /* a message the game prints (after a Rare Candy, a move to learn):
      * as the battle shows its own, page by page as the game prints it */
     pf->stream_msg = pf->v.phase == 7 || pf->v.phase == 9 || pf->v.phase == 10 || pf->v.phase == 11;
@@ -1007,7 +1035,7 @@ static void party_bottom(PartyFrame *pf)
                 rr.w = 68;
                 rr.h = 18;
                 rr.x = pf->pl.msg.x + pf->pl.msg.w - (nb - b) * (rr.w + 4) + 4;
-                rr.y = pf->pl.msg.y + pf->pl.msg.h - 30 + 6;
+                rr.y = pf->entry_y;
                 hit = eidos_ui_hit(rr);
                 lit = (hit & EIDOS_UI_HOVER) || (pf->v.selected == 6 + b && pf->v.touch_mode == 0 && eidos_ui_keys_lit());
                 (void)msg_text(BANK_PARTY, (u32)b, bt, (int)sizeof bt, 0);
