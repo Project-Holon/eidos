@@ -510,6 +510,14 @@ void eidos_map_edges_ahead_wait(void)
     }
 }
 
+/* A page waits for the thread's place: no crawling on a busy PC. */
+void eidos_map_edges_ahead_raise(void)
+{
+    if (!g_ahead.done) {
+        bw_thread_beside_raise(g_ahead.thread);
+    }
+}
+
 /* Each frame of the game: 1 while the thread works.  Once it is through, it is given back.  `idle`: no other work
  * has the thread, so the build may start (once a run, and in the one-screen layout only: no other shows the cells). */
 int eidos_map_edges_ahead_frame(int idle)

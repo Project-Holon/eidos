@@ -110,6 +110,13 @@ int bw_thread_beside(void)
     return 1;
 }
 
+void bw_thread_beside_raise(BwThread *t)
+{
+    if (t != NULL) {
+        SetThreadPriority(t->h, THREAD_PRIORITY_NORMAL);
+    }
+}
+
 static CRITICAL_SECTION g_shared;
 static INIT_ONCE g_shared_once = INIT_ONCE_STATIC_INIT;
 
@@ -447,6 +454,13 @@ BwThread *bw_thread_start_beside(void (*fn)(void *arg), void *arg)
     return t;
 }
 
+void bw_thread_beside_raise(BwThread *t)
+{
+    if (t != NULL && t->id < 0) {
+        bw_host_job_raise();
+    }
+}
+
 void bw_shared_lock(void)
 {
     bw_host_heap_lock();
@@ -776,6 +790,11 @@ BwThread *bw_thread_start_beside(void (*fn)(void *arg), void *arg)
 int bw_thread_beside(void)
 {
     return 1;
+}
+
+void bw_thread_beside_raise(BwThread *t)
+{
+    (void)t;                            /* (it was started as any other) */
 }
 
 static pthread_mutex_t g_shared;

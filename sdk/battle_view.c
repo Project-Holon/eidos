@@ -1965,6 +1965,7 @@ static unsigned g_warm_zone = 0xFFFFFFFFu;
  * at a time). */
 extern int eidos_map_edges_ahead_frame(int idle) WEAK;
 extern void eidos_map_edges_ahead_wait(void) WEAK;
+extern void eidos_map_edges_ahead_raise(void) WEAK;
 
 static void warm_main(void *arg)
 {
@@ -2038,6 +2039,9 @@ int bw_battle_beside(void (*fn)(void *arg), void *arg)
     }
     if (g_warm != NULL || g_job != NULL || g_prep.thread != NULL || !bw_thread_beside()
         || (eidos_map_edges_ahead_frame != NULL && eidos_map_edges_ahead_frame(0))) {
+        if (eidos_map_edges_ahead_raise != NULL) {
+            eidos_map_edges_ahead_raise();
+        }
         return 0;
     }
     spots_user_file();                  /* (where the models are kept) */
@@ -2048,6 +2052,7 @@ int bw_battle_beside(void (*fn)(void *arg), void *arg)
     g_warm->fn = fn;
     g_warm->arg = arg;
     g_warm->thread = bw_thread_start_beside(warm_main, g_warm);
+    bw_thread_beside_raise(g_warm->thread);     /* (a page on the screen waits for its pictures) */
     return 1;
 }
 

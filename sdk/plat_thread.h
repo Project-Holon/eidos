@@ -48,6 +48,9 @@ void      bw_thread_join(BwThread *t);
  * that is only done ahead is then not started.                            */
 BwThread *bw_thread_start_beside(void (*fn)(void *arg), void *arg);
 int       bw_thread_beside(void);
+/* Somebody looks at what such a thread makes: it goes to normal priority
+ * until it is done.  On a busy PC a low one got two milliseconds a second. */
+void      bw_thread_beside_raise(BwThread *t);
 /* Such a thread waits here for something of the game's. */
 void      bw_beside_nap(unsigned ms);
 /* The one lock that holds between every real thread that runs the
