@@ -197,6 +197,8 @@ void ui_pixel(EidosUiCtx *c, int x, int y, u32 rgb, int a);
 int  ui_text(EidosUiCtx *c, int x, int y, const char *utf8, u32 color,
              s32 shadow, int font, int k);
 int  ui_text_w(const char *utf8, int font);
+/* The next letter of a text ('?' for a broken one), *sp behind it. */
+u32  ui_text_next(const char **sp);
 /* The y that centres capital letters in a box of height h. */
 int  ui_text_y(int h, int font);
 /* Word-wrap utf8 to width; calls back each line.  Returns the line count. */
