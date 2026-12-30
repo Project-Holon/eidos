@@ -1,1 +1,0 @@
-# Black 2 has no mod layer yet: no function can be hooked (mod/declared_set.txt).

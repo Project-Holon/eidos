@@ -37,6 +37,7 @@
 #include "mod_slot.h"
 #include "mod_state.h"
 #include "battle_gimmick.h"
+#include "game_numbers.h"
 #include "mod_v6.h"
 
 #include <stddef.h>
@@ -509,7 +510,7 @@ static void take_gimmick_item_check(BwEventCall *call)
 #define PLIST_BANK              0x9Du
 #define PLIST_LINE_MON_CURED    0x2Du       /* a game line that names the Pokemon: its tag is copied */
 #define PLIST_LINE_GIMMICK      400u        /* the port's line */
-#define TYPE_NAME_BANK          199u        /* the type names, line = type */
+#define TYPE_NAME_BANK          GAME_TEXT_TYPES     /* the type names, line = type */
 
 #define PLIST_WORK_BANK         0x134u      /* PokelistWork.msgBank */
 

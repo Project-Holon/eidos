@@ -581,8 +581,9 @@ BW_PORT_STATIC_ASSERT(battle_end_size, sizeof(BwPortBattleEndCtx) ==
  */
 #define BW_PORT_CATCH_RATE_ONE 0x1000
 
-/* The declared row of the game's own catch rate (ov093). */
-#define BW_PORT_CATCH_RATE_ADDR 0x021CBD48u
+/* The declared row of the game's own catch rate (ov093): region and
+ * address on one line, as the event rows have them. */
+#define BW_PORT_CATCH_RATE_ROW BW_MOD_REGION_OVL(93), 0x021CBD48u
 
 /* The item record's own fields the port reads (the game's party screen
  * names them PLIST_ITEM_REVIVES and PLIST_ITEM_REVIVES_FULL). */
@@ -1035,8 +1036,7 @@ static int port_catch_rate(struct BtlServerFlow *flow, void *unused,
     void *next;
     int own;
 
-    next = bw_mod_slot_original(BW_MOD_REGION_OVL(93),
-                                BW_PORT_CATCH_RATE_ADDR);
+    next = bw_mod_slot_original(BW_PORT_CATCH_RATE_ROW);
     inner = (int (*)(struct BtlServerFlow *, void *, struct BtlPokeParam *,
                      int))next;
     if (inner != NULL) {
@@ -1062,8 +1062,7 @@ static void install_catch_rate_hook(void)
     if (g_catch_rate_hook != 0) {
         return;
     }
-    if (bw_mod_slot_install_mode(BW_MOD_REGION_OVL(93),
-                                  BW_PORT_CATCH_RATE_ADDR,
+    if (bw_mod_slot_install_mode(BW_PORT_CATCH_RATE_ROW,
                                   (void *)(uintptr_t)port_catch_rate, "eidos",
                                   BW_MOD_OVERRIDE_WRAP) == 0) {
         g_catch_rate_hook = 1;

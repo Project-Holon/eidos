@@ -5,7 +5,6 @@
  * own over the game.  Black 2's has the machine and the game only.  This
  * file holds the parts of the port that had to be given another answer:
  *
- *   - the reset (sdk/port_reset.c resets the mod layer as well);
  *   - the game's own globals (sdk/game_globals.c keeps some of Black's in
  *     host objects; here they all stay in the game's memory);
  *   - the questions sdk/ asks the mod layer and the language layouts,
@@ -17,39 +16,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "arm7/arm7.h"
 #include "armdata.h"
-#include "cp.h"
 #include "dsmem.h"
-#include "firmware.h"
 #include "langmap.h"
 #include "mod_slot.h"
 #include "os.h"
 #include "port.h"
-#include "pxi.h"
 
 /* ---- the machine -------------------------------------------------------- */
-
-/* The game's own flag, in host memory (src/game/arm9/os_spinlock.c). */
-extern int bw_os_lock_initialized;
-
-void bw_port_reset(void)
-{
-    /* The order is sdk/port_reset.c's: threads stopped, unjoined, memory,
-     * then the layers over it, then joined again. */
-    bw_os_stop_threads();
-    bw_os_set_cpu_step(NULL);
-    bw_pxi_set_irq_sink(NULL);
-    bw_ds_reset();
-    bw_os_lock_initialized = 0;     /* its lock words went with the memory */
-    bw_firmware_apply();
-    bw_os_reset();
-    bw_pxi_reset();
-    bw_cp_reset();
-    bw_card_spi_reset();
-    bw_pxi_set_irq_sink(bw_os_raise_irq);
-    bw_os_set_cpu_step(bw_arm7_step);
-}
 
 /* The ARM9 program's data goes to its own addresses; no object of the game
  * lives anywhere else but those sdk/ registers itself. */
@@ -122,20 +96,6 @@ u8 *bw_lang_relayout_overlay(u32 id, u32 eng_base, u32 eng_size, const u8 *file,
     (void)file_size;
     (void)size;
     return NULL;
-}
-
-/* ---- functions a mod replaces: none ------------------------------------- */
-
-void *bw_mod_slot_lookup(unsigned int region, unsigned int addr)
-{
-    (void)region;
-    (void)addr;
-    return NULL;
-}
-
-void bw_ovl_mod_publish(unsigned int id)
-{
-    (void)id;
 }
 
 /* ---- the port's answers to the game -------------------------------------- */

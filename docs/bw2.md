@@ -113,7 +113,8 @@ Rows that would do nothing here are left out:
 | the Accessibility tab | the speech library (`engine/access`), bound to this game's pages |
 | the Multiplayer screen's own saves (`games/game<k>.sav`) and a built-in preview save in the style chooser | multiplayer (`sdk/save_games.c`) and a Black 2 save packed as `sdk/preview_save.c` has Black's |
 | the Network tab (title menu) | multiplayer (`games/bw2/nomods.c`) |
-| a mod's rules, its code, hooks and interface words, and of its tables (`docs/game-tables.md`) `trainer_mons.txt`, `types.txt`, `type_chart.txt` and those of the battle gimmicks | the events on this game's functions; until then a mod that has them is not loaded, and the Mods tab says why (`sdk/mod_check.c`, `k_tables`) |
+| a mod's code and hooks (`.wasm`, `sdk/mod_wasm.c`), and rules on five events ("The mods' events", below) | the parts that run them; until then a mod that has one is not loaded, and the Mods tab says why (`sdk/mod_check.c`) |
+| a mod's tables `trainer_mons.txt`, `types.txt`, `type_chart.txt` and those of the battle gimmicks | the pictures of added types, and tests; the Mods tab says why too (`k_tables`) |
 
 ### What mods add
 
@@ -135,6 +136,32 @@ Three things differ from Black for the player or the mod's maker:
 - The cry of a species past the game's last one plays at Bulbasaur's volume:
   the game reads the volume of a species from a table and takes the first row
   for a number it does not know.
+
+### The mods' events
+
+The events of `docs/mod-events.md` and the rules on them work as in Black. The
+functions they hang on are Black's (`mod/declared_set.txt`), and the build
+finds the same function of this game for each (`tools/declport.py`, which
+stops the build when it finds none; `games/bw2/declared_without.tsv` names the
+one that has no counterpart). The files that fire the events are Black's with
+this game's names, addresses and structures (`tools/uibind.py`,
+`games/bw2/ui/sets/events/` and `modcore/`).
+
+Rules on five events are refused, because the part of the program that fires
+them is not in these games yet: `ap`, `battle.link`, `trade.link`, `web` and
+`world`. A mod with such a rule is not loaded (`docs/mods.md`), and
+`--check-mod` names the rule.
+
+What differs:
+
+- `mon.exp` counts the level difference of the difficulty (Easy Mode,
+  Challenge Mode), as this game does.
+- An item or money that comes from a place Black does not have is reported as
+  coming from somewhere else (`other`).
+- The saved script variables (`work` in a rule) go from 0x4000 to 0x41AE.
+  A number means another thing than in Black, so a rule that names one needs
+  its own file under `games/bw2/`. The same goes for zones, trainers, flags
+  and maps.
 
 ### The title menu
 
@@ -274,7 +301,7 @@ Parts that give a fixed answer instead of doing the work:
 | `games/bw2/cartridge_check.c` | the cartridge check, above |
 | `games/bw2/ov/ov165_sealed_init.c`, `ov337_sealed_init.c` | opening the library's encrypted code: nothing to open |
 | `games/bw2/window_off.c` | the native renderer: off |
-| `games/bw2/mods.c` | `sdk/mod_loader.c`'s place: the list, the manifests and the files are the real ones, no address is offered to a hook |
+| `games/bw2/nomods.c` | what the mods' events ask and this program does not have yet: co-op sessions, link trades and battles, web requests, a mod's code, and the repairs of old faults in Black's saves |
 | `bw_starter_caption` in `games/bw2/ui/recipes.c` | the line of a first Pokemon is the game's own: it does not name a type that a mod changed |
 | `games/bw2/ui/unbound.c` | the interface's parts that are not bound: the look of other players |
 | `games/bw2/port.c`, wireless | the game is told that wireless is off, so the C-Gear stays off; `EIDOS_DEBUG_WIRELESS=1` says on, to see its pages |
@@ -292,14 +319,11 @@ of one. The rest of `stubs/ov` is not taken at all:
 |---|---|---|
 | `ov021_event_fieldmap_control` | the setting Map transitions | the exits' effect numbers of this game's `event_fieldmap_control.c` |
 | `ov021_field_ground_anime` | the shorter walk through a door with the setting Map transitions | the arrival (`FIELD_GROUND_ANIME_MainA`) is written another way in this game |
-| `ov021_event_trainer_eye`, `scrcmd_trainer_lines`, `field_encount`, `field_encount_ability` | a Double trainer who stands alone, a mod's trainer lines, a mod's ability of the first Pokemon and an added item on a wild one | the mods' events |
+| `ov021_event_trainer_eye`, `field_encount`, `field_encount_ability` | a Double trainer who stands alone, a mod's ability of the first Pokemon and an added item on a wild one | done in another way (`ov/patch_ov036_event_trainer_eye.c`, `patch_ov036_field_encount.c`) |
 | `ov021_scrcmd_proc_fld` | a mod's shops | done in another way (`ov/patch_ov036_scrcmd_proc_fld_shops.c`) |
-| `ov010_scrcmd_proc` | mods that change who knows a move of the field | the mods' events |
 | `ov010_scrcmd_proc_gift` | the ability of an added form that a script gives | nothing: this game gives a Pokemon the ability of its form (`POKE_TOOL_ChangeForm`) |
 | `ov010_script_sys` | the scenes changed for wide screens (`sdk/scene_walks.c`) | the same work for this game's scenes |
-| `ov093_btlv_scu_message` | a mod's texts and questions in a battle | the mods' events |
 | `ov070_itemmenu`, `ov094_btlv_input`, `ov131_*`, `ov170_box2_seq`, `ov173_*`, `ov198_*`, `ov206_*` to `ov212_*` | the pictures of types a mod adds | each function compared with this game's (`tools/patchport.py`) |
-| `ov091_plist_menu` | the form of an Arceus or a Genesect that holds a mod's plate or drive | the mods' events |
 | `ov091_*egg` | the repair of eggs of an old fault in Black's saves | nothing: the eggs never came to be here |
 | `ov111_viewer_main`, `ov133_dup_fitting`, `ov180_*`, `ov204_intro_cmd` | small corrections of single screens in the wide window | not looked at in this game yet |
 | `ov119_*`, `ov019_*`, `ov121_*`, `ov009_net_devwifi` | trades and gifts over the internet | multiplayer |

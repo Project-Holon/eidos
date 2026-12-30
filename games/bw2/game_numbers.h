@@ -12,6 +12,9 @@
 #define GAME_MOVE_LAST     559u
 #define GAME_SPECIES_LAST  649u
 
+/* The saved variables of the scripts, from 0x4000 on (EventWork.work). */
+#define GAME_EVENT_WORKS   0x1AFu
+
 /* a/0/0/4 has 15065 members: sets 0 to 750, then palettes up to where set
  * 753 would begin. */
 #define GAME_FIRST_SLOT    754u

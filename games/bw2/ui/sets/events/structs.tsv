@@ -1,0 +1,64 @@
+# The structs of the events' files (tools/uibind.py says what the columns are).
+sdk/mod_event_battle.c	BwPortFlowHead	ov167/btl_server_flow_types.h	BtlServerFlow	first: server mainModule pokeCon cmdQueue turnCount flowResult bagMode	its head
+sdk/mod_event_battle.c	BwPortClientHead	ov167/btl_client_types.h	BtlClient	first: main side activeMon	its head
+sdk/mod_event_battle.c	BwPortCoreHead	ov167/btlv_core_types.h	struct BtlvCore	first: context client monTable	its head
+sdk/mod_event_battle.c	BwPortSideSlot	ov167/btl_main_types.h	struct BtlSideSlot	first: items count	its head
+sdk/mod_event_battle.c	BwPortSide	ov167/btl_main_types.h	struct BtlSide	first: main slots parties pokeParams sideIndex	its head
+sdk/mod_event_battle.c	BwPortTrainerSlot	ov167/btl_main_types.h	struct BtlTrainerSlot	first: handle name trainerType trainerId aiFlags itemIds winWord loseWord	its head
+sdk/mod_event_battle.c	BwPortMain	ov167/btl_main_types.h	struct BtlMain	first: setup viewCore server subServer clients trainers playerStatus clientReady sides	its head
+sdk/mod_event_battle.c	BwPortFieldSituation	arm9/btl_setup_types.h	struct FieldSituation	first: bgType bgAttr weather season zoneId hour minute	its head
+sdk/mod_event_battle.c	BwPortTrainerData	arm9/btl_setup_types.h	struct BattleTrainerData	first: trainerId trainerType aiFlags itemIds name winWord loseWord	its head
+sdk/mod_event_battle.c	BwPortSetup	laid	arm9/btl_setup_types.h	struct BattleSetupParam	competitor rule field=fieldSituation bgmBattle bgmWin netHandle commPos netId multiMode ownsSlots party playerStatus voiceFlags trainerData gameData config myItem zukanWork trainerRecord pmsWork limitTimeGame limitTimeCommand regulationRules recordEnabled badgeCount statusFlags levelCap resultCount moneyDelta result=outcome resultValue recordBuffer recordSize rng hpSum turnCount	other members stand before them
+sdk/mod_event_battle.c	BwPortMoveRecord	ov167/btl_server_flow.c	struct Out64B4	first: moveId=h0 h2 h4 b6 w8 wC w10	its head
+sdk/mod_event_battle.c	BwPortBattleEndCtx	ov012/event_battle.c	BattleTask	first: btlSetupObj=gameData btlSetup	its head
+sdk/mod_event_battle.c	EffEntry	own	the port's
+sdk/mod_event_battle.c	BwPortTrAiWork	ov170/tr_ai_types.h	TrAiWork	first: phase moveIndex moveId moveScores baseScores targetScores targetMove workValue pendingMask fullMask flags scriptId chosenMove chosenTarget moveRoll knownMoves abilityCache selfPos targetPos rule competitor heapId scriptArchive itemArchive script battleMain serverFlow sideTable selfPoke targetPoke	its head
+sdk/mod_event_battle.c	BwPortBtlRecordHead	ov167/btl_pokeparam_types.h	BtlPokeParam	first: mon illusionMon exp species maxHp hp heldItem consumedItem	its head
+sdk/mod_event_battle.c	BwPortReviveCmd	ov167/btl_server_flow.c	struct CmdRevive	first: header pokeId amount	its head
+sdk/mod_event_battle.c	BwPortFormCmd	ov167/btl_server_flow.c	struct BtlServerCmdChangeForm	first: pokeId form	its head
+sdk/mod_event_field.c	struct BwVecFx32	own	the port's
+sdk/mod_event_field.c	struct BwPortTrainerEyeHit	ov036/event_trainer_eye_types.h	TrainerEyeHit	first: trainer distance direction eventId trainerId hitKind	its head
+sdk/mod_event_field.c	BwPortFieldEventInput	ov036/field_event_check.c	FieldEventInput	first: heapId heapIdPad gameSystem gameData eventData zoneId zoneIdPad fieldMap player moveState moveMode facingDir pendingScriptId keyTrg keyCont heldDir heldDirPad playerPos tileAttr	its head
+sdk/mod_event_field.c	BwPortLocation	arm9/zonedata_types.h	Location	first: type zoneId exitId dir exitOffset posType pos	its head
+sdk/mod_event_field.c	BwPortMapChangeWork	ov035/event_mapchange_types.h	MapChangeWork	first: gameSystem gameData fieldMap currentZoneId destination	its head
+sdk/mod_event_field.c	BwPortChangeFieldWork	ov035/event_mapchange.c	ChangeFieldWork	first: mapChange	its head
+sdk/mod_event_field.c	BwPortFieldMenuItem	ov036/field_menu.c	FieldMenuItem	first: inUse bmpWin buttonId charRes cellRes cursorX cursorY actor	its head
+sdk/mod_event_field.c	BwPortFieldMenu	ov036/field_menu.c	FieldMenu	first: heapId subHeapId fieldMap parent state mapInfo eventWork myStatus zoneId cursorCol cursorRow pressFrames layoutType cursorDirty exitRequested keyCursorActive chosenButton items	its head
+sdk/mod_event_field.c	BwPortEncountSlot	ov036/field_encount_types.h	EncountSlot	first: minLevel maxLevel	its head
+sdk/mod_event_field.c	BwPortEncountData	ov036/field_encount_types.h	EncountData	first: rate ground water fishing	its head
+sdk/mod_event_field.c	BwPortEncountParam	ov036/field_encount.c	FieldEncountParam	first: gameData encountSave encountType triggerMode slotTableKind slotCount monCount leadSpecies leadItem leadIsEgg leadAbility leadGender leadNature leadLevel ownerId myStatus	its head
+sdk/mod_event_field.c	BwPortEncountMon	ov036/field_encount.c	EncountMon	first: species heldItem level form shinyMode hiddenAbility forcedGender	its head
+sdk/mod_event_field.c	BwPortBattleSetup	arm9/btl_setup_types.h	struct BattleSetupParam	first: competitor rule situation=fieldSituation bgmBattle bgmWin	its head
+sdk/mod_event_field.c	BwPortFieldEncount	ov036/field_encount_types.h	FieldEncount	first: fieldMap	its head
+sdk/mod_event_items.c	BwPortShopItem	ov036/scrcmd_proc_fld_types.h	ShopItem	first: itemId price	its head
+sdk/mod_event_items.c	BwPortShopWork	laid	ov036/scrcmd_proc_fld_types.h	ShopWork	state nextState heapId fontInfo moneyData bagData recordData battlePointData items itemCount windows itemSlots yesNoMenu shopMsgBank itemMsgBank wordSet priceFormat textBuffer cancelText soldOutText listMenu listWindow printerBusy printSys tcbList messagePrinter cellSystem iconArchive itemId price maxQuantity quantity introShown	other members stand before them
+sdk/mod_event_items.c	BwPortScrcmdParam	ov012/scrcmd_work.c	ScrcmdWorkParam	first: scriptId callParam callMode scriptWork	its head
+sdk/mod_event_items.c	BwPortScrcmdCommon	ov012/scrcmd_work.c	ScrcmdCommonWork	first: scriptWork gameSystem gameData	its head
+sdk/mod_event_items.c	BwPortScrcmdWork	ov012/scrcmd_work.c	ScrcmdWork	first: heapId param msgData msgDataId childScriptIndex savedLocalWork common	its head
+sdk/mod_event_mon.c	BwPortScrcmdParam	ov012/scrcmd_work.c	ScrcmdWorkParam	first: scriptId callParam callMode scriptWork	its head
+sdk/mod_event_mon.c	BwPortScrcmdCommon	ov012/scrcmd_work.c	ScrcmdCommonWork	first: scriptWork gameSystem gameData	its head
+sdk/mod_event_mon.c	BwPortScrcmdWork	ov012/scrcmd_work.c	ScrcmdWork	first: heapId param msgData msgDataId childScriptIndex savedLocalWork common	its head
+sdk/mod_event_mon.c	BwPortScriptFieldParam	ov012/script_work_types.h	ScriptFieldParam	first: mapSystem fieldSystem	its head
+sdk/mod_event_mon.c	BwPortScriptTrainerEntry	ov012/script_work_types.h	ScriptTrainerEntry	first: params	its head
+sdk/mod_event_mon.c	BwPortScriptWork	ov012/script_work_types.h	ScriptWork	first: magic scriptId targetObj heapId gameSystem event fieldParam targetObjParam isChild parentWork wordSet msgBuffer tempBuffer msgData userWork trainerParam trainers localWorks	its head
+sdk/mod_event_mon.c	BwPortScriptVmParams	arm9/script_vm_types.h	ScriptVmParams	first: stackCap ringCap cmds cmdCount	its head
+sdk/mod_event_mon.c	BwPortScriptVm	laid	arm9/script_vm_types.h	ScriptVm	params depth state cmpFlag wait pc	other members stand before them
+sdk/mod_event_mon.c	BwPortPokemonSpec	ov012/scrcmd_proc.c	PokemonSpec	first: heapId species form level heldItem genderMode natureMode shinyMode ballItem	its head
+sdk/mod_event_mon.c	BwPortCatchArgs	ov166/event_battle_return.c	struct CatchRegistrationArgs	first: wasAlreadyCaught mon dexMode boxFullMsg boxManager boxNo gameData wantsNickname	its head
+sdk/mod_event_mon.c	BwPortBattleReturnArgs	ov166/event_battle_return.c	struct EventBattleReturnArgs	first: gameData battleParam	its head
+sdk/mod_event_mon.c	BwPortBattleReturnWork	ov166/event_battle_return.c	struct EventBattleReturnWork	first: nameInArgs nameBuf caughtMon catchArgs boxFullMsg boxNo	its head
+sdk/mod_event_mon.c	BwPortBtlPokeParam	ov167/btl_pokeparam_types.h	BtlPokeParam	first: mon illusionMon exp species maxHp hp heldItem consumedItem baseAbility level partyIndex	its head
+sdk/mod_event_mon.c	BwPortExpShareRecord	ov167/btl_server_flow.c	ExpShareRecord	first: exp hasBonusFlag	its head
+sdk/mod_event_mon.c	BwPortBtlServerFlow	ov167/btl_server_flow_types.h	BtlServerFlow	first: server mainModule	its head
+sdk/mod_event_mon.c	BwPortLevelUpMove	arm9/poke_tool.c	struct LevelUpMove	first: move level	its head
+sdk/mod_event_mon.c	BwPortBoxParam	ov255/box2_param_types.h	BoxParam	first: gameData boxSave party	its head
+sdk/mod_event_mon.c	BwPortBoxSeq	laid	ov255/box2_types.h	BoxSeq	resetValue=restartFunc param=stepFunc entry state timer	other members stand before them
+sdk/mod_event_mon.c	BwPortBoxObjSlot	ov255/box2_types.h	BoxObjSlot	first: obj aux	its head
+sdk/mod_event_mon.c	BwPortBoxWork	laid	ov255/box2_types.h	BoxWork	oamSys oamSlots keyRepeatDelay keyRepeatInterval vblankTask seq	other members stand before them
+sdk/mod_event_mon.c	BwPortBoxTask	ov255/box2_types.h	BoxTask	first: params procSys subState subArgs subResult menuMode curBox boxLimit cursorSlot heldSlot handMode prevBox pickedSlot state work	its head
+sdk/mod_event_mon.c	BwPortBoxMove	laid	ov255/box2_types.h	BoxMove	count a b req	other members stand before them
+sdk/mod_event_mon.c	BwPortPokelistRivalEntry	ov165/pokelist_types.h	PokelistRivalEntry	first: party name gender	its head
+sdk/mod_event_mon.c	BwPortPokelistArg	laid	ov165/pokelist_types.h	PokelistArg	party bag mailBox regulation zukanSave fieldMoveParam itemUseParam mode selectedIndex exitCode itemId moveId moveSlot slotOrder levelUpCursor mailSlot learnableFlags season timeLeft closeRequested battleKind entries timerShown timerRunning timerExpired	other members stand before them
+sdk/mod_event_mon.c	BwPortPokelistWork	laid	ov165/pokelist_types.h	PokelistWork	heapId updateTask touchMode phase nextPhase inputStage command fadeMode switchButtonEnabled restoreMode18 restoreMode19 restoreMode1A healSoundPending allowDisabledSelect selectedSlot swapSourceSlot healSourceSlot selectedMon menuChoice palSrc palDst fadeStep fadePhase swapAnimStep selectedCount commandButtons waitFrames selectionConfirmed displayHp hpStep phaseCallback levelUpMoveStat descriptor msgBank fontMain fontSub printSys messageWaitKey messageDoneCallback menuChoiceCallback messageWindow contextMenu paletteFile paletteData plates charRes palRes cellRes clactUnit cursorActor swapMarkerActor backButtonActor switchButtonActor pressedButtonActor actorSystem timerDigit timerLabelWindow timerValueWindow timerLabelPrinting timerValuePrinting timerShown shownSeconds timerPalSrc timerPalDst timerPalPhase touchDragState taskMenu light particleMemory particleSystem evolveCheckKind effectFrame effectLength cryHandle arg	other members stand before them
+sdk/mod_event_mon.c	BwPortSummaryMon	ov258/poke_summary_main.c	struct PokeSummaryMon	first: party myStatus config gameSystem moveList selectedIndex scrollIndex messageTableIndex applyFlag variant	its head
+sdk/mod_event_mon.c	BwPortSummaryWork	ov258/poke_summary_main.c	struct PokeSummaryWork	first: mon	its head

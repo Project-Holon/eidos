@@ -3,12 +3,15 @@
  *
  * symbols:
  *   BTLV_SCD_OpenChoiceScreen  0x0689B700  thumb  ov169
+ *   BTLV_INPUT_GetScreen  0x021EB7BC  thumb  ov168
+ *   BTLV_INPUT_IsInputBlocked  0x021EB798  thumb  ov168
  *
  * The battle's two answers, kept for the one-screen interface
  * (sdk/battle_yesno.c).  The game frees them as soon as the choice screen
  * has drawn them, and the interface reads them while the choice is open.
- * Black's is in stubs/ov/patch_ov093_btlv_core.c, together with a mod's
- * question, which this game does not have yet.
+ * And whether a mod's question may open that choice now
+ * (BTLV_CORE_CanAskModQuestion, which patch_ov167_btlv_scu_message.c asks).
+ * Black's is stubs/ov/patch_ov093_btlv_core.c.
  */
 
 typedef unsigned short u16;
@@ -53,4 +56,19 @@ void BTLV_CORE_StartYesNoMenu(struct BtlvCore *core, struct BtlvMessage *yesMsg,
     }
     GFL_HEAP_Free(yes);
     GFL_HEAP_Free(no);
+}
+
+extern int BTLV_INPUT_GetScreen(void *input);
+extern int BTLV_INPUT_IsInputBlocked(void *input);
+
+/* The game asks its own questions only where its touch screen holds no menu,
+ * so a mod's waits for that too: the input module is there, no screen of it is
+ * open (0) and it is not in the middle of a change.  BtlvAuxView
+ * (ov169/btlv_scd_types.h): input 0xBC. */
+int BTLV_CORE_CanAskModQuestion(struct BtlvCore *core)
+{
+    const char *aux = core != 0 ? *(const char *const *)((const char *)core + 0x1C4) : 0;
+    void *input = aux != 0 ? *(void *const *)(aux + 0xBC) : 0;
+
+    return input != 0 && BTLV_INPUT_GetScreen(input) == 0 && BTLV_INPUT_IsInputBlocked(input) == 0;
 }

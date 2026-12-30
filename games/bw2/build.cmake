@@ -53,10 +53,11 @@ get_filename_component(_bw2_extract "${BW_DATA_ROOT_ABS}" DIRECTORY)
 # (tools/games.py).
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 set(Python3_EXECUTABLE ${CMAKE_COMMAND} -E env EIDOS_GAME=bw2 EIDOS_SOURCE_TREE=game
-    EIDOS_BW2_VERSION=${EIDOS_BW2_VERSION}
+    EIDOS_BW2_VERSION=${EIDOS_BW2_VERSION} EIDOS_BW2_DECLARED=${CMAKE_BINARY_DIR}/declared_set.txt
     PYTHONDONTWRITEBYTECODE=1 ${Python3_EXECUTABLE})
 set(ENV{EIDOS_GAME} bw2)
 set(ENV{EIDOS_BW2_VERSION} ${EIDOS_BW2_VERSION})
+set(ENV{EIDOS_BW2_DECLARED} ${CMAKE_BINARY_DIR}/declared_set.txt)
 set(ENV{EIDOS_SOURCE_TREE} game)
 
 # --- compiler settings: CMakeLists.txt's for the 32-bit Windows build --------
@@ -68,6 +69,19 @@ endif()
 set(EIDOS_HEAP_MATCHED ON)
 # this game's numbers of species, items and pictures (sdk/game_numbers.h)
 add_compile_definitions(EIDOS_GAME_NUMBERS_H="${_bw2}/game_numbers.h")
+
+# --- the functions the mods' events hang on, in this game --------------------
+
+message(STATUS "EIDOS_GAME=bw2: the events' functions (tools/declport.py)")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/declport.py
+    ${CMAKE_CURRENT_SOURCE_DIR}/mod/declared_set.txt ${_bw2}/declared_without.tsv)
+execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/declport.py
+        --black-root ${EIDOS_BLACK_ROOT} --root ${ALETHEIA_ROOT} --tables ${_bw2}/ui
+        --without ${_bw2}/declared_without.tsv --out ${CMAKE_BINARY_DIR}/declared_set.txt
+    RESULT_VARIABLE _rc)
+if(NOT _rc EQUAL 0)
+    message(FATAL_ERROR "tools/declport.py failed (${_rc})")
+endif()
 
 # --- the port's sources, with this game's names and addresses ----------------
 
@@ -207,6 +221,10 @@ list(REMOVE_DUPLICATES _bw2_pages)
 set(_bw2_ui_sources)
 foreach(_f ${_bw2_pages})
     list(APPEND _bw2_ui_sources ${_bw2_ui}/${_f})
+    if(_f MATCHES "^sdk/mod_rule/")     # (engine/world/sunk has a rule.h too)
+        set_source_files_properties(${_bw2_ui}/${_f} PROPERTIES
+            INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_rule)
+    endif()
 endforeach()
 # A changed page or table is bound again by the build; the configure runs again
 # only for another list of pages or tables.
@@ -235,7 +253,10 @@ set(_bw2_settings
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_popup.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_tracker.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_sprites.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/ui_box.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_yesno.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_hooks.c    # battle_yesno.c asks mod_hooks.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_fixed.c)
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_fixed.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/port_reset.c
+    # what a mod's code reaches that reads nothing of the game
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_world.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_wasm.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/md5.c)
 
 file(GLOB _bw2_set_sources CONFIGURE_DEPENDS ${_bw2}/ui/sets/*/*.c)
 # the game's own interface styles
@@ -248,7 +269,7 @@ set(_bw2_window
     ${_bw2}/ui/text_places.c ${_e}/ui/keyboard_parts.c ${_bw2_settings}
     ${_e}/boot/render.c ${_e}/boot/capture.c ${_e}/boot/refresh.c ${_e}/boot/speed.c
     ${_e}/platform/platform.c ${_e}/platform/plat_embed.c ${_e}/platform/geometry.c
-    ${_e}/platform/font.c ${_e}/platform/plat_gl.c ${_e}/platform/plat_g3d.c
+    ${_e}/platform/font.c ${_e}/platform/mod_panel_draw.c ${_e}/platform/plat_gl.c ${_e}/platform/plat_g3d.c
     ${_e}/platform/plat_sun.c ${_e}/platform/plat_gl3d.c ${_e}/platform/plat_gl2d.c
     ${_e}/platform/plat_gl_view.c ${_e}/platform/plat_gl_ops.c
     # the player's start: the ROM read, the window that asks for it, the folders
@@ -423,10 +444,11 @@ endif()
 target_include_directories(eidos_bw2 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/install)   # setup.h, by start.h
 # (as in CMakeLists.txt: the interface's sounds play on the game's own thread,
 # and the game's text streams go through the instant text setting)
-# The game's interface styles are asked for by weak names, which bring no file
-# out of a library.
+# The game's interface styles and the setter of a roamer's record are asked
+# for by weak names, which bring no file out of a library.
 target_link_options(eidos_bw2 PRIVATE
     "-Wl,-u,_eidos_ui_game_themes"
+    "-Wl,-u,_bw2_roamer_set"
     "-Wl,--wrap=G3D_SYSTEM_DrawObject"              # the battle on the real map (sdk/battle_view.c)
     "-Wl,--wrap=G3D_SYSTEM_DrawObjectCulling"
     "-Wl,--wrap=G3D_CAMERA_Reset"
@@ -459,6 +481,17 @@ file(STRINGS ${CMAKE_BINARY_DIR}/ovl/boot/ovl_arm9_stubs.c _port_stubs REGEX "^v
 if(_port_stubs)
     list(JOIN _port_stubs "\n  " _port_stubs)
     message(FATAL_ERROR "games/bw2: patches call port functions no source of this build has:\n  ${_port_stubs}")
+endif()
+# Nor for a function whose place nobody knows: a patch that calls a static of
+# the game's file, or a file without the symbols line of what it calls.  The
+# four named here are only called by wrappers nothing uses, and by the voice
+# chat.
+file(STRINGS ${CMAKE_BINARY_DIR}/ovl/boot/ovl_arm9_stubs.c _port_stubs REGEX "bw_ovl_arm9_stub.0x00000000u")
+list(FILTER _port_stubs EXCLUDE REGEX
+    "INTRUDE_FIELD_TaskEdgeBlock|SCRCMD_MMDL_ICA_WaitTask|EVENT_RESEARCH_RADAR_ReportTaskMain|countLeadingZeros")
+if(_port_stubs)
+    list(JOIN _port_stubs "\n  " _port_stubs)
+    message(FATAL_ERROR "games/bw2: calls of functions whose place is not known:\n  ${_port_stubs}")
 endif()
 if(WIN32)
     target_link_options(eidos_bw2 PRIVATE "-Wl,--disable-dynamicbase"

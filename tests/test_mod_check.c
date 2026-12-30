@@ -287,8 +287,9 @@ static void test_parts(void)
     FILE *f;
 
     text(T "/m6/eidos_mod.txt", "name = Six \"x\"\n" ALL_FOUR
-         "api = 7\nrule = battle.faint rules/x.rule\nrule = battle.faint rules/gone.rule\ncode = x.wasm\n");
-    text(T "/m6/rules/x.rule", "message \"hello\"\n");
+         "api = 7\nrule = battle.faint rules/x.rule\nrule = battle.faint rules/gone.rule\nrule = ap rules/link.rule\ncode = x.wasm\n");
+    text(T "/m6/rules/x.rule", "language 1\nrule x on battle.faint\n    do message \"hello\"\n");
+    text(T "/m6/rules/link.rule", "language 1\nrule link on ap\n    do message \"hello\"\n");
     text(T "/m6/x.wasm", "x");
     text(T "/m6/games/bw2/eidos/tables/types.txt", "x\n");
     look(T "/m6", k_data);
@@ -299,7 +300,9 @@ static void test_parts(void)
     CHECK(BLACK->loads && !BLACK2->loads);
     /* (these change as the parts come to run: sdk/mod_check.c, docs/bw2.md) */
     CHECK_EQ_INT(BLACK2->parts, BW_MOD_PART_RULES | BW_MOD_PART_CODE | BW_MOD_PART_TABLES);
-    CHECK(line_of(BLACK2, BW_MOD_CHECK_NOT_SUPPORTED, "rules/x.rule") != NULL);
+    CHECK(line_of(BLACK2, BW_MOD_CHECK_NOT_SUPPORTED, "rules/x.rule") == NULL);
+    CHECK(line_of(BLACK2, BW_MOD_CHECK_NOT_SUPPORTED, "rules/link.rule") != NULL);
+    CHECK(line_of(BLACK2, BW_MOD_CHECK_NOT_SUPPORTED, "x.wasm") != NULL);
     CHECK(line_of(BLACK2, BW_MOD_CHECK_NOT_SUPPORTED, "games/bw2/eidos/tables/types.txt") != NULL);
     /* the JSON: the head, and a string with quotes in it */
     f = fopen(T "/out.json", "wb");
@@ -316,6 +319,25 @@ static void test_parts(void)
     CHECK(strstr(buf, "\"ok\": false") != NULL);
 }
 
+/* A rule's lines are read here as the game reads them. */
+static void test_rules(void)
+{
+    const BwModCheckLine *l;
+
+    text(T "/m7/eidos_mod.txt", "name = Seven\n" ALL_FOUR "api = 7\nrule = battle.faint x.rule\nrule = no.event y.rule\n"
+         "rule = battle.faint z.rule\n");
+    text(T "/m7/x.rule", "language 1\nrule x on battle.faint\n    do set nothing 1\n");
+    text(T "/m7/y.rule", "language 1\nrule y on battle.faint\n    do message \"y\"\n");
+    text(T "/m7/z.rule", "language 1\nrule z on battle.faint\n    do set state.n 1\n");
+    look(T "/m7", k_data);
+    CHECK(line_of(BLACK2, BW_MOD_CHECK_UNREADABLE, "z.rule") == NULL);     /* (cells need a namespace, and a mod always has one) */
+    l = line_of(BLACK2, BW_MOD_CHECK_UNREADABLE, "x.rule");
+    CHECK(l != NULL && strstr(l->text, "Line 3") != NULL);
+    CHECK(line_of(BLACK, BW_MOD_CHECK_UNREADABLE, "x.rule") != NULL);
+    CHECK(line_of(BLACK2, BW_MOD_CHECK_UNREADABLE, "y.rule") != NULL);
+    CHECK(!BLACK2->loads);
+}
+
 int main(void)
 {
     (void)bw_plat_remove_tree(T);
@@ -325,6 +347,7 @@ int main(void)
     test_archives();
     test_numbers();
     test_parts();
+    test_rules();
     bw_mod_check_all_free(&g_all);
     (void)bw_plat_remove_tree(T);
     BW_REPORT("test_mod_check");

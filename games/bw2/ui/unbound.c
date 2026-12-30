@@ -111,21 +111,6 @@ int bw_zero_egg_read(const u8 *record, BwZeroEgg *out) { (void)record; (void)out
 int bw_egg_repair_fits(const void *record, u16 *species, int cap) { (void)record; (void)species; (void)cap; return 0; }
 int bw_egg_repair_as(void *record, int party, u16 species) { (void)record; (void)party; (void)species; return 0; }
 
-/* The PC boxes tell mods of a move (sdk/mod_event.c); this game has no mods yet.  0: nobody refuses it. */
-int bw_mod_event_box_deposit(void *party, u32 party_pos, u32 box, u32 slot)
-{
-    (void)party; (void)party_pos; (void)box; (void)slot;
-    return 0;
-}
-int bw_mod_event_box_withdraw(void *box_save, u32 box, u32 slot) { (void)box_save; (void)box; (void)slot; return 0; }
-int bw_mod_event_box_release(void *box_save, void *party, u32 box, u32 slot)
-{
-    (void)box_save; (void)party; (void)box; (void)slot;
-    return 0;
-}
-void bw_mod_event_push(unsigned int region, unsigned int addr) { (void)region; (void)addr; }
-void bw_mod_event_pop(void) { }
-
 /* ---- the player's own colours: Black's pictures (engine/avatar/) --------- */
 
 void avatar_look_now(AvatarLook *out) { memset(out, 0, sizeof *out); }

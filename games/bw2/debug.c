@@ -20,6 +20,7 @@
  *     spots FILE [FIRST [LAST [SEASON [HOUR]]]]    every battle place built and
  *                                 measured (world/sweep.c)
  *     party SPECIES[.FORM]:LEVEL,...    the party becomes these
+ *     member SLOT PARAM VALUE     a value of a party member (poke_tool_param.h: 6 the held item)
  *     moves MEMBER M,M,M,M        a member's moves
  *     dex FIRST LAST              these species count as caught, every form (the Pokedex
  *                                 lists cannot be opened with none seen)
@@ -712,7 +713,7 @@ int bw2_debug_line(const char *line)
     int at = 0;
     const char *s;
     void *gd, *gs = game_system();
-    unsigned a = 0, b = 1;
+    unsigned a = 0, b = 1, c = 0;
 
     if (sscanf(line, "%15s%n", word, &at) != 1) {
         return 0;
@@ -823,6 +824,11 @@ int bw2_debug_line(const char *line)
         gd = GAMESYSTEM_GetGameData(gs);
         (void)sscanf(s, "%u %u", &a, &b);
         (b != 0 ? ZONEDATA_SetEventFlag : ZONEDATA_ResetEventFlag)(GAME_DATA_GetEventWork(gd), (int)a);
+    } else if (strcmp(word, "member") == 0 && sscanf(s, "%i %i %i", (int *)&a, (int *)&b, (int *)&c) == 3) {
+        gd = GAME_DATA_GetMyParty(GAMESYSTEM_GetGameData(gs));
+        if ((int)a < POKEPARTY_GetCount(gd)) {
+            POKE_TOOL_SetPartyValue(POKEPARTY_GetMember(gd, a), b, c);
+        }
     } else if (strcmp(word, "work") == 0 && sscanf(s, "%u %u", &a, &b) == 2) {
         gd = GAMESYSTEM_GetGameData(gs);
         *ZONEDATA_GetEventWorkAddress(GAME_DATA_GetEventWork(gd), a) = (u16)b;

@@ -226,3 +226,20 @@ patch_ov095_hand_side_moves.c
 patch_ov095_hand_side_moves.c	~	u32 args[8]; => u32 args[9];	a battle message has nine arguments here, eight in Black (ov167/btlv_core_types.h, hand_common_types.h)
 patch_ov096_tr_ai.c
 patch_ov096_tr_ai_ability.c
+#
+# mods: who knows a move, link battles, a trainer's lines, the held item's form (sdk/mod_event*.c)
+patch_ov010_scrcmd_proc.c
+patch_ov019_union_oneself.c
+patch_ov021_scrcmd_trainer_lines.c
+patch_ov091_plist_menu.c
+#
+# a mod's text and question in a battle (sdk/mod_text.h)
+patch_ov093_btlv_scu_message.c
+patch_ov093_btlv_scu_message.c	BTLV_SCU_PrintMessageInstant	size:88=100	the window's ground comes from BTLV_SCU_GetMsgWinColor, black in a film's battle (the next rows)
+patch_ov093_btlv_scu_message.c	BTLV_SCU_StartMessage	size:150=162	the window's ground comes from BTLV_SCU_GetMsgWinColor, black in a film's battle (the next rows)
+patch_ov093_btlv_scu_message.c	BTLV_SCU_UpdateMessage	size:432=440	the window's ground comes from BTLV_SCU_GetMsgWinColor, black in a film's battle (the next rows)
+patch_ov093_btlv_scu_message.c	~	extern void BTLV_SCU_StartMsgWinFadeIn(BtlvScuWinSlide *fade, int keepText); => extern void BTLV_SCU_StartMsgWinFadeIn(BtlvScuWinSlide *fade, int keepText, u32 color);\nextern int BTL_MAIN_GetStudioMode(struct BtlContext *main);\n#define BTLV_SCU_GetMsgWinColor(scu, color) ((u16)(BTL_MAIN_GetStudioMode((scu)->context) == 2 ? 0 : (color)))  /* (a static of the file) */	the fade takes the colour
+patch_ov093_btlv_scu_message.c	~	BTLV_SCU_StartMsgWinFadeIn(&scu->slide, scu->msgKeepText); => BTLV_SCU_StartMsgWinFadeIn(&scu->slide, scu->msgKeepText, BTLV_SCU_GetMsgWinColor(scu, 0xC));	the same
+patch_ov093_btlv_scu_message.c	~	#define BTLV_SCU_MSG_GROUND     0xC => #define BTLV_SCU_MSG_GROUND     BTLV_SCU_GetMsgWinColor(scu, 0xC)	the same
+patch_ov093_btlv_scu_message.c	~~	GF_FONT_SetTextColor(1, 9, BTLV_SCU_MSG_GROUND); => GF_FONT_SetTextColor(1, 9, (u8)BTLV_SCU_MSG_GROUND);	the same
+patch_ov093_btlv_scu_message.c	~	    u32 args[8]; =>     u32 args[9];	ov167/btlv_core_types.h

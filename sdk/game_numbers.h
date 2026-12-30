@@ -16,6 +16,9 @@
 #define GAME_MOVE_LAST     559u
 #define GAME_SPECIES_LAST  649u
 
+/* The saved variables of the scripts, from 0x4000 on (EventWork.work). */
+#define GAME_EVENT_WORKS   0x13Eu
+
 /* The first number a mod's species or form can have: past the game's stats
  * records, sprites and icons alike.  From here on a slot's sprites are at
  * slot * 20 of a/0/0/4, its icons at slot * 2 + GAME_ICON_FIRST of a/0/0/7

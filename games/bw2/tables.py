@@ -2,7 +2,6 @@
 
 import os
 
-_HERE = os.path.dirname(os.path.abspath(__file__))
 _WHITE2 = os.environ.get("EIDOS_BW2_VERSION") == "white2"     # games/bw2/build.cmake sets it
 
 # tools/closure.py: linker veneers that no listing names.  None known; the
@@ -35,5 +34,6 @@ if _WHITE2:
 # 32-bit build only, where its own code is right as it is.
 WIDTH_PATCHES = False
 
-# The functions a mod may hook: none, Black 2 has no mod layer yet.
-DECLARED_SET = os.path.join(_HERE, "declared_set.txt")
+# The functions the mods' events hang on: made for the build from Black's
+# (tools/declport.py, games/bw2/build.cmake).
+DECLARED_SET = os.environ.get("EIDOS_BW2_DECLARED", "")

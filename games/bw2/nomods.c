@@ -10,9 +10,12 @@
 #include "discord_ipc.h"
 #include "mod_api.h"
 #include "mod_loader.h"
-#include "mod_panel_draw.h"
 #include "mod_net.h"
 #include "mod_title.h"
+#include "egg_repair.h"
+#include "link.h"
+#include "mod_web.h"
+#include "stat_repair.h"
 #include "mod_v6.h"
 #include "mp.h"
 #include "save_games.h"
@@ -50,10 +53,6 @@ void bw_mod_title_request_autostart(void) { }
 const char *bw_mod_title_take_join(void) { return ""; }
 int bw_mod_title_take_multiplayer(void) { return 0; }
 
-/* mod_v6.h */
-const BwTownmapMarker *bw_mod_townmap_marker_at(u32 n) { (void)n; return NULL; }
-int bw_mod_v6_player_name(char *out, u32 size) { if (size != 0) { out[0] = '\0'; } return 0; }
-
 /* mp.h */
 void bw_mp_attach(int host, const char *code) { (void)host; (void)code; }
 const char *bw_mp_end_reason(void) { return ""; }
@@ -80,40 +79,6 @@ const char *bw_mp_start_blocker(void) { return ""; }
 int bw_mp_started_pending(void) { return 0; }
 BwMpState bw_mp_state(void) { return BW_MP_OFF; }
 
-/* mod_panel_draw.h: no mod draws a panel */
-void eidos_mod_panel_set_visible(int visible) { (void)visible; }
-
-/* sdk/mod_event_v6.c: no mod changes who knows a move */
-int bw_mod_move_known_ask(int slot, int species, int move, int site, int known);
-int bw_mod_move_known_ask(int slot, int species, int move, int site, int known)
-{
-    (void)slot; (void)species; (void)move; (void)site;
-    return known;
-}
-
-/* sdk/mod_event_battle.c, sdk/mod_loader.c: no mod with code hears of a battle, none names a handler of its own */
-int bw_mod_battle_gimmick(void *flow, void *poke, u32 kind, u32 *value, int ending);
-int bw_mod_battle_gimmick(void *flow, void *poke, u32 kind, u32 *value, int ending)
-{
-    (void)flow; (void)poke; (void)kind; (void)value; (void)ending;
-    return 0;                               /* (not refused) */
-}
-int bw_mod_battle_code(void *flow, void *poke, u32 battle_id, u32 point, u32 kind, u32 id, u32 side, u32 owner,
-                       const char *ns);
-int bw_mod_battle_code(void *flow, void *poke, u32 battle_id, u32 point, u32 kind, u32 id, u32 side, u32 owner,
-                       const char *ns)
-{
-    (void)flow; (void)poke; (void)battle_id; (void)point; (void)kind; (void)id; (void)side; (void)owner; (void)ns;
-    return 0;
-}
-void bw_mod_battle_ref(void *flow, void *poke, BwMonRef *out);
-void bw_mod_battle_ref(void *flow, void *poke, BwMonRef *out)
-{
-    (void)flow; (void)poke;
-    memset(out, 0, sizeof *out);
-}
-int bw_mod_loader_owner_at(u32 index, const char **ns, u32 *owner) { (void)index; (void)ns; (void)owner; return -1; }
-
 /* sdk/preview_save.c, the style chooser's save: that one is Black's, so there is none here */
 extern const unsigned char bw_preview_save_z[];
 extern const unsigned int bw_preview_save_z_size, bw_preview_save_size, bw_preview_save_crc;
@@ -128,15 +93,53 @@ const char *bw_lang_gamecode(void) { return "IRDO"; }
 const char *bw_lang_gamecode(void) { return "IREO"; }
 #endif
 
-/* sdk/mod_text.c: no mod has a message for the field */
-u32 bw_mod_text_take(void *font, u32 width, u16 *out, u32 max_units, u32 *ticket);
-void bw_mod_text_answer(u32 ticket, int yes);
-u32 bw_mod_text_take(void *font, u32 width, u16 *out, u32 max_units, u32 *ticket)
+/* mod_net.h, mod_web.h: no connection.  A call that opens or sends one fails;
+ * only a mod's own code calls them (sdk/mod_v6.c, sdk/mod_v7.c, sdk/mod_world.c). */
+const char *bw_mod_net_name(void) { return ""; }
+void bw_mod_net_on_command(BwCommandHandler fn) { (void)fn; }
+void bw_mod_net_publish(const char *topic, const char *json) { (void)topic; (void)json; }
+void bw_mod_net_remove_for(const char *ns) { (void)ns; }
+void bw_mod_net_session_leave(void) { }
+int bw_mod_net_session_send(u32 peer, const void *buf, u32 size) { (void)peer; (void)buf; (void)size; return -1; }
+void bw_mod_net_frame(void) { }
+void bw_mod_net_reset(void) { }
+void bw_mod_net_reset_mods(void) { }
+void bw_mod_net_random_hex(char out[33]) { out[0] = '\0'; }
+void bw_mod_net_set_world_hook(void (*fn)(char type, const u8 *payload, u32 size)) { (void)fn; }
+int bw_mod_net_world_open(void) { return -1; }
+int bw_mod_net_world_send(char type, const void *payload, u32 size)
 {
-    (void)font; (void)width; (void)out; (void)max_units;
-    if (ticket != NULL) {
-        *ticket = 0u;
-    }
-    return 0u;
+    (void)type; (void)payload; (void)size;
+    return -1;
 }
-void bw_mod_text_answer(u32 ticket, int yes) { (void)ticket; (void)yes; }
+int bw_mod_net_world_running(void) { return 0; }
+void bw_mod_net_world_close(void) { }
+int bw_mod_web_request(const char *url, const void *body, u32 body_size, const char *content_type, u32 *ticket)
+{
+    (void)url; (void)body; (void)body_size; (void)content_type; (void)ticket;
+    return -1;
+}
+int bw_mod_web_read(void *out, u32 size) { (void)out; (void)size; return -1; }
+
+/* mp.h, link.h: no shared game (a player in another one's game would have no
+ * SAVE row) and no linked player. */
+void bw_mp_frame(void) { }
+int bw_mp_hide_save(void) { return 0; }
+int bw_mp_shared_get_calling(const char *key, s32 *out) { (void)key; (void)out; return -1; }
+int bw_mp_shared_set_calling(const char *key, s32 value) { (void)key; (void)value; return -1; }
+int bw_mp_shared_add_calling(const char *key, s32 delta) { (void)key; (void)delta; return -1; }
+int bw_mp_shared_cas_calling(const char *key, s32 expected, s32 value)
+{
+    (void)key; (void)expected; (void)value;
+    return -1;
+}
+u32 bw_link_partner_peer(void) { return 0; }
+
+/* sdk/egg_repair.c, sdk/stat_repair.c: they mend what older versions of the
+ * port wrote into Black's saves.  No save of this game has either fault. */
+int bw_egg_repair_save_loaded(void *gameData, u32 zone, int *rebuilt)
+{
+    (void)gameData; (void)zone; (void)rebuilt;
+    return 0;
+}
+int bw_stat_repair_save_loaded(void *gameData) { (void)gameData; return 0; }

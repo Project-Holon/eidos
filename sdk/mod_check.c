@@ -907,7 +907,8 @@ static u32 check_root_tables(BwModCheck *c, const char *root, int note)
 
 /* A file of the mod's own that its manifest names: in games/bw2 first for
  * Black 2 and White 2, then at the root (sdk/vfs.c, bw_mod_own_path). */
-static void check_named(BwModCheck *c, const char *root, const char *file, int bw2, u32 part, const char *what)
+static int check_named(BwModCheck *c, const char *root, const char *file, int bw2, u32 part, const char *what,
+                       char *found, size_t found_size)
 {
     char path[1600], shown[256];
     int there = 0;
@@ -924,13 +925,61 @@ static void check_named(BwModCheck *c, const char *root, const char *file, int b
     if (!there) {
         SAY(add_line(c, BW_MOD_CHECK_MISSING_FILE, 0, part, shown, -1, 1), "The manifest names this %s, and it is not there.",
             what);
-    } else if (bw2 && part != 0u) {
-        SAY(add_line(c, BW_MOD_CHECK_NOT_SUPPORTED, 0, part, shown, -1, 1), "%s not run in %s yet.",
-            part == BW_MOD_PART_RULES ? "Rules do" : part == BW_MOD_PART_CODE ? "A mod's code does"
-            : part == BW_MOD_PART_TABLES ? "The tables rules read do" : "The interface's words from a mod do",
+        return 0;
+    }
+    if (bw2 && part == BW_MOD_PART_CODE) {
+        SAY(add_line(c, BW_MOD_CHECK_NOT_SUPPORTED, 0, part, shown, -1, 1), "A mod's code does not run in %s yet.",
             bw_mod_check_game(c->game));
-    } else {
-        add_read(c, shown, 1);
+        return 0;
+    }
+    add_read(c, shown, 1);
+    if (found != NULL) {
+        snprintf(found, found_size, "%s", shown);
+    }
+    return 1;
+}
+
+/* The events of parts of the program that Black 2 and White 2 do not have yet
+ * (docs/bw2.md, "The mods' events"): a rule on one would never run. */
+static const struct { const char *event, *waits; } k_no_event[] = {
+    { "ap", "Archipelago" },
+    { "battle.link", "link battles" },
+    { "trade.link", "link trades" },
+    { "web", "a mod's web requests" },
+    { "world", "world sessions" },
+};
+
+/* sdk/mod_rule/rules.c (weak: a test of the check alone links without it) */
+extern int bw_mod_rule_check(const char *path, const char *base, const char *event_name, const char *ns, char *why,
+                             size_t why_size, int *line) __attribute__((weak));
+
+/* A rule: its file, its event, its lines. */
+static void check_rule(BwModCheck *c, const char *root, const char *event, const char *file, const char *ns, int bw2)
+{
+    char shown[256], path[1600], why[400];
+    int line;
+    u32 i;
+
+    if (!check_named(c, root, file, bw2, BW_MOD_PART_RULES, "rule", shown, sizeof shown)) {
+        return;
+    }
+    for (i = 0; bw2 && event != NULL && i < COUNT(k_no_event); i++) {
+        if (strcmp(event, k_no_event[i].event) == 0) {
+            SAY(add_line(c, BW_MOD_CHECK_NOT_SUPPORTED, 0, BW_MOD_PART_RULES, shown, -1, 1),
+                "The event %s does not come in %s yet: it needs %s.", event, bw_mod_check_game(c->game),
+                k_no_event[i].waits);
+            return;
+        }
+    }
+    if (bw_mod_rule_check != NULL && joined(path, sizeof path, root, shown) == 0
+        && bw_mod_rule_check(path, root, event, ns, why, sizeof why, &line) != 0) {
+        BwModCheckLine *l = add_line(c, BW_MOD_CHECK_UNREADABLE, 0, BW_MOD_PART_RULES, shown, -1, 1);
+
+        if (line > 0) {
+            SAY(l, "The rule does not run. Line %d: %s.", line, why);
+        } else {
+            SAY(l, "The rule does not run: %s.", why);
+        }
     }
 }
 
@@ -950,19 +999,19 @@ static void check_manifest(BwModCheck *c, const char *root, const BwModManifest 
         }
     }
     if (m->settings != NULL && m->settings[0] != '\0') {
-        check_named(c, root, m->settings, bw2, 0, "settings file");
+        check_named(c, root, m->settings, bw2, 0, "settings file", NULL, 0);
     }
     for (i = 0; i < m->rule_count; i++) {
-        check_named(c, root, m->rules[i].path, bw2, BW_MOD_PART_RULES, "rule");
+        check_rule(c, root, m->rules[i].event, m->rules[i].path, m->state, bw2);
     }
     for (i = 0; i < m->table_count; i++) {
-        check_named(c, root, m->tables[i].path, bw2, BW_MOD_PART_TABLES, "table");
+        check_named(c, root, m->tables[i].path, bw2, BW_MOD_PART_TABLES, "table", NULL, 0);
     }
     if (code) {
-        check_named(c, root, m->code, bw2, BW_MOD_PART_CODE, "code file");
+        check_named(c, root, m->code, bw2, BW_MOD_PART_CODE, "code file", NULL, 0);
     }
     if (m->ui_text != NULL && m->ui_text[0] != '\0') {
-        check_named(c, root, m->ui_text, bw2, BW_MOD_PART_WORDS, "text file");
+        check_named(c, root, m->ui_text, bw2, BW_MOD_PART_WORDS, "text file", NULL, 0);
     }
     if (bw2 && m->override_count != 0u) {
         SAY(add_line(c, BW_MOD_CHECK_NOT_SUPPORTED, 0, BW_MOD_PART_CODE, MANIFEST_FILE, -1, m->override_count),

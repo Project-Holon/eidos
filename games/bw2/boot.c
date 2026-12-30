@@ -458,7 +458,7 @@ static void reset_now(void)
            (unsigned long long)eidos_frame_count(&g_run.loop));
     fflush(stdout);
     bw_data_install(&bw_arm9_data, 0);
-    bw_port_reset();                /* stops the game's threads, not this one */
+    bw_port_restart();              /* stops the game's threads, not this one, and the mods */
     bw_overlay_sdk_init();          /* no overlay is loaded any more */
     bw_input_restart();
     start_state();
@@ -534,7 +534,6 @@ static void on_halt(void *user)
     }
     g_run.seen++;
     bw2_mods_frame();
-    bw_slots_frame();           /* a new game's first save (sdk/save_slots.h) */
     if (n % 600u == 0u) {
         printf("eidos_bw2: frame %llu\n", n);
         print_resident();
