@@ -218,6 +218,40 @@ static void draw_buttons(const Page *p)
     }
 }
 
+/* The names that are ready to be taken: cards on the page's own ground, over the strip. */
+static void draw_ready(const Page *p)
+{
+    UiNamePage *m = p->m;
+    const float x = (float)m->in.safe_l + 14.0f, h = 36.0f, gap = 46.0f, first = STRIP_Y - p->up - 30.0f - gap * (float)(m->n_ready - 1);
+    int i;
+
+    for (i = 0; i < m->n_ready; i++) {
+        UiPageButton *b = &m->ready[i];
+        const float my = first + gap * (float)i, end = ac_edge(&p->s, my + h / 2.0f) - 14.0f;
+        const int on = b->lit && !b->off;
+        AcCard k = { 0 };
+
+        k.x0 = x;
+        k.x1 = end;
+        k.y = my - h / 2.0f;
+        k.h = h;
+        k.tab = 42.0f;
+        k.cap = 8.0f;
+        k.cap_rgb = b->off ? 0x808080u : NAME_RGB;
+        k.paint = on ? AC_CHOSEN : AC_REST;
+        k.light = p->light;
+        ac_card(p->c, &k, &ac_paper);
+        ac_text(p->c, x + 34.0f, my - 10.0f, b->off ? "-" : b->label, b->off ? GREY : AC_WHITE, p->light && !on, UI_FONT_LARGE,
+                ac_size_for(p->c, b->label, end - x - 48.0f, 4));
+        memset(&b->spot, 0, sizeof b->spot);
+        b->spot.r.x = (int)(x + h / 2.0f * AC_LEAN);
+        b->spot.r.y = (int)k.y;
+        b->spot.r.w = (int)(end - x);
+        b->spot.r.h = (int)h;
+        b->spot.lean_l = b->spot.lean_r = AC_LEAN;
+    }
+}
+
 /* ---- the page ---- */
 
 void ac_name(EidosUiCtx *c, UiNamePage *m)
@@ -282,6 +316,7 @@ void ac_name(EidosUiCtx *c, UiNamePage *m)
     draw_name(&p);
     draw_keys(&p);
     draw_buttons(&p);
+    draw_ready(&p);
     if (m->mon.species != 0) {
         ac_mon(c, &m->mon, at, foot, m->in.age);
     }
