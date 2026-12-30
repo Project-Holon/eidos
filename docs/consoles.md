@@ -67,6 +67,21 @@ They install inside the Ubuntu WSL distribution, so Windows stays clean.
 6. The Vita after that, with the GLES2 presenter first. Done (vitaGL,
    below): it runs in Vita3K.
 
+## Black 2 and White 2
+
+Each game is a program of its own. `tools/build64.py --game black2|white2`
+makes its module; then:
+
+- Switch: `EIDOS_HOST_PROGRAM=eidos_black2` for `host/switch/build.sh` makes
+  `eidos_black2.nro`, named "eidos Black 2" in the menu.
+- PS4: `tools/build_ps4.py --game black2` (with `--data-root` and
+  `--black-root`) makes `Eidos-Black2-PS4-v<version>.pkg`, a title of its own
+  beside Black's.
+- Vita: not there. Its program is compiled for ARM without the module, and
+  `games/bw2/build.cmake` has no Vita part.
+
+None of these was built or played yet.
+
 ## The Switch build
 
 `host/switch/build.sh <host build dir> <wabt source> <SDL3 include dir>

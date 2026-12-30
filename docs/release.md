@@ -133,6 +133,11 @@ python tools/build64.py --build-dir <build> --release --aletheia-root <aletheia>
 python tools/package_release.py windows --build-dir <build>/host --version <v> --out <out>
 ```
 
+Black 2 and White 2 are programs of their own in the same package: build
+each with `tools/build64.py --game` and pass its `host` folder with
+`--sequel-dir`, once for each game. The release workflow does not build
+them yet.
+
 Without a ROM, run `python tools/package_release.py placeholders
 --aletheia-root <aletheia>` first. Run the package headless to prove it
 starts:
