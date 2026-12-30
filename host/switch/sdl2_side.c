@@ -256,6 +256,164 @@ static void perf_shutdown(void) {}
 #endif
 
 /* ------------------------------------------------------------------ */
+/* The touch screen                                                    */
+/* ------------------------------------------------------------------ */
+
+/* SDL2's Switch driver looks at the newest sample once a frame: a short tap is
+ * lost, a second tap between two looks is not reported, and a moving finger
+ * gets another number. So the screen is read here, on a thread of its own, and
+ * SDL2's finger events are not used.  EIDOS_TOUCH_LOG=1: presses in the log. */
+#define TOUCH_QUEUE 64
+#define TOUCH_HELD_MS 50u       /* a press lasts this long at least, for the menus to see it */
+
+static Sw2Event touch_queue[TOUCH_QUEUE];
+static unsigned touch_head, touch_count;
+static SDL_mutex *touch_lock;
+static SDL_Thread *touch_thread;
+static SDL_atomic_t touch_stop;
+
+static void touch_put(int type, uint32_t finger, float x, float y, float dx, float dy)
+{
+    SDL_LockMutex(touch_lock);
+    /* (room is kept for presses and releases when the finger's moves pile up) */
+    if (touch_count < (type == SW2_EV_FINGER_MOTION ? TOUCH_QUEUE - 32u : TOUCH_QUEUE)) {
+        Sw2Event *ev = &touch_queue[(touch_head + touch_count) % TOUCH_QUEUE];
+
+        memset(ev, 0, sizeof *ev);
+        ev->type = type;
+        ev->a = 1;
+        ev->b = finger + 1u;    /* (0 is no finger to SDL3) */
+        ev->x = x;
+        ev->y = y;
+        ev->dx = dx;
+        ev->dy = dy;
+        ev->pressure = 1.0f;
+        touch_count++;
+    }
+    SDL_UnlockMutex(touch_lock);
+}
+
+static const HidTouchState *touch_find(const HidTouchScreenState *s, uint32_t finger)
+{
+    int i;
+
+    for (i = 0; i < s->count; i++) {
+        if (s->touches[i].finger_id == finger) {
+            return &s->touches[i];
+        }
+    }
+    return NULL;
+}
+
+/* What changed from one sample to the next, finger by finger. */
+static void touch_compare(const HidTouchScreenState *was, const HidTouchScreenState *now)
+{
+    const float w = 1280.0f, h = 720.0f;     /* the screen's samples, as SDL2 takes them */
+    int i;
+
+    for (i = 0; i < was->count; i++) {
+        const HidTouchState *t = &was->touches[i];
+
+        if (touch_find(now, t->finger_id) == NULL) {
+            touch_put(SW2_EV_FINGER_UP, t->finger_id, t->x / w, t->y / h, 0.0f, 0.0f);
+        }
+    }
+    for (i = 0; i < now->count; i++) {
+        const HidTouchState *t = &now->touches[i];
+        const HidTouchState *o = touch_find(was, t->finger_id);
+
+        if (o == NULL) {
+            touch_put(SW2_EV_FINGER_DOWN, t->finger_id, t->x / w, t->y / h, 0.0f, 0.0f);
+        } else if (o->x != t->x || o->y != t->y) {
+            touch_put(SW2_EV_FINGER_MOTION, t->finger_id, t->x / w, t->y / h,
+                      ((float)t->x - (float)o->x) / w, ((float)t->y - (float)o->y) / h);
+        }
+    }
+}
+
+static int touch_worker(void *unused)
+{
+    static HidTouchScreenState seen[16], was;
+    uint64_t last = 0;
+    int first = 1;
+
+    (void)unused;
+    while (!SDL_AtomicGet(&touch_stop)) {
+        /* the samples since the last look, the newest first */
+        size_t n = hidGetTouchScreenStates(seen, 16);
+
+        if (n > 0 && (first || seen[0].sampling_number < last)) {
+            was = seen[0];
+            last = was.sampling_number;
+            first = 0;
+        }
+        while (n-- > 0) {
+            if (seen[n].sampling_number > last) {
+                touch_compare(&was, &seen[n]);
+                was = seen[n];
+                last = was.sampling_number;
+            }
+        }
+        SDL_Delay(4);
+    }
+    return 0;
+}
+
+/* The next finger event that is due.  0: none. */
+static int touch_next(Sw2Event *out)
+{
+    static uint32_t pressed_at;
+    static int log_on = -1;
+    int got = 0;
+
+    if (touch_thread == NULL) {
+        if (touch_lock == NULL) {
+            hidInitializeTouchScreen();
+            touch_lock = SDL_CreateMutex();
+        }
+        if (touch_lock == NULL) {
+            return 0;
+        }
+        SDL_AtomicSet(&touch_stop, 0);
+        touch_thread = SDL_CreateThread(touch_worker, "eidos-touch", NULL);
+        if (touch_thread == NULL) {
+            return 0;
+        }
+    }
+    SDL_LockMutex(touch_lock);
+    if (touch_count > 0 && (touch_queue[touch_head].type != SW2_EV_FINGER_UP
+                            || SDL_GetTicks() - pressed_at >= TOUCH_HELD_MS)) {
+        *out = touch_queue[touch_head];
+        touch_head = (touch_head + 1u) % TOUCH_QUEUE;
+        touch_count--;
+        got = 1;
+    }
+    SDL_UnlockMutex(touch_lock);
+    if (got && out->type == SW2_EV_FINGER_DOWN) {
+        pressed_at = SDL_GetTicks();
+    }
+    if (got && out->type != SW2_EV_FINGER_MOTION) {
+        if (log_on < 0) {
+            log_on = getenv("EIDOS_TOUCH_LOG") != NULL;
+        }
+        if (log_on) {
+            fprintf(stderr, "touch: %s %u at %.3f %.3f, %u ms\n", out->type == SW2_EV_FINGER_DOWN ? "down" : "up",
+                    (unsigned)out->b, out->x, out->y, (unsigned)SDL_GetTicks());
+        }
+    }
+    return got;
+}
+
+static void touch_shutdown(void)
+{
+    if (touch_thread != NULL) {
+        SDL_AtomicSet(&touch_stop, 1);
+        SDL_WaitThread(touch_thread, NULL);
+        touch_thread = NULL;
+    }
+}
+
+/* ------------------------------------------------------------------ */
 /* Init, errors, time                                                  */
 /* ------------------------------------------------------------------ */
 
@@ -329,7 +487,7 @@ int sw2_init(void)
     }
 }
 
-void sw2_quit(void) { perf_shutdown(); SDL_Quit(); }
+void sw2_quit(void) { touch_shutdown(); perf_shutdown(); SDL_Quit(); }
 const char *sw2_error(void) { return SDL_GetError(); }
 uint64_t sw2_counter(void) { return SDL_GetPerformanceCounter(); }
 uint64_t sw2_frequency(void) { return SDL_GetPerformanceFrequency(); }
@@ -530,6 +688,9 @@ int sw2_poll(Sw2Event *out)
 {
     SDL_Event e;
 
+    if (touch_next(out)) {
+        return 1;
+    }
     while (SDL_PollEvent(&e)) {
         memset(out, 0, sizeof *out);
         switch (e.type) {
@@ -578,19 +739,6 @@ int sw2_poll(Sw2Event *out)
             out->b = e.key.keysym.sym;
             out->c = e.key.state == SDL_PRESSED;
             out->d = ((int64_t)e.key.repeat << 16) | e.key.keysym.mod;
-            return 1;
-        case SDL_FINGERDOWN:
-        case SDL_FINGERUP:
-        case SDL_FINGERMOTION:
-            out->type = e.type == SDL_FINGERDOWN ? SW2_EV_FINGER_DOWN :
-                        e.type == SDL_FINGERUP ? SW2_EV_FINGER_UP : SW2_EV_FINGER_MOTION;
-            out->a = e.tfinger.touchId;
-            out->b = e.tfinger.fingerId;
-            out->x = e.tfinger.x;
-            out->y = e.tfinger.y;
-            out->dx = e.tfinger.dx;
-            out->dy = e.tfinger.dy;
-            out->pressure = e.tfinger.pressure;
             return 1;
         case SDL_MOUSEMOTION:
             out->type = SW2_EV_MOUSE_MOTION;
