@@ -2353,8 +2353,39 @@ static int prep_give_way(int wait)
  * battle's own when an encounter starts (ahead_field). */
 static void ahead_field(uintptr_t gs, uintptr_t gd, uintptr_t fm);
 static uintptr_t battle_task(uintptr_t gs, int *seq);
+#define TASK_CALLS_BATTLE 3         /* the task's step that calls the battle */
 
 void bw_battle_view_game_frame(void);
+
+/* An encounter's first frame: the field's maps noted, whatever else is at work.  They are noted when the field draws
+ * an object or the 3D's hook is on; in a place with no object, before the first battle, neither is, and the battle
+ * that finds the build ahead still running (a busy machine) then built its map from the files alone.  Not later: the
+ * field closes under the effect. */
+static void encounter_maps(void)
+{
+    static uintptr_t noted;
+    uintptr_t gs, fm, gd, setup;
+    int seq = 0;
+
+    if (&bw_dsref__GameSystemGlobal == NULL || bw_dsref__GameSystemGlobal == NULL || battle_on()) {
+        return;
+    }
+    gs = (uintptr_t)*(void **)bw_dsref__GameSystemGlobal;
+    fm = gs != 0 ? (uintptr_t)*(void **)(gs + 0x20) : 0;
+    gd = gs != 0 ? (uintptr_t)*(void **)(gs + 0x1C) : 0;
+    if (fm == 0 || !gptr_ok(gd)) {
+        return;
+    }
+    setup = battle_task(gs, &seq);
+    if (setup == 0) {
+        noted = 0;
+    } else if (setup != noted && seq < TASK_CALLS_BATTLE) {
+        noted = setup;
+        g_fmap_frame = 0xFFFFFFFFu;
+        note_field_maps(gd, fm, rd16(gd + GD_PLAYER, PW_ZONE));
+        g_fmap_frame = 0xFFFFFFFFu;     /* (this frame's own note still comes) */
+    }
+}
 
 void bw_battle_view_game_frame(void)
 {
@@ -2368,6 +2399,7 @@ void bw_battle_view_game_frame(void)
             g_battle_eff = g_battle_setup = 0;
         }
     }
+    encounter_maps();
     if (eidos_map_edges_ahead_frame != NULL &&
         eidos_map_edges_ahead_frame(g_warm == NULL && g_job == NULL && g_prep.thread == NULL)) {
         return;                         /* (the thread beside the game is taken: the next frame asks again) */
@@ -2548,7 +2580,6 @@ extern int ov010_EVENT_BATTLE_ProcBattleTask(void *event, int *state, void *work
 #define EV_SEQ    0x08u
 #define EV_WORK   0x0Cu
 #define TASK_SETUP 0x08u            /* BattleTask.btlSetup (the game's event_battle.c) */
-#define TASK_CALLS_BATTLE 3         /* the task's step that calls the battle */
 
 /* The game's battle task among the running events: its setup, and the step it is at; 0 when there is none. */
 static uintptr_t battle_task(uintptr_t gs, int *seq)
