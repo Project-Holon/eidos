@@ -12,6 +12,7 @@
 
 GROUP(keyboard);
 GROUP(settings);
+GROUP(multiplayer);
 GROUP(watch);
 GROUP(battle);
 GROUP(field);
@@ -42,6 +43,7 @@ static const u32 k_menu_count = sizeof k_menus / sizeof k_menus[0];
 
 const EidosUiRecipeGroup eidos_ui_groups[] = {
     { ui_recipes_keyboard, &ui_recipes_keyboard_count },
+    { ui_recipes_multiplayer, &ui_recipes_multiplayer_count },     /* over the settings screen that is its model */
     { ui_recipes_settings, &ui_recipes_settings_count },
     { ui_recipes_input, &ui_recipes_input_count },      /* over the screen that opened it */
     { ui_recipes_title, &ui_recipes_title_count },

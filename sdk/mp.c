@@ -14,7 +14,8 @@
  *
  * <game> is B, W, E or D (mp.h; - before the player said), <mods> is "ns=n;ns=n" or "-".
  * <look> is the trainer's look (engine/avatar): body, hair, accent,
- * trousers and skin as five two-digit hex numbers ("0006090408").
+ * trousers and skin as five two-digit hex numbers ("0006090408"), and a
+ * sixth for the visor and shoes when a player of Black 2 or White 2 chose one.
  *
  * A joiner's drop during the game gives the others BW_MP_GRACE_MS; the host
  * then pauses every game until it starts again.  The host's drop holds every
@@ -60,47 +61,50 @@ extern const char *ui_trf(const char *fmt) __attribute__((weak, format_arg(1)));
 
 #include <sys/stat.h>
 
-/* engine/avatar/avatar.h: this game's look as 5 bytes (weak: the tests link
+/* engine/avatar/avatar.h: this game's look as bytes (weak: the tests link
  * without the engine; the game's own Hilbert then). */
-extern void avatar_look_bytes(u8 out[5]) __attribute__((weak));
+extern void avatar_look_bytes(u8 out[AVATAR_LOOK_BYTES]) __attribute__((weak));
 
 /* sdk/langmap.c: the running cartridge's code, "IRB?" Black, "IRA?" White, "IRE?" Black 2, "IRD?" White 2
  * (weak: the tests link without it). */
 extern const char *bw_lang_gamecode(void) __attribute__((weak));
 
-static void local_look(u8 out[5])
+static void local_look(u8 out[AVATAR_LOOK_BYTES])
 {
-    memset(out, 0, 5);
+    memset(out, 0, AVATAR_LOOK_BYTES);
     if (avatar_look_bytes != NULL) {
         avatar_look_bytes(out);
     }
 }
 
-static void look_text(const u8 l[5], char out[11])
+/* The look as text: ten hex digits, and two more for the visor and shoes when they are not the game's own (Black 2). */
+#define LOOK_TEXT_MAX (2 * AVATAR_LOOK_BYTES + 1)
+
+static void look_text(const u8 l[AVATAR_LOOK_BYTES], char out[LOOK_TEXT_MAX])
 {
-    snprintf(out, 11, "%02x%02x%02x%02x%02x", l[0], l[1], l[2], l[3], l[4]);
+    int k, n = l[AVATAR_LOOK_BYTES - 1] != 0 ? AVATAR_LOOK_BYTES : AVATAR_LOOK_BYTES - 1;
+
+    for (k = 0; k < n; k++) {
+        snprintf(out + 2 * k, 3, "%02x", l[k]);
+    }
 }
 
-/* 10 hex digits into 5 bytes: 1, or 0 (left as it was) */
-static int look_parse(const char *t, u8 out[5])
+/* Such a text into the bytes: how many digits it has, or 0 (the bytes stay as they were). */
+static int look_parse(const char *t, u8 out[AVATAR_LOOK_BYTES])
 {
-    unsigned v[5];
+    static const char hex[] = "0123456789abcdef0123456789ABCDEF";
+    u8 v[AVATAR_LOOK_BYTES] = { 0 };
+    const char *d;
     int k;
 
-    for (k = 0; k < 10; k++) {
-        char ch = t[k];
-
-        if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F'))) {
-            return 0;
-        }
+    for (k = 0; k < 2 * AVATAR_LOOK_BYTES && t[k] != '\0' && (d = strchr(hex, t[k])) != NULL; k++) {
+        v[k / 2] = (u8)(v[k / 2] << 4 | (u8)((d - hex) % 16));
     }
-    if (sscanf(t, "%2x%2x%2x%2x%2x", &v[0], &v[1], &v[2], &v[3], &v[4]) != 5) {
+    if (k != 2 * AVATAR_LOOK_BYTES && k != 2 * (AVATAR_LOOK_BYTES - 1)) {
         return 0;
     }
-    for (k = 0; k < 5; k++) {
-        out[k] = (u8)v[k];
-    }
-    return 1;
+    memcpy(out, v, AVATAR_LOOK_BYTES);
+    return k;
 }
 
 #ifdef _WIN32
@@ -1822,7 +1826,7 @@ static void host_broadcast_roster(void)
             continue;
         }
         {
-            char lt[11];
+            char lt[LOOK_TEXT_MAX];
 
             look_text(p->look, lt);
             w = snprintf(msg + at, sizeof(msg) - at, "%u\t%d\t%d\t%c\t%d\t%s\t%s\n",
@@ -2173,8 +2177,8 @@ static void joiner_hello(void)
         return;
     }
     {
-        u8 look[5];
-        char lt[11];
+        u8 look[AVATAR_LOOK_BYTES];
+        char lt[LOOK_TEXT_MAX];
 
         local_look(look);
         look_text(look, lt);
@@ -2224,9 +2228,14 @@ static void joiner_on_roster(const char *msg, u32 size)
             pl->mods_ok = ok;
             /* the look, before the name (a host that sends none: the
              * game's own Hilbert) */
-            if (strlen(line + name_at) > 11 && line[name_at + 10] == '\t' &&
-                look_parse(line + name_at, pl->look)) {
-                name_at += 11;
+            {
+                const char *tab = strchr(line + name_at, '\t');
+
+                if (tab != NULL && look_parse(line + name_at, pl->look) == (int)(tab - (line + name_at))) {
+                    name_at += (int)(tab - (line + name_at)) + 1;
+                } else {
+                    memset(pl->look, 0, sizeof pl->look);
+                }
             }
             copy_n(pl->name, sizeof(pl->name), line + name_at,
                    strlen(line + name_at));
@@ -2708,13 +2717,15 @@ typedef struct BwMpPos {
     s16  x, y, z;
     u8   dir, mode;
     u16  sprite;
+    s8   pose;                  /* a pose's own animation, -1 none */
     u32  avatar;                /* 0: not shown here */
     u32  code;                  /* the object code the avatar was made with */
 } BwMpPos;
 
 /* engine/avatar/avatar.h: the object code that shows a look (weak: the
  * tests link without the engine; the player's sprite then). */
-extern u32 avatar_field_code(const u8 look_bytes[5]) __attribute__((weak));
+extern u32 avatar_field_code(const u8 look_bytes[AVATAR_LOOK_BYTES]) __attribute__((weak));
+extern u32 avatar_field_code_slot(const u8 look_bytes[AVATAR_LOOK_BYTES], int slot) __attribute__((weak));
 
 /* The player's own figures, from the game's table of them (a figure's code
  * by the form the player has; Black 1 to 6, Black 2 0xE7 to 0xF8). */
@@ -2724,7 +2735,7 @@ extern void *FIELD_PLAYER_GetMmdl(void *player) BW_MP_WEAK;
 extern u16   FLDMMDL_GetObjCode(void *mmdl) BW_MP_WEAK;
 
 /* The table's columns: walking, bicycle, surfing (and diving), then the poses. */
-#define BW_MP_FORM_SLOT_SURF  2
+#define BW_MP_FORM_SLOT_DIVE  3
 #define BW_MP_FORM_SLOTS     10
 
 /* The walking hero or heroine of the game that runs. */
@@ -2757,13 +2768,20 @@ static u32 pos_code(u32 i, u16 sprite)
     if (!walks && form_slot(sprite) >= BW_MP_FORM_SLOTS) {
         return walk_sprite(own[0] != 0);    /* no figure of a player in this game */
     }
-    if (!walks && avatar_field_code != NULL && (own[1] | own[2] | own[3] | own[4]) != 0) {
+    if (!walks && avatar_field_code_slot != NULL) {
+        u32 code = avatar_field_code_slot(own, form_slot(sprite));
+
+        if (code != 0) {
+            return code;
+        }
+    }
+    if (!walks && avatar_field_code != NULL && (own[1] | own[2] | own[3] | own[4] | own[5]) != 0) {
         return avatar_field_code(own);
     }
     if (avatar_field_code != NULL && walks) {
-        u8 look[5];
+        u8 look[AVATAR_LOOK_BYTES];
 
-        memcpy(look, g_mp.players[i].look, 5);
+        memcpy(look, g_mp.players[i].look, sizeof look);
         look[0] = (u8)(sprite == walk_sprite(1));   /* the body the game says it has */
         return avatar_field_code(look);
     }
@@ -2778,6 +2796,7 @@ static struct {
     s16   x, y, z;
     u8    dir, mode;
     u16   sprite;
+    s8    pose;                 /* the draw status of a pose (the rod), -1 none */
     u64   sent_ms;
     int   changed;              /* moved since the place last went out */
     void *field;                /* the field map the avatars were made in */
@@ -2812,6 +2831,7 @@ typedef struct BwMpVec { s32 x, y, z; } BwMpVec;
 
 extern void *FIELDMAP_GetFieldPlayer(void *fieldMap) BW_MP_WEAK;
 extern u16   FIELDMAP_GetZoneId(void *fieldMap) BW_MP_WEAK;
+extern int   FIELDMAP_IsReady(void *fieldMap) BW_MP_WEAK;
 extern void  FIELD_PLAYER_GetPos(void *player, BwMpVec *out) BW_MP_WEAK;
 extern u16   FIELD_PLAYER_GetDirDisp(void *player) BW_MP_WEAK;
 extern u32   FIELD_PLAYER_GetSex(void *player) BW_MP_WEAK;
@@ -2822,6 +2842,8 @@ extern u32   FIELD_PLAYER_GetStepKind(void *player) BW_MP_WEAK;
 extern u32  bw_mod_avatar_create(u32 sprite, s16 x, s16 z, u8 dir) BW_MP_WEAK;
 extern void bw_mod_avatar_move(u32 avatar, s16 x, s16 y, s16 z, u8 dir, u8 mode) BW_MP_WEAK;
 extern void bw_mod_avatar_delete(u32 avatar) BW_MP_WEAK;
+extern void bw_mod_avatar_pose(u32 avatar, int status) BW_MP_WEAK;
+extern u16  FLDMMDL_GetDrawStatus(void *mmdl) BW_MP_WEAK;
 extern void bw_mod_avatar_reset(void) BW_MP_WEAK;
 extern u32  bw_mod_avatar_sweep(void) BW_MP_WEAK;
 extern int  bw_mod_avatar_pos(u32 avatar, s16 *x, s16 *y, s16 *z) BW_MP_WEAK;
@@ -2887,20 +2909,20 @@ static void pos_clear(void)
     memset(&g_me, 0, sizeof(g_me));
 }
 
-/* Another player's place: "pos <zone> <x> <y> <z> <dir> <mode> <sprite>". */
+/* Another player's place: "pos <zone> <x> <y> <z> <dir> <mode> <sprite> [<pose>]". */
 static void on_pos(u32 peer, const char *msg, u32 size)
 {
     char text[96];
     unsigned zone, dir, mode, sprite;
-    int x, y, z;
+    int x, y, z, pose = -1;
     BwMpPos *p;
 
     if (peer < 1u || peer > BW_MP_PLAYERS_MAX) {
         return;
     }
     copy_n(text, sizeof(text), msg, size);
-    if (sscanf(text + 4, "%u %d %d %d %u %u %u", &zone, &x, &y, &z, &dir,
-               &mode, &sprite) != 7) {
+    if (sscanf(text + 4, "%u %d %d %d %u %u %u %d", &zone, &x, &y, &z, &dir,
+               &mode, &sprite, &pose) < 7) {
         return;
     }
     p = &g_pos[peer - 1];
@@ -2917,6 +2939,29 @@ static void on_pos(u32 peer, const char *msg, u32 size)
     p->dir = (u8)dir;
     p->mode = (u8)mode;
     p->sprite = (u16)sprite;
+    p->pose = (s8)pose;
+}
+
+/* The figure the player has now: on the bicycle, on the water, a pose with
+ * its animation; the walking one stays as it is. */
+static void read_figure(void *pl)
+{
+    void *mmdl = FIELD_PLAYER_GetMmdl != NULL ? FIELD_PLAYER_GetMmdl(pl) : NULL;
+    u16 now;
+    int slot;
+
+    g_me.pose = -1;
+    if (mmdl == NULL || FLDMMDL_GetObjCode == NULL) {
+        return;
+    }
+    now = FLDMMDL_GetObjCode(mmdl);
+    slot = form_slot(now);
+    if (slot < BW_MP_FORM_SLOTS) {
+        g_me.sprite = now;
+        if (slot > BW_MP_FORM_SLOT_DIVE && FLDMMDL_GetDrawStatus != NULL) {
+            g_me.pose = (s8)FLDMMDL_GetDrawStatus(mmdl);
+        }
+    }
 }
 
 /* This player's own place, read from the field; 0 when there is none. */
@@ -2957,15 +3002,15 @@ static int read_me(void *fm)
                  FIELD_PLAYER_GetRideEffect(pl) != 0) ? 2 :
                 g_mp.now_ms < g_me.run_until_ms ? 1 : 0;   /* running, walking */
     g_me.sprite = walk_sprite(FIELD_PLAYER_GetSex != NULL && FIELD_PLAYER_GetSex(pl) != 0);
-    if (FIELD_PLAYER_GetMmdl != NULL && FLDMMDL_GetObjCode != NULL) {
-        u16 now = FLDMMDL_GetObjCode(FIELD_PLAYER_GetMmdl(pl));
-        int slot = form_slot(now);
-
-        if (slot == 1 || slot == BW_MP_FORM_SLOT_SURF) {
-            g_me.sprite = now;          /* on the bicycle, on the water */
-        }
-    }
+    read_figure(pl);
     return 1;
+}
+
+/* The figure shown is the form the player has, not the walking one in its place. */
+static int shows_own_form(u32 i, const BwMpPos *p)
+{
+    return p->code == p->sprite ||
+           (avatar_field_code_slot != NULL && p->code == avatar_field_code_slot(g_mp.players[i].look, form_slot(p->sprite)));
 }
 
 /*
@@ -3023,7 +3068,26 @@ static void pos_show_others(int quiet)
         if (p->avatar != 0 && bw_mod_avatar_move != NULL) {
             bw_mod_avatar_move(p->avatar, p->x, p->y, p->z, p->dir, p->mode);
         }
+        if (p->avatar != 0 && bw_mod_avatar_pose != NULL) {
+            bw_mod_avatar_pose(p->avatar, shows_own_form(i, p) ? p->pose : -1);
+        }
     }
+}
+
+static void pos_send(void)
+{
+    char msg[96];
+    int n = snprintf(msg, sizeof(msg), "pos %u %d %d %d %u %u %u", (unsigned)g_me.zone, g_me.x, g_me.y, g_me.z,
+                     (unsigned)g_me.dir, (unsigned)g_me.mode, (unsigned)g_me.sprite);
+
+    if (g_me.pose >= 0) {
+        n += snprintf(msg + n, sizeof(msg) - (size_t)n, " %d", g_me.pose);
+    }
+    (void)g_net->send(0, msg, (u32)n);
+    g_sent_bytes.pos += (u32)n;
+    g_me.sent_ms = g_mp.now_ms;
+    g_me.have = 1;
+    g_me.changed = 0;
 }
 
 /* Once a frame while a multiplayer game runs: this player's place goes
@@ -3036,6 +3100,7 @@ static void pos_frame(void)
     s16 x = g_me.x, y = g_me.y, z = g_me.z;
     u8 dir = g_me.dir, mode = g_me.mode;
     u16 sprite = g_me.sprite;
+    s8 pose = g_me.pose;
 
     if (any != g_me.field) {
         /* the field came, went or was made again: its pool is new (a menu
@@ -3059,6 +3124,18 @@ static void pos_frame(void)
         g_me.swept = fm;
     }
     if (fm == NULL || !read_me(fm)) {
+        /* An event runs (the rod, a script): the place stays, the figure goes out when it changes. */
+        if (fm == NULL && any != NULL && any == g_me.swept && g_me.have && FIELDMAP_GetFieldPlayer != NULL &&
+            FIELDMAP_IsReady != NULL && FIELDMAP_IsReady(any) == 1 &&
+            FIELDMAP_GetFieldPlayer(any) != NULL) {
+            read_figure(FIELDMAP_GetFieldPlayer(any));
+            if ((sprite != g_me.sprite || pose != g_me.pose) && g_mp.now_ms >= g_me.sent_ms + BW_MP_POS_MIN_MS) {
+                pos_send();
+            } else {
+                g_me.sprite = sprite;       /* (not out yet) */
+                g_me.pose = pose;
+            }
+        }
         if (any != NULL) {
             pos_show_others(0);
         }
@@ -3068,24 +3145,13 @@ static void pos_frame(void)
         pos_hide_all();              /* another zone: other people */
     }
     if (!g_me.have || zone != g_me.zone || x != g_me.x || y != g_me.y ||
-        z != g_me.z || dir != g_me.dir || mode != g_me.mode || sprite != g_me.sprite) {
+        z != g_me.z || dir != g_me.dir || mode != g_me.mode || sprite != g_me.sprite || pose != g_me.pose) {
         g_me.changed = 1;
     }
     if (!g_me.have ||
         (g_me.changed && g_mp.now_ms >= g_me.sent_ms + BW_MP_POS_MIN_MS) ||
         g_mp.now_ms >= g_me.sent_ms + BW_MP_POS_EVERY_MS) {
-        char msg[96];
-        int n;
-
-        n = snprintf(msg, sizeof(msg), "pos %u %d %d %d %u %u %u",
-                     (unsigned)g_me.zone, g_me.x, g_me.y, g_me.z,
-                     (unsigned)g_me.dir, (unsigned)g_me.mode,
-                     (unsigned)g_me.sprite);
-        (void)g_net->send(0, msg, (u32)n);
-        g_sent_bytes.pos += (u32)n;
-        g_me.sent_ms = g_mp.now_ms;
-        g_me.have = 1;
-        g_me.changed = 0;
+        pos_send();
     }
     if (g_me.create_hold > 0) {
         g_me.create_hold--;
@@ -3395,7 +3461,7 @@ void bw_mp_rename(const char *name)
 
 void bw_mp_look_changed(void)
 {
-    u8 look[5];
+    u8 look[AVATAR_LOOK_BYTES];
     char msg[24];
     int n;
 
@@ -3404,12 +3470,12 @@ void bw_mp_look_changed(void)
     }
     local_look(look);
     if (g_mp.host) {
-        memcpy(g_mp.players[0].look, look, 5);
+        memcpy(g_mp.players[0].look, look, sizeof look);
         host_broadcast_roster();
         return;
     }
     {
-        char lt[11];
+        char lt[LOOK_TEXT_MAX];
 
         look_text(look, lt);
         n = snprintf(msg, sizeof(msg), "look %s", lt);
@@ -3752,8 +3818,8 @@ void bw_mp_host_saved(void)
 /*
  * Test switch EIDOS_DEBUG_AVATAR="<look> <dx> <dz>[;...]": other players'
  * figures beside this player, once the field has run 90 quiet frames, each
- * in a look (10 hex digits as a session sends them: body, hair, accent,
- * trousers, skin), dx and dz cells away.  For the captures of the looks in
+ * in a look (hex digits as a session sends them: body, hair, accent,
+ * trousers, skin, and the visor), dx and dz cells away.  For the captures of the looks in
  * the field without a second game (docs/test-switches.md).
  */
 static void debug_avatar(void)
@@ -3777,7 +3843,7 @@ static void debug_avatar(void)
     while (*s != '\0') {
         char lt[16];
         int dx = 0, dz = 0, used = 0;
-        u8 look[5];
+        u8 look[AVATAR_LOOK_BYTES];
 
         memset(look, 0, sizeof look);
         if (sscanf(s, " %15s %d %d%n", lt, &dx, &dz, &used) < 3 || !look_parse(lt, look)) {
