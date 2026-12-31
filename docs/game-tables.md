@@ -188,7 +188,8 @@ off in the plain game. A mod turns it on with this file:
     585 form 2 = 0x3102
 
 `following = on` is all a mod needs. The last mod with a `following` line
-decides. The other lines give a species a walking picture, or replace the one
+decides. A mod for both pairs of games has a second copy of the file in
+`games/bw2/eidos/tables/` ([mods.md](mods.md)). The other lines give a species a walking picture, or replace the one
 it has: `<species> [form <n>] [male|female] = <object code>`. The code is one
 of the game's or a new one the mod draws with `overworld.txt` above. A line
 without `male` or `female` is for both, a line without `form` is for form 0.
