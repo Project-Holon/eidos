@@ -5,8 +5,8 @@
 #include "frame.h"
 
 typedef struct Bw2WindowConfig {
-    const char *layout;     /* "one", "vertical", "horizontal"; NULL: the settings' */
-    const char *speech;     /* "on", "off"; NULL: the settings' */
+    int argc;               /* the program's arguments: the settings' own options among them count for this run */
+    char **argv;
     int outlines;           /* the 3D's outlines: 0 none, 1 thin; -1: the settings' */
     int scale;              /* the 3D's resolution, 1 to 6; 0: the settings' */
 } Bw2WindowConfig;

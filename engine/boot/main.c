@@ -200,6 +200,9 @@ int main(int argc, char **argv)
         fprintf(stderr, "eidos: %s\n", r == 0 ? "The saves are in order already." : note);
         return r < 0 ? 1 : 0;
     }
+    if (boot_hand_over(boot_game_of_start(argc, argv, g_boot_standalone), 0)) {
+        return 0;                   /* the other pair's game: its module starts (pairs.c) */
+    }
     VITA_STEP("profile");
     boot_profile_first(argc, argv);
     boot_last_layout_find(argc, argv);      /* (the profile's settings, before a preview's copy of them) */
@@ -352,6 +355,20 @@ int main(int argc, char **argv)
     if (window && !frames_given) {
         frames = ~0ull; /* a window runs until it is closed */
     }
+    {
+        /* from the other module, with the title menu's VERSION flag: that
+         * game, whatever the program was started with, at its title menu */
+        int menu = 0;
+        const int given = boot_given_game(&menu);
+
+        if (given != BW_GAME_UNKNOWN && menu) {
+            memset(&setup, 0, sizeof setup);
+            setup.game = (BwGame)given;
+            data_root = "";
+            g_boot_run_next = BOOT_RUN_MENU;
+            g_boot_run_quick = 1;
+        }
+    }
     if (setup.data_root != NULL) {
         data_root = setup.data_root;
     }
@@ -393,6 +410,9 @@ int main(int argc, char **argv)
 
             bw_setup_split(setup_data, ex, sizeof ex, dd, sizeof dd);
             game = bw_setup_game_of(ex, code);
+            if (boot_hand_over(game, 0)) {
+                return 0;           /* (the first-run window took the other pair's ROM) */
+            }
             boot_profile_use(game);
             boot_game_note(game);
             fprintf(stderr, "eidos: Pokemon %s (%s) from %s; saves in %s%s\n",

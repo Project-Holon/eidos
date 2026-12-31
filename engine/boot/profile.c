@@ -5,6 +5,7 @@
 
 #include "boot.h"
 #include "family.h"
+#include "battle_shade.h"
 
 /*
  * A standalone game: one no launcher manages.  It is every start that is
@@ -87,7 +88,7 @@ void boot_profile_use(int game)
     int rc;
 
     if (!g_boot_profiles || game == g_boot_profile_game
-        || game <= BW_GAME_UNKNOWN || game >= BW_GAMES
+        || game <= BW_GAME_UNKNOWN || game >= BW_GAMES || bw_family_of(game) != bw_family_here
         || boot_user_dir(user, sizeof user) != 0) {
         return;
     }
@@ -112,7 +113,9 @@ void boot_profile_use(int game)
         }
     }
     old.game = (BwGame)g_old_game;
-    rc = bw_profile_prepare(user, (BwGame)game, &old, dir, sizeof dir, note, sizeof note);
+    /* (every older eidos was Black's and White's alone: its plain folders hold nothing of the other pair) */
+    rc = bw_profile_prepare(user, (BwGame)game, bw_family_here == &bw_families[0] ? &old : NULL, dir, sizeof dir, note,
+                            sizeof note);
     if (note[0] != '\0') {
         fprintf(stderr, "eidos: %s\n", note);
     }
@@ -195,12 +198,8 @@ void boot_crash_folder(int settled)
  * first start of all knows it only after the first-run window. */
 void boot_profile_first(int argc, char **argv)
 {
-    BwSetupRequest pre;
-    BwSetupResolved r;
     BwSetupConfig c;
-    char code[5], note_env[BW_SETUP_PATH_MAX];
-    int game = BW_GAME_UNKNOWN;
-    int i;
+    char plain[BW_SETUP_PATH_MAX];
 
     g_boot_profiles = g_boot_standalone && !g_boot_profile_given
                  && (getenv("BW_SAVE_DIR") == NULL || getenv("BW_SAVE_DIR")[0] == '\0')
@@ -213,26 +212,10 @@ void boot_profile_first(int argc, char **argv)
      * the default one */
     if (bw_setup_config_load(&c) == 0 && c.data_root[0] != '\0') {
         g_old_game = bw_setup_game_of(c.data_root, NULL);
-    } else if (bw_setup_default_extract(note_env, sizeof note_env) == 0) {
-        g_old_game = bw_setup_game_of(note_env, NULL);
+    } else if (bw_setup_default_extract(plain, sizeof plain) == 0) {
+        g_old_game = bw_setup_game_of(plain, NULL);
     }
-    memset(&pre, 0, sizeof pre);
-    for (i = 1; i < argc; i++) {
-        (void)bw_setup_parse_arg(&pre, argc, argv, &i);
-    }
-    pre.follow_last = 1;            /* (a standalone game plays the game played last) */
-    if (pre.data_root == NULL && bw_os_getenv("BW_DATA_ROOT", note_env, sizeof note_env) == NULL
-        && boot_built_data(&pre)[0] != '\0') {
-        pre.data_root = boot_built_data(&pre);
-    }
-    if (pre.game != BW_GAME_UNKNOWN) {
-        game = pre.game;
-    } else if (pre.rom != NULL && bw_rom_peek_code(pre.rom, code) == 0) {
-        game = bw_setup_game_of_code(code);
-    } else if (bw_setup_resolve(&pre, &r) == 0) {
-        game = bw_setup_game_of(r.extract_dir, NULL);
-    }
-    boot_profile_use(game);
+    boot_profile_use(boot_game_of_start(argc, argv, 1));    /* (a standalone game plays the game played last) */
 }
 
 /* ------------------------------------------------------------------ */
@@ -294,6 +277,9 @@ int eidos_boot_game_switch(int game)
  * from the old one and kept: the ARM9 image and with it the cartridge's
  * layout (sdk/langmap.h), the overlay files, the file layer's archives
  * (bw_set_data_root).  Then the port's own restart, to the title menu.
+ *
+ * A game of the other pair is the program's other module (pairs.c): this
+ * one ends as at any run's end, and that one starts at its title menu.
  */
 void boot_game_switch_now(void)
 {
@@ -305,6 +291,18 @@ void boot_game_switch_now(void)
                 bw_setup_game_title((BwGame)other));
         boot_game_note(g_game_now);
         return;
+    }
+    if (bw_mp_state() != BW_MP_OFF && bw_mp_state() != BW_MP_ENDED) {
+        bw_mp_leave();                  /* (the others are told before the profile and the module go) */
+    }
+    if (boot_hand_over(other, 1)) {
+        (void)bw_arm7_backup_flush();
+        (void)bw_arm7_nvram_flush();
+        (void)eidos_settings_commit();
+        bw_setup_split(dir, ex, sizeof ex, data, sizeof data);
+        (void)bw_setup_set_current(ex);
+        eidos_shade_stop();
+        boot_finish(0, "the player goes to another game");
     }
     /* what the old profile's files still wait for: the save chip's and the
      * firmware chip's last writes, to the old folder */
@@ -534,5 +532,46 @@ void boot_game_add_step(void)
             boot_game_note(g_game_now);     /* the other game is there now */
             g_boot_game_switch_pending = eidos_boot_game_state(g_game_next) == BOOT_GAME_THERE;
         }
+    }
+}
+
+/*
+ * Test switches (docs/test-switches.md), at the frame loop's safe point:
+ *
+ *   EIDOS_GAME_SWITCH_AT=FRAME[,FRAME...]   the pair's other game at those
+ *                                           frames of the run
+ *   EIDOS_GAME_SWITCH_LOOP=FRAMES:G,G,...   every FRAMES frames the game after
+ *                                           this one in the list, round and
+ *                                           round (1 Black, 2 White, 3 Black 2,
+ *                                           4 White 2)
+ */
+void boot_game_test_step(u64 frame)
+{
+    static const char *at, *loop;
+    static int read;
+    const char *g;
+    int next = 0;
+
+    if (!read) {
+        read = 1;
+        at = getenv("EIDOS_GAME_SWITCH_AT");
+        loop = getenv("EIDOS_GAME_SWITCH_LOOP");
+    }
+    if (at != NULL && *at != '\0' && frame >= (u64)strtoull(at, NULL, 10)) {
+        at = strchr(at, ',');
+        at = at != NULL ? at + 1 : NULL;
+        next = bw_game_partner(g_game_now);
+    }
+    if (loop != NULL && frame >= (u64)strtoull(loop, NULL, 10) && (g = strchr(loop, ':')) != NULL) {
+        const char *first = g + 1;
+
+        for (g = first; *g != '\0' && *g - '0' != g_game_now; g++) {
+        }
+        g = *g != '\0' && g[1] == ',' ? g + 2 : first;
+        next = *g - '0';
+    }
+    if (next != 0) {
+        g_game_next = next;
+        g_boot_game_switch_pending = 1;
     }
 }

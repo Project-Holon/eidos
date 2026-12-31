@@ -332,7 +332,8 @@ set(_bw2_window
     ${_e}/platform/plat_sun.c ${_e}/platform/plat_gl3d.c ${_e}/platform/plat_gl2d.c
     ${_e}/platform/plat_gl_view.c ${_e}/platform/plat_gl_ops.c
     # the player's start: the ROM read, the window that asks for it, the folders
-    ${_bw2}/start.c ${CMAKE_CURRENT_SOURCE_DIR}/install/family.c ${_e}/boot/user_dir.c ${_e}/boot/check_mod.c ${_e}/platform/wizard.c
+    ${_bw2}/start.c ${_bw2}/title_menu.c ${CMAKE_CURRENT_SOURCE_DIR}/install/family.c ${_e}/boot/user_dir.c
+    ${_e}/boot/profile.c ${_e}/boot/pairs.c ${_e}/boot/launcher.c ${_e}/boot/check_mod.c ${_e}/platform/wizard.c
     ${CMAKE_CURRENT_SOURCE_DIR}/install/sha1.c ${CMAKE_CURRENT_SOURCE_DIR}/install/blz.c
     ${CMAKE_CURRENT_SOURCE_DIR}/install/ndsrom.c ${CMAKE_CURRENT_SOURCE_DIR}/install/setup.c
     ${CMAKE_CURRENT_SOURCE_DIR}/install/profiles.c ${CMAKE_CURRENT_SOURCE_DIR}/install/location.c)
@@ -539,6 +540,12 @@ if(EIDOS_SDL_RUNTIME)
     add_custom_command(TARGET eidos_bw2 POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${EIDOS_SDL_RUNTIME}" "$<TARGET_FILE_DIR:eidos_bw2>"
         COMMENT "Copying SDL3.dll next to eidos_bw2")
+endif()
+# (as in CMakeLists.txt: the module of a program that has both)
+option(EIDOS_ALL_GAMES "the module goes into a program with the other pair's module beside it" OFF)
+if(EIDOS_ALL_GAMES)
+    set_property(SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/install/family.c APPEND PROPERTY
+        COMPILE_DEFINITIONS EIDOS_ALL_GAMES=1)
 endif()
 # No data folder is built in: a player's start asks for the ROM (start.c), a
 # test names one (--data-root, BW_DATA_ROOT).

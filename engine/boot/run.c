@@ -353,6 +353,7 @@ void boot_start_game(BootRunNext next)
                             "this build; the game stays at the title\n");
             return;
         }
+        boot_menu_dark();
         boot_proc_set(BOOT_MENU_OVERLAY, menu, NULL);
         return;
     }

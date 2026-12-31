@@ -3290,6 +3290,7 @@ if(EIDOS_BOOT)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/hold.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/launcher.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/main.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/pairs.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/profile.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/user_dir.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/refresh.c

@@ -12,21 +12,18 @@
 #include "field_time.h"
 
 #include "window.h"
+#include "addrs.h"
 
 BootRun g_boot_run;             /* (the name engine/boot/ has for it) */
 static char g_shot[1024];       /* this frame's picture, or none */
 
-/* A start option of the program as the settings' own option, for this run. */
-static void option(const char *name, const char *value)
+/* The settings' own options on the command line, for this run. */
+static void options(int argc, char **argv)
 {
-    char n[24], v[24];
-    char *arg[2] = { n, v };
-    int i = 0;
+    int i;
 
-    if (value != NULL) {
-        snprintf(n, sizeof n, "%s", name);
-        snprintf(v, sizeof v, "%s", value);
-        (void)eidos_settings_parse_arg(2, arg, &i);
+    for (i = 1; i < argc; i++) {
+        (void)eidos_settings_parse_arg(argc, argv, &i);
     }
 }
 
@@ -77,6 +74,9 @@ int bw2_window_sound(void)
 /* The picture to the window (refresh.c calls it for those between two frames). */
 void boot_present(BootRun *run)
 {
+    if (boot_menu_coming()) {
+        return;
+    }
     run->skipped = 0;
     run->ff_shown_ns = eidos_platform_now_ns(run->plat);
     if (run->hi_n != 0u) {
