@@ -106,12 +106,16 @@ static const int tap_x[4] = { 127, 40, 215, 128 };
 static const int tap_y[4] = { 84, 167, 167, 171 };
 
 extern int ov094_BTLV_EFFECT_GetVisibilityMode(void) __attribute__((weak));
+extern void *ov094_BTLV_EFFECT_GetWorkPtr(void) __attribute__((weak));
 
 /* The Bag's command: a battle with the Wonder Launcher has the game's other screen for it (BTLV_INPUT_GetMessageBoxMode),
- * in the same colour. */
+ * in the same colour.  The style chooser draws the page with no battle there. */
 static const char *bag_words(void)
 {
-    return ov094_BTLV_EFFECT_GetVisibilityMode != NULL && ov094_BTLV_EFFECT_GetVisibilityMode() == 1 ? ui_tr("LAUNCHER") : ui_tr("BAG");
+    const int battle = ov094_BTLV_EFFECT_GetVisibilityMode != NULL && ov094_BTLV_EFFECT_GetWorkPtr != NULL && bw_overlay_is_loaded(94)
+                       && ov094_BTLV_EFFECT_GetWorkPtr() != NULL;
+
+    return battle && ov094_BTLV_EFFECT_GetVisibilityMode() == 1 ? ui_tr("LAUNCHER") : ui_tr("BAG");
 }
 
 /* Whose commands Back opens again: the one asked before this one in the
