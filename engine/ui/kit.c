@@ -1333,10 +1333,27 @@ int ui_safe_left(const EidosUiCtx *c)
     return c->ox <= 0 ? c->safe_l : 0;
 }
 
+int ui_hints_gap(const char *const *pairs, int n, int room)
+{
+    int i, total = 0, gap = 10;
+
+    for (i = 0; i < n; i++) {
+        const int kw = ui_keycap_w(pairs[2 * i]);
+
+        total += (kw < 13 ? 13 : kw) + 4 + ui_text_w(pairs[2 * i + 1], UI_FONT_SMALL);
+    }
+    if (n > 1 && total + gap * (n - 1) > room) {
+        gap = (room - total) / (n - 1);
+        gap = gap < 3 ? 3 : gap;
+    }
+    return gap;
+}
+
 int ui_def_hints(EidosUiCtx *c, int y, int w, const char *const *pairs, int n,
              const u32 *keys)
 {
     int bh, top = ui_bottom_bar(c, y, 17, &bh), lift = bh - 17, i, x = 6 + ui_safe_left(c);
+    const int gap = ui_hints_gap(pairs, n, w - x - 2);
 
     /* On a phone the bar sits on the bottom edge, taller by what the
      * system covers there, with the keys in its middle and the whole
@@ -1372,7 +1389,7 @@ int ui_def_hints(EidosUiCtx *c, int y, int w, const char *const *pairs, int n,
         x += kw + 4;
         /* the small font's letters sit a pixel above its cell's middle */
         x = ui_text(c, x, y + 3 + ui_text_y(13, UI_FONT_SMALL), what, UI_LIGHT,
-                    UI_EDGE, UI_FONT_SMALL, 1) + 10;
+                    UI_EDGE, UI_FONT_SMALL, 1) + gap;
     }
     return 17 + lift;
 }

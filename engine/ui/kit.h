@@ -453,6 +453,9 @@ void ui_header(EidosUiCtx *c, int x, int y, int w, const char *title,
                const char *sub, const char *right, u32 accent);
 /* The key hints bar along the bottom; each pair is (key, action); returns
  * the bar's height. Each hint is also a hit region that presses its key. */
+/* The room between two hints of a bar with `room` for all of them: 10, less in
+ * a narrow window, so that the last word is whole. */
+int  ui_hints_gap(const char *const *pairs, int n, int room);
 int  ui_hints(EidosUiCtx *c, int y, int w, const char *const *pairs, int n,
               const u32 *keys);
 

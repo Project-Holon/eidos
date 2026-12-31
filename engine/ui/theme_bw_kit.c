@@ -922,6 +922,7 @@ void rx_clock_tab(EidosUiCtx *c, int cx, int w, int h, int hot)
 int rx_hints(EidosUiCtx *c, int y, int w, const char *const *pairs, int n, const u32 *keys)
 {
     int bh, top = ui_bottom_bar(c, y, 17, &bh), lift = bh - 17, i, x = 6 + ui_safe_left(c);
+    const int gap = ui_hints_gap(pairs, n, w - x - 2);
 
     rx_paper(0);                        /* the screen's parts are drawn */
     y = top + lift / 2;
@@ -951,7 +952,7 @@ int rx_hints(EidosUiCtx *c, int y, int w, const char *const *pairs, int n, const
         ui_keycap(c, x, y + 2, key);
         x += kw + 4;
         x = ui_text(c, x, y + 3 + ui_text_y(13, UI_FONT_SMALL), what, R(0xD8D8D8u), (s32)R(0x0C0C0Cu), UI_FONT_SMALL,
-                    1) + 10;
+                    1) + gap;
     }
     return 17 + lift;
 }
