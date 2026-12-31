@@ -148,6 +148,11 @@ static void trade(EidosUiCtx *c, UiTradePage *m)
     pl_trade(c, &ho_talk_shape, 0, m);
 }
 
+static void unova(EidosUiCtx *c, UiUnovaPage *m)
+{
+    pl_unova(c, &ho_talk_shape, 0, m);
+}
+
 const UiThemePages ui_pages_horos = {
     .hints = pl_hints,
     .field_bar = pl_field_bar,
@@ -187,6 +192,7 @@ const UiThemePages ui_pages_horos = {
     .gift = gift,
     .album = album,
     .trade = trade,
+    .unova = unova,
     .dex = dex,
     .name = name_entry,
     .townmap = townmap,

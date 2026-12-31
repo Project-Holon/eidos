@@ -41,6 +41,7 @@ void bw_game_globals_register(void)
  * question of the C-Gear's power (a test switch: there is still no radio). */
 int APP_ENV_IsWirelessAvailable(void);
 extern int bw_link_wireless_on(void);
+extern void bw_arm7_wm_needed(void);
 
 int APP_ENV_IsWirelessAvailable(void)
 {
@@ -48,9 +49,11 @@ int APP_ENV_IsWirelessAvailable(void)
 
     if (e != NULL && e[0] == '1') {
         fprintf(stderr, "eidos: EIDOS_DEBUG_WIRELESS: the game is told that wireless is on\n");
-        return 1;
+    } else if (!bw_link_wireless_on()) {
+        return 0;
     }
-    return bw_link_wireless_on();
+    bw_arm7_wm_needed();                /* the radio stays there when the session goes */
+    return 1;
 }
 
 /* arm9/crt0.c is left out whole (the port starts the game itself); this empty

@@ -545,7 +545,7 @@ typedef struct UiShopPage {
 #include "pages/gift.h"
 #include "pages/manual.h"
 #include "pages/cgear2.h"
-#include "pages/help.h"
+#include "pages/unova.h"
 
 /* ---- the table ---- */
 
@@ -619,6 +619,7 @@ struct UiThemePages {
     void (*saves)(EidosUiCtx *c, UiSavesPage *m);       /* the title menu's save files */
     void (*title_start)(EidosUiCtx *c, const UiTitleStart *m);  /* the title's PRESS START; NULL: the plate of theme.h */
     void (*ask)(EidosUiCtx *c, UiAsk *m);               /* a question of eidos' own; NULL: ui_dialog's window */
+    void (*unova)(EidosUiCtx *c, UiUnovaPage *m);       /* the second games' Unova Link */
 };
 typedef struct UiThemePages UiThemePages;
 
