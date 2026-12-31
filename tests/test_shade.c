@@ -19,6 +19,7 @@
 #include "port_test.h"
 #include "record.h"
 #include "shade.h"
+#include "sun_sheet.h"
 
 #define START 0xCBF29CE484222325ull
 #define PRIME 0x100000001B3ull
@@ -343,6 +344,107 @@ static int game_poses(const ShadeWho *who, const ShadeFiles *f, u32 n, u64 sum)
     return 0;
 }
 
+/* ---- the numbers for any place of the sun (assets/battle-sun.dat) ---- */
+
+static int sun_bytes(u32 at, void *out, u32 n)
+{
+    FILE *f = fopen(SUN_DAT, "rb");
+    const int ok = f != NULL && fseek(f, (long)at, SEEK_SET) == 0 && fread(out, 1, n, f) == n;
+
+    if (f != NULL) {
+        fclose(f);
+    }
+    return ok ? 0 : -1;
+}
+
+static void sun_dir(int turn, double height, float d[3])
+{
+    const double pi = 3.14159265358979323846, e = height * pi / 180, a = turn * pi / 72;
+
+    d[0] = (float)(cos(e) * sin(a));
+    d[1] = (float)sin(e);
+    d[2] = (float)(cos(e) * cos(a));
+}
+
+/* Every sprite of the game with a recipe has its numbers; the picture in a white light is the pens' own colours, dot for
+ * dot; *sum: over the pens of all of them at 24 places of the sun. */
+static int game_suns(u32 *sides, u64 *sum)
+{
+    static u8 texels[SHADE_TEXELS / 2], rgba[SHADE_TEXELS * 4];
+    u32 i, j, wrong = 0, none = 0;
+    ShadeLight l;
+    ShadeWho who;
+
+    shade_sun_source(sun_bytes);
+    memset(&l, 0, sizeof l);
+    l.on = 1;
+    for (j = 0; j < 6u; j++) {
+        l.hour[j / 3u][j % 3u] = 1.0f;
+    }
+    *sides = 0;
+    *sum = START;
+    for (i = 0; shade_recipe_at(i, &who); i++) {
+        u16 pal[16] = { 0 };
+        ShadeFiles f;
+        ShadeSun *s;
+        int turn, c;
+
+        if (who.kind != 0) {
+            continue;
+        }
+        if (read_files(&who, &f) != 0 || shade_fits(&who, &f) != SHADE_FITS) {       /* (Black 2's drawing, or another number) */
+            files_free(&f);
+            continue;
+        }
+        BW_REQUIRE("the sheet's texels", shade_texels(&f, texels) == 0);
+        s = shade_sun_new(&f, texels);
+        if (s == NULL) {
+            printf("  no numbers for %u%s%s\n", who.num, who.back ? " back" : "", who.female ? " female" : "");
+            none++;
+            files_free(&f);
+            continue;
+        }
+        ++*sides;
+        for (j = 1; j < 16u; j++) {
+            pal[j] = (u16)(j * 2113u & 0x7FFFu);
+        }
+        for (turn = 0; turn < 24; turn++) {
+            static const double k_height[4] = { 30, 42, 55, 70 };
+            float d[3];
+            u8 own[16][3];
+
+            sun_dir(turn * 6, k_height[turn & 3], d);
+            shade_blank(&g_s, 0);
+            shade_sun_light(s, d, 0, &g_s);
+            for (j = 0; j < SHADE_TEXELS; j++) {
+                *sum = (*sum ^ g_s.sun[j]) * PRIME;
+            }
+            if (turn % 8 != 0) {
+                continue;
+            }
+            shade_paint(&g_s, &l, texels, pal, NULL, 0, rgba);
+            for (j = 0; j < 16u; j++) {
+                for (c = 0; c < 3; c++) {
+                    own[j][c] = (u8)((float)(pal[j] >> (c * 5) & 31u) * 255.0f / 31.0f + 0.5f);
+                }
+            }
+            for (j = 0; j < SHADE_TEXELS; j++) {
+                u8 to[3];
+
+                if (g_s.sun[j] != SUN_NONE) {
+                    sun_colour(&g_s.sun_pen[g_s.sun[j]], (const uint8_t (*)[3])own, to);
+                    wrong += memcmp(to, rgba + 4u * j, 3) != 0;
+                }
+            }
+        }
+        shade_sun_free(s);
+        files_free(&f);
+    }
+    BW_CHECK_EQ("no sprite is without its numbers", none, 0);
+    BW_CHECK_EQ("a white light: the pens' own colours", wrong, 0);
+    return 0;
+}
+
 static int game_sheets(void)
 {
     static const struct { ShadeWho who; u64 pens; u32 glow_most, glow; } k[] = {
@@ -424,9 +526,16 @@ int main(int argc, char **argv)
     poses();
     if (argc > 1) {
         BW_TEST_SETUP(argc, argv);
-        if (game_sheets() != 0) {
+        u32 sides;
+        u64 sum;
+
+        if (game_sheets() != 0 || game_suns(&sides, &sum) != 0) {
             return 1;
         }
+        if (sides != 436u || sum != 0x0A10369138ACEE18ull) {
+            printf("  suns: %u sides, %08x%08x\n", sides, (u32)(sum >> 32), (u32)sum);
+        }
+        BW_CHECK_EQ("the same light on every machine", sides == 436u && sum == 0x0A10369138ACEE18ull, 1);
     }
     BW_REPORT("test_shade");
 }

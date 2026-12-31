@@ -11,6 +11,7 @@
 #include <stddef.h>
 
 #include "types.h"
+#include "sun_shade.h"
 
 #define SHADE_W 256
 #define SHADE_H 128
@@ -52,6 +53,11 @@ typedef struct ShadeSheet {
     u32 glow_most;              /* texels of its flames and lamps in the picture with the most of them; 0: it has none */
     float hue[3];               /* ... their colour, the largest part 1 */
     u8 glow[SHADE_TEXELS];      /* ... the ring of its light that each texel lies in, see above: 0 none, 255 the flame itself */
+    /* A Pokemon's (sun_sheet.h): each texel's pen, SUN_NONE where there is none.  The pens above say of it only which
+     * texels shine themselves. */
+    const SunPen *sun_pen;      /* NULL: a trainer, the pens above are its light and shade */
+    u8 sun_tone[SUN_NONE];      /* of each pen */
+    u8 sun[SHADE_TEXELS];
 } ShadeSheet;
 
 /* What the reader and the builder know a sheet by: its 16384 bytes as the DS's video memory holds them. */
@@ -71,6 +77,10 @@ int shade_make(const ShadeWho *who, const ShadeFiles *files, int dir, const vola
 /* The same with no look at the sum, in `space` bytes; *used: what it took of them (tools/shade_sums.c). */
 int shade_make_in(const ShadeWho *who, const ShadeFiles *files, int dir, const volatile int *stop, u32 space, u32 *used,
                   u8 **rec, u32 *n);
+/* 1 when the recipe of these very files has a flame or a lamp. */
+int shade_glows(const ShadeWho *who, const ShadeFiles *files);
+/* A sheet with no light, shade or flame of its own. */
+void shade_blank(ShadeSheet *s, int dir);
 /* How the files fit the recipes: one was drawn for this very picture; the picture is another one in the same colours, and
  * the sheet is made by the plain rule, with nothing that was noted for places on the old one; or not at all. */
 enum { SHADE_FITS_NOT, SHADE_FITS_COLOURS, SHADE_FITS };

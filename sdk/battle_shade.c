@@ -33,6 +33,8 @@
 #include "port.h"
 #include "settings.h"
 #include "shade.h"
+#include "sun_data.h"
+#include "sun_sheet.h"
 
 #define WEAK __attribute__((weak))
 
@@ -88,6 +90,9 @@ typedef struct Sheet {
     u8 *rec, *own, *head;           /* the record; the sprite's texels and its header, for the mosaic */
     u32 n, n_head;
     u64 key;
+    ShadeSun *sun;                  /* a Pokemon's numbers for any light; rec is then only for its flame, NULL when it has none */
+    u64 sun_pose;                   /* ... the pose it is lit for */
+    int sun_lit;
     ShadeSheet *open;               /* unpacked for a direction */
     ShadeMoves *moves;              /* its poses under the light from moves_at */
     int moves_at, moves_none;       /* moves_none: there are none to be had */
@@ -117,12 +122,14 @@ typedef struct Work {
     u8 *rec, *own, *head;
     u32 n, n_head;
     u64 key;
+    ShadeSun *sun;
     ShadeMoves *moves;
 } Work;
 static Work g_work[BW_CREW_MAX];
 
 static char g_dir_path[600];
 static int g_at = -1;               /* the battle's direction, -1: not known yet */
+static float g_dir[3];              /* ... to the light itself */
 static int g_battle;                /* from the encounter to the battle's end (the summary's and the Pokedex's sprites have no light) */
 
 /* The sprites on show, by where their texels are. */
@@ -251,6 +258,7 @@ static void sheet_free(Sheet *s)
     free(s->rec);
     free(s->own);
     free(s->head);
+    shade_sun_free(s->sun);
     free(s->open);
     free(s->moves);
     memset(s, 0, sizeof *s);
@@ -405,7 +413,7 @@ static void work_main(void *arg)
     const unsigned long long t0 = bw_clock_ns();
     ShadeFiles files;
     u64 sum;
-    int i;
+    int i, flat = 0;                /* flat: a Pokemon with no flame needs no record */
 
     w->rc = SHADE_NO_MEMORY;
     w->one = -1;
@@ -414,7 +422,15 @@ static void work_main(void *arg)
         goto out;
     }
     sum = shade_files_sum(&files);
-    if (shade_fits(&w->who, &files) == SHADE_FITS_NOT) {
+    if (!w->ahead) {
+        w->own = (u8 *)malloc(SHADE_TEXELS / 2);
+        if (w->own == NULL || shade_texels(&files, w->own) != 0) {
+            goto out;
+        }
+        w->sun = w->who.kind == 0 ? shade_sun_new(&files, w->own) : NULL;
+    }
+    flat = w->who.kind == 0 && !shade_glows(&w->who, &files);
+    if (w->who.kind != 0 ? shade_fits(&w->who, &files) == SHADE_FITS_NOT : !w->ahead && w->sun == NULL) {
         w->rc = w->who.num < SHADE_FORMS || w->who.kind != 0 ? SHADE_CHANGED : SHADE_NO_RECIPE;
         goto out;
     }
@@ -422,9 +438,9 @@ static void work_main(void *arg)
         w->rc = shade_moves(&w->who, &files, w->dir, &w->stop, &w->moves);
         goto out;
     }
-    w->rec = load(&w->who, sum, &w->n);
+    w->rec = flat ? NULL : load(&w->who, sum, &w->n);
     w->stored = w->rec != NULL;
-    if (w->rec == NULL) {
+    if (w->rec == NULL && !flat) {
         w->rc = shade_make(&w->who, &files, w->dir, &w->stop, &w->rec, &w->n);
         if (w->rc != 0) {
             goto out;
@@ -436,11 +452,6 @@ static void work_main(void *arg)
     }
     w->rc = 0;
     if (!w->ahead) {
-        w->own = (u8 *)malloc(SHADE_TEXELS / 2);
-        if (w->own == NULL || shade_texels(&files, w->own) != 0) {
-            w->rc = SHADE_NO_MEMORY;
-            goto out;
-        }
         w->key = shade_key(w->own);
         w->head = files.f[SHADE_HEADER].p;
         w->n_head = files.f[SHADE_HEADER].n;
@@ -453,7 +464,7 @@ out:
     eidos_shade_slow(t0);
     if (w->rc == 0 && logs()) {
         fprintf(stderr, "shade: %c%u%s%s %s in %.1f ms\n", w->who.kind != 0 ? 't' : 'p', w->who.num, w->who.back ? " back" : "", w->who.female ? " female" : "",
-                w->ahead == 2 ? "poses made" : w->stored ? "read" : w->dir < 0 ? "made" : "made for one light", (double)(bw_clock_ns() - t0) / 1e6);
+                w->ahead == 2 ? "poses made" : flat ? "ready" : w->stored ? "read" : w->dir < 0 ? "made" : "made for one light", (double)(bw_clock_ns() - t0) / 1e6);
     } else if (w->rc != 0 && logs()) {
         fprintf(stderr, "shade: %c%u%s: %s: %s\n", w->who.kind != 0 ? 't' : 'p', w->who.num, w->who.back ? " back" : "", w->ahead == 2 ? "no poses" : "not made",
                 w->rc == SHADE_STOPPED ? "stopped" : w->rc == SHADE_NO_MEMORY ? "no memory" : w->rc == SHADE_NO_RECIPE ? "no recipe" : "not the sprite of its recipe");
@@ -540,8 +551,11 @@ static void collect(void)
                 s->n_head = w->n_head;
                 s->key = w->key;
                 s->one = w->one;
+                s->sun = w->sun;
+                s->sun_lit = 0;
                 s->state = S_READY;
                 w->rec = w->own = w->head = NULL;
+                w->sun = NULL;
             } else {
                 s->state = w->rc == SHADE_STOPPED ? S_WANTED : S_NONE;
                 if (w->rc == SHADE_CHANGED) {
@@ -554,7 +568,9 @@ static void collect(void)
         free(w->rec);
         free(w->own);
         free(w->head);
+        shade_sun_free(w->sun);
         w->rec = w->own = w->head = NULL;
+        w->sun = NULL;
     }
 }
 
@@ -730,6 +746,7 @@ static void stop_ahead(void)
 
 void eidos_shade_store(const char *dir)
 {
+    shade_sun_source(bw_sun_data);
     snprintf(g_dir_path, sizeof g_dir_path, "%s", dir);
 }
 
@@ -1140,6 +1157,7 @@ void eidos_shade_light(const float *dir, float strength, float hour[2][3], int s
     }
     if (g_at < 0) {
         g_at = shade_dir(dir);
+        memcpy(g_dir, dir, sizeof g_dir);
         if (logs()) {
             fprintf(stderr, "shade: the light of the battle: %.3f %.3f %.3f, direction %d, strength %.2f, hour %.3f %.3f %.3f and %.3f %.3f %.3f\n",
                     (double)dir[0], (double)dir[1], (double)dir[2], g_at, (double)strength, (double)hour[0][0], (double)hour[0][1],
@@ -1166,28 +1184,37 @@ void eidos_shade_paint(const u8 *texel, const u8 *pal, u8 *rgba);
 
 static struct { const ShadeSheet *sheet; const Sheet *of; u32 flame; int pose; } g_now;
 
-static const ShadeSheet *opened(Sheet *s)
+/* pose: the key of the pose it is drawn in, where shade_sun_poses asks for it. */
+static const ShadeSheet *opened(Sheet *s, u64 pose)
 {
     if (s->open == NULL || s->open->dir != g_at) {
         if (s->open == NULL) {
             s->open = (ShadeSheet *)malloc(sizeof *s->open);
         }
-        if (s->open == NULL || shade_open(s->rec, s->n, g_at, s->open) != 0) {
+        if (s->open != NULL && s->rec == NULL && s->sun != NULL) {
+            shade_blank(s->open, g_at);
+        } else if (s->open == NULL || shade_open(s->rec, s->n, g_at, s->open) != 0) {
             free(s->open);
             s->open = NULL;
         }
+        s->sun_lit = 0;
+    }
+    if (s->open != NULL && s->sun != NULL && (!s->sun_lit || pose != s->sun_pose)) {
+        shade_sun_light(s->sun, g_dir, pose, s->open);
+        s->sun_lit = 1;
+        s->sun_pose = pose;
     }
     return s->open;
 }
 
 /* The sheet's shading when `texel` is its picture, plain or in the mosaic of `level`; else NULL. */
-static const ShadeSheet *match(Sheet *s, const u8 *texel, u64 key, u32 level)
+static const ShadeSheet *match(Sheet *s, const u8 *texel, u64 key, u32 level, u64 pose)
 {
     const ShadeSheet *o;
     u32 i;
 
     if (level == 0u) {
-        return s->key == key ? opened(s) : NULL;
+        return s->key == key ? opened(s, pose) : NULL;
     }
     if (g_mosaic == NULL) {
         g_mosaic = (Mosaic *)malloc(sizeof *g_mosaic);
@@ -1196,13 +1223,14 @@ static const ShadeSheet *match(Sheet *s, const u8 *texel, u64 key, u32 level)
         }
     }
     shade_mosaic(s->own, s->head, s->n_head, (int)level, g_mosaic->out, g_mosaic->from);
-    if (memcmp(g_mosaic->out, texel, sizeof g_mosaic->out) != 0 || (o = opened(s)) == NULL) {
+    if (memcmp(g_mosaic->out, texel, sizeof g_mosaic->out) != 0 || (o = opened(s, pose)) == NULL) {
         return NULL;
     }
     g_mosaic->sheet = *o;
     for (i = 0; i < SHADE_TEXELS; i++) {
         g_mosaic->sheet.at[i] = o->at[g_mosaic->from[i]];
         g_mosaic->sheet.glow[i] = o->glow[g_mosaic->from[i]];
+        g_mosaic->sheet.sun[i] = o->sun[g_mosaic->from[i]];
     }
     return &g_mosaic->sheet;
 }
@@ -1259,18 +1287,16 @@ static int stands(uintptr_t ctrl, uintptr_t bank, u32 *seq)
     return (int)((cur - frames) / 8u);
 }
 
-/* The number of the pose the sprite of `s` is drawn in, or of the nearest one; -1: there is none. */
-static int pose_of(Slot *s, const ShadeMoves *m)
+/* How the sprite with this McssWork stands: its sequence, that one's frame (the result, -1: nothing set) and the frame of
+ * each of its *n nodes. */
+static int standing(uintptr_t work, u32 *seq, u16 node[256], u32 *count)
 {
-    const uintptr_t work = s->work;
     const uintptr_t bank = rd32(work, 0x28u), nodes = rd32(work, 0x68u + 0xCu), all = rd32(work, 0x68u + 0x10u);
     uintptr_t content, shown, cell;
-    u16 node[256];
-    u32 seq = 0, i, n;
-    int top, k;
-    u64 key;
+    u32 i, n;
+    int top;
 
-    if (!ptr_ok(bank) || !ptr_ok(nodes) || !ptr_ok(all) || (top = stands(work + 0x34u, bank, &seq)) < 0) {
+    if (!ptr_ok(bank) || !ptr_ok(nodes) || !ptr_ok(all) || (top = stands(work + 0x34u, bank, seq)) < 0) {
         return -1;
     }
     content = rd32(rd32(work, 0x34u), 0u);
@@ -1292,6 +1318,22 @@ static int pose_of(Slot *s, const ShadeMoves *m)
         }
         node[i] = (u16)at;
     }
+    *count = n;
+    return top;
+}
+
+/* The number of the pose the sprite of `s` is drawn in, or of the nearest one; -1: there is none. */
+static int pose_of(Slot *s, const ShadeMoves *m)
+{
+    u16 node[256];
+    u32 seq = 0, n = 0;
+    const int top = standing(s->work, &seq, node, &n);
+    int k;
+    u64 key;
+
+    if (top < 0) {
+        return -1;
+    }
     key = shade_pose_key(seq, (u32)top, node, n);
     k = shade_moves_find(m, key);
     if (k >= 0) {
@@ -1303,6 +1345,19 @@ static int pose_of(Slot *s, const ShadeMoves *m)
         g_count.near += s->far >= 0;
     }
     return s->far;
+}
+
+/* The key of its pose for a sheet some of whose dots have other numbers in some poses, else 0. */
+static u64 sun_pose_of(const Slot *s, const Sheet *of)
+{
+    u16 node[256];
+    u32 seq = 0, n = 0;
+    int top;
+
+    if (of->sun == NULL || !shade_sun_poses(of->sun) || (top = standing(s->work, &seq, node, &n)) < 0) {
+        return 0;
+    }
+    return shade_pose_key(seq, (u32)top, node, n);
 }
 
 /* The pose to draw the sprite in, -1: as at rest. */
@@ -1352,7 +1407,7 @@ u64 eidos_shade_look(u32 key_tex, u32 key_pal, const u8 *texel, const G3dGeom *g
     Sheet *of = NULL;
     u32 i, level, levels[3], k;
     int pose = -1;
-    u64 key, h;
+    u64 key, h, stand = 0;
 
     g_now.sheet = NULL;
     if (g_plain_view || !g_battle || !g_light.on || g_at < 0) {
@@ -1390,9 +1445,10 @@ u64 eidos_shade_look(u32 key_tex, u32 key_pal, const u8 *texel, const G3dGeom *g
         if (of == NULL || of->state != S_READY || plain) {
             continue;
         }
+        stand = i == 0u ? sun_pose_of(s, of) : 0;
         for (k = 0; k < 3u && got == NULL; k++) {
             if (k == 0u || levels[k] != levels[k - 1u]) {
-                got = match(of, texel, key, levels[k]);
+                got = match(of, texel, key, levels[k], stand);
                 pose = got != NULL && i == 0u ? moving(s, of, levels[k]) : -1;
             }
         }
@@ -1407,7 +1463,8 @@ u64 eidos_shade_look(u32 key_tex, u32 key_pal, const u8 *texel, const G3dGeom *g
     g_now.flame = g_light.glow > 0.0f && g_light.dark > 0.0f ? flame_drawn(got, key_tex, key_pal, geom) : 0u;
     h = mix(0xCBF29CE484222325ull, &g_light, sizeof g_light);
     h = mix(h, &of->key, sizeof of->key);
-    h = mix(h, &g_at, sizeof g_at);
+    h = mix(h, &g_dir, sizeof g_dir);
+    h = mix(h, &stand, sizeof stand);
     k = shade_flame_level(got, g_now.flame);
     h = mix(h, &k, sizeof k);
     if (pose >= 0) {
@@ -1525,7 +1582,8 @@ int eidos_shade_picture(unsigned species, int back, int female, const float dir[
     ShadeLight light;
     ShadeWho who;
     u16 pal[16];
-    int *at = NULL, rc = -1;
+    ShadeSun *sun = NULL;
+    int *at = NULL, rc = -1, glows;
     u32 i, n = 0, flame = 0;
 
     memset(&files, 0, sizeof files);
@@ -1535,14 +1593,17 @@ int eidos_shade_picture(unsigned species, int back, int female, const float dir[
     who.female = (u8)(female != 0);
     who.num = (u16)species;
     if (sheet == NULL || texel == NULL || lit == NULL || !shade_has_recipe(&who) || read_files(&who, &files) != 0
-        || shade_fits(&who, &files) == SHADE_FITS_NOT) {
+        || shade_texels(&files, texel) != 0 || (sun = shade_sun_new(&files, texel)) == NULL) {
         goto out;
     }
-    rec = load(&who, shade_files_sum(&files), &n);
-    if ((rec == NULL && shade_make(&who, &files, to, stop, &rec, &n) != 0) || shade_open(rec, n, to, sheet) != 0
-        || shade_texels(&files, texel) != 0 || (at = texels_of(&who, w, h, pal)) == NULL) {
+    glows = shade_glows(&who, &files);
+    rec = glows ? load(&who, shade_files_sum(&files), &n) : NULL;
+    shade_blank(sheet, to);
+    if ((glows && ((rec == NULL && shade_make(&who, &files, to, stop, &rec, &n) != 0) || shade_open(rec, n, to, sheet) != 0))
+        || (at = texels_of(&who, w, h, pal)) == NULL) {
         goto out;
     }
+    shade_sun_light(sun, dir, 0, sheet);
     for (i = 0; i < dots; i++) {
         flame += at[i] >= 0 && sheet->glow[at[i]] == 255u;
     }
@@ -1560,6 +1621,7 @@ out:
     for (i = 0; i < SHADE_FILES; i++) {
         free(files.f[i].p);
     }
+    shade_sun_free(sun);
     free(at);
     free(rec);
     free(lit);

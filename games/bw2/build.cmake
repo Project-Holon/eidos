@@ -357,7 +357,7 @@ set(_bw2_window
 
 # Light and shade on the battle's sprites, and the threads that make its sheets.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/shade_sources.cmake)
-list(APPEND _bw2_window ${EIDOS_SHADE_SOURCES} ${CMAKE_CURRENT_SOURCE_DIR}/sdk/plat_crew.c)
+list(APPEND _bw2_window ${EIDOS_SHADE_SOURCES} ${CMAKE_CURRENT_SOURCE_DIR}/sdk/plat_crew.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/sun_data.c)
 
 # --- the ARM9's program ------------------------------------------------------
 
@@ -604,6 +604,9 @@ if(WIN32)
         COMMAND ${CMAKE_COMMAND} -DOBJDUMP=${CMAKE_OBJDUMP} -DEXE=$<TARGET_FILE:eidos_bw2>
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/check_image.cmake
         COMMENT "Checking the program ends below the DS memory")
+    # (no room for it in the program: sdk/sun_data.c)
+    add_custom_command(TARGET eidos_bw2 POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/assets/battle-sun.dat $<TARGET_FILE_DIR:eidos_bw2>)
 endif()
 # (Black's patches name the port's headers, sdk/)
 target_include_directories(boot_ovl PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${_bw2}/ov)

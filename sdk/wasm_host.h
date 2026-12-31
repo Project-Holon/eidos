@@ -52,6 +52,8 @@ BW_WASM_IMPORT(pick_save) int bw_host_pick_save(int what, const char *title, con
 #define BW_HOST_PATH_EXE_DIR  1         /* bw_os_exe_dir               */
 #define BW_HOST_PATH_SAVE_DIR 2         /* bw_plat_default_save_dir    */
 BW_WASM_IMPORT(os_path) int bw_host_os_path(int kind, char *out, unsigned n);
+/* n bytes of assets/battle-sun.dat from `at` on (sdk/sun_data.h): 0, or -1. */
+BW_WASM_IMPORT(sun_data) int bw_host_sun_data(unsigned at, void *out, unsigned n);
 /* The system clipboard's text, cut to fit `out`: 0, or -1 when it holds
  * no text (SDL hands the text back in memory of its own, which the module
  * cannot read). */

@@ -247,6 +247,33 @@ static char *recipe_line(const ShadeRecipe *r)
     return line;
 }
 
+int shade_glows(const ShadeWho *who, const ShadeFiles *files)
+{
+    int plain, n = 0;
+    const ShadeRecipe *r = find_for(who, files, &plain);
+    char *line = r != NULL && !plain ? recipe_line(r) : NULL;
+    Arena *a = line != NULL ? shade_arena_new(256u * 1024u, NULL) : NULL;
+
+    if (a != NULL) {
+        Recipe *q = (Recipe *)shade_arena_get(&a, sizeof *q);
+        const char *at = line;
+
+        n = shade_recipe_read(&at, q, &a) ? q->nglow : 0;
+        shade_arena_free(a);
+    }
+    free(line);
+    return n != 0;
+}
+
+void shade_blank(ShadeSheet *s, int dir)
+{
+    memset(s, 0, sizeof *s);
+    s->dir = dir;
+    s->n_pens = 1;
+    s->pen[0].how = SHADE_LIT;
+    s->pen[0].light = SHADE_IN_LIGHT;
+}
+
 int shade_begin(Made *o, const ShadeWho *who, const ShadeFiles *files, const volatile int *stop, u32 space)
 {
     int plain = 0;

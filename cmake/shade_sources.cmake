@@ -17,10 +17,12 @@ set(EIDOS_SHADE_SOURCES
     ${_shade}/pose.c                # the light on a figure that has moved
     ${_shade}/poses.c               # the poses of a sheet's animations
     ${_shade}/mosaic.c              # the game's mosaic
+    ${_shade}/sun_shade.c           # a Pokemon's light and shade for any place of the sun
+    ${_shade}/sun_sheet.c           # ... out of assets/battle-sun.dat
     ${_shade}/reader.c)             # a finished sheet, drawn
 set(_shade_stamped ${EIDOS_SHADE_SOURCES} ${_shade}/figure.h ${_shade}/people.h ${_shade}/soft.h ${_shade}/num.h ${_shade}/record.h
     ${_shade}/shade.h)
-list(REMOVE_ITEM _shade_stamped ${_shade}/reader.c ${_shade}/mosaic.c ${_shade}/pose.c ${_shade}/poses.c)
+list(REMOVE_ITEM _shade_stamped ${_shade}/reader.c ${_shade}/sun_shade.c ${_shade}/sun_sheet.c ${_shade}/mosaic.c ${_shade}/pose.c ${_shade}/poses.c)
 set(_shade_out ${CMAKE_CURRENT_BINARY_DIR}/shade_recipes/shade_recipes.inc)
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/shade_recipes)
 add_custom_command(

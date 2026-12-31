@@ -17,6 +17,36 @@ sdk/battle_view.c        says when a battle begins and hands over its light
 engine/g3d/hw3d.c        asks for each 256 x 128 picture it decodes
 ```
 
+## The Pokémon: numbers for any place of the sun
+
+`assets/battle-sun.dat` has a record for each side of the Pokémon from 494 to
+649, their other forms and the drawings Black 2 and White 2 changed. A record
+says for each dot of the parts sheet which way it faces and which places of the
+sprite's own palette it takes in the light, between and in the shade. There are
+no pictures and no colours in it. The numbers were made outside of eidos, from
+posed 3D models. The models are not part of eidos.
+
+`sun_shade.c` gives each dot its tone for a direction to the light, with no list
+of allowed directions. `sun_sheet.c` takes one sprite's record out of the file
+by the sum of its files, and `reader.c` draws it. On top come the hour's colour
+(a dot between light and shade gets the middle of the two) and the glow.
+
+- A sprite whose files have no record (a mod's drawing) keeps the game's own
+  drawing. Other colours over the same drawing are fine.
+- The recipe of a Pokémon in `recipes.txt` is only used for its flame or lamp.
+  One without them has nothing to prepare or to store.
+- One sprite (626 from behind) has other numbers in some poses, found by the key
+  of the pose.
+- The 64-bit program has the file built in, once for all games
+  (`sdk/sun_data.c`). The 32-bit Windows program reads it from beside itself.
+
+`tests/test_shade.c` goes through all of them with the game's data: each sprite
+has its numbers, a white light gives the exact colours, and the sum over all
+dots at 24 places of the sun is the same on every machine.
+
+The next parts tell how the trainers are made, and the older rule for a Pokémon,
+which still says how far a flame reaches.
+
 ## Making a sheet
 
 There is a recipe for 538 sheets: the Pokémon of Unova (494 and up) from the
@@ -88,10 +118,7 @@ What a recipe says of places means nothing on another picture. Black 2 and White
 for each recipe: over the sprite's files and over its palette (`shade_fits`).
 
 - The files are the recipe's own: all of the recipe counts.
-- Other files and the same palette: a Pokémon gets the plain rule, by the
-  recipe's colours alone. Its places, its notes and its glow are left out.
-- Another palette too, or a trainer: the sprite keeps the game's own drawing, and
-  the log says so once.
+- Other files: the sprite keeps the game's own drawing, and the log says so once.
 
 The other forms of a Pokémon (block 650 of a/0/0/4 and up) have other numbers in
 Black 2 than in Black. There the sums alone say which recipe is theirs.
