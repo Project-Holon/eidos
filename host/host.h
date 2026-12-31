@@ -2,9 +2,13 @@
  * host/host.h -- the native program that runs eidos's wasm32 build.
  *
  * The game, the port and the engine are one WebAssembly module (the wasm32
- * configuration, docs/lp64.md), translated to C by wasm2c under the module
- * name "game" (game.h, generated in the build tree).  This program is the
- * 64-bit side: it instantiates the module, and answers its imports:
+ * configuration, docs/lp64.md), translated to C by wasm2c.  A program has
+ * one module or two: "game" plays Black and White, "bw2" Black 2 and
+ * White 2 (host/module.c).  One of them runs at a time; when the player
+ * goes to a game of the other one, the first ends and the second starts in
+ * the same process and the same window (host/main.c, "The modules").  This
+ * program is the 64-bit side: it instantiates the module, and answers its
+ * imports:
  *
  *   wasi_snapshot_preview1   files, the clock, the environment, the
  *                            arguments (host/wasi.c)
@@ -19,7 +23,6 @@
 #ifndef EIDOS_HOST_H
 #define EIDOS_HOST_H
 
-#include <setjmp.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -29,8 +32,6 @@
 struct w2c_wasi__snapshot__preview1 {
     int argc;
     char **argv;
-    jmp_buf exit_to;            /* proc_exit lands here                 */
-    int exit_code;
 };
 
 struct w2c_eidos {
@@ -44,9 +45,46 @@ struct w2c_env {
     int unused;
 };
 
+/* The modules' generated headers, for the prototypes of the imports this
+ * program answers (one of a module's own functions is called only by
+ * host/module.c). */
 #include "game.h"
+#if defined(HOST_TWO_MODULES)
+#include "bw2.h"
+#endif
 
-extern w2c_game g_game;
+/* A module's instance, with wasm2c's own member names (host/module.c holds
+ * it to the generated headers). */
+typedef struct HostInst {
+    struct w2c_eidos *eidos;
+    struct w2c_env *env;
+    struct w2c_wasi__snapshot__preview1 *wasi;
+    u32 w2c_0x5F_stack_pointer;
+    wasm_rt_memory_t w2c_memory;
+    wasm_rt_funcref_table_t w2c_T0;
+} HostInst;
+
+/* What the host calls of a module. */
+typedef struct HostModule {
+    void (*instantiate)(HostInst *i);
+    void (*release)(HostInst *i);
+    void (*start)(HostInst *i);                             /* its main */
+    u32 (*mem_alloc)(HostInst *i, u32 n);                   /* sdk/wasm_heap.c */
+    void (*mem_free)(HostInst *i, u32 a);
+    void (*fiber_main)(HostInst *i, u32 id);                /* sdk/plat_thread.c */
+    u32 (*code_index)(HostInst *i, u32 x);                  /* sdk/plat_crash.c */
+    void (*par_task)(HostInst *i, u32 fn, u32 ctx, u32 index);
+} HostModule;
+
+/* The module that runs, and its instance. */
+extern const HostModule *g_mod;
+extern HostInst g_game;
+/* 1 from the moment the module has named the game that comes next and it is
+ * the other module's, until that one runs: the window stays (host/sdl.c). */
+extern int g_host_moving;
+/* When the last module began to leave (SDL_GetTicks), until the next one
+ * shows its first picture; 0 else.  For the log. */
+extern uint64_t host_first_picture;
 extern struct w2c_wasi__snapshot__preview1 g_wasi;
 extern struct w2c_eidos g_eidos;
 extern struct w2c_env g_env;
@@ -55,7 +93,7 @@ extern struct w2c_env g_env;
  * inside the module's memory. */
 static inline void *host_ptr(uint32_t addr, uint32_t len)
 {
-    wasm_rt_memory_t *m = w2c_game_memory(&g_game);
+    wasm_rt_memory_t *m = &g_game.w2c_memory;
 
     if ((uint64_t)addr + len > m->size) {
         return NULL;
@@ -65,7 +103,23 @@ static inline void *host_ptr(uint32_t addr, uint32_t len)
 
 /* host/par.c: the instance the calling thread runs (a worker's copy, or
  * g_game on the module's own thread). */
-w2c_game *host_instance(void);
+HostInst *host_instance(void);
+
+/* A module has ended and the other one comes: what each part of the host
+ * kept for it is let go, in this order. */
+void host_par_leave(void);          /* the threads that run its code (host/par.c) */
+void host_fibers_leave(void);       /* host/fiber.c */
+void host_net_leave(void);          /* its sockets (host/net.c) */
+void host_wasi_leave(void);         /* its files (host/wasi.c) */
+void host_sdl_gpu_leave(void);      /* host/sdl_gpu.c */
+void host_gl_leave(void);           /* gl_imports.c */
+void host_sdl_leave(void);          /* SDL's objects, but for the window (host/sdl.c) */
+/* The module's end, from any of its fibers: back to host/main.c. */
+void host_leave(void) __attribute__((noreturn));
+/* The rest of the way there, on the first fiber (host/fiber.c). */
+void host_left(void) __attribute__((noreturn));
+/* The first fiber takes over for good, and calls host_left (host/fiber.c). */
+void host_fibers_home(void) __attribute__((noreturn));
 
 /* host/sdl.c: the OpenGL context is OpenGL ES (Android, iOS), which the
  * OpenGL imports translate for (tools/wasm_gl_imports.py). */
