@@ -13,6 +13,7 @@
  *     wait N              N frames
  *     shot NAME           a picture, NAME.bmp in the --shot-dir
  *     film NAME STEP N    a picture every STEP frames until the field is quiet, N frames at most: NAME_00020.bmp ...
+ *     meet FILE           waits for the other game's `meet` of the same file (two games of one test)
  *     quit
  *
  * and the steps of live_field.c, which read the map, and of debug.c (a warp,
@@ -51,6 +52,8 @@ static unsigned g_film, g_filmed;   /* film: its step, or 0, and its frames so f
 static char g_film_name[40];
 static unsigned g_quiet;            /* talk: frames without an event, plus one */
 static u32 g_mash_keys;
+static char g_meet[200];             /* meet: its file while the other game is not there */
+static long g_met;                  /* and the file's size when it is */
 
 int bw2_live_open(const char *path, const char *out_dir)
 {
@@ -99,9 +102,42 @@ static u32 keys_of(char *names)
     return keys;
 }
 
+/* Each game adds a byte to the file; an odd size is a game that waits. */
+static void meet(const char *path)
+{
+    FILE *f = fopen(path, "ab");
+
+    if (f != NULL) {
+        fputc('.', f);
+        fseek(f, 0, SEEK_END);
+        g_met = (ftell(f) + 1) / 2 * 2;
+        fclose(f);
+        snprintf(g_meet, sizeof g_meet, "%s", path);
+    }
+}
+
+static int still_alone(void)
+{
+    FILE *f;
+    long n = 0;
+
+    if (g_meet[0] == '\0') {
+        return 0;
+    }
+    if ((f = fopen(g_meet, "rb")) != NULL) {
+        fseek(f, 0, SEEK_END);
+        n = ftell(f);
+        fclose(f);
+    }
+    if (n >= g_met) {
+        g_meet[0] = '\0';
+    }
+    return g_meet[0] != '\0';
+}
+
 static int start_step(void)
 {
-    char a[80] = "";
+    char a[80] = "", path[200];
     unsigned n = 0, x, y, kind;
     u32 now = bw_input_frame_number();
 
@@ -131,6 +167,8 @@ static int start_step(void)
     } else if (sscanf(g_line, "finger %u %u %u %u", &n, &kind, &x, &y) == 4) {
         eidos_platform_test_finger((int)n, (int)kind, (int)x, (int)y);
         g_left = 2;
+    } else if (sscanf(g_line, "meet %199s", path) == 1) {
+        meet(path);
     } else if (sscanf(g_line, "wait %u", &n) == 1) {
         g_left = n;
     } else if (sscanf(g_line, "shot %79s", a) == 1) {
@@ -164,6 +202,9 @@ int bw2_live_step(void (*idle)(void))
             if (g_film != 0 && ++g_filmed % g_film == 0) {
                 snprintf(g_shot, sizeof g_shot, "%s_%05u", g_film_name, g_filmed);
             }
+            return 1;
+        }
+        if (still_alone()) {
             return 1;
         }
         g_film = 0;

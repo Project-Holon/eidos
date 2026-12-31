@@ -2716,15 +2716,55 @@ typedef struct BwMpPos {
  * tests link without the engine; the player's sprite then). */
 extern u32 avatar_field_code(const u8 look_bytes[5]) __attribute__((weak));
 
-/* The code a player's figure is made with: its look's own, for the
- * walking sprites (1 Hilbert, 4 Hilda) the avatars show. */
+/* The player's own figures, from the game's table of them (a figure's code
+ * by the form the player has; Black 1 to 6, Black 2 0xE7 to 0xF8). */
+extern int   FIELD_PLAYER_GetObjCodeOfFormCode(int sex, int form) BW_MP_WEAK;
+extern u16   FIELD_PLAYER_GetFormObjCode(int sex, int slot) BW_MP_WEAK;
+extern void *FIELD_PLAYER_GetMmdl(void *player) BW_MP_WEAK;
+extern u16   FLDMMDL_GetObjCode(void *mmdl) BW_MP_WEAK;
+
+/* The table's columns: walking, bicycle, surfing (and diving), then the poses. */
+#define BW_MP_FORM_SLOT_SURF  2
+#define BW_MP_FORM_SLOTS     10
+
+/* The walking hero or heroine of the game that runs. */
+static u16 walk_sprite(int heroine)
+{
+    return FIELD_PLAYER_GetObjCodeOfFormCode != NULL ? (u16)FIELD_PLAYER_GetObjCodeOfFormCode(heroine != 0, 0)
+                                                     : (u16)(heroine ? 4u : 1u);
+}
+
+/* The column a figure stands in, or BW_MP_FORM_SLOTS: no figure of the player. */
+static int form_slot(u16 sprite)
+{
+    int k;
+
+    for (k = 0; FIELD_PLAYER_GetFormObjCode != NULL && k < 2 * BW_MP_FORM_SLOTS; k++) {
+        if (FIELD_PLAYER_GetFormObjCode(k / BW_MP_FORM_SLOTS, k % BW_MP_FORM_SLOTS) == sprite) {
+            return k % BW_MP_FORM_SLOTS;
+        }
+    }
+    return BW_MP_FORM_SLOTS;
+}
+
+/* The code a player's figure is made with: its look's own for the walking
+ * sprites; the others only for a player in the game's own colours. */
 static u32 pos_code(u32 i, u16 sprite)
 {
-    if (avatar_field_code != NULL && (sprite == 1u || sprite == 4u)) {
+    const u8 *own = g_mp.players[i].look;
+    int walks = sprite == walk_sprite(0) || sprite == walk_sprite(1);
+
+    if (!walks && form_slot(sprite) >= BW_MP_FORM_SLOTS) {
+        return walk_sprite(own[0] != 0);    /* no figure of a player in this game */
+    }
+    if (!walks && avatar_field_code != NULL && (own[1] | own[2] | own[3] | own[4]) != 0) {
+        return avatar_field_code(own);
+    }
+    if (avatar_field_code != NULL && walks) {
         u8 look[5];
 
         memcpy(look, g_mp.players[i].look, 5);
-        look[0] = (u8)(sprite == 4u);   /* the body the game says it has */
+        look[0] = (u8)(sprite == walk_sprite(1));   /* the body the game says it has */
         return avatar_field_code(look);
     }
     return sprite;
@@ -2767,10 +2807,6 @@ static struct {
  * may go after the last (the relay takes about 60 messages a second). */
 #define BW_MP_POS_EVERY_MS 2000u
 #define BW_MP_POS_MIN_MS   100u
-
-/* The avatar sprites: the hero and the heroine (FIELD_PLAYER_OBJ_CODE_*). */
-#define BW_MP_SPRITE_HERO    1u
-#define BW_MP_SPRITE_HEROINE 4u
 
 typedef struct BwMpVec { s32 x, y, z; } BwMpVec;
 
@@ -2920,8 +2956,15 @@ static int read_me(void *fm)
                 (FIELD_PLAYER_GetRideEffect != NULL &&
                  FIELD_PLAYER_GetRideEffect(pl) != 0) ? 2 :
                 g_mp.now_ms < g_me.run_until_ms ? 1 : 0;   /* running, walking */
-    g_me.sprite = (u16)(FIELD_PLAYER_GetSex != NULL && FIELD_PLAYER_GetSex(pl) != 0
-                        ? BW_MP_SPRITE_HEROINE : BW_MP_SPRITE_HERO);
+    g_me.sprite = walk_sprite(FIELD_PLAYER_GetSex != NULL && FIELD_PLAYER_GetSex(pl) != 0);
+    if (FIELD_PLAYER_GetMmdl != NULL && FLDMMDL_GetObjCode != NULL) {
+        u16 now = FLDMMDL_GetObjCode(FIELD_PLAYER_GetMmdl(pl));
+        int slot = form_slot(now);
+
+        if (slot == 1 || slot == BW_MP_FORM_SLOT_SURF) {
+            g_me.sprite = now;          /* on the bicycle, on the water */
+        }
+    }
     return 1;
 }
 
@@ -2968,7 +3011,7 @@ static void pos_show_others(int quiet)
             continue;
         }
         /* a look changed: the figure is made again with its code */
-        if (p->avatar != 0 && p->code != pos_code(i, p->sprite) && bw_mod_avatar_delete != NULL) {
+        if (p->avatar != 0 && quiet && p->code != pos_code(i, p->sprite) && bw_mod_avatar_delete != NULL) {
             bw_mod_avatar_delete(p->avatar);
             p->avatar = 0;
         }
@@ -2992,6 +3035,7 @@ static void pos_frame(void)
     u16 zone = g_me.zone;
     s16 x = g_me.x, y = g_me.y, z = g_me.z;
     u8 dir = g_me.dir, mode = g_me.mode;
+    u16 sprite = g_me.sprite;
 
     if (any != g_me.field) {
         /* the field came, went or was made again: its pool is new (a menu
@@ -3024,7 +3068,7 @@ static void pos_frame(void)
         pos_hide_all();              /* another zone: other people */
     }
     if (!g_me.have || zone != g_me.zone || x != g_me.x || y != g_me.y ||
-        z != g_me.z || dir != g_me.dir || mode != g_me.mode) {
+        z != g_me.z || dir != g_me.dir || mode != g_me.mode || sprite != g_me.sprite) {
         g_me.changed = 1;
     }
     if (!g_me.have ||
@@ -3741,7 +3785,7 @@ static void debug_avatar(void)
             return;
         }
         {
-            u32 code = avatar_field_code != NULL ? avatar_field_code(look) : (look[0] ? 4u : 1u);
+            u32 code = avatar_field_code != NULL ? avatar_field_code(look) : walk_sprite(look[0]);
 
             if (getenv("EIDOS_DEBUG_AVATAR_CODE") != NULL) {
                 code = (u32)strtoul(getenv("EIDOS_DEBUG_AVATAR_CODE"), NULL, 0);   /* a code of the test's own */

@@ -682,7 +682,8 @@ int bw_mod_ap_send(const char *json, u32 size)
  * does not say which hero another player plays.
  */
 #define PEERS_MAX     16
-#define AVATAR_SPRITE 1u
+extern int FIELD_PLAYER_GetObjCodeOfFormCode(int sex, int form) __attribute__((weak));
+#define AVATAR_SPRITE (FIELD_PLAYER_GetObjCodeOfFormCode != NULL ? (u32)FIELD_PLAYER_GetObjCodeOfFormCode(0, 0) : 1u)
 
 /* engine/avatar/avatar.h (weak: the tests link without the engine) */
 extern u32 avatar_field_code(const u8 look_bytes[5]) __attribute__((weak));

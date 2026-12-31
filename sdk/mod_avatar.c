@@ -401,8 +401,24 @@ BW_PORT_STATIC_ASSERT(header_pos_y,
 #define BW_MOD_AVATAR_MODE_SURFING 3u
 
 /* The sprites of the player, and the player's object id. */
-#define BW_MOD_AVATAR_OBJ_CODE_HERO    1u
+extern u16 FIELD_PLAYER_GetFormObjCode(int sex, int slot) BW_PORT_WEAK;
+#define BW_MOD_AVATAR_FORM_SLOTS 10
+#define BW_MOD_AVATAR_OBJ_CODE_HERO    1u   /* the tests link without the game */
 #define BW_MOD_AVATAR_OBJ_CODE_HEROINE 4u
+
+/* 1 for a figure of the player: walking, on the bicycle, on the water, a pose. */
+static int player_code(u32 code)
+{
+    int k;
+
+    for (k = 0; FIELD_PLAYER_GetFormObjCode != NULL && k < 2 * BW_MOD_AVATAR_FORM_SLOTS; k++) {
+        if (FIELD_PLAYER_GetFormObjCode(k / BW_MOD_AVATAR_FORM_SLOTS, k % BW_MOD_AVATAR_FORM_SLOTS) == code) {
+            return 1;
+        }
+    }
+    return FIELD_PLAYER_GetFormObjCode == NULL &&
+           (code == BW_MOD_AVATAR_OBJ_CODE_HERO || code == BW_MOD_AVATAR_OBJ_CODE_HEROINE);
+}
 
 /* engine/avatar/avatar.h: the private codes of the other players' looks
  * (weak: the tests link without the engine) */
@@ -1011,8 +1027,7 @@ u32 bw_mod_avatar_sweep(void)
         u32 code = FLDMMDL_GetObjCode(mmdl);
         u32 id = FLDMMDL_GetObjId(mmdl);
 
-        if ((code == BW_MOD_AVATAR_OBJ_CODE_HERO ||
-             code == BW_MOD_AVATAR_OBJ_CODE_HEROINE ||
+        if ((player_code(code) ||
              (avatar_field_is_code != NULL && avatar_field_is_code(code)) ||
              code - BW_MOD_AVATAR_OLD_CODE_FIRST < BW_MOD_AVATAR_OLD_CODE_COUNT) &&
             id != BW_MOD_AVATAR_OBJ_ID_PLAYER &&
