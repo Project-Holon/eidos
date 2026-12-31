@@ -6,10 +6,8 @@
  * Pokemon of the Entralink forest and the Hidden Hollows (GAME_ARC_FOLLOWERS,
  * read by arm9/tpoke_data.c): entries of four u16, the species, the sex (0
  * male, 1 female, 2 either), the form and the object code.  Black and White
- * have species 1 to 493; Black 2 and White 2 have those and 53 more.  When
- * Black or White runs and the player has Black 2's or White 2's data too,
- * those 53 are taken from there, as object codes of the port's own after the
- * other players' figures (engine/avatar/avatar_field.c).
+ * have species 1 to 493; Black 2 and White 2 have those and 53 more.  Each game
+ * uses its own list and nothing of another game.
  *
  * A mod's lines come first.  They name a picture (a PNG, which gets an object
  * code of its own, sdk/ow_sprites.h) or an object code: one of the game's, or
@@ -27,10 +25,6 @@
 #include "png.h"
 #include "port.h"
 #include "vfs.h"
-#ifdef GAME_FOLLOWERS_ELSEWHERE
-#include "../install/setup.h"
-extern int bw_setup_find_game(BwGame game, char *out, size_t n) __attribute__((weak));     /* (tests link without it) */
-#endif
 
 #define ANY_FORM  0xFFFFu
 #define NOBODY    0xFFFFu           /* a code: the species does not follow */
@@ -53,7 +47,6 @@ static int g_on;
 static u32 g_mod, g_line;           /* of the line that is read */
 
 static u32 rd16(const u8 *p) { return (u32)p[0] | ((u32)p[1] << 8); }
-static u32 rd32(const u8 *p) { return rd16(p) | (rd16(p + 2) << 16); }
 
 static Entry *add(List *l, u32 species, u32 sex, u32 form, u32 code)
 {
@@ -411,159 +404,6 @@ static void take_list(const u8 *d, u32 size)
     }
 }
 
-#ifdef GAME_FOLLOWERS_ELSEWHERE
-/* ---- Black 2's and White 2's list, for Black and White ---- */
-
-/* stubs/reimpl_fldmmdl_objcode.c: the port's own codes */
-extern u32 g_bw_objcode_extra_base;
-extern u32 g_bw_objcode_extra_count;
-
-#define PRIVATE_CODE 0x3F00u
-#define PRIVATE_END  0x4000u        /* scripts read 0x4000 and up as a variable */
-
-typedef struct Narc {
-    u8 *d;
-    u32 size, count, fat, image;
-} Narc;
-
-/* A member of an archive file read whole, or NULL. */
-static const u8 *narc_member(const Narc *a, u32 i, u32 *size)
-{
-    u32 from, to;
-
-    if (a->d == NULL || i >= a->count) {
-        return NULL;
-    }
-    from = rd32(a->d + a->fat + i * 8u);
-    to = rd32(a->d + a->fat + i * 8u + 4u);
-    if (from > to || to > a->size - a->image) {
-        return NULL;
-    }
-    *size = to - from;
-    return a->d + a->image + from;
-}
-
-static int narc_read(Narc *a, const char *path)
-{
-    FILE *f = fopen(path, "rb");
-    long n;
-    u32 at;
-
-    memset(a, 0, sizeof *a);
-    if (f == NULL) {
-        return -1;
-    }
-    if (fseek(f, 0, SEEK_END) == 0 && (n = ftell(f)) > 0x1C && fseek(f, 0, SEEK_SET) == 0
-        && (a->d = (u8 *)malloc((size_t)n)) != NULL && fread(a->d, 1, (size_t)n, f) == (size_t)n) {
-        a->size = (u32)n;
-    }
-    fclose(f);
-    if (a->size != 0 && memcmp(a->d, "NARC", 4) == 0) {
-        a->count = rd16(a->d + 0x18);
-        a->fat = 0x1C;
-        at = 0x10 + rd32(a->d + 0x14);                      /* the names */
-        if (a->count < 0x4000u && a->fat + a->count * 8u <= at && at + 8u <= a->size) {
-            a->image = at + rd32(a->d + at + 4) + 8u;       /* past the pictures' own header */
-            if (a->image > at && a->image <= a->size) {
-                return 0;
-            }
-        }
-    }
-    free(a->d);
-    memset(a, 0, sizeof *a);
-    return -1;
-}
-
-/* The species this game has no picture of, from the other two games' data:
- * each a picture past the archive's last, a row and a code of its own. */
-static void take_elsewhere(void)
-{
-    static const BwGame from[2] = { BW_GAME_BLACK2, BW_GAME_WHITE2 };
-    Narc list, table, pics;
-    const u8 *l, *t;
-    u8 *own = NULL, *grown = NULL;
-    u32 lsize = 0, tsize = 0, size = 0, sprites = 0, i, added = 0, have = 0, game = g_game.n;
-    int k;
-
-    memset(&list, 0, sizeof list);
-    memset(&table, 0, sizeof table);
-    memset(&pics, 0, sizeof pics);
-    for (k = 0; k < 2 && !have; k++) {
-        const char *test = getenv("EIDOS_FOLLOW_FROM");     /* (a program of one pair takes no other pair's folder) */
-        char dir[1024], path[1200];
-
-        if (test != NULL) {
-            snprintf(dir, sizeof dir, "%s", test);
-        } else if (bw_setup_find_game == NULL || bw_setup_find_game(from[k], dir, sizeof dir) != 0) {
-            continue;
-        }
-        snprintf(path, sizeof path, "%s/data/%s", dir, GAME_FOLLOWERS_ELSEWHERE);
-        have = narc_read(&list, path) == 0;
-        snprintf(path, sizeof path, "%s/data/%s", dir, GAME_FOLLOWERS_ELSEWHERE_TABLE);
-        have = have && narc_read(&table, path) == 0;
-        snprintf(path, sizeof path, "%s/data/%s", dir, GAME_FOLLOWERS_ELSEWHERE_PICTURES);
-        have = have && narc_read(&pics, path) == 0;
-        if (!have) {
-            free(list.d);
-            free(table.d);
-            free(pics.d);
-        }
-    }
-    if (!have) {
-        return;
-    }
-    l = narc_member(&list, 0, &lsize);
-    t = narc_member(&table, 0, &tsize);
-    own = read_member(GAME_ARC_MMDL_TABLE, 0, &size, NULL);
-    free(read_member(GAME_ARC_MMDL_PICTURES, 0, &i, &sprites));
-    if (l != NULL && t != NULL && own != NULL && g_bw_objcode_extra_count != 0
-        && size == 4u + (g_bw_objcode_extra_base + g_bw_objcode_extra_count) * ROW) {
-        grown = (u8 *)malloc(size + (lsize / 8u) * ROW);
-    }
-    for (i = 0; grown != NULL && i + 8u <= lsize; i += 8u) {
-        u32 species = rd16(l + i), code = PRIVATE_CODE + g_bw_objcode_extra_count + added, psize = 0, j;
-        const u8 *row = row_of(t, tsize, rd16(l + i + 6)), *pic;
-        u8 *to;
-
-        for (j = 0; j < game && g_game.e[j].species != species; j++) {
-        }
-        if (j < game || row == NULL || code >= PRIVATE_END
-            || (pic = narc_member(&pics, rd16(row + 0x10), &psize)) == NULL
-            || bw_vfs_mem_set("", GAME_ARC_MMDL_PICTURES, sprites + added, pic, psize) != 0) {
-            continue;
-        }
-        if (added == 0) {
-            memcpy(grown, own, size);
-        }
-        to = grown + size + added * ROW;
-        memcpy(to, row, ROW);
-        to[0] = (u8)code;
-        to[1] = (u8)(code >> 8);
-        to[0x10] = (u8)(sprites + added);
-        to[0x11] = (u8)((sprites + added) >> 8);
-        (void)add(&g_game, species, rd16(l + i + 2), rd16(l + i + 4), code);
-        added++;
-    }
-    if (added > 0) {
-        u32 n = g_bw_objcode_extra_base + g_bw_objcode_extra_count + added;
-
-        for (k = 0; k < 4; k++) {
-            grown[k] = (u8)(n >> (8 * k));      /* (the table's first word is its row count) */
-        }
-        (void)bw_vfs_mem_set("", GAME_ARC_MMDL_TABLE, 0, grown, size + added * ROW);
-        bw_vfs_flush_path(GAME_ARC_MMDL_TABLE);
-        bw_vfs_flush_path(GAME_ARC_MMDL_PICTURES);
-        g_bw_objcode_extra_count += added;
-        fprintf(stderr, "eidos: following: %u more walking pictures from Black 2 or White 2\n", (unsigned)added);
-    }
-    free(grown);
-    free(own);
-    free(list.d);
-    free(table.d);
-    free(pics.d);
-}
-#endif
-
 /* The mods' lines whose species or object code there is not. */
 static void check_mods(void)
 {
@@ -604,9 +444,6 @@ void bw_follow_load(void)
         take_list(d, size);
         free(d);
     }
-#ifdef GAME_FOLLOWERS_ELSEWHERE
-    take_elsewhere();
-#endif
     fprintf(stderr, "eidos: following: on, %u walking pictures, %u from mods\n", (unsigned)(g_game.n + g_mods.n),
             (unsigned)g_mods.n);
 }

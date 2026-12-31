@@ -228,11 +228,11 @@ size, by the rules of `overworld.txt` above. The frames are two from behind, two
 from the front and two facing left. The left ones are mirrored for the right,
 or two more frames face right.
 
-| `like` | frames | the PNG | used for |
+| `like` | frames | the PNG | of Black's 566 |
 |---|---|---|---|
-| `0x101A` | 6 of 32 × 32 | 192 × 32 | most Pokémon |
-| `0x1000` | 8 of 32 × 32 | 256 × 32 | Pokémon whose right side is not the mirrored left one, the last two frames face right |
-| `0x111A` | 6 of 64 × 64 | 384 × 64 | large Pokémon (Lugia) |
+| `0x101A` (Pikachu), or none | 6 of 32 × 32 | 192 × 32 | 394 |
+| `0x1000` (Bulbasaur) | 8 of 32 × 32, the last two face right | 256 × 32 | 141 |
+| `0x10EF` (Steelix) | 6 of 64 × 64 | 384 × 64 | 31 |
 
 ### The games' own pictures
 
@@ -254,11 +254,8 @@ code's row is in the parameter table, member 0 of `a/0/4/8` (`a/0/4/7` in Black
 at 0x00 is the code, the u16 at 0x10 the sprite's member in `a/0/4/9` (`a/0/4/8`
 in Black 2 and White 2).
 
-When Black or White runs and the player has Black 2 or White 2 in eidos too,
-eidos reads those three archives of the other game. Each record of a species
-that Black's list does not have gets its sprite and its row copied into Black's
-archives in memory, with an object code of eidos's own (from `0x3F10`). A mod
-cannot name these codes. Nothing is written to disk.
+Each game uses its own list only. A Pokémon of Unova that the running game has no
+picture of follows when a mod brings one.
 
 ### How it moves
 
