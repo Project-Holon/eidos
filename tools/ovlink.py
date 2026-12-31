@@ -1262,6 +1262,72 @@ def event_value(ret):
     return word_cast(ret, "call.ret")
 
 
+# A row's functions for the hooks that take words (sdk/mod_slot.h,
+# BwModSlotWords): what each normalised type is as words.
+_WORD_KINDS = {"int": "w", "unsigned int": "w", "short": "w", "unsigned short": "w", "char": "w",
+               "signed char": "w", "unsigned char": "w", "long": "w", "unsigned long": "w", "_Bool": "w",
+               "void *": "p", "long long": "l", "unsigned long long": "l"}
+WORDS_MAX = 20                  # sdk/mod_slot.h, BW_MOD_SLOT_WORDS_MAX
+
+
+def words_sig(sig):
+    """The row's letters, the result's first, or None for a prototype whose
+    values do not go as words."""
+    ret, params = sig
+
+    def kind(t):
+        return "w" if isinstance(t, WordAggregate) else _WORD_KINDS.get(t)
+    out = ["v" if ret == "void" else kind(ret)] + [kind(t) for t in params]
+    if None in out or len(out) - 1 + out[1:].count("l") > WORDS_MAX:
+        return None
+    return "".join(out)
+
+
+def words_functions(region_expr, addr, slot):
+    """The two functions of one row and its line of the table: (text, line),
+    or None when the row has none (words_sig)."""
+    letters = words_sig(slot["sig"])
+    if letters is None:
+        return None
+    ret, params = slot["sig"]
+    thunk, call = slot["name"] + "_words", slot["name"] + "_call"
+    pack, unpack, at = [], [], 0
+    for k, t in enumerate(params):
+        if letters[k + 1] == "p":
+            pack.append("bw_mod_slot_num(a%d)" % k)
+            unpack.append("bw_mod_slot_ptr(w[%d])" % at)
+        elif letters[k + 1] == "l":
+            pack += ["(unsigned int)a%d" % k, "(unsigned int)((unsigned long long)a%d >> 32)" % k]
+            unpack.append("(%s)(w[%d] | (unsigned long long)w[%d] << 32)" % (t, at, at + 1))
+            at += 1
+        else:
+            pack.append("(unsigned int)%s" % word_bits(t, "a%d" % k))
+            unpack.append(word_cast(t, "w[%d]" % at))
+        at += 1
+    out = ["static " + proto(ret, thunk, params), "{",
+           "    const unsigned int w[%d] = { %s };" % (max(at, 1), ", ".join(pack) or "0")]
+    run = "bw_mod_slot_words(%s, 0x%08Xu, w, %du)" % (region_expr, addr, at)
+    if letters[0] == "v":
+        out.append("    (void)%s;" % run)
+    elif letters[0] == "p":
+        out.append("    return bw_mod_slot_ptr((unsigned int)%s);" % run)
+    else:
+        out.append("    return %s;" % word_cast(ret, run))
+    cast = "%s (*)(%s)" % (ret, ", ".join(map(str, params)) or "void")
+    run = "((%s)fn)(%s)" % (cast, ", ".join(unpack))
+    out += ["}", "", "static long long %s(void *fn, const unsigned int *w)" % call, "{"]
+    if at == 0:
+        out.append("    (void)w;")
+    if letters[0] == "v":
+        out += ["    %s;" % run, "    return 0;"]
+    elif letters[0] == "p":
+        out.append("    return (long long)bw_mod_slot_num(%s);" % run)
+    else:
+        out.append("    return (long long)%s;" % word_bits(ret, run))
+    out += ["}", ""]
+    return "\n".join(out), "    { %s, 0x%08Xu, \"%s\", (void *)%s, %s }," % (region_expr, addr, letters, thunk, call)
+
+
 def slot_function(region_expr, addr, slot):
     """The generated slot for one declared address: the indirection at the
     call site (docs/mod-interface.md, section 2) and, for a row that carries
@@ -3121,6 +3187,24 @@ def write_overlay_c(link, st, path):
         for s in st.mod_slots:
             w("%s" % slot_function("BW_MOD_REGION_OVL(%d)" % ov.id, s["addr"], s))
         w("")
+        rows = [r for r in (words_functions("BW_MOD_REGION_OVL(%d)" % ov.id, s["addr"], s)
+                            for s in st.mod_slots) if r is not None]
+        if rows:
+            w("/* The same functions for the hooks of mods built for wasm")
+            w(" * (sdk/mod_slot.h, BwModSlotWords). */")
+            for text, _line in rows:
+                w(text)
+            w("static const BwModSlotWords k_mod_words[] = {")
+            for _text, line in rows:
+                w(line)
+            w("};")
+            w("")
+            w("void bw_ovl_mod_words_%s(void);" % ov.tag)
+            w("void bw_ovl_mod_words_%s(void)" % ov.tag)
+            w("{")
+            w("    bw_mod_publish_words(k_mod_words, %du);" % len(rows))
+            w("}")
+            w("")
     traps = sorted({t & ~1 for t, n in funcs.items() if not n})
     for t in traps:
         w("static void bw_trap_%08X(void) { bw_data_trap(0x%08Xu); }" % (t, t))
@@ -3603,6 +3687,10 @@ def write_dispatch(link, path, set_name):
         w(" * window loads (sdk/overlay_image.c, provider_load). */")
         for oid in publishing:
             w("void bw_ovl_mod_publish_ov%03d(void);" % oid)
+        worded = [oid for oid in publishing
+                  if any(words_sig(s["sig"]) for s in link.state[oid].mod_slots)]
+        for oid in worded:
+            w("void bw_ovl_mod_words_ov%03d(void);" % oid)
         w("")
         w("static void bw_ovl_mod_publish_dispatch(unsigned int id)")
         w("{")
@@ -3678,6 +3766,8 @@ def write_dispatch(link, path, set_name):
             w("    bw_mod_slot_set_overlay_publish(bw_ovl_mod_publish_dispatch);")
             w("    bw_mod_publish_protos(k_mod_proto_rows, %du);"
               % sum(len(link.state[oid].mod_slots) for oid in publishing))
+            for oid in worded:
+                w("    bw_ovl_mod_words_ov%03d();" % oid)
         if types:
             w("    bw_mod_manifest_publish_types(k_mod_type_rows, %du);" % len(types))
         w("}")
@@ -3688,6 +3778,8 @@ def write_dispatch(link, path, set_name):
             w("    bw_mod_slot_set_overlay_publish(bw_ovl_mod_publish_dispatch);")
             w("    bw_mod_publish_protos(k_mod_proto_rows, %du);"
               % sum(len(link.state[oid].mod_slots) for oid in publishing))
+            for oid in worded:
+                w("    bw_ovl_mod_words_ov%03d();" % oid)
         if types:
             w("    bw_mod_manifest_publish_types(k_mod_type_rows, %du);" % len(types))
         w("}")

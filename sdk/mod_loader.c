@@ -1409,6 +1409,7 @@ static void loader_stop(BwModLoaderMod *m)
                            m->overrides[i - 1].fn, m->name);
     }
     m->override_count = 0;
+    bw_mod_wasm_unhook(m->wasm);
     /* The stored code pointers that reached this mod's hook must reach the
      * game's own function again: the library is unloaded below, and a word
      * left holding the hook's address would jump into it. */

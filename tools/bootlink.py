@@ -1717,6 +1717,15 @@ def write_link_c(path, consts, pinned, views, missing_funcs, slots=None,
                 "\"%s\"" % proto if proto is not None else "NULL"))
         lines.append("};")
         lines.append("")
+    words = [r for r in (ovlink.words_functions("BW_MOD_REGION_ARM9", addr, slots[addr])
+                         for addr in sorted(slots)) if r is not None]
+    if words:
+        lines.append("/* ---- mod slots: the hooks of mods built for wasm (sdk/mod_slot.h, BwModSlotWords) ---- */\n")
+        lines += [text for text, _line in words]
+        lines.append("static const BwModSlotWords bw_words_rows[] = {")
+        lines += [line for _text, line in words]
+        lines.append("};")
+        lines.append("")
     lines.append("void bw_boot_link_init(void)\n{")
     # The declared set first: a mod loads before any overlay does, and the
     # manifest's check asks the set as the mod loads.
@@ -1726,6 +1735,8 @@ def write_link_c(path, consts, pinned, views, missing_funcs, slots=None,
     # them as the mod loads too.
     if protos:
         lines.append("    bw_mod_publish_protos(bw_proto_rows, %du);" % len(protos))
+    if words:
+        lines.append("    bw_mod_publish_words(bw_words_rows, %du);" % len(words))
     # Addresses first: a second view of a pinned object copies its pointer.
     for name, value in sorted(runtime, key=lambda r: r[1].startswith("bw_lc_")):
         lines.append("    bw_lc_%s = %s;" % (name, value))

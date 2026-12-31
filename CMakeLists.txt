@@ -2261,6 +2261,20 @@ if(TARGET eidos_wamr)
     target_compile_definitions(test_mod_wasm PRIVATE EIDOS_HAVE_WAMR=1)
 endif()
 
+# test_mod_hooks: hooks on functions of the game by a mod built for wasm
+# (override and original; sdk/mod_slot.c, sdk/mod_wasm.c), over made-up
+# functions and tests/data/mod_hooks/hooks_test.wasm.
+add_executable(test_mod_hooks ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_mod_hooks.c)
+target_include_directories(test_mod_hooks PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+target_link_libraries(test_mod_hooks PRIVATE eidos)
+target_compile_definitions(test_mod_hooks PRIVATE
+    EIDOS_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
+if(TARGET eidos_wamr)
+    target_compile_definitions(test_mod_hooks PRIVATE EIDOS_HAVE_WAMR=1)
+endif()
+add_test(NAME test_mod_hooks COMMAND test_mod_hooks)
+
 # The registry's overlap check panics, and a panic aborts the process, so it
 # is exercised in a run of its own that passes only if the panic happened.
 add_test(NAME test_dsmem_overlap COMMAND ${CMAKE_COMMAND}

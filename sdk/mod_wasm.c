@@ -15,9 +15,13 @@
  * game address is a DS address, read and written through the bounds-checked
  * memory imports.
  *
- * Not in this first version (docs/archive/mod-backlog.md): overrides and `original`
- * (the hooks of hooks.json), and the session, command and save-received
- * handlers.  The imports exist, answer -1 and say so once.
+ * A hook on a function of the game (`override`) is an entry of the module's
+ * table too.  It gets the function's arguments as numbers and goes inward
+ * with `original` (sdk/mod_slot.h, "Hooks that take their arguments as
+ * numbers").
+ *
+ * Not here yet (docs/archive/mod-backlog.md): the save-received handler.  The
+ * import exists and says so once.
  */
 
 #include <stdio.h>
@@ -31,9 +35,13 @@
 #include "wasm_export.h"
 
 #include "dsmem.h"
+#include "armdata.h"
 #include "mod_frame.h"
+#include "mod_slot.h"
 #include "mod_state.h"
 #include "mod_script_cmd.h"
+#include "overlay_image.h"
+#include "plat_thread.h"
 
 extern const char *bw_mod_savedata_namespace(void) __attribute__((weak));
 
@@ -67,8 +75,23 @@ typedef struct BwWasmCommand {
     u32 index;
 } BwWasmCommand;
 
+/* One hook of the mod that is running: the innermost first. */
+typedef struct BwWasmHook {
+    BwModSlotFrame    *frame;
+    struct BwWasmHook *outer;
+} BwWasmHook;
+
+/* A pointer a hook gets that is no address of the DS (a record on the
+ * caller's stack): how much of what lies there the mod may read and write. */
+#define BW_WASM_POINTER_ROOM 4096u
+
 typedef struct BwWasmMod {
     char                label[96];
+    BwWasmHook         *hook;           /* the hooks that run now, or NULL */
+    unsigned long long  hook_thread;    /* ... and on which thread */
+    int                 hook_failed;    /* a trap in a hook has been told */
+    int                 hook_busy;      /* a call from another thread has been told */
+    int                 closing;        /* closed while a hook of it runs: freed after */
     BwWasmCommand       commands[BW_WASM_COMMANDS];
     u32                 command_count;
     u8                 *bytes;          /* the module file: WAMR keeps it */
@@ -547,22 +570,198 @@ static int32_t wc_script(wasm_exec_env_t env, int32_t vm, int32_t opcode,
     return 0;
 }
 
+/* ------------------------------------------------------------------ */
+/* The hooks on functions of the game                                  */
+/* ------------------------------------------------------------------ */
+
+static void wasm_free(BwWasmMod *w);
+
+/* Runs a hook of the module (mod_slot.h, BwModSlotRun). */
+static int wasm_run_hook(BwModSlotFrame *frame, long long *out)
+{
+    BwWasmMod *w = (BwWasmMod *)frame->state;
+    const unsigned long long self = bw_thread_self_id();
+    BwWasmHook here, *h;
+    uint32_t argv[BW_MOD_SLOT_WORDS_MAX + 2u] = { 0 };
+    int ok;
+
+    if (w == NULL || w->env == NULL || w->closing) {
+        return BW_MOD_SLOT_SKIPPED;
+    }
+    /* The module has one stack.  A call that comes on another thread while a
+     * hook runs would break it, so the game's function runs alone then. */
+    if (w->hook != NULL && w->hook_thread != self) {
+        if (!w->hook_busy) {
+            w->hook_busy = 1;
+            fprintf(stderr, "eidos: mod %s: a hooked function was called on another thread while a hook runs: that call "
+                    "goes on without the hook (told once)\n", w->label);
+        }
+        return BW_MOD_SLOT_SKIPPED;
+    }
+    /* What the hook itself does may call the function it hooks (a state call
+     * reads the save).  That call is not the game's: it goes to the next link.
+     * A call the function makes to itself is the game's, and comes here. */
+    for (h = w->hook; h != NULL; h = h->outer) {
+        if (h->frame->slot == frame->slot && h->frame->inward == 0) {
+            return BW_MOD_SLOT_SKIPPED;
+        }
+    }
+    here.frame = frame;
+    here.outer = w->hook;
+    w->hook = &here;
+    w->hook_thread = self;
+    memcpy(argv, frame->words, frame->count * sizeof argv[0]);
+    wasm_thread_ready();
+    ok = wasm_runtime_call_indirect(w->env, frame->index, frame->count, argv);
+    if (!ok) {
+        if (!w->hook_failed) {
+            w->hook_failed = 1;
+            fprintf(stderr, "eidos: mod %s: a hook stopped: %s.  The game goes on with its own function (told once)\n",
+                    w->label, wasm_runtime_get_exception(w->inst));
+        }
+        wasm_runtime_clear_exception(w->inst);
+    }
+    w->hook = here.outer;
+    /* (a hook of a 64-bit result has it in two words: hook_fits saw to it) */
+    *out = frame->sig[0] == 'l' ? (long long)(argv[0] | (unsigned long long)argv[1] << 32)
+           : frame->sig[0] == 'v' ? 0 : (long long)(s32)argv[0];
+    if (w->closing && w->hook == NULL) {
+        wasm_free(w);
+    }
+    return ok ? BW_MOD_SLOT_RAN : BW_MOD_SLOT_FAILED;
+}
+
+/* Whether the table entry `index` takes the function's words and gives its
+ * result.  0, or -1 with the reason in `why`. */
+static int hook_fits(BwWasmMod *w, u32 index, const char *sig, char *why, size_t size)
+{
+    wasm_table_inst_t table;
+    wasm_function_inst_t fn = NULL;
+    wasm_valkind_t kinds[BW_MOD_SLOT_WORDS_MAX + 1u];
+    u32 n, i, cells = 0, want = 0;
+    const char *k;
+
+    if (!wasm_runtime_get_export_table_inst(w->inst, "__indirect_function_table", &table)) {
+        return 0;       /* (a table under another name cannot be asked: a call that does not fit stops) */
+    }
+    if (index < table.cur_size) {
+        fn = wasm_table_get_func_inst(w->inst, &table, index);
+    }
+    if (fn == NULL) {
+        snprintf(why, size, "%u is no function of the module's table", (unsigned)index);
+        return -1;
+    }
+    for (k = sig + 1; *k != '\0'; k++) {
+        want += *k == 'l' ? 2u : 1u;
+    }
+    n = wasm_func_get_param_count(fn, w->inst);
+    if (n <= BW_MOD_SLOT_WORDS_MAX) {
+        wasm_func_get_param_types(fn, w->inst, kinds);
+        for (i = 0; i < n; i++) {
+            cells += kinds[i] == WASM_I64 || kinds[i] == WASM_F64 ? 2u : 1u;
+        }
+    }
+    if (n > BW_MOD_SLOT_WORDS_MAX || cells != want) {
+        snprintf(why, size, "the hook takes %u words of arguments and the function %u", (unsigned)cells, (unsigned)want);
+        return -1;
+    }
+    n = wasm_func_get_result_count(fn, w->inst);
+    kinds[0] = WASM_I32;
+    if (n == 1u) {
+        wasm_func_get_result_types(fn, w->inst, kinds);
+    }
+    if (n != (sig[0] == 'v' ? 0u : 1u) || (n == 1u && kinds[0] != (sig[0] == 'l' ? WASM_I64 : WASM_I32))) {
+        snprintf(why, size, "the hook has to give back %s", sig[0] == 'v' ? "nothing" : sig[0] == 'l' ? "an i64" : "an i32");
+        return -1;
+    }
+    return 0;
+}
+
 static int32_t wc_override(wasm_exec_env_t env, int32_t region, int32_t addr,
                            int32_t index)
 {
-    (void)region;
-    (void)addr;
-    (void)index;
-    say_unsupported(wasm_mod_of(env), "override");
-    return -1;
+    BwWasmMod *w = wasm_mod_of(env);
+    const u32 at = (u32)addr & ~1u;
+    char why[200] = "";
+    const char *sig, *name;
+
+    if (w == NULL) {
+        return -1;
+    }
+    sig = bw_mod_slot_words_sig((u32)region, at);
+    name = bw_mod_slot_row_name((u32)region, at);
+    if (!bw_mod_slot_declared((u32)region, at)) {
+        snprintf(why, sizeof why, "it is not on the list of functions a mod can hook (hooks.json)");
+    } else if (sig == NULL) {
+        snprintf(why, sizeof why, "this function cannot be hooked by a .wasm mod in this build");
+    } else if (hook_fits(w, (u32)index, sig, why, sizeof why) == 0
+               && bw_mod_slot_install_words((u32)region, at, wasm_run_hook, w, (u32)index, w->label) != 0) {
+        snprintf(why, sizeof why, "too many mods hook it");
+    }
+    if (why[0] != '\0') {
+        fprintf(stderr, "eidos: mod %s: override %s%s0x%08X (region %d): %s\n", w->label, name != NULL ? name : "",
+                name != NULL ? ", " : "", (unsigned)at, (int)region, why);
+        return -1;
+    }
+    /* the code pointers the game keeps in its data reach the hook too */
+    bw_arm9_resolve_code_pointers();
+    bw_ovl_resolve_code_pointers();
+    return 0;
 }
 
 static int64_t wc_original(wasm_exec_env_t env, void *args, int32_t nargs)
 {
-    (void)args;
-    (void)nargs;
-    say_unsupported(wasm_mod_of(env), "original");
-    return -1;
+    BwWasmMod *w = wasm_mod_of(env);
+    unsigned int words[BW_MOD_SLOT_WORDS_MAX] = { 0 };
+    BwModSlotFrame *f;
+
+    if (w == NULL || w->hook == NULL) {
+        if (w != NULL && !w->said_unsupported) {
+            w->said_unsupported = 1;
+            fprintf(stderr, "eidos: mod %s: original is called outside a hook\n", w->label);
+        }
+        return -1;
+    }
+    f = w->hook->frame;
+    memcpy(words, f->words, f->count * sizeof words[0]);
+    if (nargs > 0) {        /* (fewer than the function takes: the rest as it was called) */
+        memcpy(words, args, ((u32)nargs < f->count ? (u32)nargs : f->count) * sizeof words[0]);
+    }
+    return bw_mod_slot_inward(f, words);
+}
+
+/* The mod's hooks go out of the chains (the loader, before the stop). */
+void bw_mod_wasm_unhook(void *wasm)
+{
+    if (wasm != NULL) {
+        (void)bw_mod_slot_remove_state(wasm);
+    }
+}
+
+/* `len` bytes at `addr` when a hook that runs got a pointer there, or NULL. */
+static void *hook_range(const BwWasmMod *w, u32 addr, u32 len)
+{
+    const BwWasmHook *h;
+
+    for (h = w != NULL ? w->hook : NULL; h != NULL; h = h->outer) {
+        const BwModSlotFrame *f = h->frame;
+        u32 at = 0;
+        const char *k;
+
+        for (k = f->sig; *k != '\0'; k++) {
+            /* (the result of the way inward first, then the arguments) */
+            const u32 p = k == f->sig ? (f->went ? (u32)f->result : 0u) : f->words[at];
+
+            if (*k == 'p' && p != 0u && addr >= p && addr - p < BW_WASM_POINTER_ROOM
+                && len <= BW_WASM_POINTER_ROOM - (addr - p) && bw_ds_try_ptr(p) == NULL && bw_mod_slot_room(addr) >= len) {
+                return (void *)(uintptr_t)addr;
+            }
+            if (k != f->sig) {
+                at += *k == 'l' ? 2u : 1u;
+            }
+        }
+    }
+    return NULL;
 }
 
 /* A host pointer to `len` bytes at DS address `addr`, or NULL when any of
@@ -582,20 +781,27 @@ static void *ds_range(u32 addr, u32 len)
     return first;
 }
 
+/* The bytes a memory import means: the DS's, or what a running hook's
+ * pointer points at. */
+static void *mod_range(wasm_exec_env_t env, u32 addr, u32 len)
+{
+    void *p = ds_range(addr, len);
+
+    return p != NULL || len == 0u ? p : hook_range(wasm_mod_of(env), addr, len);
+}
+
 static uint32_t wc_rd8(wasm_exec_env_t env, int32_t addr)
 {
-    u8 *p = (u8 *)ds_range((u32)addr, 1u);
+    u8 *p = (u8 *)mod_range(env, (u32)addr, 1u);
 
-    (void)env;
     return p != NULL ? *p : 0u;
 }
 
 static uint32_t wc_rd16(wasm_exec_env_t env, int32_t addr)
 {
-    u8 *p = (u8 *)ds_range((u32)addr, 2u);
+    u8 *p = (u8 *)mod_range(env, (u32)addr, 2u);
     u16 v = 0;
 
-    (void)env;
     if (p != NULL) {
         memcpy(&v, p, 2);
     }
@@ -604,10 +810,9 @@ static uint32_t wc_rd16(wasm_exec_env_t env, int32_t addr)
 
 static uint32_t wc_rd32(wasm_exec_env_t env, int32_t addr)
 {
-    u8 *p = (u8 *)ds_range((u32)addr, 4u);
+    u8 *p = (u8 *)mod_range(env, (u32)addr, 4u);
     u32 v = 0;
 
-    (void)env;
     if (p != NULL) {
         memcpy(&v, p, 4);
     }
@@ -616,9 +821,8 @@ static uint32_t wc_rd32(wasm_exec_env_t env, int32_t addr)
 
 static void wc_wr8(wasm_exec_env_t env, int32_t addr, int32_t value)
 {
-    u8 *p = (u8 *)ds_range((u32)addr, 1u);
+    u8 *p = (u8 *)mod_range(env, (u32)addr, 1u);
 
-    (void)env;
     if (p != NULL) {
         *p = (u8)value;
     }
@@ -626,10 +830,9 @@ static void wc_wr8(wasm_exec_env_t env, int32_t addr, int32_t value)
 
 static void wc_wr16(wasm_exec_env_t env, int32_t addr, int32_t value)
 {
-    u8 *p = (u8 *)ds_range((u32)addr, 2u);
+    u8 *p = (u8 *)mod_range(env, (u32)addr, 2u);
     u16 v = (u16)value;
 
-    (void)env;
     if (p != NULL) {
         memcpy(p, &v, 2);
     }
@@ -637,10 +840,9 @@ static void wc_wr16(wasm_exec_env_t env, int32_t addr, int32_t value)
 
 static void wc_wr32(wasm_exec_env_t env, int32_t addr, int32_t value)
 {
-    u8 *p = (u8 *)ds_range((u32)addr, 4u);
+    u8 *p = (u8 *)mod_range(env, (u32)addr, 4u);
     u32 v = (u32)value;
 
-    (void)env;
     if (p != NULL) {
         memcpy(p, &v, 4);
     }
@@ -648,9 +850,8 @@ static void wc_wr32(wasm_exec_env_t env, int32_t addr, int32_t value)
 
 static int32_t wc_read(wasm_exec_env_t env, int32_t addr, void *dst, int32_t len)
 {
-    u8 *p = (u8 *)ds_range((u32)addr, (u32)len);
+    u8 *p = (u8 *)mod_range(env, (u32)addr, (u32)len);
 
-    (void)env;
     if (p == NULL) {
         return -1;
     }
@@ -660,9 +861,8 @@ static int32_t wc_read(wasm_exec_env_t env, int32_t addr, void *dst, int32_t len
 
 static int32_t wc_write(wasm_exec_env_t env, int32_t addr, void *src, int32_t len)
 {
-    u8 *p = (u8 *)ds_range((u32)addr, (u32)len);
+    u8 *p = (u8 *)mod_range(env, (u32)addr, (u32)len);
 
-    (void)env;
     if (p == NULL) {
         return -1;
     }
@@ -935,6 +1135,7 @@ void bw_mod_wasm_close(void *wasm)
     if (w == NULL) {
         return;
     }
+    (void)bw_mod_slot_remove_state(w);
     if (w->frame_slot >= 0) {
         g_frame_mod[w->frame_slot] = NULL;
     }
@@ -952,6 +1153,15 @@ void bw_mod_wasm_close(void *wasm)
             }
         }
     }
+    if (w->hook != NULL) {
+        w->closing = 1;         /* (the hook that runs frees it at its end) */
+        return;
+    }
+    wasm_free(w);
+}
+
+static void wasm_free(BwWasmMod *w)
+{
     if (w->env != NULL) {
         wasm_runtime_destroy_exec_env(w->env);
     }
@@ -1016,6 +1226,11 @@ void bw_mod_wasm_stop(void *wasm)
 }
 
 void bw_mod_wasm_close(void *wasm)
+{
+    (void)wasm;
+}
+
+void bw_mod_wasm_unhook(void *wasm)
 {
     (void)wasm;
 }

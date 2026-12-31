@@ -51,6 +51,10 @@ void *bw_mod_wasm_open(const char *path, const char *label, char *err,
  */
 int bw_mod_wasm_start(void *wasm, const BwModHost *host, void **state);
 
+/* Take the module's hooks on functions of the game out (sdk/mod_slot.h).
+ * NULL is no module. */
+void bw_mod_wasm_unhook(void *wasm);
+
 /* Run the module's eidos_mod_stop. */
 void bw_mod_wasm_stop(void *wasm);
 
