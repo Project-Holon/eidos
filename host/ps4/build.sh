@@ -3,7 +3,8 @@
 #
 #   bash host/ps4/build.sh <host build dir> <wabt source> <SDL3 source> <out dir> <Mesa build dir>
 #
-# <host build dir> is tools/build64.py's stage two (its game_*.c, game.h and gl_imports.c are the game).
+# <host build dir> is tools/build64.py's stage two (its game_*.c, game.h and gl_imports.c are the game; bw2_*.c and bw2.h
+# too when the program has Black 2 and White 2 in it).
 # host/ps4/env.sh says which environment it needs; host/ps4/sdl3.sh, run first, makes <out dir>/sdl3/libSDL3.a.
 set -euo pipefail
 SRC=$(cd "$1" && pwd)
@@ -21,6 +22,11 @@ COMMON="$PS4_CFLAGS -w -ffunction-sections -DWASM_RT_MEMCHECK_GUARD_PAGES=1 -DWA
  -DWASM_RT_TRAP_HANDLER=host_trap -I$SRC -I$WABT"
 COMMON=$(echo $COMMON)
 HOSTF="$COMMON -I$ROOT/host -I$ROOT/install -I$ROOT/sdk -I$ROOT/engine/platform -I$SDL3/include"
+MODULES=game
+if [ -f "$SRC/bw2.h" ]; then
+    MODULES="game bw2"
+    HOSTF="$HOSTF -DHOST_TWO_MODULES=1"
+fi
 export PS4_CC COMMON HOSTF OUT
 
 # 1. the game (what changed; all of it when the flags did)
@@ -28,7 +34,7 @@ if [ "$(cat "$OUT/game/flags.txt" 2>/dev/null)" != "$COMMON" ]; then
     rm -f "$OUT"/game/*.o
     printf '%s' "$COMMON" > "$OUT/game/flags.txt"
 fi
-ls "$SRC"/game_*.c | xargs -P "${JOBS:-5}" -I{} sh -c '
+for m in $MODULES; do ls "$SRC/$m"_*.c; done | xargs -P "${JOBS:-5}" -I{} sh -c '
   o=$OUT/game/$(basename {} .c).o
   [ "$o" -nt {} ] || $PS4_CC $COMMON -c {} -o "$o.tmp" && { [ ! -f "$o.tmp" ] || mv "$o.tmp" "$o"; } || { echo "FAIL {}"; exit 1; }'
 
@@ -43,6 +49,10 @@ for f in "$SRC/gl_imports.c" "$WABT/wasm-rt-impl.c" "$WABT/wasm-rt-exceptions-im
     cc "$f" "-DEIDOS_PS4_VERSION=\"$(cat "$HERE/version.txt")\""
 done
 
+for m in $MODULES; do
+    $PS4_CC $HOSTF -DHOST_MODULE=$m "-DHOST_MODULE_HEADER=\"$m.h\"" -c "$ROOT/host/module.c" -o "$OUT/host/module_$m.o"
+done
+
 # 3. the program
 WRAP=
 for f in exit abort malloc calloc realloc free memalign _writev _write pthread_once; do WRAP="$WRAP --wrap=$f"; done
@@ -50,7 +60,7 @@ for f in exit abort malloc calloc realloc free memalign _writev _write pthread_o
 WHOLE="--whole-archive $MESA/src/amd/vulkan/libvulkan_radeon.a --no-whole-archive"
 # (the toolchain's script knows thread-local data by its short names only)
 sed 's/\*(\.tdata);/*(.tdata .tdata.*);/; s/\*(\.tbss);/*(.tbss .tbss.*);/' "$TC/link.x" > "$OUT/link.x"
-$PS4_LD "$OUT"/host/*.o "$OUT"/game/*.o "$OUT/sdl3/libSDL3.a" $WHOLE --start-group $(find "$MESA/src" -name "*.a" ! -path "*/vulkan/libvulkan_radeon.a" ! -path "*/vulkan/runtime/*" ! -path "*/vulkan/wsi/*") --end-group -o "$OUT/${EIDOS_HOST_PROGRAM:-eidos}.elf" -m elf_x86_64 -pie \
+$PS4_LD "$OUT"/host/*.o "$OUT"/game/*.o "$OUT/sdl3/libSDL3.a" $WHOLE --start-group $(find "$MESA/src" -name "*.a" ! -path "*/vulkan/libvulkan_radeon.a" ! -path "*/vulkan/runtime/*" ! -path "*/vulkan/wsi/*") --end-group -o "$OUT/eidos.elf" -m elf_x86_64 -pie \
     --script "$OUT/link.x" --eh-frame-hdr --gc-sections $WRAP -L"$TC/lib" -lc++ -lc++abi -lunwind -lc -lm -lclang_rt.builtins-x86_64 -lkernel -lSceVideoOut -lSceAudioOut -lScePad \
     -lSceUserService -lSceSystemService -lSceNet "$TC/lib/crt1.o"
-ls -l "$OUT/${EIDOS_HOST_PROGRAM:-eidos}.elf"
+ls -l "$OUT/eidos.elf"
