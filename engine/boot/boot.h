@@ -478,8 +478,6 @@ void boot_test_saves_setup(void);
 /* launcher.c */
 int boot_launcher_arg(int argc, char **argv, int *i, int apply);
 
-/* vita.c */
-char **boot_vita_args(int *argc);
-int boot_vita_kubridge_ok(void);
+#include "vita_start.h"
 
 #endif /* EIDOS_ENGINE_BOOT_H */

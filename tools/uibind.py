@@ -251,6 +251,8 @@ class Binder:
         self.abi = ["-mno-ms-bitfields", "-mno-align-double"]
         if args.wasm:
             self.abi = ["-include", os.path.join(PORT, "sdk", "wasm_layout.h"), "-ferror-limit=0"]
+        if args.vita:
+            self.abi = ["-include", os.path.join(PORT, "sdk", "wasm_layout.h"), "-fno-short-enums"]
         self.names = {r[0]: r[1] for r in table_rows(t, "names.tsv", 3, 1)}
         self.calls = {r[0]: r[1] for r in table_rows(t, "calls.tsv", 3, 1)}
         self.bare = {(r[0], self.squeeze(r[1])): r[2] for r in table_rows(t, "bare.tsv", 4, 2)}
@@ -406,8 +408,8 @@ class Binder:
                     out[i] = why
                 todo = [i for i in todo if i not in bad]
         found = {}
-        for m in re.finditer(r"^_?uib_(\d+):\n((?:\s+\.(?:long|int32|space)\s+\d+.*\n)+)", run.stdout, re.M):
-            found[int(m.group(1))] = [int(x) for x in re.findall(r"\.(?:long|int32)\s+(\d+)", m.group(2))]
+        for m in re.finditer(r"^_?uib_(\d+):\n((?:\s+\.(?:long|int32|word|space)\s+\d+.*\n)+)", run.stdout, re.M):
+            found[int(m.group(1))] = [int(x) for x in re.findall(r"\.(?:long|int32|word)\s+(\d+)", m.group(2))]
         for i in todo:
             v = found.get(i)
             out[i] = (v[0] - 1, v[1], v[2] - 1) if v and len(v) == 3 else "the compiler gave no number"
@@ -871,6 +873,7 @@ def main():
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--cc", required=True)
     ap.add_argument("--wasm", action="store_true", help="--cc is wasi-sdk's clang (the 64-bit programs' module)")
+    ap.add_argument("--vita", action="store_true", help="--cc is VitaSDK's GCC")
     ap.add_argument("--scan", nargs="*")
     args = ap.parse_args()
 

@@ -7,12 +7,62 @@
  * side of it: which game a start is for, handing over to the other module,
  * and what that one was started with.  In a build that is not the wasm32
  * module (a test program of one pair) there is nothing to hand over to.
+ *
+ * The PS Vita runs no modules: its package has one program for each pair
+ * (CMakeLists.txt, EIDOS_VITA_BW2), with one bubble.  The system starts the
+ * other one in this one's place, and a file says which game it is for.
  */
 
 #include "boot.h"
 #include "family.h"
 #if defined(__wasm__)
 #include "wasm_host.h"
+#elif defined(__vita__) && defined(EIDOS_ALL_GAMES)
+#include <psp2/appmgr.h>
+#define VITA_PAIRS 1
+#define NEXT_FILE "ux0:data/eidos/next.txt"
+
+static int g_next;              /* the game another program is started for, | 0x100 as below */
+
+/* What the program before left for this one: read once, and gone from the
+ * card, so that a later start of the bubble does not find it. */
+static int vita_given(void)
+{
+    static int given = -1;
+
+    if (given < 0) {
+        FILE *f = fopen(NEXT_FILE, "r");
+
+        given = 0;
+        if (f != NULL) {
+            if (fscanf(f, "%d", &given) != 1 || (given & 0xFF) <= BW_GAME_UNKNOWN || (given & 0xFF) >= BW_GAMES) {
+                given = 0;
+            }
+            fclose(f);
+            (void)remove(NEXT_FILE);
+        }
+    }
+    return given;
+}
+
+/* The end of the program: the other pair's starts, when it was asked for. */
+void boot_vita_next(void)
+{
+    static char *const none[] = { NULL };
+    const char *app = bw_family_of(g_next & 0xFF) == bw_family_of(BW_GAME_BLACK) ? "app0:eboot.bin" : "app0:bw2.bin";
+    int rc;
+
+    if (g_next == 0) {
+        return;
+    }
+    rc = sceAppMgrLoadExec(app, none, NULL);
+    /* (it does not come back) */
+    fprintf(stderr, "eidos: %s did not start: 0x%08X\n", app, (unsigned)rc);
+    (void)remove(NEXT_FILE);
+    g_next = 0;
+}
+#elif defined(__vita__)
+void boot_vita_next(void) { }
 #endif
 
 /* The game the other module left for (BW_GAME_*), 0 for the program's own
@@ -21,6 +71,8 @@ int boot_given_game(int *menu)
 {
 #if defined(__wasm__)
     const int given = bw_host_game_given();
+#elif defined(VITA_PAIRS)
+    const int given = vita_given();
 #else
     const int given = 0;
 #endif
@@ -52,6 +104,19 @@ int boot_hand_over(int game, int menu)
     if (bw_host_game_next(game, menu)) {
         fprintf(stderr, "eidos: Pokemon %s comes next\n", bw_setup_game_title((BwGame)game));
         return 1;
+    }
+#elif defined(VITA_PAIRS)
+    {
+        FILE *f = fopen(NEXT_FILE, "w");
+
+        if (f != NULL) {
+            fprintf(f, "%d\n", game | (menu ? 0x100 : 0));
+            fclose(f);
+            g_next = game;
+            (void)atexit(boot_vita_next);
+            fprintf(stderr, "eidos: Pokemon %s comes next\n", bw_setup_game_title((BwGame)game));
+            return 1;
+        }
     }
 #else
     (void)menu;

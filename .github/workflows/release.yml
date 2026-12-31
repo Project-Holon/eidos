@@ -993,6 +993,12 @@ jobs:
           ref: ${{ needs.meta.outputs.pin }}
           token: ${{ secrets.ALETHEIA_TOKEN || github.token }}
           path: aletheia
+      - uses: actions/checkout@v4
+        if: needs.meta.outputs.epigonoi != ''
+        with:
+          repository: Project-Holon/epigonoi
+          ref: ${{ needs.meta.outputs.epigonoi }}
+          path: epigonoi
       # tools/release_inputs.py: a package an earlier run built from the
       # same inputs is taken from the cache and the build is skipped
       - name: Fingerprint of this job's inputs
@@ -1014,6 +1020,25 @@ jobs:
         env:
           EIDOS_MBEDTLS_CACHE: ${{ github.workspace }}/.cache/mbedtls
         run: python3 tools/fetch_mbedtls.py
+      # Black 2 and White 2 are a second program in the same package
+      # (docs/consoles.md, "The Vita build"): built first, the package takes it
+      - name: The source tree of Black 2 and White 2
+        if: steps.reuse.outputs.cache-hit != 'true' && needs.meta.outputs.epigonoi != ''
+        run: python3 epigonoi/tools/porttree.py "$PWD/epigonoi-tree"
+      - name: Black 2 and White 2's program (VitaSDK)
+        if: steps.reuse.outputs.cache-hit != 'true' && needs.meta.outputs.epigonoi != ''
+        run: |
+          docker run --rm -v "$PWD:$PWD" -w "$PWD" vitasdk/vitasdk:latest sh -c '
+            set -e
+            cmake -S . -B build-vita-bw2 -G Ninja \
+              -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake \
+              -DCMAKE_C_FLAGS="-O2 -fno-strict-aliasing -fwrapv -fno-delete-null-pointer-checks -fsigned-char" \
+              -DEIDOS_RELEASE=ON -DEIDOS_GAME=bw2 -DEIDOS_ALL_GAMES=ON \
+              -DEIDOS_OVERLAYS=ALL -DEIDOS_WASM=OFF \
+              -DALETHEIA_ROOT="$PWD/epigonoi-tree" -DEIDOS_BLACK_ROOT="$PWD/aletheia" \
+              -DBW_DATA_ROOT="$PWD/no-game-data/extract/data" \
+              -DSDL3_DIR=$VITASDK/arm-vita-eabi/lib/cmake/SDL3
+            cmake --build build-vita-bw2 --target eidos_bw2.self'
       - name: eidos.vpk (VitaSDK)
         if: steps.reuse.outputs.cache-hit != 'true'
         run: |
@@ -1028,7 +1053,8 @@ jobs:
               -DEIDOS_WASM=OFF -DEIDOS_DATA_TESTS=OFF -DEIDOS_REAL_OVERLAY_TESTS=OFF \
               -DALETHEIA_ROOT="$PWD/aletheia" \
               -DBW_DATA_ROOT="$PWD/no-game-data/extract/data" \
-              -DSDL3_DIR=$VITASDK/arm-vita-eabi/lib/cmake/SDL3
+              -DSDL3_DIR=$VITASDK/arm-vita-eabi/lib/cmake/SDL3 \
+              ${{ needs.meta.outputs.epigonoi && '-DEIDOS_ALL_GAMES=ON -DEIDOS_VITA_BW2="$PWD/build-vita-bw2/eidos_bw2.self"' || '' }}
             cmake --build build-vita --target eidos.vpk'
       - name: Package
         if: steps.reuse.outputs.cache-hit != 'true'
