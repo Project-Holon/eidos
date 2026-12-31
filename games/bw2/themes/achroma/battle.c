@@ -695,7 +695,7 @@ static float room_for(const Page *p, const Shape *s, int *small)
     float x;
     int i;
 
-    *small = large > (p->m->state == UI_BTL_POCKETS ? 0.0f : 60.0f);
+    *small = large > (p->m->state == UI_BTL_POCKETS ? 0.0f : p->m->state == UI_BTL_CHOICE ? 150.0f : 60.0f);
     x = s->x + p->dx - (*small ? short_by(p, s, 3) : large);
     if (p->m->state == UI_BTL_MOVES && p->m->form == UI_BTL_ROTATION) {
         /* the names on the two rotation_cards, each beside its icon and its arrow */
