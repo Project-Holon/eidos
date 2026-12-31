@@ -52,6 +52,10 @@
  *                                          or colour (20) command and its word, in hex
  *                                          TEX#1 is the second shape with that texture, TEX#2 the third (x too)
  *   o MODEL X Y Z [TURNS]                  as above: one more placed object after the block's own
+ *   n TEX NEW                              what is drawn with texture TEX takes texture NEW and its palette (NEW_pl).
+ *                                          A block seen from another place's zone finds that place's textures only:
+ *                                          one of those in place of the block's own, which would stay white
+ *   d TEX                                  the shapes drawn with texture TEX are not drawn at all
  *   B X Y Z W H D                          the model's box (the game draws a block only when its box is in view)
  *   c, f, g, G                             as above: copies of tiles, which the block then draws besides its own, also
  *                                          past its 32 x 32 tiles (the game's blocks do that too).  A shape that gets
@@ -83,6 +87,7 @@
     } while (0)
 #define TILE 16.0f
 #define MAX_SHAPES 64u
+#define RENAMES 16u                     /* parts "n" of one patch */
 
 typedef struct {
     float p[3];                         /* map units from the block's middle */
@@ -1091,6 +1096,36 @@ static void patch_free(PatchCopy *pc, unsigned nshapes)
     free(pc->own);
 }
 
+/* A patch's part "n": texture `from` is `to` in the model at m, and its palette from_pl to_pl.  The game binds the
+ * textures of a map by these names.  0, or -1 when the model has no such texture. */
+static int rename_texture(u8 *m, const char *from, const char *to)
+{
+    const u32 mb = rd32(m + 8);
+    int found = 0, pltt;
+
+    for (pltt = 0; pltt < 2; pltt++) {
+        char old[24], now[24];
+        u32 rec, esize, names;
+        unsigned n = dict_at(m + mb, rd16(m + mb + 2u * (u32)pltt), &rec, &esize, &names), i;
+
+        snprintf(old, sizeof old, "%.17s%s", from, pltt ? "_pl" : "");
+        snprintf(now, sizeof now, "%.17s%s", to, pltt ? "_pl" : "");
+        if (strlen(old) > 16u || strlen(now) > 16u) {
+            return -1;
+        }
+        for (i = 0; i < n; i++) {
+            char *name = (char *)m + mb + names + 16u * i;
+
+            if (strncmp(name, old, 16) == 0) {
+                memset(name, 0, 16);
+                memcpy(name, now, strlen(now));
+                found |= 1 << pltt;
+            }
+        }
+    }
+    return found == 3 ? 0 : -1;
+}
+
 /* The 16 bytes of a placed object: model, place, turns. */
 static void object_record(u8 *rec, const float *v)
 {
@@ -1121,6 +1156,8 @@ static int build_patch(const char *s, u8 **out, u32 *out_size)
     int rc = -1, box_set = 0;
     unsigned sh;
     PatchCopy copy = { NULL, NULL };
+    char renames[RENAMES][2][18];
+    unsigned nrenames = 0;
 
     memset(&src, 0, sizeof src);
     g_src_cx = g_src_cz = 0;
@@ -1213,6 +1250,37 @@ static int build_patch(const char *s, u8 **out, u32 *out_size)
             memcpy(g_only, s, n);
             g_only[n] = '\0';
             s += n;
+            continue;
+        }
+        if (op == 'n') {
+            if (nrenames >= RENAMES || next_word(&s, renames[nrenames][0]) != 0 ||
+                next_word(&s, renames[nrenames][1]) != 0) {
+                FAIL;
+            }
+            nrenames++;
+            continue;
+        }
+        if (op == 'd') {
+            if (next_word(&s, tex) != 0) {
+                FAIL;
+            }
+            for (sh = 0; sh < src.nshapes; sh++) {
+                const u8 *r = src.b + src.bmd + src.rec[sh];
+
+                if (strcmp(src.tex[sh], tex) != 0) {
+                    continue;
+                }
+                if (state[sh] == 0u &&
+                    decode_dl(r + rd32(r + 8), rd32(r + 12), src.scale, &tris[sh], &prefix[sh]) != 0) {
+                    FAIL;
+                }
+                tris[sh].n = 0;
+                state[sh] = 2;
+                done_part = 1;
+            }
+            if (!done_part) {
+                FAIL;
+            }
             continue;
         }
         if ((op != 'x' && op != 't') || next_word(&s, tex) != 0) {
@@ -1342,6 +1410,13 @@ static int build_patch(const char *s, u8 **out, u32 *out_size)
         {
             u8 *m = file.p + bmd_at;
             u32 end = file.n - bmd_at, mdl = rd32(m + 0x10);
+            unsigned q;
+
+            for (q = 0; q < nrenames; q++) {
+                if (rename_texture(m + src.model, renames[q][0], renames[q][1]) != 0) {
+                    FAIL;
+                }
+            }
 
             wr32(m + 8, end);                           /* the BMD0's size */
             wr32(m + mdl + 4, end - mdl);               /* the MDL0's */

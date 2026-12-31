@@ -12,6 +12,9 @@ which then draws some more ground outside its tiles.  So it is loaded with the b
 goes on in every direction.  A place is written in the tiles of its whole grid, and what is added starts where the
 game's own ground ends.  It goes on with what the map shows there: ground, a cliff, a road from the outermost tiles,
 and the game's own filler forest where trees stand.
+
+An empty cell of the grid beside a gate is built whole (Place.build), as Black's are (map_edge_recipes.py): the window
+of blocks is three wide (games/bw2/heap_room.c), so it is loaded wherever it can be seen.
 """
 import sys
 
@@ -31,6 +34,8 @@ class Place:
         self.far = []                   # those, when it is one zone
         self.apart = False              # behind_gate: the tiles too are for that zone
         self.instead = {}               # and whole blocks in place of the game's, for that zone: {cell: recipe}
+        self.built = {}                 # blocks for empty cells: {cell: recipe}
+        self.more = []                  # stand_ins: [(zone, cell, block, parts)]
 
     def quad(self, host, tex, a, b, c, d):
         """An upright piece of a painted backdrop, drawn by block host: its corners (x y z s t, map units from the
@@ -125,6 +130,27 @@ class Place:
         self.instead[cell] = ";".join(tiles(0, 0, 32, b) + tiles(0, b, a, d) + tiles(c, b, 32, d) + tiles(0, d, 32, 32)
                                       + ((["f grass01ax"] + tiles(a, b, c, d) + ["f"]) if a < c and b < d else []))
 
+    def build(self, cell, src, *rects):
+        """A block for an empty cell, from tiles of block src beside it: each (sx0, sz0, sx1, sz1, dx0, dz0, dx1, dz1
+        [, textures]) lays src's tiles [sx0, sx1) x [sz0, sz1) again and again over [dx0, dx1) x [dz0, dz1) of the cell,
+        those of the named textures alone if there are any."""
+        (cx, cz), (sx, sz) = cell, self.blocks[src]
+        out = ["c %d %d" % (sx - cx, sz - cz)]
+        for x0, z0, x1, z1, u0, v0, u1, v1, *only in rects:
+            for tex in only or ("",):
+                out += ["f " + tex] if tex else []
+                for v in range(v0, v1, z1 - z0):
+                    for u in range(u0, u1, x1 - x0):
+                        out.append("g %d %d %d %d %d %d %d" % (src, x0, z0, min(x1, x0 + u1 - u), min(z1, z0 + v1 - v), u, v))
+                out += ["f"] if tex else []
+        self.built[cell] = ";".join(out)
+
+    def stand_in(self, zone, cell, block, names, drop=()):
+        """A block behind a gate, seen from that zone: where the zone's textures lack the block's own (they stay white),
+        names has one of the zone's in its place, {texture: texture}.  drop: what is not drawn from there at all, since
+        nothing of the zone's looks like it (lamps, railings, the town's own trees)."""
+        self.more.append((zone, cell, block, ["n %s %s" % k for k in names.items()] + ["d " + t for t in drop]))
+
     def grass(self, host, dy, x0, z0, x1, z1):
         """The forest's ground without its trees, behind a gate."""
         assert self.apart
@@ -196,6 +222,11 @@ def aspertia():
     for (y0, w0, t0, x0, z0), (y1, w1, t1, x1, z1) in zip(sky, sky[1:]):
         p.quad(281, "c12_air", (x0, y0, z0, 51.8125, t0), (east, y0, z0, 58, t0), (east, y1, z1, 58, t1), (x1, y1, z1, 51.8125, t1))
         p.quad(281, "c12_air", (west, y0, w0, 34, t0), (-656, y0, w0, 35.8125, t0), (-656, y1, w1, 35.8125, t1), (west, y1, w1, 34, t1))
+    # and the town from Route 19's side of the gate
+    p.stand_in(437, (1, 22), 280, dict([(t, "grass01ax") for t in ("C12_tile", "C12_tile02", "C12_tile02_b", "C12_tile03", "C12_tile04",
+                                                                  "C12_tile06", "C12_tile06_b", "C12_tile07", "C12_tile07_b", "c12_step")]
+                                       + [("C12_tile05", "yamagake01"), ("c12_gake01", "yamagake01"), ("C12_kabe01", "yamagake01")]),
+               ("c12_tesuri", "c12_tesuri02", "C12_ight", "C12_l_hikari", "C12_kadan01", "C12_kadan02", "c12_flower", "out_65_saku"))
     return p
 
 
@@ -222,11 +253,10 @@ def r20():
     p.carry(341, 190, 704, 192, 708, 192, 704, 199, 708)
     p.carry(295, 253, 637, 257, 640, 257, 637, 259, 640)
     p.behind_gate(446)                                      # to Virbank City: the forest, and grass up to the gate's house
-    p.wood(287, 1, 195, 624, 208, 648)
-    p.wood(287, 1, 197, 648, 208, 656)
-    p.wood(287, 1, 195, 656, 208, 672)
-    p.grass(287, 1, 192, 624, 195, 672)
-    p.grass(287, 1, 195, 648, 197, 656)
+    p.wood(287, 1, 195, 624, 208, 640)
+    p.grass(287, 1, 192, 624, 195, 640)
+    p.forest_instead((6, 20), 192, 648, 197, 656)
+    p.forest_instead((6, 21), 192, 672, 192, 672)
     return p
 
 
@@ -298,6 +328,9 @@ def route16():
     p.behind_gate(383)                                      # Nimbasa City again, from the east
     p.forest_instead((13, 13), 440, 434, 448, 448)
     p.forest_instead((13, 14), 416, 448, 416, 448)
+    # east of Marvelous Bridge's gate the mountain goes on (beside the path only its last column is even)
+    p.blocks[45] = (15, 13)
+    p.build((16, 13), 45, (24, 0, 32, 10, 0, 0, 32, 10), (31, 10, 32, 21, 0, 10, 32, 21), (24, 21, 32, 32, 0, 21, 32, 32))
     return p
 
 
@@ -305,6 +338,8 @@ def route9():
     p = Place("route9", 0, "Route 9", {252: (10, 4), 70: (10, 5)})
     p.carry(252, 320, 159, 322, 160, 316, 159, 320, 160)
     p.carry(70, 320, 160, 322, 177, 316, 160, 320, 177)
+    p.carry(70, 320, 177, 322, 192, 308, 177, 320, 192)     # under the bridge's gate, whose walls are in front
+    p.stand_in(348, (12, 5), 75, {"c8_michi02b": "michi02b"})         # Opelucid City's road behind the gate
     return p
 
 
@@ -314,6 +349,37 @@ def route11():
     p.carry(73, 516, 160, 520, 180, 520, 160, 526, 180)
     p.carry(73, 508, 190, 512, 192, 508, 192, 512, 196)
     p.carry(73, 510, 190, 512, 192, 512, 192, 528, 208)     # the high ground south of it, down to where the view ends
+    p.stand_in(365, (13, 5), 77, {"c8_michi02b": "michi02b"})         # Opelucid City's road, from the east
+    return p
+
+
+def route13():
+    p = Place("route13", 0, "Route 13", {})
+    p.stand_in(370, (23, 9), 94, {"out18_tile02": "out18_tile01", "out18_tile03": "out18_tile05", "out18_tile04": "out18_tile05",
+                                  "out18_tile06": "out18_tile05", "out18_tile07": "out18_tile01", "out18_dan01": "out18_tile01"},
+               ("ki04ax", "ki04bx", "ki04c", "ki04dx"))       # Undella Town's pavement
+    return p
+
+
+def route1():
+    p = Place("route1", 0, "Route 1", {})
+    p.stand_in(317, (22, 23), 23, {}, ("sea_nagare01", "nagare_iwa.1", "sea_asase02"))      # Route 17's currents
+    return p
+
+
+def humilau():
+    """The sea east of the city: seen from its south the block north of block 392 is not loaded, and the water's far
+    edge shows past the end of the sea floor.  The floor goes on north for nine tiles, as deep as it ends."""
+    p = Place("humilau", 0, "Humilau City", {392: (25, 5)})
+    floor = ((-256, -32), (-160, -128), (0, -128), (256, 0))
+    for (x0, h0), (x1, h1) in zip(floor, floor[1:]):
+        p.quad(392, "sea_mizu1", (x0, h0, -400, -x0 / 2, 232), (x0, h0, -256, -x0 / 2, 160), (x1, h1, -256, -x1 / 2, 160), (x1, h1, -400, -x1 / 2, 232))
+    return p
+
+
+def desert_west():
+    p = Place("desert_west", 0, "Desert Resort, the way in", {37: (11, 15)})
+    p.build((10, 15), 37, (0, 0, 8, 32, 0, 0, 32, 32))      # the cliff's top goes on
     return p
 
 
@@ -328,7 +394,7 @@ def village_bridge():
 
 def route12():
     p = Place("route12", 0, "Route 12", {81: (18, 5)})
-    p.carry(81, 568, 162, 572, 178, 564, 162, 568, 178)
+    p.build((17, 5), 81, (-8, 0, -4, 32, 0, 0, 24, 32))     # west of the gate: trees, and open ground south of them
     return p
 
 
@@ -482,9 +548,9 @@ def route15():
     p.carry(100, 575, 416, 579, 448, 563, 416, 575, 448)   # seam 39
     p.carry(104, 576, 410, 580, 416, 564, 410, 576, 416)
     p.carry(104, 576, 448, 580, 450, 574, 448, 576, 450)
-    p.carry(104, 636, 414, 640, 416, 640, 414, 653, 416)
-    p.carry(104, 636, 448, 640, 451, 640, 448, 647, 451)
-    p.carry(99, 640, 416, 644, 448, 644, 416, 653, 448)
+    # east of the gate the road, the cliff north of it and the grass go on, without the ends of the fences
+    p.build((20, 13), 99, (32, 0, 36, 8, 4, 0, 32, 8), (32, 8, 36, 9, 4, 8, 32, 9, "grass01ax"), (32, 9, 36, 31, 4, 9, 32, 31),
+            (32, 31, 36, 32, 4, 31, 32, 32, "grass01ax"))
     return p
 
 
@@ -581,7 +647,7 @@ def pledge_a():
     return p
 
 
-PLACES = [aspertia, court, floc, r20, ranch, vcomp, pokestar, resort, lostlorn, route5, route16, route9, route11, village_bridge, route12, route21, route23, icirrus, moor, route8, pinwheel, rumination, route2, route3, route4, nimbasa_park, twist, twist_199, pinwheel_in, dreamyard, route15, vroad_588, shrine, pledge, dragonspiral, route4_w, twist_199_w, moor_w, pledge_a]
+PLACES = [aspertia, court, floc, r20, route1, route13, humilau, desert_west, ranch, vcomp, pokestar, resort, lostlorn, route5, route16, route9, route11, village_bridge, route12, route21, route23, icirrus, moor, route8, pinwheel, rumination, route2, route3, route4, nimbasa_park, twist, twist_199, pinwheel_in, dreamyard, route15, vroad_588, shrine, pledge, dragonspiral, route4_w, twist_199_w, moor_w, pledge_a]
 
 
 # The blocks the game puts into the same cells for the season or for what has happened (a/0/1/0), drawn alike at their
@@ -599,14 +665,14 @@ def cells(pick=()):
     """[(name, grid, cell, replace, note, recipe, zone)]"""
     out, have = [], set()
 
-    def add(name, grid, p, rec, zone=0):
+    def add(name, grid, p, rec, zone=0, repl=1):
         for c, text in sorted(rec.items(), key=lambda k: (k[0][1], k[0][0])):
             key = (grid, c, text.split(";")[0], zone)
             if key in have:
                 assert name != p.name, "two places draw over cell %d,%d: %s" % (c + (name,))
                 continue
             have.add(key)
-            out.append(("%s_%d_%d" % (name, c[0], c[1]), grid, c, 1, p.note, text, zone))
+            out.append(("%s_%d_%d" % (name, c[0], c[1]), grid, c, repl, p.note, text, zone))
 
     for fn in PLACES:
         p = fn()
@@ -617,6 +683,9 @@ def cells(pick=()):
             hosts = {p.blocks[f[0]] for f in p.far}
             add(p.name, p.grid, p, {c: t for c, t in p.cells(True).items() if c in hosts}, p.seen_from)
         add(p.name, p.grid, p, p.instead, p.seen_from)
+        add(p.name, p.grid, p, p.built, repl=0)
+        for zone, cell, block, parts in p.more:
+            add(p.name, p.grid, p, {cell: ";".join([rec.get(cell, "p %d" % block)] + parts)}, zone)
         add(p.name, p.grid, p, rec)
         for k, swap in enumerate(ALIKE.get(p.name, ())):
             q = fn()
@@ -626,7 +695,7 @@ def cells(pick=()):
             q.drawn = [(new(d[0]), d[1]) + tuple([new(d[2])] + list(d[3:]) if d[2:] else ()) for d in q.drawn]
             add("%s_%s" % (p.name, "abc"[k]), p.grid, p, q.cells())
     for name, grid, c, repl, note, text, zone in list(out):
-        if grid == 0 and text.startswith("p ") and c[0] < MEMORY_SIZE[0] and c[1] < MEMORY_SIZE[1]:
+        if grid == 0 and (text.startswith("p ") or not repl) and c[0] < MEMORY_SIZE[0] and c[1] < MEMORY_SIZE[1]:
             out.append((name + "_m", MEMORY, c, repl, "The same in the Memory Link's grid", text, zone))
     return out
 
