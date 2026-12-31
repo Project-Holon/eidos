@@ -109,7 +109,15 @@ UiSpot ac_aside_card(const AcAside *p, const AcAsideCard *q)
     k.paint = q->chosen ? AC_CHOSEN : AC_REST;
     k.upright1 = q->upright1;
     k.light = p->light;
-    ac_card(p->c, &k, &ac_paper);
+    {
+        const int x = (int)(fminf(k.x0, k.x1) - k.h) - 3, y = (int)k.y - 3;
+        FxPart part;
+
+        if (fx_part_begin(p->c, &part, "aside card", fx_key(0, &k, sizeof k), x, y, (int)(k.x1 + k.h) + 4 - x, (int)(k.y + k.h) + 6 - y)) {
+            ac_card(p->c, &k, &ac_paper);
+            fx_part_end(p->c, &part);
+        }
+    }
     s.r.x = (int)(q->x0 + half);
     s.r.y = (int)q->y;
     s.r.w = (int)(q->x1 - q->x0 - (q->upright1 ? half : 0.0f));

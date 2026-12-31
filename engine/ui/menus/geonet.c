@@ -20,7 +20,8 @@
  * it for a drag.  The game's own windows and its grid are left out of the
  * screen (g2d_hw_hide_main_bgs: BG2 and BG3 of the engine with the 3D).
  *
- * BeaconDetailWork: bmp18 0xC018, bmp1C 0xC01C, bmp40 0xC040 (BmpWins).
+ * BeaconDetailWork: bmp18 0xC018, bmp1C 0xC01C, bmp40 0xC040 (BmpWins),
+ * drawState 0xC310 (the globe is drawn).
  */
 #define GEO_OVERLAY 219
 
@@ -78,7 +79,7 @@ static void geonet_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     const u8 *w = (const u8 *)app_work(GEO_OVERLAY);
     const u8 *wins[3];
-    int cw = c->canvas->w, ch = c->canvas->h, i, bw, bottom_top = ch - 4, low_w = 0, low_h = 0;
+    int cw = c->canvas->w, ch = c->canvas->h, i, bw, bottom_top = ch - 4, low_w = 0, low_h = 0, globe;
     float s = (float)ch / 192.0f;
     float ox = ((float)cw - 256.0f * s) * 0.5f;
     EidosUiRect all;
@@ -87,6 +88,10 @@ static void geonet_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     view->zoom = 1.0f;
     if (w == NULL) {
         return;
+    }
+    globe = rd32(w, 0xC310) != 0u;
+    if (!globe) {
+        in_view(view);              /* the greeting and its list: the globe comes after them */
     }
     if (g2d_hw_hide_main_bgs != NULL) {
         g2d_hw_hide_main_bgs(0x4u | 0x8u);  /* the windows and the grid */
@@ -120,14 +125,29 @@ static void geonet_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 continue;
             }
             if (geo_win_low(b)) {
-                low_w = b[5] * 8 + 20;
-                low_h = b[6] * 8 + 10;
-                ui_textbox_draw(c, UI_TEXTBOX_SYSTEM, 4, bottom_top - low_h, low_w, b, -1, -1);
                 continue;
             }
             ui_textbox_draw(c, UI_TEXTBOX_SYSTEM, 4, y, b[5] * 8 + 20, b, -1, -1);
             y += b[6] * 8 + 14;
         }
+        /* those of the lower half on top of each other, as they stand in the game */
+        for (y = 23; y >= 0; y--) {
+            for (i = 0; i < 3; i++) {
+                const u8 *b = wins[i];
+
+                if (geo_win_live(b) && geo_win_low(b) && b[4] == y) {
+                    low_w = ui_max(low_w, b[5] * 8 + 20);
+                    low_h += b[6] * 8 + 10 + (low_h > 0 ? 4 : 0);
+                    ui_textbox_draw(c, UI_TEXTBOX_SYSTEM, 4, bottom_top - low_h, b[5] * 8 + 20, b, -1, -1);
+                }
+            }
+        }
+    }
+    if (!globe) {
+        if (eidos_ui_right_click()) {
+            eidos_ui_press(BW_KEY_B, 2);
+        }
+        return;
     }
     {
         /* View (X) and Quit (B): beside the low box when there is room for them, else over it */
