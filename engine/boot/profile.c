@@ -347,6 +347,7 @@ void boot_game_switch_now(void)
     fprintf(stderr, "eidos: Pokemon %s from %s; saves in %s; standalone\n",
             bw_setup_game_title((BwGame)other), ex, bw_save_dir());
     g_boot_run_next = BOOT_RUN_MENU;
+    g_boot_run_quick = 1;               /* (no logos: as between the pairs) */
     boot_run_restart();
 }
 

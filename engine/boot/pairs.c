@@ -59,13 +59,20 @@ int boot_hand_over(int game, int menu)
     return 0;
 }
 
-/* A run that begins at the title menu: the frames until the menu's process
- * takes the logos' place are not shown.  They hold no picture (the DS's
- * screens are off, which is white), and the window still has the one of the
- * game the player came from. */
+/* A run that begins at the title menu: the frames until the menu has its
+ * screens on are not shown.  They hold no picture (a DS screen that is off
+ * is white), and the window still has the one of the game the player came
+ * from. */
 int boot_menu_coming(void)
 {
-    return g_boot_run_next == BOOT_RUN_MENU;
+    static int waiting;
+
+    if (g_boot_run_next == BOOT_RUN_MENU) {
+        waiting = 1;
+    } else if (waiting && ((io_raw_read(0x04000000u, 4) >> 16) & 3u) != 0u) {   /* DISPCNT: the display mode, 0 is off */
+        waiting = 0;
+    }
+    return waiting;
 }
 
 /* The menu's process begins now.  In the game the title screen has faded
