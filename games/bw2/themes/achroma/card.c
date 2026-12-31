@@ -729,7 +729,7 @@ void ac_card_page(EidosUiCtx *c, UiCardPage *m)
     } else {
         top.right = m->records_title;
     }
-    ac_page_top(c, &m->in, &top, AC_GOLD, AC_GOLD);
+    ac_page_top_as(c, &m->in, &top, AC_GOLD, AC_GOLD);
     ac_hints(c, &m->in, &m->hints, AC_GOLD, m->in.look == AC_LOOK_WHITE2);
 #ifdef UI_CARD_CHANGES
     if (!back && !turning) {
