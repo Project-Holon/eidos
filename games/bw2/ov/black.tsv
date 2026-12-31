@@ -25,6 +25,8 @@ patch_ov021_fldeff_shadow.c
 # the ground under the Pokemon behind the player (sdk/follow.c); its rings: ov/patch_ov036_fldeff_ripple.c, which the
 # marsh has in this game too
 patch_ov021_fldeff_splash.c
+patch_ov021_fldeff_splash.c	FLDEFF_SPLASH_AddModel	+6:2111=2110	the splash is the effects' resource 0x10 here (the next row)
+patch_ov021_fldeff_splash.c	~	SPLASH_RESOURCE = 0x11 => SPLASH_RESOURCE = 0x10	the same; 0x11 is a balloon
 patch_ov021_fldeff_footmark.c
 patch_ov021_fldeff_reflect.c
 #
