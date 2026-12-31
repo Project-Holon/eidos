@@ -408,6 +408,8 @@ src/game/ov091/plist_demo.c	PLIST_DEMO_UseItemOnMon	df0a12576475
 src/game/ov091/plist_menu.c	PLIST_MENU_ApplyArceusPlateForm	89c5cc52bbc1
 src/game/ov091/plist_menu.c	PLIST_MENU_ApplyGenesectDriveForm	6478a40e881d
 src/game/ov091/plist_menu.c	PLIST_MENU_BuildCommandList	3c12b694b640
+src/game/ov091/plist_menu.c	PLIST_MENU_GetSelectedCommand	47e4c45fcae3
+src/game/ov091/pokelist.c	POKELIST_GetFieldMoveMenuIndex	9e32962e4fd6
 src/game/ov091/pokelist.c	POKELIST_RunContextMenu	0345bacd722e
 src/game/ov092/event_battle_return.c	EVENT_BATTLE_RETURN_ApplyHealBall	a0623f668afd
 src/game/ov092/event_battle_return.c	EVENT_BATTLE_RETURN_ApplyNaturalCure	625acacf48a2
