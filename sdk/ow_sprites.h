@@ -62,9 +62,14 @@ void bw_ow_sprites_ready(void);
  * adds them again when this changes. */
 u32 bw_ow_sprites_builds(void);
 
-/* How large the drawn part of a Pokemon's walking picture is, in map units (a texel each): *front from its middle to
- * its nose, seen from the side, *height of it from behind.  0, or -1 for a code without such a picture. */
-int bw_ow_sprite_size(u32 code, int *front, int *height);
+/* The drawn part of a Pokemon's walking picture in texels, for each way it faces (up, down, left, right): how far it
+ * goes from the middle to each side, and from the ground to its top and to its lowest point. */
+typedef struct {
+    int left[4], right[4], top[4], low[4];
+} BwOwSize;
+
+/* 0, or -1 for a code without such a picture. */
+int bw_ow_sprite_size(u32 code, BwOwSize *s);
 
 /* The table row of a code a mod adds (0x3000..0x3EFF), or 0xFFFFFFFF. */
 u32 bw_ow_mod_row(u32 code);

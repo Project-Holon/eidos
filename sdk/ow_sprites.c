@@ -318,8 +318,13 @@ static u8 *make_sprite(const u8 *tmpl, u32 n, const BwPng *png, char *why, size_
     return out;
 }
 
+static int larger(int a, int b)
+{
+    return a > b ? a : b;
+}
+
 /* The frames of a Pokemon's picture: two from behind, two from the front, two that face left. */
-int bw_ow_sprite_size(u32 code, int *front, int *height)
+int bw_ow_sprite_size(u32 code, BwOwSize *s)
 {
     u32 size = 0, n = 0, f, x, y;
     u8 *table = read_member(GAME_ARC_MMDL_TABLE, 0, &size, NULL), *file = NULL;
@@ -331,9 +336,13 @@ int bw_ow_sprite_size(u32 code, int *front, int *height)
         file = read_member(GAME_ARC_MMDL_PICTURES, rd16(table + 4 + (u32)r * ROW + 0x10), &n, NULL);
     }
     if (file != NULL && btx_parse(file, n, &b) == 0 && b.frames >= 6u) {
-        *front = *height = 0;
+        for (f = 0; f < 4u; f++) {
+            s->left[f] = s->right[f] = s->top[f] = 0;
+            s->low[f] = (int)b.ch;
+        }
         for (f = 0; f < 6u; f++) {
-            u32 left = b.cw, top = b.ch, low = 0;
+            u32 left = b.cw, right = 0, top = b.ch, low = 0;
+            const u32 d = f / 2u;
 
             for (y = 0; y < b.ch; y++) {
                 for (x = 0; x < b.cw; x++) {
@@ -342,18 +351,23 @@ int bw_ow_sprite_size(u32 code, int *front, int *height)
 
                     if ((in % 2u == 0 ? t & 15 : t >> 4) != 0) {
                         left = x < left ? x : left;
+                        right = x + 1u > right ? x + 1u : right;
                         top = y < top ? y : top;
                         low = y + 1u;
                     }
                 }
             }
-            if (f < 2u && (int)(low - top) > *height && low > top) {
-                *height = (int)(low - top);
-            }
-            if (f >= 4u && (int)(b.cw / 2u) - (int)left > *front) {
-                *front = (int)(b.cw / 2u) - (int)left;
+            if (low != 0) {
+                s->left[d] = larger(s->left[d], (int)(b.cw / 2u) - (int)left);
+                s->right[d] = larger(s->right[d], (int)right - (int)(b.cw / 2u));
+                s->top[d] = larger(s->top[d], (int)(b.ch - top));
+                s->low[d] = -larger(-s->low[d], -(int)(b.ch - low));
             }
         }
+        s->left[3] = s->right[2];       /* (to the right the left one is drawn turned over) */
+        s->right[3] = s->left[2];
+        s->top[3] = s->top[2];
+        s->low[3] = s->low[2];
         rc = 0;
     }
     free(file);

@@ -239,7 +239,7 @@ static struct {
     Step  back;                     /* the step that took the player there */
     Place before;                   /* and where it began */
     u32   sized;                    /* the picture whose size is known: */
-    int   front, height;            /* from its middle to its nose, and how tall */
+    BwOwSize size;
     int   off_x, off_z;             /* how far back it is drawn now, in 1/16 of a map unit */
 } g;
 
@@ -382,15 +382,21 @@ static void show(struct MmdlSys *sys, struct Mmdl *m, int alpha)
 #define CELL        16              /* map units, and texels of a walking picture */
 #define PLAYER_HALF 8               /* the player's body, to each side of the middle */
 #define PLAYER_TALL 26
+#define CLEAR       3               /* the ground that shows between the two */
+#define COVER       5               /* what one hides of the other when they stand in a column */
 #define GAP_SPEED   16              /* 1/16 units a frame: one unit */
+
+/* The map units between two in a column for `tall` texels to show (the camera looks down at the ground). */
+#define DEPTH(tall) ((tall) * 12 / 11)
 
 static int toward(int v, int to)
 {
     return v < to ? (v + GAP_SPEED < to ? v + GAP_SPEED : to) : v - GAP_SPEED > to ? v - GAP_SPEED : to;
 }
 
-/* It is drawn as far back from the player as its picture asks for.  Beside the player: its nose ends a unit before the
- * player's body.  Below the player on the screen: it covers no more of the player than a person would. */
+/* It is drawn as far back from the player as its picture asks for.  Beside the player: it ends CLEAR before the player's
+ * body.  Below the player on the screen it hides no more than the feet, above the player its own feet are all that is
+ * hidden.  The picture is the one it shows: it may still face the way it came from. */
 static void gap(struct Mmdl *m)
 {
     struct BwPortVecFx32 v;
@@ -401,19 +407,29 @@ static void gap(struct Mmdl *m)
     }
     if (g.sized != g.code) {
         g.sized = g.code;
-        if (bw_ow_sprite_size(g.code, &g.front, &g.height) != 0) {
-            g.front = g.height = 0;
+        if (bw_ow_sprite_size(g.code, &g.size) != 0) {
+            memset(&g.size, 0, sizeof g.size);
         }
-        note("size", g.front, g.height);
+        note("behind", g.size.top[0], g.size.low[0]);
+        note("front", g.size.top[1], g.size.low[1]);
+        note("side", g.size.top[2], g.size.low[2]);
+        note("wide", g.size.left[2], g.size.right[2]);
     }
     if (g.out && g.under == 0 && !g.last.on_rail) {
         const int dx = g.at.x - g.last.x, dz = g.at.z - g.last.z;
-        const int side = g.front + PLAYER_HALF + 1 - CELL, below = (g.height - PLAYER_TALL) * 3 / 2;
+        const int d = FLDMMDL_GetDirDisp(m) & 3;
+        const int side = (dx > 0 ? g.size.left[d] : g.size.right[d]) + PLAYER_HALF + CLEAR - CELL;
+        const int below = DEPTH(g.size.top[d] - COVER) - CELL;
+        const int above = DEPTH(PLAYER_TALL - COVER - g.size.low[d]) - CELL;
 
-        if (dz == 0 && dx != 0 && side > 0) {
+        if (g.size.top[d] == 0) {
+            /* (no picture to go by) */
+        } else if (dz == 0 && dx != 0 && side > 0) {
             x = dx > 0 ? side : -side;
         } else if (dx == 0 && dz > 0 && below > 0) {
             z = below;
+        } else if (dx == 0 && dz < 0 && above > 0) {
+            z = -above;
         }
     }
     g.off_x = toward(g.off_x, x * 16);
