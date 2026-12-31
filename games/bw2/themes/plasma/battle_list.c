@@ -121,7 +121,10 @@ void pb_list_place(const Btl *b, BtlList *l)
     l->x = z.x;
     l->out = z.out;
     for (i = 0; i < l->n; i++) {
-        l->x = fmaxf(l->x, need(b, row_at(m, l, i), 250.0f));
+        l->x = fmaxf(l->x, need(b, row_at(m, l, i), m->state == UI_BTL_CHOICE ? 270.0f : 250.0f));
+    }
+    if (m->state == UI_BTL_CHOICE) {    /* (long answers: the chosen one comes out only up to the plate of the words) */
+        l->out = fminf(l->out, fmaxf(4.0f, b->w - (float)m->in.safe_r - 362.0f - l->x));
     }
     if (m->in.age == 0u || state != m->state) {
         g_choice.from = -1;
@@ -148,7 +151,7 @@ float pb_list_edge(const Btl *b, const BtlList *l)
 typedef struct Row {
     const UiBattleRow *r;
     float x, y, h;
-    int state, wide, attack, move;
+    int state, wide, attack, move, size;        /* size: the largest its words may have, in thirds */
     u32 rgb, word;              /* its line, a command's letters               */
 } Row;
 
@@ -204,7 +207,7 @@ static void draw_row(const Btl *b, const Row *w)
         room -= rw + 6.0f;
     }
     if (r->words != NULL) {
-        pb_text(b->c, b->s, w->state, x, mid, r->words, pl_text_fit(b->c, r->words, room, 4));
+        pb_text(b->c, b->s, w->state, x, mid, r->words, pl_text_fit(b->c, r->words, room, w->size != 0 ? w->size : 4));
     }
 }
 
@@ -219,7 +222,7 @@ static UiSpot spot_of(const Btl *b, float x, float y, float h)
 static void put_row(const Btl *b, int i, const Row *w)
 {
     const UiBattleRow *r = w->r;
-    const u32 v[8] = { w->rgb, (u32)w->state, (u32)w->wide, (u32)w->move, w->word, (u32)r->off, (u32)r->type, (u32)b->s->light };
+    const u32 v[9] = { w->rgb, (u32)w->state, (u32)w->wide, (u32)w->move, w->word, (u32)r->off, (u32)r->type, (u32)b->s->light, (u32)w->size };
     const void *const icon = r->icon;
     u32 key = pl_row_key(r->words != NULL ? r->words : "", w->x, w->y, w->h, b->w, 0, 0, 0);
     FxPart part;
@@ -236,8 +239,13 @@ static void rows(const Btl *b, const BtlList *l)
     static const u32 word[2][4] = { { 0xD01C16u, 0xA87400u, 0x38840Cu, 0x0A6CC8u }, { 0xD01C16u, 0x7A5000u, 0x38840Cu, 0x0A6CC8u } };
     UiBattle *m = b->m;
     const int plain_bag = m->state == UI_BTL_POCKETS;
-    int i;
+    int i, size = 0;
 
+    for (i = 0; i < l->n && m->state == UI_BTL_CHOICE; i++) {       /* the answers have one size, the longest one's */
+        const int fits = pl_text_fit(b->c, m->row[i].words, l->x - 34.0f, 4);
+
+        size = size == 0 || fits < size ? fits : size;
+    }
     for (i = 0; i < l->n; i++) {
         UiBattleRow *r = i == l->last ? &m->last : &m->row[i];
         const int on = i == m->cur, hit = on && m->press_age < 4u;
@@ -253,6 +261,7 @@ static void rows(const Btl *b, const BtlList *l)
         w.state = r->off && !on ? BTL_OFF : hit ? BTL_PRESSED : on ? BTL_CHOSEN : plain_bag ? BTL_COLOUR : BTL_REST;
         w.wide = wide(m, r);
         w.attack = w.wide && i == 0 && ac_attack_known(r->words);
+        w.size = size;
         w.move = m->state != UI_BTL_COMMAND && m->state != UI_BTL_TARGET && (r->type >= 0 || m->state == UI_BTL_MOVES);
         w.word = r->rgb != 0u ? pl_mix(r->rgb, 0u, 0.3f) : word[b->s->light ? 1 : 0][i & 3];
         w.rgb = r->rgb != 0u ? r->rgb : m->state == UI_BTL_COMMAND ? k_command[i & 3] : plain_bag ? k_pocket[i < 5 ? i : 4] : m->state == UI_BTL_ITEMS || m->state == UI_BTL_ITEM
