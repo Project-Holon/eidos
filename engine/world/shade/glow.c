@@ -1,25 +1,18 @@
 /*
- * engine/world/shade/glow.c -- a flame of the sprite as a second light.  One strength for each texel of the sheet, the
- * same for the whole animation: the mean over its pictures.  The light falls off from the flame and with the slope of the
- * body, which is the slope that the sun's light uses (light.c), and what lies between them holds it back.
- *
- * Its light goes out over the body in rings, lines of equal light on the round body, so they bend as it does.  In the inner
- * ones the shade is lit as the sun lights it, in two more the darkest shade is only as dark as the middle one, and what
- * lies farther out keeps the sun's shade.  How many are the inner ones is the reader's: more, the darker the hour is.
+ * engine/world/shade/glow.c -- a flame of the sprite as a second light: for each texel of the sheet how much of the
+ * flame's light gets to its place, and from which way.  It falls off from the flame, and what lies between them holds it
+ * back.  How the texel faces it is not in it (sun_shade.c, sun_lamp): that is the same body the sun's light falls on.
+ * One value for the whole animation, the mean over its pictures.
  */
 #include "figure.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #define PI_ 3.14159265358979323846
-#define ROUNDS 24 /* how far the light evens out within the drawn lines */
-#define TURN .22f /* so much of the light is lost beside the outline of a thick body */
-#define DEEP 8    /* so many texels from the outline the body faces us */
+#define ROUNDS 6  /* how far the light evens out within the drawn lines */
 #define GRAIN 5   /* flame texels within a square of this size are one source */
 #define THICK 13. /* so many texels of other parts between a flame and a texel hold all of its light back */
 #define BULGE .22 /* ... and a texel of a part that goes over into the texel's own counts as this much */
-#define LONGEST 4 /* so many dots of a border may lie in one straight line */
-#define CRUMB 40  /* a patch smaller than this goes with what is round it */
 
 /* How much of the light from a source gets to the texel i: other parts of the body between them hold it back.  Parts
    that go over into this one with no drawn line do so far less. */
@@ -78,99 +71,6 @@ static void even(float *f, const u8 *ok, int w, int h, float *t)
     }
 }
 
-/* The body turns away towards its outline, so less light lies there and the edge bends as the body does.  How far it has
-   turned is told by the way to the outline, measured by how thick the body is at that place: a thin arm keeps its light.
-   ok: 1 a texel that takes light, 2 the outline; depth and q: room. */
-static void turn(float *f, const u8 *ok, int w, int h, int8_t *depth, int *q)
-{
-    int i, d, x, y, at = 0, end = 0;
-    for (i = 0; i < w * h; i++) {
-        depth[i] = 0;
-        if (ok[i] == 2) {
-            q[end++] = i;
-        }
-    }
-    while (at < end) {
-        const int t = q[at++];
-        for (d = 0; d < 4 && depth[t] < DEEP; d++) {
-            const int u = t + k_shade_dy[d] * w + k_shade_dx[d];
-            if (u >= 0 && u < w * h && ok[u] == 1 && !depth[u]) {
-                depth[u] = (int8_t)(depth[t] + 1);
-                q[end++] = u;
-            }
-        }
-    }
-    for (i = 0; i < w * h; i++) {
-        int most = depth[i];
-        if (ok[i] != 1 || !depth[i]) {
-            continue;
-        }
-        for (y = -DEEP; y <= DEEP; y++) {
-            for (x = -DEEP; x <= DEEP; x++) {
-                const int u = i + y * w + x;
-                if (u >= 0 && u < w * h && depth[u] > most) {
-                    most = depth[u];
-                }
-            }
-        }
-        f[i] *= 1 - TURN * (float)(most - depth[i]) / (float)DEEP;
-    }
-}
-
-/* so much of its light reaches a texel of each ring, from the inner one on */
-static const float k_ring[SHADE_GLOW_RINGS] = { .58f, .46f, .36f, .26f, .18f };
-
-/* A small patch goes with what lies round it, also when a drawn line parts them.  m: 1 in the light; kind: what makes a
-   patch, below 0 where there is none; the border of 2 is empty.  like: what is near and of its kind says more. */
-static void patches(u8 *m, const int8_t *kind, int like, int w, int h, u8 *seen, int *q)
-{
-    int i, k, d, x, y;
-    memset(seen, 0, (size_t)(w * h));
-    for (i = w; i < w * (h - 1); i++) {
-        int at = 0, end = 1, lit[2] = {0}, all[2] = {0}, by;
-        if (kind[i] < 0 || seen[i]) {
-            continue;
-        }
-        q[0] = i;
-        seen[i] = 1;
-        while (at < end) {
-            const int t = q[at++];
-            for (d = 0; d < 4; d++) {
-                const int u = t + k_shade_dy[d] * w + k_shade_dx[d];
-                if (kind[u] == kind[i] && !seen[u]) {
-                    seen[u] = 1;
-                    q[end++] = u;
-                }
-            }
-        }
-        if (end >= CRUMB) {
-            continue;
-        }
-        for (k = 0; k < end; k++) {
-            seen[q[k]] = 2;
-        }
-        for (k = 0; k < end; k++) {
-            for (y = -2; y <= 2; y++) {
-                for (x = -2; x <= 2; x++) {
-                    const int u = q[k] + y * w + x;
-                    if (kind[u] >= 0 && seen[u] != 2) {
-                        const int same = like && kind[u] == kind[i];
-                        lit[same] += m[u];
-                        all[same]++;
-                    }
-                }
-            }
-        }
-        by = all[1] > 0;
-        for (k = 0; k < end; k++) {
-            seen[q[k]] = 1;
-            if (2 * lit[by] != all[by]) {
-                m[q[k]] = 2 * lit[by] > all[by];
-            }
-        }
-    }
-}
-
 /* One picture with an empty border of 2 (each pixel's texel, -1: none). */
 typedef struct {
     int w, h, *q;
@@ -182,54 +82,20 @@ static int takes(const Maps *M, int t)
     return t >= 0 && M->role[t] != GLOW && !(M->role[t] >= LINE && M->role[t] <= KEEP);
 }
 
-/* the texel at i lies in the ring th or nearer, the one beside it farther out */
-static int at_edge(const Maps *M, const Seen *c, const u8 *ring, int th, int i, int out)
-{
-    const int a = c->q[i], b = c->q[i + out];
-    return takes(M, a) && takes(M, b) && ring[a] >= th && ring[b] < th;
-}
-
-/* The border of a ring bends everywhere: a straight run of it over LONGEST dots bows out in its middle, away from the flame.
-   first: the picture that each texel goes by; me: this one. */
-static void bow_out(const Maps *M, const Seen *c, const int *first, int me, u8 *ring, int th)
-{
-    int i, d, k;
-    for (d = 0; d < 4; d++) {
-        const int along = d < 2 ? 1 : c->w, out = (d & 1 ? -1 : 1) * (d < 2 ? c->w : 1);
-        for (i = 2 * c->w; i < c->w * (c->h - 2); i++) {
-            int n = 0, from;
-            while (i + n * along < c->w * (c->h - 2) && at_edge(M, c, ring, th, i + n * along, out)) {
-                n++;
-            }
-            if (n <= LONGEST || at_edge(M, c, ring, th, i - along, out)) {
-                continue;
-            }
-            from = (n - (n < LONGEST + 2 ? n - 2 : LONGEST)) / 2;
-            for (k = from; k < n - from && k < from + LONGEST; k++) {
-                const int t = c->q[i + k * along + out];
-                ring[t] = first[t] == me ? (u8)th : ring[t];
-            }
-        }
-    }
-}
-
-/* pal: the 16 colours, 0 to 1.  half: the texel is half dark where the sun lights it.  out: for each texel 0 none,
-   255 the flame itself, or its ring (SHADE_GLOW_RINGS the inner one, 1 the last), with SHADE_GLOW_HALF when half.  hue: its
-   colour, the largest part 1.  Gives the number of flame texels in the picture with the most of them, 0 when the sprite has
-   no flame to speak of. */
-int shade_maps_glow(Maps *M, const Pic *pic, int npic, const double (*pal)[3], const u8 *half, u8 *out, double *hue)
+/* pal: the 16 colours, 0 to 1.  out: for each texel 255 the flame itself, else how much of its light gets there (0 to 254);
+   way: from where, 256 to the full turn, 0 from the right, 64 from above.  hue: its colour, the largest part 1.  Gives the
+   number of flame texels in the picture with the most of them, 0 when the sprite has no flame to speak of. */
+int shade_maps_glow(Maps *M, const Pic *pic, int npic, const double (*pal)[3], u8 *out, u8 *way, double *hue)
 {
     int i, j, k, p, d, most = 0, nuse = 0, step, big = FW * FH, used = 0,
-                       *use = (int *)shade_arena_get(&M->a, sizeof(int) * (size_t)(npic + 1)), *cnt, *room;
-    float *to[32] = {0};
-    double *slope;
+                       *use = (int *)shade_arena_get(&M->a, sizeof(int) * (size_t)(npic + 1)), *cnt;
     Seen *look;
     Pic rest;
-    u8 *m, *ok, *met;
-    int8_t *kind;
-    float *L, *f, *sum, (*src)[3];
+    u8 *ok, *met;
+    float *L, *f, *sum, *wx, *wy, (*src)[3];
     double wt[16], lin[16][3];
     memset(out, 0, NTEX);
+    memset(way, 0, NTEX);
     memset(hue, 0, sizeof(double) * 3);
     for (p = 0; p < npic; p++) {
         int n = 0;
@@ -244,6 +110,9 @@ int shade_maps_glow(Maps *M, const Pic *pic, int npic, const double (*pal)[3], c
             use[nuse++] = p;
             a > big ? big = a : 0;
         }
+    }
+    for (i = 0; i < M->nt; i++) {
+        out[i] = M->role[i] == GLOW && M->side->atlas[i] ? 255 : 0;
     }
     if (most < 45) {
         return 0; /* lit eyes and small lamps glow, but light nothing */
@@ -260,7 +129,8 @@ int shade_maps_glow(Maps *M, const Pic *pic, int npic, const double (*pal)[3], c
     }
     sum = (float *)shade_arena_get(&M->a, sizeof(float) * NTEX);
     cnt = (int *)shade_arena_get(&M->a, sizeof(int) * NTEX);
-    slope = (double *)shade_arena_get(&M->a, sizeof(double) * NTEX);
+    wx = (float *)shade_arena_get(&M->a, sizeof(float) * NTEX);
+    wy = (float *)shade_arena_get(&M->a, sizeof(float) * NTEX);
     met = (u8 *)shade_arena_get(&M->a, NTEX);
     look = (Seen *)shade_arena_get(&M->a, sizeof(Seen) * (size_t)(nuse + 1));
     memset(sum, 0, sizeof(float) * NTEX);
@@ -269,11 +139,8 @@ int shade_maps_glow(Maps *M, const Pic *pic, int npic, const double (*pal)[3], c
     big = (big + 4096) * 2;
     L = (float *)shade_arena_get(&M->a, sizeof(float) * (size_t)big);
     f = (float *)shade_arena_get(&M->a, sizeof(float) * (size_t)big);
-    room = (int *)shade_arena_get(&M->a, sizeof(int) * (size_t)big);
     src = (float(*)[3])shade_arena_get(&M->a, sizeof(float) * 3 * (size_t)big / 4);
-    m = (u8 *)shade_arena_get(&M->a, (size_t)big * 3);
-    ok = m + big;
-    kind = (int8_t *)(ok + big);
+    ok = (u8 *)shade_arena_get(&M->a, (size_t)big);
     rest.w = FW;
     rest.h = FH;
     rest.tx = M->tx;
@@ -353,8 +220,7 @@ int shade_maps_glow(Maps *M, const Pic *pic, int npic, const double (*pal)[3], c
         }
         size = .33 * shade_pow(all / 150 > 1 ? all / 150 : 1, .75);
         for (i = 0; i < n; i++) {
-            double e = 0, vx = 0, vy = 0, a, near_;
-            int from;
+            double e = 0, vx = 0, vy = 0, near_;
             if (ok[i] != 1) {
                 continue;
             }
@@ -366,31 +232,13 @@ int shade_maps_glow(Maps *M, const Pic *pic, int npic, const double (*pal)[3], c
                 vy -= v * dy / sqrt(r);
             }
             near_ = e / (e + size);
-            if (near_ < .01) {
-                continue;
+            L[i] = (float)near_;
+            if (lit >= 20) {
+                wx[q[i]] += (float)vx;
+                wy[q[i]] += (float)vy;
             }
-            a = shade_atan2(vy, vx) / (2 * PI_) * 32 + 32;
-            from = (int)a;
-            a -= from;
-            for (j = 0; j < 2; j++) {
-                const int b = (from + j) & 31;
-                if (!to[b]) {
-                    double dir[3] = {shade_cos(b * PI_ / 16) * .92, shade_sin(b * PI_ / 16) * .92, .39};
-                    int u;
-                    shade_maps_slope(M, dir, slope);
-                    to[b] = (float *)shade_arena_get(&M->a, sizeof(float) * (size_t)M->nt);
-                    for (u = 0; u < M->nt; u++) {
-                        to[b][u] = (float)slope[u];
-                    }
-                }
-            }
-            a = (1 - a) * to[from & 31][q[i]] + a * to[(from + 1) & 31][q[i]];
-            a = (a + .12 * near_ + .16) / .5;
-            a = a < 0 ? 0 : a > 1 ? 1 : a;
-            L[i] = (float)(shade_pow(near_, .6) * a);
         }
         even(L, ok, w, h, f);
-        turn(L, ok, w, h, kind, room);
         for (i = 0; i < n; i++) {
             if (ok[i] == 1 && lit >= 20) {
                 sum[q[i]] += L[i];
@@ -406,7 +254,7 @@ int shade_maps_glow(Maps *M, const Pic *pic, int npic, const double (*pal)[3], c
         for (step = 1; step;) {
             step = 0;
             for (i = w; i < w * (look[k].h - 1); i++) {
-                int near_ = 0;
+                int near_ = 0, by = -1;
                 float s = 0;
                 f[i] = -1;
                 for (d = 0; d < 4 && takes(M, q[i]) && !cnt[q[i]]; d++) {
@@ -414,10 +262,13 @@ int shade_maps_glow(Maps *M, const Pic *pic, int npic, const double (*pal)[3], c
                     if (takes(M, u) && cnt[u]) {
                         s += sum[u];
                         near_++;
+                        by = u;
                     }
                 }
                 if (near_) {
                     f[i] = s / (float)near_;
+                    wx[q[i]] = wx[by];
+                    wy[q[i]] = wy[by];
                 }
             }
             for (i = w; i < w * (look[k].h - 1); i++) {
@@ -429,67 +280,14 @@ int shade_maps_glow(Maps *M, const Pic *pic, int npic, const double (*pal)[3], c
             }
         }
     }
-    for (j = 0; j < SHADE_GLOW_RINGS; j++) {
-        memset(met, 0, NTEX);
-        for (k = 0; k < used; k++) { /* a texel goes by the first picture that shows it */
-            const int n = look[k].w * look[k].h, *q = look[k].q;
-            for (i = 0; i < n; i++) {
-                const int on = takes(M, q[i]);
-                m[i] = on && (out[q[i]] != 0 || sum[q[i]] > k_ring[j]);
-                kind[i] = (int8_t)(on ? m[i] : -1);
-            }
-            patches(m, kind, 0, look[k].w, look[k].h, ok, room); /* no islands and no holes */
-            for (i = 0; i < n; i++) {
-                kind[i] = (int8_t)(kind[i] < 0 ? -1 : M->mat[q[i]]);
-            }
-            patches(m, kind, 1, look[k].w, look[k].h, ok, room); /* a spot or a claw is lit as one */
-            for (i = 0; i < n; i++) {
-                if (q[i] >= 0 && !met[q[i]]) {
-                    met[q[i]] = (u8)(1 + m[i]);
-                }
-            }
-        }
-        for (i = 0; i < M->nt; i++) {
-            out[i] += out[i] != 0 || met[i] == 2;
-        }
-    }
-    memset(cnt, 0, sizeof(int) * NTEX);
-    for (k = 0; k < used; k++) {
-        for (i = 0; i < look[k].w * look[k].h; i++) {
-            const int t = look[k].q[i];
-            if (t >= 0 && !cnt[t]) {
-                cnt[t] = k + 1;
-            }
-        }
-    }
-    for (i = 0; i < 2; i++) {
-        for (j = SHADE_GLOW_RINGS; j > 0; j--) {
-            for (k = 0; k < used; k++) {
-                bow_out(M, &look[k], cnt, k + 1, out, j);
-            }
-        }
-    }
-    for (step = 1; step;) { /* side by side the light goes down by two rings at the most: the middle shade is never left out */
-        step = 0;
-        for (k = 0; k < used; k++) {
-            const int *q = look[k].q, w = look[k].w;
-            for (i = w; i < w * (look[k].h - 1); i++) {
-                for (d = 0; d < 4 && takes(M, q[i]); d++) {
-                    const int u = q[i + k_shade_dy[d] * w + k_shade_dx[d]];
-                    if (takes(M, u) && out[u] > out[q[i]] + 2) {
-                        out[q[i]] = (u8)(out[u] - 2);
-                        step = 1;
-                    }
-                }
-            }
-        }
-    }
     for (i = 0; i < M->nt; i++) {
-        if (out[i] && half[i]) {
-            out[i] |= SHADE_GLOW_HALF;
-        }
         if (M->role[i] == GLOW) {
             out[i] = M->side->atlas[i] ? 255 : 0;
+        } else if (takes(M, i)) {
+            const int turn = (int)(shade_atan2(wy[i], wx[i]) / (2 * PI_) * 256 + 256.5);
+            const double v = sum[i] * 254 + .5;
+            out[i] = (u8)(v > 254 ? 254 : v);
+            way[i] = (u8)(turn & 255);
         }
     }
     {

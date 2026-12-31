@@ -44,8 +44,20 @@ by the sum of its files, and `reader.c` draws it. On top come the hour's colour
 has its numbers, a white light gives the exact colours, and the sum over all
 dots at 24 places of the sun is the same on every machine.
 
-The next parts tell how the trainers are made, and the older rule for a Pokémon,
-which still says how far a flame reaches.
+### A flame as a second light
+
+A Pokémon with a flame or a lamp stands in two lights: the moon's (or the sun's)
+from its direction, and the flame's from the flame's own place. `glow.c` works
+out how much of the flame's light gets to each dot, and from which way: less with
+the distance, and less where the body stands between them. `sun_lamp` in
+`sun_shade.c` puts that together with the way the dot faces. `reader.c` adds both
+lights on the dot's own colour, each in its own colour, so fur beside a fire turns
+orange and stays blue on the far side. Where the sum is brighter than a colour can
+be, the mixture keeps its hue. The darker the hour, the more of it is seen; by day
+there is none. The setting is Display > Glow.
+
+The next parts tell how the trainers are made, and the older rule for a Pokémon.
+Of its recipes only the places of the flames are used.
 
 ## Making a sheet
 

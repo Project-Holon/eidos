@@ -191,27 +191,50 @@ static void reader(void)
     shade_paint(&g_s, &l, texels, pal, row, 0, rgba);
     BW_CHECK_EQ("another row of the palette", rgba[16], 255);
     BW_CHECK_EQ("... for its texels alone", rgba[4], 165);
-    /* a flame beside a shaded texel */
-    g_s.glow_most = 4;
-    g_s.hue[0] = 1.0f;
-    g_s.glow[2] = SHADE_GLOW_RINGS;
-    g_s.glow[5] = 255;
-    l.dark = 0.32f;
-    shade_paint(&g_s, &l, texels, pal, NULL, 4, rgba);
-    BW_CHECK_EQ("glow off: nothing", rgba[8], 62);
-    l.glow = 1.0f;
-    shade_paint(&g_s, &l, texels, pal, NULL, 0, rgba);
-    BW_CHECK_EQ("no flame in the picture: nothing", rgba[8], 62);
-    shade_paint(&g_s, &l, texels, pal, NULL, 4, rgba);
-    i = rgba[8];
-    BW_CHECK_EQ("beside the flame: as the lit side", i, 165);
-    BW_CHECK_EQ("the flame itself stays", rgba[20], 62);
-    g_s.glow[2] = 3;
-    shade_paint(&g_s, &l, texels, pal, NULL, 4, rgba);
-    BW_CHECK_EQ("farther out: the sun's shade", rgba[8], 62);
+}
+
+/* The moon's light and a flame's on one dot. */
+static void flame(void)
+{
+    static const SunPen k_pen[3] = { { 1, 1, 0, 128, { 0, 0, 0 } }, { 1, 2, 32, 128, { 0, 0, 0 } }, { 2, 2, 0, 128, { 0, 0, 0 } } };
+    static u8 texels[SHADE_TEXELS / 2], off[SHADE_TEXELS * 4], on[SHADE_TEXELS * 4];
+    u16 pal[16] = { 0 };
+    ShadeLight l;
+    int i;
+
+    shade_blank(&g_s, 0);
+    memset(texels, 0x11, sizeof texels);
+    memset(&l, 0, sizeof l);
+    pal[1] = 20 | 20 << 5 | 20 << 10;   /* grey, and darker */
+    pal[2] = 8 | 8 << 5 | 8 << 10;
+    g_s.sun_pen = k_pen;
+    g_s.sun_tone[1] = SUN_BETWEEN;
+    g_s.sun_tone[2] = SUN_SHADE;
+    memset(g_s.sun, 2, sizeof g_s.sun);
+    g_s.glow_most = 100;
+    g_s.hue[0] = 1.0f;                  /* a red one */
+    g_s.hue[1] = 0.3f;
+    g_s.lamp[1] = 255;
+    g_s.lamp[2] = 128;
+    g_s.glow[3] = 255;
+    l.on = 1;
+    l.dark = 0.4f;
+    for (i = 0; i < 6; i++) {
+        l.hour[i / 3][i % 3] = i % 3 == 2 ? 1.0f : 0.6f;
+    }
+    shade_paint(&g_s, &l, texels, pal, NULL, 100, off);
+    BW_CHECK_EQ("at night all of it is blue", off[4] < off[6], 1);
     l.glow = 1.8f;
-    shade_paint(&g_s, &l, texels, pal, NULL, 4, rgba);
-    BW_CHECK_EQ("stronger: it reaches farther", rgba[8], 165);
+    shade_paint(&g_s, &l, texels, pal, NULL, 100, on);
+    BW_CHECK_EQ("beside a red flame it is red", on[4] > on[5] + 40 && on[4] > on[6] + 40, 1);
+    BW_CHECK_EQ("... less farther out", on[8] < on[4] && on[8] > off[8] + 10, 1);
+    BW_CHECK_EQ("... and where none falls as before", memcmp(on, off, 4) == 0, 1);
+    BW_CHECK_EQ("the flame itself has no hour", on[12] == on[14], 1);
+    shade_paint(&g_s, &l, texels, pal, NULL, 0, on);
+    BW_CHECK_EQ("no flame in the picture: nothing", memcmp(on, off, 12), 0);
+    l.dark = 0.0f;
+    shade_paint(&g_s, &l, texels, pal, NULL, 100, on);
+    BW_CHECK_EQ("by day: nothing", memcmp(on, off, 12), 0);
 }
 
 /* A pose lays its own pens over the sheet at rest. */
@@ -450,8 +473,8 @@ static int game_sheets(void)
     static const struct { ShadeWho who; u64 pens; u32 glow_most, glow; } k[] = {
         { { 0, 0, 0, 495 }, 0x6DECC597BEEDF2EEull, 0, 0 },              /* Snivy, both sides */
         { { 0, 1, 0, 495 }, 0xBF42B0153F77A849ull, 0, 0 },
-        { { 0, 0, 0, 607 }, 0xA6BF228BE16D33AFull, 143, 0x5932E47Du },  /* Litwick: a flame */
-        { { 0, 1, 0, 607 }, 0x26CEE02B237CC5B0ull, 128, 0x2A97447Bu },
+        { { 0, 0, 0, 607 }, 0, 143, 0x7B1A8EDAu },                             /* Litwick: a flame */
+        { { 0, 1, 0, 607 }, 0, 128, 0x8B2A67EFu },
         { { 1, 0, 0, 4 }, 0x4DBB88ED2E8C3065ull, 0, 0 },                /* a trainer */
     };
     const ShadeWho old = { 0, 0, 0, 25 };
@@ -466,7 +489,12 @@ static int game_sheets(void)
 
         BW_REQUIRE("the sprite's files", read_files(&k[i].who, &f) == 0);
         BW_CHECK_EQ("they are those of the recipe", shade_fits(&k[i].who, &f), SHADE_FITS);
-        BW_REQUIRE("the sheet is made", shade_make(&k[i].who, &f, -1, NULL, &rec, &n) == 0);
+        if (k[i].glow_most != 0u) {
+            BW_REQUIRE("the flame's record is made", shade_make_flame(&k[i].who, &f, NULL, &rec, &n) == 0);
+            BW_CHECK_EQ("... good for all lights", shade_current(rec, n, shade_files_sum(&f)), 1);
+        } else {
+            BW_REQUIRE("the sheet is made", shade_make(&k[i].who, &f, -1, NULL, &rec, &n) == 0);
+        }
         for (d = 0; d < SHADE_DIRS; d++) {
             BW_REQUIRE("a direction opens", shade_open(rec, n, d, &g_s) == 0);
             for (j = 0; j < SHADE_TEXELS; j++) {
@@ -476,15 +504,15 @@ static int game_sheets(void)
             }
         }
         for (j = 0; j < SHADE_TEXELS && k[i].glow_most != 0u; j++) {
-            g = (g ^ g_s.glow[j]) * PRIME;
+            g = (g ^ (u32)(g_s.glow[j] | g_s.way[j] << 8)) * PRIME;
         }
-        if (h != k[i].pens) {
+        if (k[i].glow_most == 0u && h != k[i].pens) {
             printf("  sheet %u: %08x%08x\n", i, (u32)(h >> 32), (u32)h);
         }
         if (k[i].glow_most != 0u && (u32)g != k[i].glow) {
             printf("  sheet %u: flame %u, %08x\n", i, g_s.glow_most, (u32)g);
         }
-        BW_CHECK_EQ("the approved light and shade", h == k[i].pens, 1);
+        BW_CHECK_EQ("the approved light and shade", k[i].glow_most != 0u || h == k[i].pens, 1);
         BW_CHECK_EQ("the approved flame", g_s.glow_most == k[i].glow_most && (k[i].glow_most == 0u || (u32)g == k[i].glow), 1);
         free(rec);
         rec = NULL;
@@ -523,6 +551,7 @@ int main(int argc, char **argv)
     }
     mosaic();
     reader();
+    flame();
     poses();
     if (argc > 1) {
         BW_TEST_SETUP(argc, argv);

@@ -3,7 +3,7 @@
  * (sdk/battle_shade.c).
  *
  * The head, 80 bytes, little endian:
- *   0 "SHD1"        4 u32 how many directions (1 or 64)    8 u64 the builder's stamp
+ *   0 "SHD2"        4 u32 how many directions (1 or 64)    8 u64 the builder's stamp
  *  16 u64 the sum of the sprite's files                   24 u64 the key of its texels (shade_key)
  *  32 u32 pens     36 u32 texels that are drawn           40 u32 those whose pen is not the same for every direction
  *  44 i32 the direction, -1: all                          48 u32 glow_most          52 3 floats, the glow's hue
@@ -25,6 +25,7 @@
 #include "record.h"
 #include "shade_recipes.inc"
 
+#define FLAMES 0x80000000u      /* the record says which texels shine themselves */
 #define HEAD 80u
 #define MASK (SHADE_TEXELS / 8u)
 
@@ -216,7 +217,7 @@ int shade_record(const ShadeDraft *d, u8 **rec, u32 *n)
     for (i = 0; i < SHADE_TEXELS; i++) {
         on += d->texels[i] != 0u;
     }
-    room = MASK + 256u * 4u + on + (on + 7u) / 8u + on * dirs + on;
+    room = MASK + 256u * 4u + on + (on + 7u) / 8u + on * dirs + 2u * on;
     body = (u8 *)calloc(1, room);
     if (body == NULL) {
         goto out;
@@ -279,12 +280,15 @@ int shade_record(const ShadeDraft *d, u8 **rec, u32 *n)
             }
         }
     }
-    if (d->glow != NULL && d->glow_most != 0u) {
+    if (d->glow != NULL) {
         for (i = 0; i < SHADE_TEXELS; i++) {
             if (d->texels[i] != 0u) {
-                *many++ = d->glow[i];
+                many[0] = d->glow[i];
+                many[on] = d->way != NULL ? d->way[i] : 0u;
+                many++;
             }
         }
+        many += on;
     }
     size = (size_t)(many - body);
     out = (u8 *)malloc(HEAD + pack_room(size));
@@ -292,7 +296,7 @@ int shade_record(const ShadeDraft *d, u8 **rec, u32 *n)
         goto out;
     }
     memset(out, 0, HEAD);
-    memcpy(out, "SHD1", 4);
+    memcpy(out, "SHD2", 4);
     put32(out + 4, dirs);
     put64(out + 8, shade_stamp());
     put64(out + 16, d->files_sum);
@@ -301,7 +305,7 @@ int shade_record(const ShadeDraft *d, u8 **rec, u32 *n)
     put32(out + 36, on);
     put32(out + 40, changed);
     put32(out + 44, (u32)d->dir);
-    put32(out + 48, d->glow != NULL ? d->glow_most : 0u);
+    put32(out + 48, d->glow != NULL ? d->glow_most | FLAMES : 0u);
     for (i = 0; i < 3u; i++) {
         u32 v;
 
@@ -325,13 +329,13 @@ out:
 
 static int whole(const u8 *rec, u32 n)
 {
-    return rec != NULL && n >= HEAD && memcmp(rec, "SHD1", 4) == 0 && get64(rec + 8) == shade_stamp()
+    return rec != NULL && n >= HEAD && memcmp(rec, "SHD2", 4) == 0 && get64(rec + 8) == shade_stamp()
            && get32(rec + 68) == n - HEAD;
 }
 
 int shade_current(const u8 *rec, u32 n, u64 files_sum)
 {
-    return whole(rec, n) && get32(rec + 4) == SHADE_DIRS && get64(rec + 16) == files_sum
+    return whole(rec, n) && (get32(rec + 4) == SHADE_DIRS || (int)get32(rec + 44) == SHADE_ANY_DIR) && get64(rec + 16) == files_sum
            && bw_crc32(0, rec + HEAD, n - HEAD) == get32(rec + 72);
 }
 
@@ -350,12 +354,12 @@ int shade_open(const u8 *rec, u32 n, int dir, ShadeSheet *out)
     on = get32(rec + 36);
     changed = get32(rec + 40);
     have = (int)get32(rec + 44);
-    glow = get32(rec + 48);
+    glow = get32(rec + 48) & FLAMES;
     size = get32(rec + 64);
-    if ((dirs != 1u && dirs != SHADE_DIRS) || (dirs == 1u && have != dir) || pens > 256u || on > SHADE_TEXELS || changed > on) {
+    if ((dirs != 1u && dirs != SHADE_DIRS) || (dirs == 1u && have != dir && have != SHADE_ANY_DIR) || pens > 256u || on > SHADE_TEXELS || changed > on) {
         return -1;
     }
-    need = MASK + pens * 4u + on + (on + 7u) / 8u + changed * dirs + (glow != 0u ? on : 0u);
+    need = MASK + pens * 4u + on + (on + 7u) / 8u + changed * dirs + (glow != 0u ? 2u * on : 0u);
     if (size != need || (body = (u8 *)malloc(size + 1u)) == NULL) {
         return -1;
     }
@@ -367,7 +371,7 @@ int shade_open(const u8 *rec, u32 n, int dir, ShadeSheet *out)
     out->key = get64(rec + 24);
     out->dir = dir;
     out->n_pens = pens;
-    out->glow_most = glow;
+    out->glow_most = get32(rec + 48) & ~FLAMES;
     for (i = 0; i < 3u; i++) {
         const u32 v = get32(rec + 52 + 4u * i);
 
@@ -399,6 +403,7 @@ int shade_open(const u8 *rec, u32 n, int dir, ShadeSheet *out)
             out->at[i] = bits[j >> 3] >> (j & 7u) & 1u ? *many++ : first[j];
             if (glow != 0u) {
                 out->glow[i] = near_[j];
+                out->way[i] = near_[on + j];
             }
             j++;
         }

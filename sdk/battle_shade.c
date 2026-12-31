@@ -441,12 +441,13 @@ static void work_main(void *arg)
     w->rec = flat ? NULL : load(&w->who, sum, &w->n);
     w->stored = w->rec != NULL;
     if (w->rec == NULL && !flat) {
-        w->rc = shade_make(&w->who, &files, w->dir, &w->stop, &w->rec, &w->n);
+        w->rc = w->who.kind == 0 ? shade_make_flame(&w->who, &files, &w->stop, &w->rec, &w->n)
+                                 : shade_make(&w->who, &files, w->dir, &w->stop, &w->rec, &w->n);
         if (w->rc != 0) {
             goto out;
         }
-        w->one = w->dir;
-        if (w->dir < 0) {
+        w->one = w->who.kind == 0 ? -1 : w->dir;
+        if (w->one < 0) {
             save(&w->who, w->rec, w->n);
         }
     }
@@ -1231,6 +1232,7 @@ static const ShadeSheet *match(Sheet *s, const u8 *texel, u64 key, u32 level, u6
         g_mosaic->sheet.at[i] = o->at[g_mosaic->from[i]];
         g_mosaic->sheet.glow[i] = o->glow[g_mosaic->from[i]];
         g_mosaic->sheet.sun[i] = o->sun[g_mosaic->from[i]];
+        g_mosaic->sheet.lamp[i] = o->lamp[g_mosaic->from[i]];
     }
     return &g_mosaic->sheet;
 }
@@ -1600,7 +1602,7 @@ int eidos_shade_picture(unsigned species, int back, int female, const float dir[
     glows = shade_glows(&who, &files);
     rec = glows ? load(&who, shade_files_sum(&files), &n) : NULL;
     shade_blank(sheet, to);
-    if ((glows && ((rec == NULL && shade_make(&who, &files, to, stop, &rec, &n) != 0) || shade_open(rec, n, to, sheet) != 0))
+    if ((glows && ((rec == NULL && shade_make_flame(&who, &files, stop, &rec, &n) != 0) || shade_open(rec, n, to, sheet) != 0))
         || (at = texels_of(&who, w, h, pal)) == NULL) {
         goto out;
     }

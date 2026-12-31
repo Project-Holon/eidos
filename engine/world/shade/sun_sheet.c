@@ -120,6 +120,9 @@ void shade_sun_light(ShadeSun *s, const float d[3], u64 pose, ShadeSheet *sheet)
     }
     sun_light(s->side, to, sheet->sun);
     n = sun_pens(s->side, &sheet->sun_pen);
+    if (sheet->glow_most != 0u) {
+        sun_lamp(s->side, sheet->glow, sheet->way, sheet->lamp);
+    }
     for (i = 0; i < n; i++) {
         sheet->sun_tone[i] = (u8)sun_tone(s->side, i);
     }
