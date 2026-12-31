@@ -42,6 +42,7 @@
 #include <unistd.h>
 #endif
 
+#include "sun_words.h"
 #include "host.h"
 
 #if defined(__SWITCH__)
@@ -316,6 +317,18 @@ u32 w2c_eidos_os_path(struct w2c_eidos *e, u32 kind, u32 out, u32 n)
         return (u32)-1;
     }
     memcpy(host_ptr(out, n), buf, len + 1);
+    return 0;
+}
+
+/* The numbers for the light on the battle's Pokemon, once for all games
+ * (sdk/sun_data.h). */
+u32 w2c_eidos_sun_data(struct w2c_eidos *e, u32 at, u32 out, u32 n)
+{
+    (void)e;
+    if (at > eidos_sun_size || n > eidos_sun_size - at) {
+        return (u32)-1;
+    }
+    memcpy(host_ptr(out, n), (const unsigned char *)eidos_sun_words + at, n);
     return 0;
 }
 

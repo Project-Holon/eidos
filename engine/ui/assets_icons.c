@@ -738,6 +738,30 @@ static const FrontPic *slot_pic(FrontSlot *sl, u32 t)
     return f->px != NULL ? f : NULL;
 }
 
+const UiImage *ui_mon_front_at(u16 species, int gender, u32 tick, int *ground)
+{
+    FrontSlot *sl = rig_use_form(species, 0, gender, 0);
+    G2dRigPlay *play;
+    int ok;
+
+    if (sl == NULL || tick == 0u) {
+        return sl != NULL ? ui_mon_front_form_anim(species, 0, gender, 0, 0, NULL, ground) : NULL;
+    }
+    play = (G2dRigPlay *)malloc(sizeof *play);
+    if (play == NULL) {
+        return NULL;
+    }
+    g2d_rig_play_start(play, &sl->rig, 0);
+    while (tick-- > 0u) {
+        g2d_rig_play_tick(play);
+    }
+    sl->play_on = 0;                    /* (the running animation's picture gives its place) */
+    ok = pic_take(&sl->front, play) == 0;
+    free(play);
+    *ground = sl->front.oy;
+    return ok ? &sl->front.im : NULL;
+}
+
 const UiImage *ui_mon_front_form_anim(u16 species, u8 form, int gender, int shiny, u32 t, int *ox, int *oy)
 {
     FrontSlot *sl = rig_use_form(species, form, gender, shiny);

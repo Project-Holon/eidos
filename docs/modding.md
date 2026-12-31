@@ -112,7 +112,7 @@ cleanup. Two overlays can share one RAM window, so the region is part of the
 key: `ov093:0x021C5200` and `ov208:0x021C5200` are two different functions.
 
 The key is Black's region and address in every game. In Black and White all 309
-functions of `sdk/api/v7/hooks.json` can be hooked. In Black 2 and White 2 it
+functions of `sdk/api/v8/hooks.json` can be hooked. In Black 2 and White 2 it
 is 288: the port finds the function by its name (`mod/hook_names.tsv`), and
 refuses the 21 that do not exist there or take other arguments. A hook that is
 refused is named in the Mods tab, with the reason in the log.

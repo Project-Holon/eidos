@@ -16,6 +16,7 @@
 #include "record.h"
 #include "soft.h"
 #define SHADE_RECIPES
+#include "sun_sheet.h"
 #include "shade_recipes.inc"
 
 #define PI 3.14159265358979323846
@@ -247,6 +248,33 @@ static char *recipe_line(const ShadeRecipe *r)
     return line;
 }
 
+int shade_glows(const ShadeWho *who, const ShadeFiles *files)
+{
+    int plain, n = 0;
+    const ShadeRecipe *r = find_for(who, files, &plain);
+    char *line = r != NULL && !plain ? recipe_line(r) : NULL;
+    Arena *a = line != NULL ? shade_arena_new(256u * 1024u, NULL) : NULL;
+
+    if (a != NULL) {
+        Recipe *q = (Recipe *)shade_arena_get(&a, sizeof *q);
+        const char *at = line;
+
+        n = shade_recipe_read(&at, q, &a) ? q->nglow : 0;
+        shade_arena_free(a);
+    }
+    free(line);
+    return n != 0;
+}
+
+void shade_blank(ShadeSheet *s, int dir)
+{
+    memset(s, 0, sizeof *s);
+    s->dir = dir;
+    s->n_pens = 1;
+    s->pen[0].how = SHADE_LIT;
+    s->pen[0].light = SHADE_IN_LIGHT;
+}
+
 int shade_begin(Made *o, const ShadeWho *who, const ShadeFiles *files, const volatile int *stop, u32 space)
 {
     int plain = 0;
@@ -308,45 +336,6 @@ void shade_end(Made *o)
     free(o->line);
 }
 
-/* half[i]: where the light falls on the texel, it is still half dark (the drawing's own shade).  Four lights tell; a texel
-   that none of them reaches is like one beside it in the same colours. */
-static void half_lit(Made *o, u8 *half)
-{
-    static const double k_from[4][2] = { { 1, 1 }, { 1, -1 }, { -1, -1 }, { -1, 1 } };
-    enum { NOT_KNOWN = 2 };
-    u16 *pen = (u16 *)shade_arena_get(&o->a, sizeof(u16) * NTEX);
-    int k, i, d, left = 1;
-
-    memset(half, NOT_KNOWN, NTEX);
-    for (k = 0; k < 4; k++) {
-        /* 60 and 120 degrees from the front, to both sides, 42 high */
-        const double l[3] = { k_from[k][0] * .6437, .6690, k_from[k][1] * .3716 };
-
-        shade_made_light(o, l, pen);
-        for (i = 0; i < (int)SHADE_TEXELS; i++) {
-            if ((pen[i] >> 12 & 3) == SHADE_IN_LIGHT && half[i] != 1) {
-                half[i] = (pen[i] >> 8 & 15) == SHADE_HALF;
-            }
-        }
-    }
-    while (left) {
-        left = 0;
-        for (i = AW; i < (int)SHADE_TEXELS - AW; i++) {
-            for (d = 0; d < 4 && half[i] == NOT_KNOWN && o->side->atlas[i] != 0; d++) {
-                const int u = i + k_shade_dy[d] * AW + k_shade_dx[d];
-
-                if (half[u] != NOT_KNOWN && o->side->atlas[u] != 0 && (pen[u] & 255) == (pen[i] & 255)) {
-                    half[i] = half[u];
-                    left = 1;
-                }
-            }
-        }
-    }
-    for (i = 0; i < NTEX; i++) {
-        half[i] &= 1;
-    }
-}
-
 int shade_make_in(const ShadeWho *who, const ShadeFiles *files, int dir, const volatile int *stop, u32 space, u32 *used,
                   u8 **rec, u32 *n)
 {
@@ -385,30 +374,70 @@ int shade_make_in(const ShadeWho *who, const ShadeFiles *files, int dir, const v
     d.dirs = dirs;
     d.texels = one;
     d.pens = pens;
-    if (o.recipe.nglow != 0 && who->kind == 0 && files->f[SHADE_PALETTE].p != NULL) {
-        People *q = (People *)shade_arena_get(&o.a, sizeof *q);
-        u8 *glow = (u8 *)shade_arena_get(&o.a, NTEX), *dim = (u8 *)shade_arena_get(&o.a, NTEX);
-        double pal[16][3], hue[3];
-
-        q->faced = 1;
-        shade_people_pictures(q, o.sheet, &o.a);
-        if (stop != NULL && *stop) {
-            rc = SHADE_STOPPED;
-            goto out;
-        }
-        shade_side_colours(files, pal, &o.a);
-        half_lit(&o, dim);
-        d.glow_most = (u32)shade_maps_glow(o.m, q->pic, q->npic, (const double (*)[3])pal, dim, glow, hue);
-        for (k = 0; k < 3; k++) {
-            d.hue[k] = (float)hue[k];
-        }
-        d.glow = glow;
-    }
     rc = shade_record(&d, rec, n) == 0 ? 0 : SHADE_NO_MEMORY;
 out:
     if (used != NULL && o.a != NULL) {
         *used = (u32)(o.a->most + o.a->over);
     }
+    shade_end(&o);
+    free(pens);
+    return rc;
+}
+
+int shade_make_flame(const ShadeWho *who, const ShadeFiles *files, const volatile int *stop, u8 **rec, u32 *n)
+{
+    int plain, k, rc;
+    const ShadeRecipe *r = find_for(who, files, &plain);
+    u16 *pens = (u16 *)calloc(SHADE_TEXELS, sizeof *pens);
+    double pal[16][3], hue[3];
+    ShadeDraft d;
+    Made o;
+    People *q;
+    ShadeSun *sun = NULL;
+    float (*face)[3];
+    u8 *half, *glow;
+
+    *rec = NULL;
+    if (r == NULL || plain || pens == NULL) {
+        free(pens);
+        return pens == NULL ? SHADE_NO_MEMORY : SHADE_CHANGED;
+    }
+    if ((rc = shade_begin(&o, who, files, stop, r->space * 65536u)) != 0) {
+        goto out;
+    }
+    memset(&d, 0, sizeof d);
+    q = (People *)shade_arena_get(&o.a, sizeof *q);
+    q->faced = 1;
+    shade_people_pictures(q, o.sheet, &o.a);
+    glow = (u8 *)shade_arena_get(&o.a, NTEX);
+    face = (float(*)[3])shade_arena_get(&o.a, sizeof(float[3]) * NTEX);
+    half = (u8 *)shade_arena_get(&o.a, SHADE_TEXELS / 2u);
+    shade_side_colours(files, pal, &o.a);
+    packed(o.side->atlas, half);
+    sun = shade_sun_new(files, half);
+    if (sun == NULL) {
+        rc = SHADE_CHANGED;
+        goto out;
+    }
+    shade_sun_facing(sun, face);
+    d.glow_most = (u32)shade_maps_glow(o.m, q->pic, q->npic, (const double (*)[3])pal, (const float (*)[3])face, glow, hue);
+    if (stop != NULL && *stop) {
+        rc = SHADE_STOPPED;
+        goto out;
+    }
+    for (k = 0; k < 3; k++) {
+        d.hue[k] = (float)hue[k];
+    }
+    d.files_sum = shade_files_sum(files);
+    d.key = shade_key(half);
+    d.dir = SHADE_ANY_DIR;
+    d.dirs = 1;
+    d.texels = o.side->atlas;
+    d.pens = pens;                  /* (all alike: its light and shade are not from here) */
+    d.glow = glow;
+    rc = shade_record(&d, rec, n) == 0 ? 0 : SHADE_NO_MEMORY;
+out:
+    shade_sun_free(sun);
     shade_end(&o);
     free(pens);
     return rc;

@@ -90,11 +90,14 @@ typedef struct BwEventHandlerRec {
     u32           next;    /* the next handler of the kind, index + 1 */
     int           remote;  /* it takes the other players' events too */
     u32           owner;   /* the loader's slot + 1 of its mod, 0 for the port's own */
+    u32           api;     /* the api its mod states */
 } BwEventHandlerRec;
 
 /* The mod that registers, and the one an event is for (bw_mod_event_fire_owner:
  * g_target_owner + 1, 0 when it is for every mod). */
 static u32 g_registering_owner;
+static u32 g_registering_api = BW_MOD_API_VERSION;
+static u32 g_event_api;        /* the running event is for mods of this api and later; 0: for all */
 static u32 g_target_owner;
 static const char *g_target_ns;
 
@@ -411,6 +414,7 @@ int bw_mod_event_register(u32 kind, BwEventHandler fn)
     rec->state = g_registering_state;
     rec->remote = g_registering_remote;
     rec->owner = g_registering_owner;
+    rec->api = g_registering_api;
     rec->next = 0;
     g_handler_count++;
     if (g_kind_tail[kind] != 0) {
@@ -449,6 +453,21 @@ void bw_mod_event_set_registering_remote(int remote)
 void bw_mod_event_set_registering_owner(u32 owner)
 {
     g_registering_owner = owner;
+}
+
+void bw_mod_event_set_registering_api(u32 api)
+{
+    g_registering_api = api != 0u ? api : BW_MOD_API_VERSION;
+}
+
+u32 bw_mod_event_registering_api(void)
+{
+    return g_registering_api;
+}
+
+u32 bw_mod_event_api(void)
+{
+    return g_event_api;
 }
 
 u32 bw_mod_event_player(void)
@@ -535,6 +554,9 @@ static int run_handlers(u32 kind, BwEventPayload *payload)
     for (i = g_kind_head[kind]; i != 0; i = g_handlers[i - 1].next) {
         if (g_target_owner != 0 && g_handlers[i - 1].owner != 0 && g_handlers[i - 1].owner != g_target_owner - 1) {
             continue;       /* (an event for one mod: another mod's handler) */
+        }
+        if (g_handlers[i - 1].api < g_event_api) {
+            continue;       /* (its mod was made before this event came from here) */
         }
         if (g_handlers[i - 1].fn(g_handlers[i - 1].state, &payload->h) ==
             BW_EVENT_REFUSE) {
@@ -684,6 +706,17 @@ int bw_mod_event_fire(u32 kind, BwEventPayload *payload)
     return fire_for(kind, payload, 0, NULL);
 }
 
+int bw_mod_event_fire_since(u32 api, u32 kind, BwEventPayload *payload)
+{
+    const u32 was = g_event_api;
+    int refused;
+
+    g_event_api = api;
+    refused = fire_for(kind, payload, 0, NULL);
+    g_event_api = was;
+    return refused;
+}
+
 int bw_mod_event_fire_owner(u32 kind, BwEventPayload *payload, u32 owner, const char *ns)
 {
     /* (owner + 1: a mod with no code, owner 0, still makes the event one mod's) */
@@ -724,6 +757,8 @@ void bw_mod_event_reset(void)
     g_registering_state = NULL;
     g_registering_remote = 0;
     g_registering_owner = 0;
+    g_registering_api = BW_MOD_API_VERSION;
+    g_event_api = 0;
     g_target_owner = 0;
     g_target_ns = NULL;
     g_event_player = 0;

@@ -348,11 +348,21 @@ const UiStyleSample *eidos_ui_game_style_sample(void)
 /* The page after it, the shadow style (engine/ui/title/light_page.h): the beach of Undella Town. */
 static const UiLightSample k_light = {
     .zone = 412, .px = 11848.0f, .pz = 4968.0f, .other_x = 11896.0f, .other_z = 4968.0f,
-    .fight_zone = 397, .fight_x = 12600.0f, .fight_z = 10488.0f, .fight_facing = 90,
+    .fight = {
+        { .zone = 446, .x = 2264.0f, .z = 10616.0f, .facing = 180, .sun = 15.0f, .own = 620, .foe = 625 },     /* Route 20: Mienshao, Bisharp */
+        { .zone = 475, .x = 9864.0f, .z = 1256.0f, .facing = 0, .sun = 15.0f, .own = 635, .foe = 530 },     /* Route 23: Hydreigon, Excadrill */
+        { .zone = 346, .x = 776.0f, .z = 552.0f, .facing = 0, .sun = 15.0f, .own = 537, .foe = 545 },     /* Moor of Icirrus: Seismitoad, Scolipede */
+        { .zone = 368, .x = 9608.0f, .z = 2936.0f, .facing = 90, .sun = 15.0f, .own = 542, .foe = 589 },     /* Route 12: Leavanny, Escavalier */
+    },
+    .lamp = {
+        { .zone = 321, .x = 11064.0f, .z = 9608.0f, .facing = 0, .foe = 522, .tick = 226 },     /* Route 3: Blitzle, while it is lit */
+        { .zone = 370, .x = 10952.0f, .z = 3496.0f, .facing = 180, .foe = 603, .tick = 280 },     /* Route 13: Eelektrik, while it is lit */
+        { .zone = 474, .x = 11944.0f, .z = 2440.0f, .facing = 90, .foe = 615 },     /* Route 22: Cryogonal */
+        { .zone = 445, .x = 408.0f, .z = 728.0f, .facing = 0, .foe = 623 },     /* Floccesy Ranch: Golurk */
+    },
     .facing = 0, .other_dir = 2,
     .season = 0, .girl = 0,
     .from = 7.0f, .to = 18.0f, .tall = 0.40f,
-    .own = 498, .foe = 504, .lamp = 607,                /* Tepig, Patrat; Litwick */
     .run = world_light_run, .drop = world_light_free,
 };
 

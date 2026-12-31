@@ -15,16 +15,21 @@
 #include "../../world/card.h"
 
 /* What a game shows there.  A game that says nothing has no such page. */
+typedef struct UiLightFight {
+    int zone, facing;                   /* the middle of a tile, on ground no Pokemon sinks in; one with a flame: a place that is dark at night */
+    float x, z, sun;                    /* sun: the hour (0 with a flame: night) */
+    u16 own, foe;                       /* one with a flame: foe alone */
+    u16 tick;                           /* the moment of foe's idle animation, game frames (some are lit for a moment only) */
+} UiLightFight;
+
 typedef struct UiLightSample {
     int zone;
     float px, pz, other_x, other_z;     /* the player's place and another person's, map units */
-    int fight_zone, fight_facing;       /* where the battle starts: the middle of a tile, on ground no Pokemon sinks in */
-    float fight_x, fight_z;
+    UiLightFight fight[WORLD_FIGHTS], lamp[WORLD_LAMPS];
     int facing, other_dir;              /* the player's: degrees, 0 north, 90 west; the other's: 0 down, 1 up, 2 left, 3 right */
     int season, girl;                   /* girl: the player is; the other person is not */
     float from, to;                     /* the sun's hours */
     float tall;                         /* the part of the field's picture that is shown, up and down */
-    u16 own, foe, lamp;                 /* the two that battle; the one that carries a flame */
     int (*run)(WorldLight *k);          /* world_light_run and _free, named here so that the program holds them */
     void (*drop)(WorldLight *k);
 } UiLightSample;

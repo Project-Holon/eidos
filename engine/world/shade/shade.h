@@ -11,11 +11,13 @@
 #include <stddef.h>
 
 #include "types.h"
+#include "sun_shade.h"
 
 #define SHADE_W 256
 #define SHADE_H 128
 #define SHADE_TEXELS (SHADE_W * SHADE_H)
 #define SHADE_DIRS 64           /* 4 heights of the light x 16 turns round the sprite */
+#define SHADE_ANY_DIR (-2)      /* the direction of a record that has only a flame */
 
 /* A sprite's files (members of a/0/0/4, a/0/7/2 or a/0/7/3), as they are in the archive. */
 enum { SHADE_SHEET, SHADE_CELL_ANIM, SHADE_MULTI_CELL, SHADE_MULTI_ANIM, SHADE_HEADER, SHADE_FIGURE, SHADE_PALETTE = SHADE_FIGURE,
@@ -38,10 +40,6 @@ enum { SHADE_LIT, SHADE_HALF, SHADE_DARK, SHADE_DEEP, SHADE_LINE };
 enum { SHADE_IN_LIGHT, SHADE_IN_SHADE, SHADE_OF_ITS_OWN };
 typedef struct ShadePen { u8 lit, dark, how, light; } ShadePen;
 
-/* The light of a flame on a texel: its ring, SHADE_GLOW_RINGS beside the flame and 1 the last one.  The darker it is, the more
- * rings take the shade from it: the texel is as the sun's light would have it, and that is half dark with SHADE_GLOW_HALF. */
-enum { SHADE_GLOW_RINGS = 5, SHADE_GLOW_HALF = 64 };
-
 /* A sheet's shading for one direction, ready for the reader. */
 typedef struct ShadeSheet {
     u64 key;                    /* shade_key of the texels it was made for */
@@ -51,7 +49,12 @@ typedef struct ShadeSheet {
     u8 at[SHADE_TEXELS];        /* each texel's pen */
     u32 glow_most;              /* texels of its flames and lamps in the picture with the most of them; 0: it has none */
     float hue[3];               /* ... their colour, the largest part 1 */
-    u8 glow[SHADE_TEXELS];      /* ... the ring of its light that each texel lies in, see above: 0 none, 255 the flame itself */
+    u8 glow[SHADE_TEXELS];      /* ... how much of its light each texel has, 255: the flame itself */
+    /* A Pokemon's (sun_sheet.h): each texel's pen, SUN_NONE where there is none.  The pens above say of it only which
+     * texels shine themselves. */
+    const SunPen *sun_pen;      /* NULL: a trainer, the pens above are its light and shade */
+    u8 sun_tone[SUN_NONE];      /* of each pen */
+    u8 sun[SHADE_TEXELS];
 } ShadeSheet;
 
 /* What the reader and the builder know a sheet by: its 16384 bytes as the DS's video memory holds them. */
@@ -68,9 +71,15 @@ enum { SHADE_NO_RECIPE = 1, SHADE_CHANGED, SHADE_NO_MEMORY, SHADE_STOPPED, SHADE
  * above: SHADE_CHANGED when the files fit no recipe (shade_fits: another game's or a mod's sprite).  *stop, when set by
  * another thread, ends the work early.  Works on any thread, and on several sheets at once. */
 int shade_make(const ShadeWho *who, const ShadeFiles *files, int dir, const volatile int *stop, u8 **rec, u32 *n);
-/* The same with no look at the sum, in `space` bytes; *used: what it took of them (tools/shade_sums.c). */
+/* The record of a Pokemon with a flame, good for every direction: how its light goes, and nothing of the sun's. */
+int shade_make_flame(const ShadeWho *who, const ShadeFiles *files, const volatile int *stop, u8 **rec, u32 *n);
+/* The same as shade_make with no look at the sum, in `space` bytes; *used: what it took of them (tools/shade_sums.c). */
 int shade_make_in(const ShadeWho *who, const ShadeFiles *files, int dir, const volatile int *stop, u32 space, u32 *used,
                   u8 **rec, u32 *n);
+/* 1 when the recipe of these very files has a flame or a lamp. */
+int shade_glows(const ShadeWho *who, const ShadeFiles *files);
+/* A sheet with no light, shade or flame of its own. */
+void shade_blank(ShadeSheet *s, int dir);
 /* How the files fit the recipes: one was drawn for this very picture; the picture is another one in the same colours, and
  * the sheet is made by the plain rule, with nothing that was noted for places on the old one; or not at all. */
 enum { SHADE_FITS_NOT, SHADE_FITS_COLOURS, SHADE_FITS };
@@ -149,6 +158,7 @@ typedef struct ShadeLight {
 unsigned shade_flame_level(const ShadeSheet *s, u32 flame);
 /* A sheet's texels (4 bits each) and palette (16 colours, BGR555) to RGBA.  row: NULL, or for each texel which row of
  * 16 colours of `pal` it takes (a player's look, engine/avatar; at most SHADE_ROWS).  flame: texels of its flame in the picture drawn now. */
+/* (a drawn texel's alpha is 255 less 0..7, how much of its light is its own fire's: no shadow takes that part) */
 void shade_paint(const ShadeSheet *s, const ShadeLight *l, const u8 *texels, const u16 *pal, const u8 *row, u32 flame, u8 *rgba);
 
 #endif

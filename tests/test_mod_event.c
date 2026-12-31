@@ -449,6 +449,28 @@ static int handler_nested(void *mod_state, BwEvent *event)
     return BW_EVENT_CONTINUE;
 }
 
+/* An event a later version fires from one more place: the mods made before it do not see it from there. */
+static void test_since(void)
+{
+    BwEventPayload p;
+
+    printf("an event for newer mods\n");
+    bw_mod_event_reset();
+    bw_mod_event_set_registering_api(7);
+    (void)bw_mod_event_register(BW_EVENT_MOVE_KNOWN, handler_local);
+    bw_mod_event_set_registering_api(8);
+    (void)bw_mod_event_register(BW_EVENT_MOVE_KNOWN, handler_remote);
+    bw_mod_event_set_registering_api(0);
+    memset(&p, 0, sizeof p);
+    g_seen_count[0] = g_seen_count[1] = 0;
+    (void)bw_mod_event_fire_since(8, BW_EVENT_MOVE_KNOWN, &p);
+    BW_CHECK_EQ("not the mod of version 7", g_seen_count[0], 0);
+    BW_CHECK_EQ("the mod of version 8", g_seen_count[1], 1);
+    (void)bw_mod_event_fire(BW_EVENT_MOVE_KNOWN, &p);
+    BW_CHECK_EQ("both where it always was", g_seen_count[0] == 1 && g_seen_count[1] == 2, 1);
+    BW_CHECK_EQ("no limit once it is done", bw_mod_event_api(), 0);
+}
+
 static void test_owner(void)
 {
     BwEventPayload payload;
@@ -721,6 +743,7 @@ int main(void)
     test_multiplayer();
     test_shiny_mode();
     test_music();
+    test_since();
     test_owner();
     BW_REPORT("test_mod_event");
 }

@@ -675,6 +675,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/save_move.c        # a save imported from a file, exported to one
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/save_species.c     # the species a save holds
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/egg_repair.c       # the Bad Eggs of 0.2.8 and 0.2.9 made Pokemon again
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/party_moves.c      # a mod's field moves in the party's menu
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/egg_menu.c         # Restore in the party's menu: the pages that name such an egg's Pokemon
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/stat_repair.c      # the party's stats worked out again when a save loads (#88)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/preview_save.c     # the style chooser's preview save, packed (tools/preview_save.py)
@@ -738,6 +739,7 @@ set(BW_SDK_SOURCES
     # caller of theirs is linked.
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/plat_thread.c   # host mutex/condvar/thread, Win32 and POSIX
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/plat_crew.c     # threads for many small jobs beside the game
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/sun_data.c      # the numbers for the light on the battle's Pokemon
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/plat_crash.c    # a host crash reported on stderr, Win32 and POSIX
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/crash_log.c     # and to a file in the profile's crashes/
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/os_thread.c     # OSThread on host threads, one run token
@@ -2353,7 +2355,7 @@ add_executable(test_new_version ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_new_versi
 target_include_directories(test_new_version PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests)
 target_link_libraries(test_new_version PRIVATE eidos)
 add_test(NAME test_new_version COMMAND test_new_version)
-# The language-neutral API description (sdk/api/v7, tools/apigen.py): its
+# The language-neutral API description (sdk/api/v8, tools/apigen.py): its
 # payload offsets compile against the headers, and the committed files are
 # the generator's current output.
 add_executable(test_api_layout ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_api_layout.c)
@@ -3302,6 +3304,15 @@ endif()
 target_include_directories(eidos_boot PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar)
 if(VITA)
+    # the numbers for the light on the battle's Pokemon, in the program (sdk/sun_data.c)
+    add_custom_command(
+        OUTPUT ${CMAKE_BINARY_DIR}/sun_words.c
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/sun_data.py
+                ${CMAKE_CURRENT_SOURCE_DIR}/assets/battle-sun.dat ${CMAKE_BINARY_DIR}/sun_words.c
+        DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/battle-sun.dat ${CMAKE_CURRENT_SOURCE_DIR}/tools/sun_data.py)
+    target_sources(eidos_boot PRIVATE ${CMAKE_BINARY_DIR}/sun_words.c)
+    target_include_directories(eidos_boot PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sdk)
+    set_property(SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/sdk/sun_data.c APPEND PROPERTY COMPILE_DEFINITIONS EIDOS_SUN_BUILT_IN=1)
     # sdk/plat_crash.c catches calls to DS code addresses through kubridge
     target_link_libraries(eidos PUBLIC kubridge_stub SceVshBridge_stub)
     # VitaSDK's libdl (the native mod loader's dlsym, and SDL3's) needs the
@@ -3348,6 +3359,9 @@ if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 4 AND CMAKE_OBJDUMP)
         COMMAND ${CMAKE_COMMAND} -DOBJDUMP=${CMAKE_OBJDUMP} -DEXE=$<TARGET_FILE:eidos_boot>
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/check_image.cmake
         COMMENT "Checking eidos_boot ends below the DS memory")
+    # (no room for it in the program: sdk/sun_data.c)
+    add_custom_command(TARGET eidos_boot POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/assets/battle-sun.dat $<TARGET_FILE_DIR:eidos_boot>)
 endif()
 # SDL3.dll has to sit next to the program on Windows (as for eidos_view)
 if(EIDOS_SDL_RUNTIME)
@@ -3795,6 +3809,7 @@ add_executable(test_shade ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_shade.c)
 target_include_directories(test_shade PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/shade)
 target_link_libraries(test_shade PRIVATE eidos)
+target_compile_definitions(test_shade PRIVATE SUN_DAT="${CMAKE_CURRENT_SOURCE_DIR}/assets/battle-sun.dat")
 if(EIDOS_DATA_TESTS)
     add_test(NAME test_shade COMMAND test_shade ${BW_DATA_ROOT_ABS})
 else()

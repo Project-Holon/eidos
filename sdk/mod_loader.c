@@ -193,6 +193,7 @@ extern const char *bw_mod_manifest_name(const void *manifest);
 extern const char *bw_mod_manifest_code(const void *manifest);
 extern const char *bw_mod_manifest_state(const void *manifest);
 extern int         bw_mod_manifest_has_api(const void *manifest);
+extern u32         bw_mod_manifest_api(const void *manifest);
 extern void        bw_mod_manifest_applied_clear(void);
 
 /*
@@ -328,6 +329,7 @@ typedef struct BwModLoaderMod {
     void         *state;       /* the state the start returned */
     int           started;     /* the start ran and returned 0 */
     u32           api;         /* the api in force for the mod */
+    u32           stated;      /* the api its manifest states; without one, the last that did not ask for it (7) */
     BwModHost     host;
     BwModServices services;
     BwModLoaderBinding bindings[BW_MOD_LOADER_BINDINGS_MAX];
@@ -632,6 +634,7 @@ static void loader_register_kind(BwModLoaderMod *m, BwModLoaderKind *k)
     }
     bw_mod_event_set_registering_state(m->state);
     bw_mod_event_set_registering_owner(m->slot + 1u);
+    bw_mod_event_set_registering_api(m->stated);
     /* a multiplayer mod's handlers take the other players' events too */
     bw_mod_event_set_registering_remote(
         m->manifest != NULL &&
@@ -645,6 +648,7 @@ static void loader_register_kind(BwModLoaderMod *m, BwModLoaderKind *k)
     }
     bw_mod_event_set_registering_state(NULL);
     bw_mod_event_set_registering_owner(0);
+    bw_mod_event_set_registering_api(0);
     bw_mod_event_set_registering_remote(0);
 }
 
@@ -1126,18 +1130,22 @@ static int loader_load(u32 index)
          * none, and its cells (a Nuzlocke's dead, its lock) were never
          * saved. */
         bw_mod_rule_set_cells_io(loader_cells_load, loader_cells_store);
+        m->stated = bw_mod_manifest_api(manifest);
 
         for (r = 0; r < rcount; r++) {
             const BwModRule *rule =
                 (const BwModRule *)bw_mod_manifest_rule_at(manifest, r);
 
             if (rule != NULL && rule->event != NULL && rule->path != NULL) {
+                bw_mod_event_set_registering_api(m->stated);
                 bw_mod_rule_bind_manifest(root, dir_name, rule->event,
                                          rule->path, m->ns, m->name);
+                bw_mod_event_set_registering_api(0);
             }
         }
     }
     m->api = BW_MOD_API_VERSION;
+    m->stated = bw_mod_manifest_api(manifest);
     if (code == NULL || *code == '\0') {
         /* A mod without a `code` key runs no native code; its rules and
          * its data are the manifest layer's business. */

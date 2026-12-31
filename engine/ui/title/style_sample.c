@@ -40,14 +40,24 @@ const UiStyleSample ui_style_sample = {
     .blurred = blurred,
 };
 
-/* The page after it, the shadow style: the beach of Undella Town, where a shadow falls on plain light sand; the battle on the
- * paving of Accumula Town: a Pokemon sinks into sand. */
+/* The page after it, the shadow style: the beach of Undella Town, where a shadow falls on plain light sand; then battles in
+ * four parts of Unova, and ones with a flame at night. */
 const UiLightSample ui_light_sample = {
     .zone = 316, .px = 11736.0f, .pz = 4952.0f, .other_x = 11784.0f, .other_z = 4952.0f,
-    .fight_zone = 397, .fight_x = 12600.0f, .fight_z = 10488.0f, .fight_facing = 90,
+    .fight = {
+        { .zone = 235, .x = 5032.0f, .z = 12200.0f, .facing = 270, .sun = 16.0f, .own = 503, .foe = 497 },  /* Liberty Garden: Samurott, Serperior */
+        { .zone = 374, .x = 11992.0f, .z = 5448.0f, .facing = 90, .sun = 10.0f, .own = 571, .foe = 612 },   /* Route 14: Zoroark, Haxorus */
+        { .zone = 154, .x = 9544.0f, .z = 9624.0f, .facing = 270, .sun = 15.0f, .own = 553, .foe = 628 },   /* Pinwheel Forest: Krookodile, Braviary */
+        { .zone = 368, .x = 9864.0f, .z = 2824.0f, .facing = 0, .sun = 9.0f, .own = 500, .foe = 530 },      /* Route 12: Emboar, Excadrill */
+    },
+    .lamp = {
+        { .zone = 346, .x = 680.0f, .z = 840.0f, .facing = 90, .foe = 607 },                                /* Moor of Icirrus: Litwick */
+        { .zone = 331, .x = 2440.0f, .z = 6152.0f, .facing = 0, .foe = 500 },                               /* Route 6: Emboar */
+        { .zone = 154, .x = 9544.0f, .z = 9928.0f, .facing = 180, .foe = 555 },                             /* Pinwheel Forest: Darmanitan */
+        { .zone = 206, .x = 616.0f, .z = 632.0f, .facing = 180, .foe = 623 },                               /* Dragonspiral Tower: Golurk */
+    },
     .facing = 0, .other_dir = 2,
     .season = 0, .girl = 0,
     .from = 7.0f, .to = 18.0f, .tall = 0.40f,
-    .own = 501, .foe = 504, .lamp = 607,                /* Oshawott, Patrat; Litwick */
     .run = world_light_run, .drop = world_light_free,
 };

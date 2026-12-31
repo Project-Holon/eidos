@@ -40,6 +40,7 @@
  *     flag ID [0]                 sets (resets) an event flag
  *     work ID VALUE               an event work word
  *     battle wild SPECIES LEVEL [FLAGS]
+ *     difficulty N                0 Easy, 1 Normal, 2 Challenge Mode (EIDOS_DIFFICULTY_LOG=1 prints the stats it changes)
  *     battle trainer ID [RULE]    0 single, 1 double, 2 triple, 3 rotation;
  *                                 the trainer's own if left out
  *     script ID [VAR=VALUE ...]   a script of the zone or a common one, with
@@ -166,6 +167,8 @@ void  ZONEDATA_SetEventFlag(void *ev, int flag);
 void  ZONEDATA_ResetEventFlag(void *ev, int flag);
 u16  *ZONEDATA_GetEventWorkAddress(void *ev, u32 id);
 void *GAME_DATA_GetSaveControl(const void *gd);
+void *KEY_INFO_GetFromSave(void *save);
+void KEY_INFO_SetDifficulty(void *keyInfo, u32 difficulty);
 void *ZUKAN_SAVE_GetBlock(void *save);
 void *MEDAL_BOX_GetFromSave(void *save);
 extern void *POKESTAR_SAVE_GetFromSave(void *gameData);
@@ -475,6 +478,19 @@ static void battle(const char *s)
         GAMESYSTEM_SetEvent(gs, ev);
     }
     printf("live: battle: %s%s\n", s, ev != NULL ? "" : ": not a battle");
+}
+
+/* The difficulty of Unova Link, whether its key was found or not. */
+static void difficulty(const char *s)
+{
+    const unsigned n = (unsigned)strtoul(s, NULL, 0);
+
+    if (game_system() == NULL || n > 2u) {
+        refuse("difficulty");
+        return;
+    }
+    KEY_INFO_SetDifficulty(KEY_INFO_GetFromSave(GAME_DATA_GetSaveControl(GAMESYSTEM_GetGameData(game_system()))), n);
+    printf("live: difficulty %u\n", n);
 }
 
 static void script(const char *s)
@@ -1076,6 +1092,8 @@ int bw2_debug_line(const char *line)
         moves(s);
     } else if (strcmp(word, "battle") == 0) {
         battle(s);
+    } else if (strcmp(word, "difficulty") == 0) {
+        difficulty(s);
     } else if (strcmp(word, "globe") == 0) {
         open_globe();
     } else if (strcmp(word, "phone") == 0) {

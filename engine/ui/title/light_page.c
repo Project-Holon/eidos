@@ -12,9 +12,11 @@
 #include "plat_thread.h"
 
 #define LOOKS    WORLD_LOOKS
+#define FIGURES  (2 + 2 * WORLD_FIGHTS + WORLD_LAMPS)    /* the two on the field, the battles', the ones with a flame */
 #define STEPS    45             /* the pictures of the sun's way: a quarter of an hour each */
-#define FIELD_ON 480            /* the frames the field shows, then the battle ... */
-#define FIGHT_ON 300
+#define FIELD_ON 420            /* the frames the field shows, then each battle ... */
+#define FIGHT_ON 240
+#define LAMP_ON  240            /* ... and each one with a flame */
 #define FADE     14             /* ... and those of a change */
 #define PATIENCE 120            /* frames a picture of the game may take to load */
 
@@ -43,8 +45,12 @@ static struct {
     int w, h, lw, lh;           /* the pictures' sizes: a card's, the lamp's */
     Job *job;
     int none, waited;
+    WorldCardFigure got[FIGURES];   /* the game's pictures, until the job has them */
+    int loaded;
     int shown, t, len, since, came;     /* the three on show, the way there from those before, in frames */
-    int fight, clock, fade;     /* the battle is on show; for how long; frames of the change to the other */
+    int page, clock, fade;      /* what is on show, 0 the field, from 1 the battles; for how long; frames of the change to the next */
+    int flame, flame_clock, flame_fade;     /* the same of the ones with a flame, from 0 */
+    int battles, glows;         /* how many there are by now */
     int lamp_t;                 /* 0 off to FADE on */
     Made face[LOOKS], lamp;
 } g;
@@ -78,7 +84,12 @@ static void pictures_drop(void)
     int i, done;
 
     g.job = NULL;
-    g.none = g.waited = g.shown = g.fight = g.clock = g.fade = 0;
+    g.none = g.waited = g.shown = g.page = g.clock = g.fade = g.flame = g.flame_clock = g.flame_fade = g.battles = g.glows = 0;
+    for (i = 0; i < FIGURES; i++) {
+        free(g.got[i].rgba);
+    }
+    memset(g.got, 0, sizeof g.got);
+    g.loaded = 0;
     for (i = 0; i < LOOKS; i++) {
         free(g.face[i].px);
     }
@@ -121,28 +132,70 @@ static const UiImage *walker(int girl, int dir)
     return ui_overworld_look(&plain, dir, -1);
 }
 
-static const UiImage *mon(int species, int back)
+static const UiImage *mon(int species, int back, u32 tick, int *ground)
 {
-    int ox, oy;
-
-    return species != 0 ? ui_mon_front_form_anim((u16)species, 0, back ? UI_MON_BACK : 0, 0, 0, &ox, &oy) : NULL;
+    return species != 0 ? ui_mon_front_at((u16)species, back ? UI_MON_BACK : 0, tick, ground) : NULL;
 }
 
-/* Asked for once the game's own pictures are loaded, one a frame. */
-static void job_ask(const UiLightSample *s)
+/* The picture i of all, NULL when it is not loaded yet; *species, *back: whose. */
+static const UiImage *picture(const UiLightSample *s, int i, int *species, int *back, unsigned *tick, int *ground)
 {
     static const int dir[4] = { 1, 2, 0, 3 };
-    const int lamp = g.glow >= 0 && g.lw > 0 ? s->lamp : 0;
-    const UiImage *im[5];
+
+    *species = *back = 0;
+    *tick = 0;
+    *ground = 0;
+    if (i < 2) {
+        return i == 0 ? walker(s->girl, dir[(s->facing / 90) & 3]) : walker(!s->girl, s->other_dir);
+    }
+    i -= 2;
+    if (i < 2 * WORLD_FIGHTS) {
+        *back = !(i & 1);
+        *species = *back ? s->fight[i / 2].own : s->fight[i / 2].foe;
+    } else {
+        *species = g.glow >= 0 && g.lw > 0 ? s->lamp[i - 2 * WORLD_FIGHTS].foe : 0;
+        *tick = s->lamp[i - 2 * WORLD_FIGHTS].tick;
+    }
+    return mon(*species, *back, *tick, ground);
+}
+
+static WorldFight fight_of(const UiLightFight *f, WorldCardFigure *own, WorldCardFigure *foe)
+{
+    WorldFight w = { 0 };
+
+    w.zone = (unsigned)f->zone;
+    w.x = f->x;
+    w.z = f->z;
+    w.facing = f->facing;
+    w.sun = f->sun;
+    w.foe = *foe;
+    foe->rgba = NULL;
+    if (own != NULL) {
+        w.own = *own;
+        own->rgba = NULL;
+    }
+    return w;
+}
+
+/* The game's own pictures first, a few a frame, each copied as it comes; then the job. */
+static void job_ask(const UiLightSample *s)
+{
+    int i, species, back, ground;
+    unsigned tick;
     Job *q;
 
-    im[0] = walker(s->girl, dir[(s->facing / 90) & 3]);
-    im[1] = walker(!s->girl, s->other_dir);
-    im[2] = mon(s->own, 1);
-    im[3] = mon(s->foe, 0);
-    im[4] = mon(lamp, 0);
-    if ((im[0] == NULL || im[1] == NULL || im[2] == NULL || im[3] == NULL || (lamp != 0 && im[4] == NULL))
-        && ++g.waited < PATIENCE) {
+    for (i = 0; i < 3 && g.loaded < FIGURES; i++) {
+        const UiImage *im = picture(s, g.loaded, &species, &back, &tick, &ground);
+
+        if (im == NULL && (g.loaded < 2 || species != 0) && ++g.waited < PATIENCE) {
+            return;
+        }
+        g.got[g.loaded] = figure_of(im, species, back);
+        g.got[g.loaded].ground = ground;
+        g.got[g.loaded++].tick = tick;
+        g.waited = 0;
+    }
+    if (g.loaded < FIGURES) {
         return;
     }
     if (bw_battle_beside == NULL || !bw_thread_beside() || (q = (Job *)calloc(1, sizeof *q)) == NULL) {
@@ -154,10 +207,20 @@ static void job_ask(const UiLightSample *s)
     q->k.zone = (unsigned)s->zone;
     q->k.px = s->px;
     q->k.pz = s->pz;
-    q->k.fight_zone = (unsigned)s->fight_zone;
-    q->k.fight_facing = s->fight_facing;
-    q->k.fight_x = s->fight_x;
-    q->k.fight_z = s->fight_z;
+    for (i = 0; i < WORLD_FIGHTS; i++) {
+        WorldCardFigure *const f = &g.got[2 + 2 * i];
+
+        if (f[0].rgba != NULL && f[1].rgba != NULL) {
+            q->k.fight[q->k.n_fight++] = fight_of(&s->fight[i], &f[0], &f[1]);
+        }
+    }
+    for (i = 0; i < WORLD_LAMPS; i++) {
+        WorldCardFigure *const f = &g.got[2 + 2 * WORLD_FIGHTS + i];
+
+        if (f->rgba != NULL) {
+            q->k.lamp[q->k.n_lamp++] = fight_of(&s->lamp[i], NULL, f);
+        }
+    }
     q->k.other_x = s->other_x;
     q->k.other_z = s->other_z;
     q->k.season = s->season;
@@ -169,13 +232,12 @@ static void job_ask(const UiLightSample *s)
     q->k.h = g.h;
     q->k.glow_w = g.lw;
     q->k.glow_h = g.lh;
-    q->k.hero = figure_of(im[0], 0, 0);
-    q->k.other = figure_of(im[1], 0, 0);
-    q->k.own = figure_of(im[2], s->own, 1);
-    q->k.foe = figure_of(im[3], s->foe, 0);
-    q->k.lamp = figure_of(im[4], lamp, 0);
+    q->k.hero = g.got[0];
+    q->k.other = g.got[1];
+    g.got[0].rgba = g.got[1].rgba = NULL;
     if (!bw_battle_beside(job_main, q)) {
-        job_free(q);                    /* (a map is being built: the next frame asks again) */
+        job_free(q);                    /* (a map is being built: the pictures are asked for again) */
+        g.loaded = 0;
         return;
     }
     g.job = q;
@@ -206,32 +268,45 @@ static void sun_step(int made, int step)
     }
 }
 
+static int page_after(void)
+{
+    return g.page < g.battles ? g.page + 1 : 0;
+}
+
 static void clock_step(void)
 {
     WorldLight *k = &g.job->k;
-    int made, step, fights, lamps;
+    int made, step;
 
     bw_shared_lock();
     made = k->made;
     step = k->step;
-    fights = k->battles;
-    lamps = k->glows;
+    g.battles = k->battles;
+    g.glows = k->glows;
     bw_shared_unlock();
-    if (!g.fight && g.fade == 0) {
+    if (g.page == 0 && g.fade == 0) {
         sun_step(made, step);
     }
     if (g.shown > 0) {
         g.clock++;
         if (g.fade > 0 && ++g.fade > FADE) {
             g.fade = 0;
-            g.fight = !g.fight;
+            g.page = page_after();
             g.clock = 0;
-        } else if (g.fade == 0 && fights > 0 && g.clock >= (g.fight ? FIGHT_ON : FIELD_ON)) {
+        } else if (g.fade == 0 && page_after() != g.page && g.clock >= (g.page > 0 ? FIGHT_ON : FIELD_ON)) {
             g.fade = 1;
         }
     }
-    if (lamps > 0) {
+    if (g.glows > 0) {
         g.lamp_t = ui_clamp(g.lamp_t + (g.glow > 0 ? 1 : -1), 0, FADE);
+        g.flame_clock++;
+        if (g.flame_fade > 0 && ++g.flame_fade > FADE) {
+            g.flame_fade = 0;
+            g.flame = (g.flame + 1) % g.glows;
+            g.flame_clock = 0;
+        } else if (g.flame_fade == 0 && g.glows > 1 && g.flame_clock >= LAMP_ON) {
+            g.flame_fade = 1;
+        }
     }
 }
 
@@ -301,7 +376,8 @@ static int card_draw(EidosUiCtx *c, int look, int x, int y)
     const WorldLight *k = g.job != NULL ? &g.job->k : NULL;
     UiImage im = { g.w, g.h, NULL };
     const u8 *a, *b;
-    int t = 256, fade = g.fade;
+    const int next = page_after();
+    int t = 256;
 
     if (k == NULL || g.shown == 0) {
         return 0;
@@ -311,14 +387,15 @@ static int card_draw(EidosUiCtx *c, int look, int x, int y)
     if (g.len > 0) {
         t = 256 * g.t / g.len;
     }
-    if (g.fight) {
-        if (fade == 0) {
-            im.rgba = k->battle[look];
-        }
-        fade = FADE - fade;             /* back to the field */
-    }
-    if (im.rgba == NULL) {
-        im.rgba = mixed(&g.face[look], a, b, t, k->battle[look], fade, g.w * g.h);
+    if (g.page == 0) {
+        im.rgba = mixed(&g.face[look], a, b, t, g.battles > 0 ? k->battle[0][look] : NULL, g.fade, g.w * g.h);
+    } else if (g.fade == 0) {
+        im.rgba = k->battle[g.page - 1][look];
+    } else if (next == 0) {
+        im.rgba = mixed(&g.face[look], a, b, t, k->battle[g.page - 1][look], FADE - g.fade, g.w * g.h);
+    } else {
+        a = k->battle[g.page - 1][look];
+        im.rgba = mixed(&g.face[look], a, a, 256, k->battle[next - 1][look], g.fade, g.w * g.h);
     }
     fx_image(c, (float)x, (float)y, &im, 1, 255, 0, 0);
     return 1;
@@ -328,18 +405,12 @@ static int lamp_draw(EidosUiCtx *c, int x, int y)
 {
     const WorldLight *k = g.job != NULL ? &g.job->k : NULL;
     UiImage im = { g.lw, g.lh, NULL };
-    int there = 0;
 
-    if (k != NULL) {
-        bw_shared_lock();
-        there = k->glows > 0;
-        bw_shared_unlock();
-    }
-    if (!there) {
+    if (k == NULL || g.glows == 0) {
         return 0;
     }
-    im.rgba = g.lamp_t == 0 ? k->glow[0]
-                            : mixed(&g.lamp, k->glow[0], k->glow[1], 256 * g.lamp_t / FADE, NULL, 0, g.lw * g.lh);
+    im.rgba = mixed(&g.lamp, k->glow[g.flame][0], g.lamp_t == 0 ? k->glow[g.flame][0] : k->glow[g.flame][1], 256 * g.lamp_t / FADE,
+                    k->glow[(g.flame + 1) % g.glows][g.glow > 0], g.flame_fade, g.lw * g.lh);
     fx_image(c, (float)x, (float)y, &im, 1, 255, 0, 0);
     return 1;
 }
@@ -388,6 +459,16 @@ static void look_set(int look)
     if (look != g.look) {
         g.look = look;
         eidos_ui_sound(0x548);
+    }
+}
+
+/* As under the style cards: which of n is on show. */
+static void dots(EidosUiCtx *c, int mid, int y, int n, int now)
+{
+    int i;
+
+    for (i = 0; i < n && n > 1; i++) {
+        ui_fill(c, mid - (8 * n - 4) / 2 + 8 * i, y, 4, 4, UI_RAW(i == now ? 0xFFFFFFu : 0x5A6070u), 255);
     }
 }
 
@@ -477,7 +558,6 @@ int light_page_screen(EidosUiCtx *c, const EidosUiFrame *in, int W, int H, u32 k
         const int x = m + i * (cw + gap), lit = i == g.look;
         const EidosUiRect r = { x, top, cw, chh + 20 };
         const int st = eidos_ui_hit(r);
-        int d;
 
         if ((st & EIDOS_UI_CLICK) && ready) {
             act = i;
@@ -491,16 +571,15 @@ int light_page_screen(EidosUiCtx *c, const EidosUiFrame *in, int W, int H, u32 k
         if (!card_draw(c, i, x, top)) {
             ui_fill(c, x, top, cw, chh, UI_RAW(lit ? 0x161B24u : 0x10141Au), 255);
         } else {
-            for (d = 0; d < 2; d++) {
-                ui_fill(c, x + cw / 2 - 6 + d * 8, top + chh + 23, 4, 4,
-                        UI_RAW(d == (g.fight != (g.fade * 2 >= FADE)) ? 0xFFFFFFu : 0x5A6070u), 255);
-            }
+            dots(c, x + cw / 2, top + chh + 23, 1 + g.battles, g.fade * 2 >= FADE ? page_after() : g.page);
         }
         ui_text(c, x + 8, top + chh + ui_text_y(20, UI_FONT_LARGE), ui_tr(k_name[i]), UI_RAW(lit ? 0xFFFFFFu : 0x9AA0AEu),
                 (s32)UI_RAW(0x000000u), UI_FONT_LARGE, 1);
     }
     if (lh > 0) {
         swap = glow_row(c, m, top + chh + 20 + 14, wide, lw, lh) && ready;
+        dots(c, m + lw / 2, ui_min(top + chh + 20 + 14 + lh + 3, H - bar - 5), g.glows,
+             g.glows > 0 && g.flame_fade * 2 >= FADE ? (g.flame + 1) % g.glows : g.flame);
     }
     hp[2 * hn] = "A";
     hp[2 * hn + 1] = "Choose";

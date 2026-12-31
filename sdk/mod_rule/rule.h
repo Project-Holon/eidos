@@ -407,6 +407,7 @@ enum {
 /* One bound rule. */
 typedef struct BwRule {
     u32           kind;       /* the event it binds */
+    u32           api;        /* the api its mod states */
     const BwRuleEvent *event;  /* the event's row */
     char          name[BW_RULE_NAME_MAX];
     char          label[BW_RULE_NAME_MAX];

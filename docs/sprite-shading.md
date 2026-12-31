@@ -17,6 +17,50 @@ sdk/battle_view.c        says when a battle begins and hands over its light
 engine/g3d/hw3d.c        asks for each 256 x 128 picture it decodes
 ```
 
+## The Pokémon: numbers for any place of the sun
+
+`assets/battle-sun.dat` has a record for each side of the Pokémon from 494 to
+649, their other forms and the drawings Black 2 and White 2 changed. A record
+says for each dot of the parts sheet which way it faces and which places of the
+sprite's own palette it takes in the light, between and in the shade. There are
+no pictures and no colours in it. The numbers were made outside of eidos, from
+posed 3D models. The models are not part of eidos.
+
+`sun_shade.c` gives each dot its tone for a direction to the light, with no list
+of allowed directions. `sun_sheet.c` takes one sprite's record out of the file
+by the sum of its files, and `reader.c` draws it. On top come the hour's colour
+(a dot between light and shade gets the middle of the two) and the glow.
+
+- A sprite whose files have no record (a mod's drawing) keeps the game's own
+  drawing. Other colours over the same drawing are fine.
+- The recipe of a Pokémon in `recipes.txt` is only used for its flame or lamp.
+  One without them has nothing to prepare or to store.
+- One sprite (626 from behind) has other numbers in some poses, found by the key
+  of the pose.
+- The 64-bit program has the file built in, once for all games
+  (`sdk/sun_data.c`). The 32-bit Windows program reads it from beside itself.
+
+`tests/test_shade.c` goes through all of them with the game's data: each sprite
+has its numbers, a white light gives the exact colours, and the sum over all
+dots at 24 places of the sun is the same on every machine.
+
+### A flame as a second light
+
+A Pokémon with a flame or a lamp stands in two lights: the moon's (or the sun's)
+from its direction, and the flame's from the flame's own place. `glow.c` cuts a
+flame into small pieces, each a source of its own. A dot has the more of a piece's
+light the nearer it is, the more it faces it (`sun_facing` in `sun_shade.c`, the
+directions the sun's light uses) and the less stands between them. `reader.c` adds
+both lights on the dot's own colour, each in its own colour, so fur beside a fire
+turns orange and stays blue on the far side. The sum keeps its hue, and the brighter
+it gets the less each further light adds, so the light's fall over the body is seen
+in bright colours too. Beside the flame the moon counts less, or white by an orange
+fire would be pink. The darker the hour, the more of it is seen; by day
+there is none. The setting is Display > Glow.
+
+The next parts tell how the trainers are made, and the older rule for a Pokémon.
+Of its recipes only the places of the flames are used.
+
 ## Making a sheet
 
 There is a recipe for 538 sheets: the Pokémon of Unova (494 and up) from the
@@ -88,10 +132,7 @@ What a recipe says of places means nothing on another picture. Black 2 and White
 for each recipe: over the sprite's files and over its palette (`shade_fits`).
 
 - The files are the recipe's own: all of the recipe counts.
-- Other files and the same palette: a Pokémon gets the plain rule, by the
-  recipe's colours alone. Its places, its notes and its glow are left out.
-- Another palette too, or a trainer: the sprite keeps the game's own drawing, and
-  the log says so once.
+- Other files: the sprite keeps the game's own drawing, and the log says so once.
 
 The other forms of a Pokémon (block 650 of a/0/0/4 and up) have other numbers in
 Black 2 than in Black. There the sums alone say which recipe is theirs.
@@ -209,19 +250,9 @@ something changed since: the picture, the light's strength, the flame.
 - The hour is the one the battle began with. The light table changes in steps
   and is read once, so nothing changes in a running battle.
 - A picture is drawn again when the pose looks different from the last one.
-- Glow (Off, Gentle, Stronger: 0, 1 and 1.8, Stronger is the default) fills in
-  the light that is missing near a flame, by how much of the flame the picture
-  shows and how dark it is. `glow.c` makes its map with the sheet: the light
-  falls off with the distance, with the body's own slope towards the flame, the
-  one the sun's light uses, and towards the outline of a thick body. Other parts
-  of the body between the two hold it back.
-- The map stores five rings round the flame, lines of equal light. In the inner
-  ones the shade looks as the lit side does, in the next two the darkest shade
-  is lifted to the middle tone, and farther out the sun's shade stays. So no two
-  tones lie side by side with the middle one missing, and the sun's own edge
-  ends where it meets a ring. A border never runs straight for more than four
-  dots. How many rings are the inner ones follows the hour and the setting:
-  three at night with Stronger, two in the evening, none by day (`reader.c`).
+- Glow (Off, Gentle, Stronger: 0, 1 and 1.8, Stronger is the default) adds the
+  light of a Pokémon's flame ("A flame as a second light" above), by how much of
+  the flame the picture shows and how dark it is.
 
 A sprite in the game's mosaic (a new form, Transform) is shaded in the mosaic
 too: `mosaic.c` follows the game's own walk over the picture.

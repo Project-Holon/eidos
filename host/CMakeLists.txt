@@ -149,8 +149,15 @@ add_custom_command(
             -o ${CMAKE_BINARY_DIR}/gl_imports.c
     DEPENDS ${CMAKE_BINARY_DIR}/gl_names.txt ${_root}/tools/wasm_gl_imports.py)
 
+# The numbers for the light on the battle's Pokemon, as C.
+add_custom_command(
+    OUTPUT ${CMAKE_BINARY_DIR}/sun_words.c
+    COMMAND ${Python3_EXECUTABLE} ${_root}/tools/sun_data.py ${_root}/assets/battle-sun.dat ${CMAKE_BINARY_DIR}/sun_words.c
+    DEPENDS ${_root}/assets/battle-sun.dat ${_root}/tools/sun_data.py)
+
 set(_host_sources
     ${_parts}
+    ${CMAKE_BINARY_DIR}/sun_words.c
     ${CMAKE_BINARY_DIR}/gl_imports.c
     ${WABT_ROOT}/wasm2c/wasm-rt-impl.c
     ${WABT_ROOT}/wasm2c/wasm-rt-mem-impl.c

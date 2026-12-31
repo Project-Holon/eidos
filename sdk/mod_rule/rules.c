@@ -144,13 +144,21 @@ int bw_mod_rule_check(const char *path, const char *base, const char *event_name
 /* The rules the dispatch holds a handler for. */
 static int kind_register(u32 kind)
 {
+    u32 api;
+    int rc;
+
     if (kind == 0 || kind >= BW_RULE_KINDS_MAX) {
         return -1;
     }
     if (g_kind_registered[kind]) {
         return 0;
     }
-    if (bw_mod_event_register(kind, rule_handler) != 0) {
+    /* (one handler for the rules of every mod: run_rule asks for the api of each) */
+    api = bw_mod_event_registering_api();
+    bw_mod_event_set_registering_api(0);
+    rc = bw_mod_event_register(kind, rule_handler);
+    bw_mod_event_set_registering_api(api);
+    if (rc != 0) {
         fprintf(stderr, "eidos: the rule handler for the event %u was not "
                 "bound\n", (unsigned int)kind);
         return -1;
@@ -208,6 +216,7 @@ static int rule_bind_in(u32 kind, const char *path, const char *base,
         }
     }
 
+    rule->api = bw_mod_event_registering_api();
     g_rule_lists[g_rule_count] = rule;
     g_rule_count++;
     kind_register(kind);
