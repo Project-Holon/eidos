@@ -1578,7 +1578,7 @@ int eidos_shade_picture(unsigned species, int back, int female, const float dir[
     const int to = shade_dir(dir);
     const u32 dots = (u32)w * (u32)h;
     ShadeSheet *sheet = (ShadeSheet *)malloc(sizeof *sheet);
-    u8 *texel = (u8 *)malloc(SHADE_TEXELS / 2), *lit = (u8 *)malloc(SHADE_TEXELS * 4u), *rec = NULL;
+    u8 *texel = (u8 *)malloc(SHADE_TEXELS / 2), *lit = (u8 *)calloc(SHADE_TEXELS, 4u), *rec = NULL;
     ShadeFiles files;
     ShadeLight light;
     ShadeWho who;
@@ -1615,7 +1615,7 @@ int eidos_shade_picture(unsigned species, int back, int female, const float dir[
     shade_paint(sheet, &light, texel, pal, NULL, light.glow > 0.0f && light.dark > 0.0f ? flame : 0u, lit);
     for (i = 0; i < dots; i++) {
         if (at[i] >= 0) {
-            memcpy(&rgba[4u * i], &lit[4 * at[i]], 3);
+            memcpy(&rgba[4u * i], &lit[4 * at[i]], lit[4 * at[i] + 3] >= 248u ? 4 : 3);
         }
     }
     rc = 0;

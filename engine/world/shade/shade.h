@@ -158,6 +158,7 @@ typedef struct ShadeLight {
 unsigned shade_flame_level(const ShadeSheet *s, u32 flame);
 /* A sheet's texels (4 bits each) and palette (16 colours, BGR555) to RGBA.  row: NULL, or for each texel which row of
  * 16 colours of `pal` it takes (a player's look, engine/avatar; at most SHADE_ROWS).  flame: texels of its flame in the picture drawn now. */
+/* (a drawn texel's alpha is 255 less 0..7, how much of its light is its own fire's: no shadow takes that part) */
 void shade_paint(const ShadeSheet *s, const ShadeLight *l, const u8 *texels, const u16 *pal, const u8 *row, u32 flame, u8 *rgba);
 
 #endif

@@ -332,6 +332,7 @@ static const char *k_fs3 =
     "    }\n"
     "    int a5 = u_alpha5;\n"
     "    ivec3 col = c;\n"
+    "    float fire = 0.0;\n"           /* how much of a battle's sprite is lit by its own fire (world/shade/shade.h) */
     "#ifdef SUNK\n"
     "    float dip = 0.0;\n"              /* how much lower the surface meets this texel */
     "#endif\n"
@@ -357,6 +358,9 @@ static const char *k_fs3 =
     "            }\n"
     "#endif\n"
     "        }\n"
+    "#ifdef SUN\n"
+    "        if (sun_mark(8) && tc.a >= 248) { fire = float(255 - tc.a) / 7.0; }\n"
+    "#endif\n"
     "        if (u_mode == 1) {\n"
     "            int ta = tc.a >> 3;\n"
     "            col = (tc.rgb * ta + c * (31 - ta)) / 31;\n"
@@ -367,7 +371,7 @@ static const char *k_fs3 =
     "    }\n"
     "    col = min(col + hl, ivec3(255));\n"
     "#ifdef SUN\n"
-    "    float dark = sun_dark();\n"
+    "    float dark = sun_dark() * (1.0 - fire);\n"
     "    vec3 sunlit = mix(vec3(1.0), u_lit.rgb, sun_w() * (1.0 - dark));\n"
     "    if (sun_mark(4) && a5 < 31) { a5 = int(float(a5) * u_painted + 0.5); }\n"
     "    col = min(ivec3(vec3(col) * sunlit * mix(vec3(1.0), u_shade.rgb, u_shade.a * dark) + 0.5), ivec3(255));\n"
