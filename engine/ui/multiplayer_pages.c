@@ -752,7 +752,6 @@ static void lobby(EidosUiCtx *c, const EidosUiFrame *in)
     m->words = words;
     m->words_wrong = m->host && m->start.off;
     m->notice = notice();
-    hints_of(&m->hints, waits ? ui_tr("Leave") : ui_tr("Close"));
     /* the model's question: it moves the choice and takes the keys itself */
     memset(&m->say, 0, sizeof m->say);
     m->say.words = "";
@@ -771,7 +770,13 @@ static void lobby(EidosUiCtx *c, const EidosUiFrame *in)
         m->say.ask.label[0] = answer[0];
         m->say.ask.label[1] = answer[1];
         m->say.ask.longest = "";
+        /* a page may set the two answers over each other, the model only knows LEFT and RIGHT */
+        eidos_ui_take_keys(BW_KEY_UP | BW_KEY_DOWN);
+        if (eidos_ui_keys_pressed() & (to != 0 ? BW_KEY_UP : BW_KEY_DOWN)) {
+            eidos_ui_press(to != 0 ? BW_KEY_LEFT : BW_KEY_RIGHT, 2);
+        }
     }
+    hints_of(&m->hints, to >= 0 ? answer[1] : waits ? ui_tr("Leave") : ui_tr("Close"));
     ui_theme_pages()->lobby(c, m);
     if (to >= 0) {
         for (i = 0; i < 2; i++) {
