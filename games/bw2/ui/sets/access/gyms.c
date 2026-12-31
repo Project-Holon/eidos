@@ -323,7 +323,7 @@ static void frigate(AccThing *out, int *n, int cap)
     int i;
 
     for (i = 0; i < 4; i++) {
-        AccThing *t = put(out, n, cap, WG_FRIGATE + i, k_frigate[i].x, k_frigate[i].z, -48, "floor switch");
+        AccThing *t = put(out, n, cap, WG_FRIGATE + i, k_frigate[i].x, k_frigate[i].z, floor_at(k_frigate[i].x, k_frigate[i].z), "floor switch");
 
         if (t != NULL) {
             t->step_on = 1;

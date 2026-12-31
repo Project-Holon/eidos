@@ -13,6 +13,7 @@ extern const AccScreen app_screen_card;         /* apps_card.c    */
 extern const AccScreen app_screen_townmap;      /* apps_map.c     */
 extern const AccScreen app_screen_cgear_help;   /* apps_rare.c    */
 extern const AccScreen app_screen_hall;
+extern const AccScreen app_screen_record;
 extern const AccScreen app_screen_call;
 extern const AccScreen app_screen_typed;        /* apps_typed.c: easy chat, mail, mailbox */
 extern const AccScreen app_screen_trade;        /* apps_union.c: the Union Room's trade */

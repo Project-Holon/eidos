@@ -19,6 +19,7 @@
 #include "input.h"
 #include "kit.h"
 #include "ui.h"
+#include "theme_pages.h"
 #include "ui_lang.h"
 
 extern const u16 *MYSTATUS_GetName(const void *status) __attribute__((weak));
@@ -260,6 +261,81 @@ static void hall_poll(int entering)
 }
 
 const AccScreen app_screen_hall = { "ending", hall_match, hall_poll, NULL, hall_lines };
+
+/* ------------------------------------------------------------------ */
+/* The PC's record of the Hall of Fame (engine/ui/menus/hall.c)        */
+/* ------------------------------------------------------------------ */
+
+static int record_match(void)
+{
+    return hall_ui_now() != NULL;
+}
+
+/* One of the team: with its name, its trainer and its moves (`all`) when it is looked at. */
+static void record_mon(AccLine *l, const UiHallMon *h, int all)
+{
+    int i;
+
+    acc_part(l, "%s", h->mon.name);
+    acc_part(l, ui_trf("level %d"), h->mon.level);
+    if (!all) {
+        return;
+    }
+    acc_part(l, "%s", h->mon.gender < 2 ? acc_gender(h->mon.gender) : "");
+    acc_part(l, "%s", h->nick);
+    acc_part(l, "%s", h->trainer);
+    for (i = 0; i < 4; i++) {
+        acc_part(l, "%s", h->move[i]);
+    }
+}
+
+static void record_poll(int entering)
+{
+    static int step, at, cur;
+    const UiHallPage *m = hall_ui_now();
+    AccLine l;
+    int i;
+
+    if (m == NULL || (!entering && m->step == step && m->at == at && (m->cur == cur || m->step == UI_HALL_TEAM))) {
+        return;
+    }
+    acc_line_start(&l);
+    if (entering) {
+        acc_part(&l, "%s", ui_tr("HALL OF FAME"));
+    }
+    if (m->step == UI_HALL_ONE) {
+        record_mon(&l, &m->mon[m->cur], 1);
+        acc_position(&l, m->cur + 1, m->n);
+    } else {
+        acc_part(&l, "%s", m->what);
+        acc_part(&l, "%s", m->date);
+        for (i = 0; i < m->n; i++) {
+            record_mon(&l, &m->mon[i], 0);
+        }
+        if (m->records > 1) {
+            acc_position(&l, m->at + 1, m->records);
+        }
+    }
+    step = m->step;
+    at = m->at;
+    cur = m->cur;
+    acc_lines_top();
+    acc_line_say(&l, ACC_NOW);
+}
+
+static void record_lines(void)
+{
+    const UiHallPage *m = hall_ui_now();
+    int i;
+
+    for (i = 0; m != NULL && i < m->n; i++) {
+        if (m->step == UI_HALL_TEAM || i == m->cur) {
+            record_mon(acc_lines_each(), &m->mon[i], 1);
+        }
+    }
+}
+
+const AccScreen app_screen_record = { "hall_record", record_match, record_poll, NULL, record_lines };
 
 /* ------------------------------------------------------------------ */
 /* The story's Xtransceiver calls (overlay 174)                        */
