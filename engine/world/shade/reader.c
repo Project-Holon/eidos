@@ -63,7 +63,7 @@ unsigned shade_flame_level(const ShadeSheet *s, u32 flame)
 #define FADES  0.6f
 #define SHEEN  28.0f            /* even black fur throws some light back, of 255 */
 #define STEPS  12.0f            /* of the flame's light */
-#define BRIGHT 1.7f             /* beside a full flame in the dark, setting 1 */
+#define BRIGHT 2.4f             /* beside a full flame in the dark, setting 1 */
 
 /* A dot between light and shade has the middle of the two hour colours.  One with the same colour at every sun (a line, an
  * eye) has the light's. */
