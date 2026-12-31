@@ -130,6 +130,16 @@ BW_WASM_IMPORT(console_open) void bw_host_console_open(void);
  * host keeps them from the start.  NULL keeps what it was. */
 BW_WASM_IMPORT(crash_folder) void bw_host_crash_folder(const char *dir, const char *about);
 
+/* The program's other game module (host/main.c, "The modules"): Black and
+ * White are one module, Black 2 and White 2 the other, in one program.
+ * game_next: 1 when the other module plays `game` (install.h's BW_GAME_*);
+ * this module then ends as at any run's end (its files written, its window
+ * and sound closed, exit), and that one starts, at the title menu when
+ * `menu`.  0: this program has no module for it.  game_given: the game this
+ * module was started for that way, + 0x100 for the title menu; 0 for the
+ * program's own start. */
+BW_WASM_IMPORT(game_next) int bw_host_game_next(int game, int menu);
+BW_WASM_IMPORT(game_given) int bw_host_game_given(void);
 /* The player's status in Discord (sdk/discord_ipc.h): the host's copy of
  * sdk/discord_ipc.c talks to Discord on a thread of the system's. */
 BW_WASM_IMPORT(discord_available) int bw_host_discord_available(void);

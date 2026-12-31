@@ -253,12 +253,14 @@ static u16 header_crc(const u8 *h)
 
 static int is_known(const char *gamecode, const char *sha1_hex)
 {
-    size_t i;
+    int f, i;
 
-    for (i = 0; i < (size_t)bw_family.ndumps; i++) {
-        if (strcmp(gamecode, bw_family.dumps[i].gamecode) == 0
-            && strcmp(sha1_hex, bw_family.dumps[i].sha1) == 0) {
-            return 1;
+    for (f = 0; f < BW_FAMILIES; f++) {
+        for (i = 0; i < bw_families[f].ndumps; i++) {
+            if (strcmp(gamecode, bw_families[f].dumps[i].gamecode) == 0
+                && strcmp(sha1_hex, bw_families[f].dumps[i].sha1) == 0) {
+                return 1;
+            }
         }
     }
     return 0;
@@ -266,22 +268,30 @@ static int is_known(const char *gamecode, const char *sha1_hex)
 
 int bw_rom_known_sha1(const char *sha1_hex)
 {
-    size_t i;
+    int f, i;
 
-    for (i = 0; i < (size_t)bw_family.ndumps; i++) {
-        if (strcmp(sha1_hex, bw_family.dumps[i].sha1) == 0) {
-            return 1;
+    for (f = 0; f < BW_FAMILIES; f++) {
+        for (i = 0; i < bw_families[f].ndumps; i++) {
+            if (strcmp(sha1_hex, bw_families[f].dumps[i].sha1) == 0) {
+                return 1;
+            }
         }
     }
     return 0;
 }
 
-const char *bw_rom_known_code(int index)
+BwGame bw_rom_game_of_code(const char *gamecode)
 {
-    if (index < 0 || index >= bw_family.ndumps) {
-        return NULL;
+    int f, second;
+
+    for (f = 0; gamecode != NULL && f < BW_FAMILIES; f++) {
+        for (second = 0; second < 2; second++) {
+            if (strncmp(gamecode, bw_families[f].prefix[second], 3) == 0) {
+                return (BwGame)(bw_families[f].first + second);
+            }
+        }
     }
-    return bw_family.dumps[index].gamecode;
+    return BW_GAME_UNKNOWN;
 }
 
 int bw_rom_peek_code(const char *rom_path, char code[5])
@@ -404,13 +414,7 @@ int bw_rom_identify(const char *rom_path, BwRomInfo *info,
         bw_sha1_hex(d, info->padded_sha1_hex);
     }
 
-    /* The game codes: IRB? is Black, IRA? is White (the last letter is the
-     * region). */
-    if (memcmp(info->gamecode, bw_family.prefix[0], 3) == 0) {
-        info->game = BW_GAME_BLACK;
-    } else if (memcmp(info->gamecode, bw_family.prefix[1], 3) == 0) {
-        info->game = BW_GAME_WHITE;
-    }
+    info->game = bw_rom_game_of_code(info->gamecode);
     info->verified = is_known(info->gamecode, info->sha1_hex)
         || (info->trimmed && is_known(info->gamecode, info->padded_sha1_hex));
     return 0;
@@ -434,18 +438,17 @@ static const char *region_name(char c)
 
 BwRomVerdict bw_rom_verdict(const BwRomInfo *info, char *msg, size_t msg_len)
 {
-    const int second = info->game == BW_GAME_WHITE;
-    const char *title = bw_family.title[second];
-    const char *known = bw_family.dumps[0].sha1;
+    const BwFamily *family = bw_family_of(info->game);
+    const char *title = info->game != BW_GAME_UNKNOWN ? family->title[bw_game_second(info->game)] : "";
+    const char *known = family->dumps[0].sha1;
     /* (a release the program plays; a known dump of another is refused by name below) */
-    const int played = info->game != BW_GAME_UNKNOWN && bw_family.plays[second]
-                       && strchr(bw_family.regions, info->gamecode[3]) != NULL;
-    size_t i;
+    const int played = bw_game_played(info->game) && strchr(family->regions, info->gamecode[3]) != NULL;
+    int i;
 
     /* (the known good dump of this cartridge, for the last message) */
-    for (i = 0; i < (size_t)bw_family.ndumps; i++) {
-        if (strcmp(info->gamecode, bw_family.dumps[i].gamecode) == 0) {
-            known = bw_family.dumps[i].sha1;
+    for (i = 0; i < family->ndumps; i++) {
+        if (strcmp(info->gamecode, family->dumps[i].gamecode) == 0) {
+            known = family->dumps[i].sha1;
         }
     }
     if (info->verified && played) {
@@ -461,30 +464,23 @@ BwRomVerdict bw_rom_verdict(const BwRomInfo *info, char *msg, size_t msg_len)
         if (!info->header_crc_ok) {
             say(msg, msg_len, "This file is not a Nintendo DS cartridge image "
                 "(its header checksum does not match). Choose the .nds file "
-                "of your Pokemon %s dump.", bw_family.wanted);
+                "of your Pokemon %s dump.", bw_games_wanted());
             return BW_VERDICT_NOT_DS;
         }
-        for (i = 0; i < 2; i++) {
-            if (memcmp(info->gamecode, bw_family.other_prefix[i], 3) == 0) {
-                say(msg, msg_len, "This is Pokemon %s (game code %s). %s", bw_family.other_title[i], info->gamecode,
-                    bw_family.other_text);
-                return BW_VERDICT_OTHER_GAME;
-            }
-        }
         say(msg, msg_len, "This is a DS game, but not Pokemon %s: its "
-            "title is \"%s\" and its game code %s. eidos needs Pokemon %s (%s).", bw_family.wanted, info->title,
-            info->gamecode, bw_family.wanted, bw_family.wanted_codes);
+            "title is \"%s\" and its game code %s. eidos needs Pokemon %s.", bw_games_wanted(), info->title,
+            info->gamecode, bw_games_wanted());
         return BW_VERDICT_OTHER_GAME;
     }
-    if (!bw_family.plays[second]) {
+    if (!bw_game_played(info->game)) {
         say(msg, msg_len, "This is Pokemon %s (game code %s). This program plays Pokemon %s.", title, info->gamecode,
-            bw_family.wanted);
+            bw_games_wanted());
         return BW_VERDICT_OTHER_GAME;
     }
     if (!played) {
         say(msg, msg_len, "This is the %s release of Pokemon %s (game code %s). "
             "eidos plays the %s for now.", region_name(info->gamecode[3]), title, info->gamecode,
-            bw_family.regions_text);
+            family->regions_text);
         return BW_VERDICT_UNSUPPORTED;
     }
     if (!info->header_crc_ok) {

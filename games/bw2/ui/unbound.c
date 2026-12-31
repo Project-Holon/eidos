@@ -32,6 +32,7 @@ void ui_not_bound(const char *what)
  * OWN_BANK(n): bank n of this game itself, for a line Black does not have. */
 
 #include "own_text.h"
+#include "addrs.h"
 
 extern const struct { u16 arc, bank, line, count, to_arc, to_bank, to_line; } ui_text_places[];
 extern const u32 ui_text_place_count;
@@ -85,13 +86,7 @@ int ui_text_place(int *arc, int *member, u32 *index)
 /* The bank of a text that White 2 has another one of. */
 int ui_version_bank(int black2, int white2)
 {
-#ifdef EIDOS_BW2_WHITE2
-    (void)black2;
-    return white2;
-#else
-    (void)white2;
-    return black2;
-#endif
+    return BW2_WHITE2 ? white2 : black2;
 }
 
 /* ---- the field's lower screens: the sheet shows the game's own ----------- */

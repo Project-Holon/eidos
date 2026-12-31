@@ -10,13 +10,7 @@ OUT=$(cd "$2" && pwd)
 HERE=$(cd "$(dirname "$0")" && pwd)
 T=$OO_PS4_TOOLCHAIN/bin/linux
 MODULES=$OO_PS4_TOOLCHAIN/src/modules
-# (the elf's name says the game: each has a title of its own on the console.
-# Black 2's and White 2's ids and names are placeholders, nothing was published with them)
-case $(basename "$ELF" .elf) in
-    eidos_black2) ID=EIDP00006; TITLE="Eidos Black 2"; FILE=Eidos-Black2-PS4 ;;
-    eidos_white2) ID=EIDP00007; TITLE="Eidos White 2"; FILE=Eidos-White2-PS4 ;;
-    *) ID=EIDP00005; TITLE=Eidos; FILE=Eidos-PS4 ;;
-esac
+ID=EIDP00005
 CONTENT=IV0000-${ID}_00-EIDOSPS4FASE0005
 V=$(cat "$HERE/version.txt")
 SFOV=$(echo "$V" | awk -F. '{printf "%02d.%02d", $1, $2 * 10 + $3}')   # (a PS4's versions are XX.YY: 0.5.10 is 00.60)
@@ -42,7 +36,7 @@ text CATEGORY 4 gd
 text CONTENT_ID 48 "$CONTENT"
 number DOWNLOAD_DATA_SIZE 0
 number SYSTEM_VER 0
-text TITLE 128 "$TITLE"
+text TITLE 128 Eidos
 text TITLE_ID 12 "$ID"
 text VERSION 8 "$SFOV"
 
@@ -50,7 +44,7 @@ text VERSION 8 "$SFOV"
 sce_sys/icon0.png sce_sys/pic1.png sce_module/libSceFios2.prx sce_module/libc.prx LICENSE LICENSE-MIT LEGAL.md GAMESPY-LICENSE.txt"
 python3 "$HERE/gp4_dirs.py" pkg.gp4
 pkgtool pkg_build pkg.gp4 .
-mv "$CONTENT.pkg" "$OUT/$FILE-v$V.pkg"
+mv "$CONTENT.pkg" "$OUT/Eidos-PS4-v$V.pkg"
 cd "$OUT"
 rm -rf pkg
-ls -l "$OUT/$FILE-v$V.pkg"
+ls -l "$OUT/Eidos-PS4-v$V.pkg"

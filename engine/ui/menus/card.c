@@ -504,12 +504,10 @@ int card_back_rows(const CardInfo *ci, BackRow *rows)
     rows[n].label = card_label(6, "TIME");
     card_time(ci, rows[n++].value, (int)sizeof rows[0].value);
     rows[n].label = card_label(7, "ADVENTURE STARTED");
-    snprintf(rows[n++].value, sizeof rows[0].value, "%u/%u/%u", rd8(p, 0x30), rd8(p, 0x31),
-             2000u + rd8(p, 0x2F));
+    ui_date(rows[n++].value, sizeof rows[0].value, 2000u + rd8(p, 0x2F), rd8(p, 0x30), rd8(p, 0x31), 0);
     rows[n].label = card_label(8, "HALL OF FAME DEBUT");
     if (rd8(p, 0x33) != 0u) {
-        snprintf(rows[n++].value, sizeof rows[0].value, "%u/%u/%u", rd8(p, 0x33), rd8(p, 0x34),
-                 2000u + rd8(p, 0x32));
+        ui_date(rows[n++].value, sizeof rows[0].value, 2000u + rd8(p, 0x32), rd8(p, 0x33), rd8(p, 0x34), 0);
     } else {
         snprintf(rows[n++].value, sizeof rows[0].value, "---");
     }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """wasm_imports.py -- the names a WebAssembly module imports from one module.
 
-    wasm_imports.py MODULE.wasm IMPORT_MODULE [PREFIX] -o OUT.txt
+    wasm_imports.py MODULE.wasm IMPORT_MODULE [PREFIX] [--also MODULE.wasm] -o OUT.txt
 
 Writes one name a line: the function imports of IMPORT_MODULE whose names
 start with PREFIX (the host program's OpenGL list: `env gl`).  Reads the
@@ -70,9 +70,11 @@ def main():
     ap.add_argument('module')
     ap.add_argument('import_module')
     ap.add_argument('prefix', nargs='?', default='')
+    ap.add_argument('--also', action='append', default=[], help='another module: the names of both')
     ap.add_argument('-o', '--out', required=True)
     a = ap.parse_args()
-    names = sorted(f for m, f in imports(a.module) if m == a.import_module and f.startswith(a.prefix))
+    names = sorted({f for path in [a.module] + a.also for m, f in imports(path)
+                    if m == a.import_module and f.startswith(a.prefix)})
     with open(a.out, 'w', newline='\n') as f:
         f.write(''.join(n + '\n' for n in names))
     return 0

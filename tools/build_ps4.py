@@ -4,11 +4,10 @@ tools/build_ps4.py -- the PS4 package, from nothing (docs/consoles.md,
 "The PS4 build").  On Linux:
 
     python3 tools/build_ps4.py --build-dir build-ps4
-        [--aletheia-root DIR] [--jobs N]
-        [--game black2|white2 --data-root DIR --black-root DIR]
+        [--aletheia-root DIR] [--epigonoi-root DIR] [--jobs N]
 
---game makes Black 2's or White 2's package (tools/build64.py says what the
-folders are); each game is a title of its own on the console.
+--epigonoi-root: Black 2 and White 2's source tree; the program then plays the
+four games.
 
 What the build takes from other projects is downloaded the first time, into
 caches outside the repository (tools/fetch_wasm.py, fetch_mbedtls.py,
@@ -58,7 +57,7 @@ def folders(text):
 def generated(folder):
     """The game's generated C: {file: (its contents' hash, its time)}."""
     files = {}
-    for path in glob.glob(os.path.join(folder, 'game*.[ch]')):
+    for path in glob.glob(os.path.join(folder, 'game*.[ch]')) + glob.glob(os.path.join(folder, 'bw2*.[ch]')):
         with open(path, 'rb') as f:
             files[path] = (hashlib.sha256(f.read()).digest(), os.stat(path).st_mtime_ns)
     return files
@@ -79,10 +78,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('--build-dir', required=True)
     ap.add_argument('--aletheia-root')
-    ap.add_argument('--game', choices=('black2', 'white2'))
-    ap.add_argument('--data-root')
-    ap.add_argument('--black-root')
+    ap.add_argument('--epigonoi-root', help='Black 2 and White 2 in the program too (tools/build64.py)')
     ap.add_argument('--black-extract')
+    ap.add_argument('--bw2-data-root')
     ap.add_argument('--jobs', type=int, default=5,
                     help="parallel compiles of the game's C, which take 1 GB or so each")
     a = ap.parse_args()
@@ -95,19 +93,16 @@ def main():
     lines('fetch_wamr.py')
     sdl = lines('fetch_sdl.py', '--flavor', 'source')[-1].split(' ready in ')[-1]
     ps4 = folders(lines('fetch_ps4.py'))
-    program = 'eidos_' + a.game if a.game else 'eidos'
-    env = dict(os.environ, JOBS=str(a.jobs), EIDOS_HOST_PROGRAM=program, **ps4)
+    env = dict(os.environ, JOBS=str(a.jobs), **ps4)
 
     game = os.path.join(build, 'game64')
     args = [sys.executable, os.path.join(ROOT, 'tools', 'build64.py'), '--build-dir', game,
             '--generate', '--define', 'EIDOS_PS4=1', '--parts', '96', '--sdl3-prefix', sdl]
     if a.aletheia_root:
         args += ['--aletheia-root', os.path.abspath(a.aletheia_root)]
-    if a.game:
-        args += ['--game', a.game]
-        for option in ('data_root', 'black_root', 'black_extract'):
-            if getattr(a, option):
-                args += ['--' + option.replace('_', '-'), os.path.abspath(getattr(a, option))]
+    for option in ('epigonoi_root', 'black_extract', 'bw2_data_root'):
+        if getattr(a, option):
+            args += ['--' + option.replace('_', '-'), os.path.abspath(getattr(a, option))]
     before = generated(os.path.join(game, 'host'))
     run(args)
     keep_times(before, generated(os.path.join(game, 'host')))
@@ -119,7 +114,7 @@ def main():
     sh('mesa.sh', ps4['MESA_SOURCE'], ps4['LIBDRM_SOURCE'], mesa)
     sh('sdl3.sh', sdl, os.path.join(out, 'sdl3'))
     sh('build.sh', os.path.join(game, 'host'), wasm['WABT_ROOT'], sdl, out, os.path.join(mesa, 'build'))
-    sh('package.sh', os.path.join(out, program + '.elf'), build)
+    sh('package.sh', os.path.join(out, 'eidos.elf'), build)
     return 0
 
 

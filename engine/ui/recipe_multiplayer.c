@@ -1313,13 +1313,10 @@ static void question(EidosUiCtx *c, int mx, int my, int mw, int mh)
     y = my + (mh - h) / 2;
     ui_fill(c, mx, my, mw, mh, UI_INK, 120);
     ui_dialog(c, x, y, w, text, answer, 2, cur, UI_CYAN);
-    /* the two buttons ui_dialog draws: 56 wide, right aligned */
     for (i = 0; i < 2; i++) {
-        EidosUiRect r;
-        int st;
+        const EidosUiRect r = ui_dialog_button(i);
+        const int st = eidos_ui_hit(r);
 
-        r.x = x + w - 10 - 62 * (2 - i) + 6; r.y = y + h - 24; r.w = 56; r.h = 18;
-        st = eidos_ui_hit(r);
         if (st & EIDOS_UI_HOVER) {
             ui_fill(c, r.x, r.y, r.w, r.h, UI_CYAN2, 90);
         }

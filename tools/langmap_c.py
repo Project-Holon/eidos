@@ -21,11 +21,10 @@ column "plain") are written out
 as well (BwLangGrown): their rows stop at the English length, so a pointer
 to one is taken to the cartridge's own bytes instead (sdk/langmap.c).
 
-Black 2 and White 2 are two programs, each with the maps of its own game's
-cartridges; their byte_words.tsv (the words of the data that only look like
+Black 2 and White 2 are one program with Black 2's layout; their byte_words.tsv (the words of the data that only look like
 an address) comes with the maps, for Black it is sdk/langmap_bytes.h.
 
-usage: langmap_c.py ALETHEIA_ROOT OUT.h [black2|white2]
+usage: langmap_c.py ALETHEIA_ROOT OUT.h [black2]
 """
 
 import json
@@ -43,8 +42,9 @@ TARGETS = [
 
 
 SEQUELS = {
-    'black2': [('black2_de', 'IRED'), ('black2_es', 'IRES'), ('black2_fr', 'IREF'), ('black2_it', 'IREI')],
-    'white2': [('white2_de', 'IRDD'), ('white2_es', 'IRDS'), ('white2_fr', 'IRDF'), ('white2_it', 'IRDI')],
+    'black2': [('white2', 'IRDO'),
+               ('black2_de', 'IRED'), ('black2_es', 'IRES'), ('black2_fr', 'IREF'), ('black2_it', 'IREI'),
+               ('white2_de', 'IRDD'), ('white2_es', 'IRDS'), ('white2_fr', 'IRDF'), ('white2_it', 'IRDI')],
 }
 
 

@@ -1,8 +1,8 @@
 # Black's overlay patches (stubs/ov) that are right in this game too
 # (tools/patchport.py, which compares the functions' machine code).
 # PATCH, or PATCH FUNCTION WHAT REASON (tab-separated).
-=	gNetSaveMainProc	ov197:021B50A8|ov197:021B50E8	the screen of overlay 190, as Mystery Gift (197) names it
-=	FX_SinCosTable_	arm9:020946BC|arm9:020946E8	the start of the table (sin 0, cos 0); the other row is inside it
+=	gNetSaveMainProc	ov197:021B50A8	the screen of overlay 190, as Mystery Gift (197) names it
+=	FX_SinCosTable_	arm9:020946BC	the start of the table (sin 0, cos 0); the other row is inside it
 #
 # the map, its people and its camera on wide screens
 patch_ov010_fldmmdl.c
@@ -22,13 +22,13 @@ patch_ov021_weather_task_scroll.c
 # the field under the sun's shadows (sdk/field_sun.c)
 patch_ov021_fldeff_shadow.c
 patch_ov021_fieldmap_draw.c
-patch_ov021_fieldmap_draw.c	FIELDMAP_Draw3dNormal	145 places, 2B01C68A|145 places, 63007F03	FieldMap's members have other places (the next row); the parts and their order are the same
+patch_ov021_fieldmap_draw.c	FIELDMAP_Draw3dNormal	145 places, 2B01C68A	FieldMap's members have other places (the next row); the parts and their order are the same
 patch_ov021_fieldmap_draw.c	FIELDMAP_DrawStart	+C:204B=204F	FieldMap.drawMode is at 0x13C
 patch_ov021_fieldmap_draw.c	FIELDMAP_DrawEnd	+2:214B=214F	the same
 patch_ov021_fieldmap_draw.c	~	    FM_WEATHER = 0x020, FM_MSGBG = 0x028, FM_EXPOBJ = 0x034, FM_MMDLSYS = 0x038, FM_MAPPER = 0x048, FM_EFFECT = 0x094, FM_UNIONEFF = 0x098,\n    FM_MAPEFF = 0x0A0, FM_CAMERA = 0x0A4, FM_LIGHT = 0x0A8, FM_BBD_MMDL = 0x0B0, FM_BBD_EFFECT = 0x0B4,\n    FM_BBD_GROUND = 0x0B8, FM_MAPFUNC = 0x0BC, FM_PROJ_OFFSET = 0x104, FM_FLD3DCI = 0x124, FM_DRAWMODE = 0x12C, FM_G3DOBJ = 0x130 =>     FM_WEATHER = 0x020, FM_MSGBG = 0x028, FM_EXPOBJ = 0x03C, FM_MMDLSYS = 0x040, FM_MAPPER = 0x050, FM_EFFECT = 0x09C, FM_UNIONEFF = 0x0A0,\n    FM_MAPEFF = 0x0B0, FM_CAMERA = 0x0B4, FM_LIGHT = 0x0B8, FM_BBD_MMDL = 0x0C0, FM_BBD_EFFECT = 0x0C4,\n    FM_BBD_GROUND = 0x0C8, FM_MAPFUNC = 0x0CC, FM_PROJ_OFFSET = 0x114, FM_FLD3DCI = 0x134, FM_DRAWMODE = 0x13C, FM_G3DOBJ = 0x140	ov036/fieldmap_types.h
 #
 # the pictures between two steps of the game (sdk/field_time.c)
-patch_ov021_fieldmap_update.c	FIELDMAP_SeqUpdate	122 places, 090AC0CF|122 places, BD6E9C59	the members have other places, and the Funfest Mission's task runs where the Entralink's ran (the next rows)
+patch_ov021_fieldmap_update.c	FIELDMAP_SeqUpdate	122 places, 090AC0CF	the members have other places, and the Funfest Mission's task runs where the Entralink's ran (the next rows)
 patch_ov021_fieldmap_update.c	~	    FM_GAMESYSTEM = 0x004, FM_GAMEDATA = 0x008, FM_CAMERA = 0x010, FM_SUBSCREEN = 0x024, FM_MSGBG = 0x028, FM_PLACENAME = 0x030,\n    FM_MMDLSYS = 0x038, FM_NOGRID = 0x03C, FM_SCENEAREA = 0x040, FM_MAPPER = 0x048, FM_PLAYER = 0x08C, FM_EFFECT = 0x094, FM_UNIONEFF = 0x098, FM_MAPEFF = 0x0A0,\n    FM_MAPFUNC = 0x0BC, FM_MAINSTATE = 0x0C0, FM_ZONEID = 0x0D0, FM_LOCATION = 0x0D4, FM_TARGETPOS = 0x0F0, FM_NOWPOS = 0x0F4,\n    FM_CTRLFUNCS = 0x108, FM_TCBLSYS = 0x110, FM_DRAWMODE = 0x12C, FM_TASKMANAGER = 0x134, FM_UPDATESTOPPED = 0x140 =>     FM_GAMESYSTEM = 0x004, FM_GAMEDATA = 0x008, FM_CAMERA = 0x010, FM_SUBSCREEN = 0x024, FM_MSGBG = 0x028, FM_PLACENAME = 0x030,\n    FM_MMDLSYS = 0x040, FM_NOGRID = 0x044, FM_SCENEAREA = 0x048, FM_MAPPER = 0x050, FM_PLAYER = 0x094, FM_EFFECT = 0x09C, FM_UNIONEFF = 0x0A0, FM_MAPEFF = 0x0B0,\n    FM_MAPFUNC = 0x0CC, FM_MAINSTATE = 0x0D0, FM_ZONEID = 0x0E0, FM_LOCATION = 0x0E4, FM_TARGETPOS = 0x100, FM_NOWPOS = 0x104,\n    FM_CTRLFUNCS = 0x118, FM_TCBLSYS = 0x120, FM_DRAWMODE = 0x13C, FM_TASKMANAGER = 0x144, FM_UPDATESTOPPED = 0x150,\n    FM_FUNFEST = 0x034	ov036/fieldmap_types.h
 patch_ov021_fieldmap_update.c	~	 *   INTRUDE_FIELD_Update  0x0217AE20  thumb  ov018\n =>  *   (FUNFEST_INFO_Update is of this overlay)\n	this game has no such function
 patch_ov021_fieldmap_update.c	~	extern void INTRUDE_FIELD_Update(struct FieldMap *fieldMap, struct GameSystem *gameSystem, void *player); => extern void FUNFEST_INFO_Update(void *info);	the same
@@ -287,7 +287,7 @@ patch_ov170_box2_seq.c	~	charRes[67] => charRes[0x7E]	the same
 patch_ov170_box2_seq.c	~	charRes[68] => charRes[0x7F]	the same
 patch_ov170_box2_seq.c	~	charRes[66] => charRes[0x7D]	the same
 patch_ov170_box2_seq.c	~	0, 0x1A0, 0x4C);\n => 0, 0x1C0, 0x4C);\n    ((BoxWork *)w)->charRes[0x80] = CLACT_RegisterCharacter(h, 0xAF, 0, 0, 0x4C);\n    ((BoxWork *)w)->cellRes[12] = CLACT_RegisterCellAnim(h, 0xAE, 0xAD, 0x4C);\n	the same
-patch_ov170_box2_seq.c	BOX2_SEQ_ShowHandSlot	+6:371C=3720 call:BOX2_SEQ_AddActorSurfacePos=BOX2_SEQ_SetActorSurfacePos/g_ov036_021CF6C8 +2E:341C=3420 call:BOX2_SEQ_AddActorSurfacePos=BOX2_SEQ_SetActorSurfacePos/g_ov036_021CF6C8|+6:371C=3720 call:BOX2_SEQ_AddActorSurfacePos=BOX2_SEQ_SetActorSurfacePos/g_ov036_021CF708 +2E:341C=3420 call:BOX2_SEQ_AddActorSurfacePos=BOX2_SEQ_SetActorSurfacePos/g_ov036_021CF708	the same
+patch_ov170_box2_seq.c	BOX2_SEQ_ShowHandSlot	+6:371C=3720 call:BOX2_SEQ_AddActorSurfacePos=BOX2_SEQ_SetActorSurfacePos/g_ov036_021CF6C8 +2E:341C=3420 call:BOX2_SEQ_AddActorSurfacePos=BOX2_SEQ_SetActorSurfacePos/g_ov036_021CF6C8	the same
 patch_ov170_box2_seq.c	BOX2_SEQ_ReleaseBoxGraphics	+1A:2C45=2C81 +4E:2C0C=2C0D pool:0x9FF4=0xA0DC pool:0xA108=0xA4E4 pool:0xA134=0xA510	the same
 patch_ov170_box2_seq.c	~	i < 0x45; i++ => i < 0x81; i++	the same
 patch_ov170_box2_seq.c	~	i < 0xC; i++ => i < 0xD; i++	the same
@@ -304,15 +304,15 @@ patch_ov206_zukan_info.c	ZUKAN_INFO_DrawMainPage	14 places, 068B2CFF	the same wi
 patch_ov206_zukan_info.c	ZUKAN_INFO_DrawPage	size:672=676	the text stands at 4 in every language but Japanese, as in Black
 patch_ov206_zukan_info_types.c	~~	d_021BC128 => d_x21BC128	the name in this game's tree
 patch_ov206_zukan_info_types.c	~~	d_021BC150 => d_x21BC150	the name in this game's tree
-patch_ov206_zukan_info_types.c	ZUKAN_INFO_LayoutFormPairEx	pool:RESEARCH_LIST_ShowEntryLabels/d_021BC128=T_DOWNLOAD_ReceivedTouch/d_x21BC128 pool:d_021BC150/g_021BC150=d_x21BC150|pool:RESEARCH_LIST_ShowEntryLabels/d_021BC128=T_DOWNLOAD_ReceivedTouch/d_x21BC128 pool:d_021BC150/g_021BC150=STARTMENU_OpenConfirmWindow/d_x21BC150	the same
+patch_ov206_zukan_info_types.c	ZUKAN_INFO_LayoutFormPairEx	pool:RESEARCH_LIST_ShowEntryLabels/d_021BC128=T_DOWNLOAD_ReceivedTouch/d_x21BC128 pool:d_021BC150/g_021BC150=d_x21BC150	the same
 patch_ov210_zknsearch_list.c	~~	d_021C0C48 => d_x21C0C48	the name in this game's tree
 patch_ov210_zknsearch_list.c	ZKNSEARCH_LIST_InitFrameList2	+8:209F=209D +3E:2261=2263 +5E:2249=224B pool:EVENT_RECOVERY_ActivateParty/d_021C0C48=d_x21C0C48/ghiDoSecuringSession	the Pokedex pictures are in another archive (the next rows)
 patch_ov210_zknsearch_list.c	~	CreateHandle(159, 0x807b) => CreateHandle(157, 0x807b)	the same
 patch_ov210_zknsearch_list.c	~	archive, 97, 0, 0) => archive, 98, 0, 0)	the same
 patch_ov210_zknsearch_list.c	~	archive, 73, 2, 3) => archive, 74, 2, 3)	the same
 patch_ov210_zknsearch_main.c	~~	d_021C072E => d_x21C072E	the name in this game's tree
-patch_ov210_zknsearch_main.c	ZKNSEARCH_MAIN_LookupEntryId	pool:d_021C072E/g_021C072E=d_x21C072E/g_ov293_021A40AE|pool:d_021C072E/g_021C072E=d_x21C072E	the same
-patch_ov210_zknsearch_main.c	ZKNSEARCH_MAIN_LookupSavedEntryId	pool:d_021C072E/g_021C072E=d_x21C072E/g_ov293_021A40AE|pool:d_021C072E/g_021C072E=d_x21C072E	the same
+patch_ov210_zknsearch_main.c	ZKNSEARCH_MAIN_LookupEntryId	pool:d_021C072E/g_021C072E=d_x21C072E/g_ov293_021A40AE	the same
+patch_ov210_zknsearch_main.c	ZKNSEARCH_MAIN_LookupSavedEntryId	pool:d_021C072E/g_021C072E=d_x21C072E/g_ov293_021A40AE	the same
 patch_ov212_zukan_search_engine.c	ZUKAN_SEARCH_ENGINE_Filter	+28:2062=2061	the archive of the lists (the next row)
 patch_ov212_zukan_search_engine.c	ZUKAN_SEARCH_ENGINE_LoadSpeciesIds	+4A:2062=2061	the same
 patch_ov212_zukan_search_engine.c	~~	g_021C9968 => g_x21C9968	the name in this game's tree

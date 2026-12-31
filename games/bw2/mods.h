@@ -9,7 +9,7 @@
 void bw2_mods_start(void);
 
 /* This mod folder and no other (--mod): the player's list is neither read nor changed. */
-void bw2_mods_only(const char *path);
+extern const char *g_boot_only_mod;
 
 /* Once a frame: the archive members a mod changed while the game runs. */
 void bw2_mods_frame(void);
