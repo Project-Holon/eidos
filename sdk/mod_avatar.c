@@ -100,6 +100,11 @@
  * trampoline that calls the overlay resident over the address.
  *
  * symbols:
+ *   FIELD_PLAYER_GetFormObjCode          0x021A3190  thumb  ov021
+ *   FLDMMDL_CheckDrawInitComp            0x0216DB24  thumb  ov010
+ *   FLDMMDL_OnMoveBitMoveStart           0x0216DA70  thumb  ov010
+ *   FLDMMDL_SetDrawStatus                0x0216D674  thumb  ov010
+ *   FLDMMDL_SetMoveBit                   0x0216D568  thumb  ov010
  *   FLDMMDL_ACMD_ConvertCodeByDir        0x02197E7C  thumb  ov021
  *   FLDMMDL_AddMmdl                      0x0216CE60  thumb  ov010
  *   FLDMMDL_CheckEndAcmd                 0x0216D454  thumb  ov010

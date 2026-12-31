@@ -48,6 +48,10 @@ def read(path):
 
 def check_addresses(aletheia):
     bad = []
+    # a hook's key (engine/ui/core/hooked.h): the region before the address
+    # says so, and the list of the functions has it
+    keys = {int(row.split("\t")[0], 16) for row in read(os.path.join(ROOT, "mod", "declared_set.txt")).split("\n")
+            if row.startswith("0x")}
     for folder, _, files in os.walk(os.path.join(ROOT, "engine")):
         for name in files:
             if not name.endswith((".c", ".h")) or name in SKIP:
@@ -55,6 +59,8 @@ def check_addresses(aletheia):
             path = os.path.join(folder, name)
             text = read(path)
             for m in TOKEN.finditer(text):
+                if m.group(1) and int(m.group(1), 16) in keys and text[:m.start()].endswith("BW_MOD_REGION_ARM9, "):
+                    continue
                 if m.group(1) and int(m.group(1), 16) not in NOT_ADDRESSES:
                     bad.append("%s:%d: 0x%s: give the address a name in sdk/game_addr.h"
                                % (os.path.relpath(path, ROOT), text.count("\n", 0, m.start()) + 1, m.group(1)))

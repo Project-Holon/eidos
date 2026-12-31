@@ -19,6 +19,9 @@
  * - The checks a mod sent are kept for the session and sent again after
  *   each join (metaxy ignores a check it has), so a check made while the
  *   connection was down is never lost.
+ *
+ * symbols:
+ *   FIELD_PLAYER_GetObjCodeOfFormCode    0x021A31A4  thumb  ov021
  */
 
 #include <stdio.h>

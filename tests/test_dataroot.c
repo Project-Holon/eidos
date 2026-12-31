@@ -222,9 +222,9 @@ static int test_split_and_check(void)
     path_of(a, sizeof(a), g_work, "x_black2");
     BW_REQUIRE("black 2", fake_extract(a, 2, BW_BLACK_SHA1, 1) == 0);
     path_of(p, sizeof(p), a, "header.bin");
-    write_text(p, "POKEMON B2..IREO");
+    write_text(p, "POKEMON HG..IPKE");
     BW_CHECK_EQ("check: another game, named explicitly", bw_setup_check(a, 1, why, sizeof(why)), BW_ROOT_OTHER_IMAGE);
-    BW_CHECK_EQ("the message names its code", strstr(why, "IREO") != NULL, 1);
+    BW_CHECK_EQ("the message names its code", strstr(why, "IPKE") != NULL, 1);
     write_text(p, "POKEMON W...IRAO");
     BW_CHECK_EQ("check: White, named explicitly", bw_setup_check(a, 1, why, sizeof(why)), BW_ROOT_OK);
 
