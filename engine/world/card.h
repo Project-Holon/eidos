@@ -42,28 +42,34 @@ typedef struct WorldCard {
  * EIDOS_OPT_GLOW at 0 and at 2.  All from `out` on, and `taken` and `again`, under bw_shared_lock. */
 #define WORLD_LOOKS 3
 #define WORLD_KEPT  3
+#define WORLD_FIGHTS 4
+#define WORLD_LAMPS  4
+/* A battle that is shown, or one that carries a flame (foe alone) at night. */
+typedef struct WorldFight {
+    unsigned zone;                      /* where the player stands: the middle of a tile, as the game's do */
+    float x, z;
+    int facing;
+    float sun;                          /* the hour the sun stands at (not at night) */
+    WorldCardFigure own, foe;
+} WorldFight;
 typedef struct WorldLight {
     unsigned zone;
     float px, pz, other_x, other_z;     /* the player's place and the other person's */
-    unsigned fight_zone;                /* ... and where a battle starts: the middle of a tile, as the game's do */
-    float fight_x, fight_z;
-    int fight_facing, season;           /* (the player's there) */
-    unsigned lamp_zone;                 /* ... and where the one with the flame stands at night, best a dark place */
-    float lamp_x, lamp_z;
-    int lamp_facing;
+    WorldFight fight[WORLD_FIGHTS], lamp[WORLD_LAMPS];
+    int n_fight, n_lamp, season;
     float from, to;                     /* the hours the sun goes, in `steps` pictures */
     int steps;
     float tall;                         /* the part of the field's picture that is shown, up and down (1: all of it) */
     int w, h, glow_w, glow_h;
-    WorldCardFigure hero, other, own, foe, lamp;
+    WorldCardFigure hero, other;
     volatile int stop;
     /* out */
     unsigned char *field[WORLD_KEPT][WORLD_LOOKS];      /* the nth three (from 1) at n % WORLD_KEPT */
     int made, taken;                    /* how many threes; the last one the page took: one more is made then */
     int step;                           /* which one of the sun's way the newest is, from 0 */
     int again;                          /* set at the last step: from the morning on */
-    unsigned char *battle[WORLD_LOOKS], *glow[2];
-    int battles, glows;                 /* 1: they are there, -1: they cannot be made */
+    unsigned char *battle[WORLD_FIGHTS][WORLD_LOOKS], *glow[WORLD_LAMPS][2];
+    int battles, glows;                 /* how many are there, from the first on */
 } WorldLight;
 
 /* Works until k->stop.  0, or -1: nothing could be made. */

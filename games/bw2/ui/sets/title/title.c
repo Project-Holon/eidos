@@ -348,12 +348,21 @@ const UiStyleSample *eidos_ui_game_style_sample(void)
 /* The page after it, the shadow style (engine/ui/title/light_page.h): the beach of Undella Town. */
 static const UiLightSample k_light = {
     .zone = 412, .px = 11848.0f, .pz = 4968.0f, .other_x = 11896.0f, .other_z = 4968.0f,
-    .fight_zone = 397, .fight_x = 12600.0f, .fight_z = 10488.0f, .fight_facing = 90,
-    .lamp_zone = 437, .lamp_x = 1000.0f, .lamp_z = 11096.0f, .lamp_facing = 0,
+    .fight = {
+        { .zone = 120, .x = 6344.0f, .z = 2248.0f, .facing = 0, .sun = 17.0f, .own = 635, .foe = 612 },     /* Opelucid City: Hydreigon, Haxorus */
+        { .zone = 465, .x = 12760.0f, .z = 2200.0f, .facing = 0, .sun = 9.0f, .own = 503, .foe = 537 },     /* Humilau City: Samurott, Seismitoad */
+        { .zone = 448, .x = 3096.0f, .z = 10408.0f, .facing = 0, .sun = 15.0f, .own = 545, .foe = 569 },    /* Virbank City: Scolipede, Garbodor */
+        { .zone = 62, .x = 6936.0f, .z = 7480.0f, .facing = 180, .sun = 10.0f, .own = 523, .foe = 530 },    /* Nimbasa City: Zebstrika, Excadrill */
+    },
+    .lamp = {
+        { .zone = 437, .x = 1000.0f, .z = 11096.0f, .facing = 0, .foe = 607 },                              /* Route 19: Litwick */
+        { .zone = 446, .x = 2504.0f, .z = 10424.0f, .facing = 90, .foe = 500 },                             /* Route 20: Emboar */
+        { .zone = 319, .x = 12456.0f, .z = 10104.0f, .facing = 90, .foe = 555 },                            /* Route 2: Darmanitan */
+        { .zone = 374, .x = 11720.0f, .z = 5496.0f, .facing = 270, .foe = 609 },                            /* Route 14: Chandelure */
+    },
     .facing = 0, .other_dir = 2,
     .season = 0, .girl = 0,
     .from = 7.0f, .to = 18.0f, .tall = 0.40f,
-    .own = 498, .foe = 504, .lamp = 607,                /* Tepig, Patrat; Litwick */
     .run = world_light_run, .drop = world_light_free,
 };
 

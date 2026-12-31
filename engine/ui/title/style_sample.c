@@ -40,15 +40,24 @@ const UiStyleSample ui_style_sample = {
     .blurred = blurred,
 };
 
-/* The page after it, the shadow style: the beach of Undella Town, where a shadow falls on plain light sand; the battle on the
- * paving of Nimbasa City, where no other shadow crosses the Pokemon's: one sinks into sand. */
+/* The page after it, the shadow style: the beach of Undella Town, where a shadow falls on plain light sand; then battles on
+ * paving and roads, for a Pokemon sinks into sand; ones with a flame where it is dark at night. */
 const UiLightSample ui_light_sample = {
     .zone = 316, .px = 11736.0f, .pz = 4952.0f, .other_x = 11784.0f, .other_z = 4952.0f,
-    .fight_zone = 62, .fight_x = 6936.0f, .fight_z = 7560.0f, .fight_facing = 0,
-    .lamp_zone = 317, .lamp_x = 12168.0f, .lamp_z = 11576.0f, .lamp_facing = 0,
+    .fight = {
+        { .zone = 62, .x = 6936.0f, .z = 7560.0f, .facing = 0, .sun = 17.0f, .own = 571, .foe = 612 },      /* Nimbasa City: Zoroark, Haxorus */
+        { .zone = 16, .x = 10312.0f, .z = 9352.0f, .facing = 0, .sun = 9.0f, .own = 530, .foe = 534 },      /* Nacrene City: Excadrill, Conkeldurr */
+        { .zone = 96, .x = 2712.0f, .z = 6648.0f, .facing = 90, .sun = 15.0f, .own = 553, .foe = 628 },     /* Driftveil City: Krookodile, Braviary */
+        { .zone = 348, .x = 5624.0f, .z = 2792.0f, .facing = 0, .sun = 10.0f, .own = 500, .foe = 497 },     /* Route 9: Emboar, Serperior */
+    },
+    .lamp = {
+        { .zone = 317, .x = 12168.0f, .z = 11576.0f, .facing = 0, .foe = 607 },                             /* Route 18: Litwick */
+        { .zone = 345, .x = 3656.0f, .z = 2920.0f, .facing = 0, .foe = 500 },                               /* Route 8: Emboar */
+        { .zone = 317, .x = 12168.0f, .z = 11576.0f, .facing = 0, .foe = 555 },                             /* Route 18: Darmanitan */
+        { .zone = 348, .x = 5624.0f, .z = 2792.0f, .facing = 0, .foe = 609 },                               /* Route 9: Chandelure */
+    },
     .facing = 0, .other_dir = 2,
     .season = 0, .girl = 0,
     .from = 7.0f, .to = 18.0f, .tall = 0.40f,
-    .own = 571, .foe = 612, .lamp = 607,                /* Zoroark, Haxorus; Litwick */
     .run = world_light_run, .drop = world_light_free,
 };
