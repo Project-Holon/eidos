@@ -12,6 +12,7 @@ extern const u16 *MYSTATUS_GetName(const void *status) MN_WEAK;
 extern u32    POKEPARTY_GetCount(const void *party) MN_WEAK;
 extern void  *POKEPARTY_GetMember(void *party, u32 pos) MN_WEAK;
 extern u32    POKE_TOOL_GetPartyValue(void *pp, u32 param, u32 arg) MN_WEAK;
+#include "../core/hooked.h"  /* a mod's hook on these, as on the game's own screen */
 
 extern void g2d_hw_hide_main_bgs(u32 mask) MN_WEAK;
 /* (a party Pokemon starts with its box record: the box's test reads both) */
@@ -178,7 +179,7 @@ typedef struct UtMon {
 /* Read from a party Pokemon (party != 0: the offers) or a box one. */
 static int ut_mon(void *mon, int party, UtMon *m)
 {
-    u32 (*get)(void *, u32, u32) = party ? POKE_TOOL_GetPartyValue : POKE_TOOL_GetBoxValue;
+    u32 (*get)(void *, u32, u32) = party ? UI_HOOKED_PARTY_VALUE : POKE_TOOL_GetBoxValue;
     u16 name[16];
     int i;
 

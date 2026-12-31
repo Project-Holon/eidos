@@ -56,7 +56,7 @@ static void icons(UiPageMon *p, int species, int form, int gender)
 /* One of the game's Pokemon, a party record (the offers) or a box one: 0 when there is none. */
 static int page_mon(UiPageMon *p, void *mon, int party, char *name, int cap)
 {
-    const MonGet get = party ? POKE_TOOL_GetPartyValue : POKE_TOOL_GetBoxValue;
+    const MonGet get = party ? UI_HOOKED_PARTY_VALUE : POKE_TOOL_GetBoxValue;
     const UiSpot spot = p->spot;
 
     memset(p, 0, sizeof *p);
@@ -183,7 +183,7 @@ static void look_fill(UiTradeLook *l, void *mon, int party, int side, u32 frame)
     static const u32 k_stat[UI_TRADE_STATS] = { P_MAXHP, P_ATK, P_DEF, P_SPA, P_SPD, P_SPE };
     static char name[40], ability[48], item[48], nature[32], ot[40], stat[UI_TRADE_STATS][32];
     static PartyMoveWords words[4];
-    const MonGet get = party ? POKE_TOOL_GetPartyValue : POKE_TOOL_GetBoxValue;
+    const MonGet get = party ? UI_HOOKED_PARTY_VALUE : POKE_TOOL_GetBoxValue;
     int i, id;
 
     if (mon != g_look) {

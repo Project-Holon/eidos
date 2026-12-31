@@ -35,6 +35,7 @@ extern void  *POKEPARTY_GetMember(void *party, u32 pos) MN_WEAK;
 extern u32    POKE_TOOL_GetPartyValue(void *pp, u32 param, u32 arg) MN_WEAK;
 extern u8     APP_TASKMENU_GetCursorPos(const void *menu) MN_WEAK;
 extern void   STRBUF_ToChars(void *strbuf, u16 *out, u32 max) MN_WEAK;
+#include "../core/hooked.h"  /* a mod's hook on these, as on the game's own screen */
 
 /* ------------------------------------------------------------------ */
 /* Save                                                                */

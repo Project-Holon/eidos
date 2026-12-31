@@ -303,7 +303,8 @@ CORE = [
      'doc': 'bind a handler to a script command (EIDOS_SCRIPT_VM_*)'},
     {'name': 'override', 'ret': 'int32_t',
      'params': ['uint32_t region', 'uint32_t addr', 'uint32_t handler_index'],
-     'doc': 'install a hook on a function of hooks.json'},
+     'doc': 'install a hook on a function of hooks.json, by its region and address there, in all four games; '
+            '0, or -1 with the reason in the log (eidos 0.1.6 to 0.3.0: always -1)'},
     {'name': 'original', 'ret': 'int64_t', 'params': ['const uint32_t *args', 'uint32_t nargs'],
      'doc': 'inside a hook: call the next link with these arguments'},
     {'name': 'rd8', 'ret': 'uint32_t', 'params': ['uint32_t ds_addr'], 'doc': 'read game memory'},

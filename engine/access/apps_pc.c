@@ -18,6 +18,7 @@
 #include "ui_lang.h"
 
 extern u32 POKE_TOOL_GetPartyValue(void *partyMon, u32 paramId, uintptr_t arg) __attribute__((weak));
+#include "../ui/core/hooked.h"  /* a mod's hook on these, as on the game's own screen */
 
 #define BANK_BOX    9           /* a/0/0/2: the box names, the menu's words */
 #define BANK_PROMPT 10

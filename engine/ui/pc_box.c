@@ -124,6 +124,7 @@ extern u32   GFL_HEAP_Free(void *mem);
 extern void  WIPE_SYS_Start(void *divisionMode, u32 mainPattern, u32 subPattern, u16 color, u32 frames, u32 wait,
                             u32 heapId);
 extern u32   WIPE_SYS_EndCheck(void);
+#include "core/hooked.h"  /* a mod's hook on these, as on the game's own screen */
 
 /* the one-screen layout is on (engine/ui/core/) */
 extern int eidos_ui_enabled(void);

@@ -145,7 +145,9 @@ enforced.
 
 **Hooks** (`sdk/mod_slot.h`, "Hooks that take their arguments as numbers").
 `override(region, addr, index)` puts the table entry `index` in front of the
-function's chain. eidos 0.3.0 and older answered -1 to every one.
+function's chain. In eidos 0.1.6 to 0.3.0 it answered -1 to every mod, so raw
+hooks did not work in those releases; a mod that needs them says
+`eidos = 0.3.1` in its manifest.
 
 - The entry takes the function's arguments in order: an i32 for a number of up
   to 32 bits and for a pointer, an i64 for a 64-bit number. It gives back an

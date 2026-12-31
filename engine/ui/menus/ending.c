@@ -9,6 +9,7 @@ extern u16    MYSTATUS_GetIdLow16(const void *status) MN_WEAK;
 extern u16    PLAYTIME_GetHours(const void *t) MN_WEAK;
 extern u8     PLAYTIME_GetMinutes(const void *t) MN_WEAK;
 extern u32    POKE_TOOL_GetPartyValue(void *pp, u32 param, u32 arg) MN_WEAK;
+#include "../core/hooked.h"  /* a mod's hook on these, as on the game's own screen */
 /* (a party Pokemon starts with its box record: the box's test reads both) */
 extern u32 POKE_TOOL_IsBoxShiny(void *boxMon) MN_WEAK;
 

@@ -11,6 +11,7 @@ extern void *GAMESYSTEM_GetGameData(const void *gs) WEAK;
 extern void *GAME_DATA_GetMiscSave(void *gd) WEAK;
 extern u32   MISC_GetMoney(void *misc) WEAK;
 extern void  GF_STANDARD_GetCachedTime(u32 *time) WEAK;
+#include "../core/hooked.h"  /* a mod's hook on these, as on the game's own screen */
 
 int field_now(FieldNow *f)
 {

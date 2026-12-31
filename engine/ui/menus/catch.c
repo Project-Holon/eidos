@@ -8,6 +8,7 @@
 #include "theme_pages.h"
 
 extern u32    POKE_TOOL_GetPartyValue(void *pp, u32 param, u32 arg) MN_WEAK;
+#include "../core/hooked.h"  /* a mod's hook on these, as on the game's own screen */
 /* (a party Pokemon starts with its box record: the box's test reads both) */
 extern u32 POKE_TOOL_IsBoxShiny(void *boxMon) MN_WEAK;
 /* sdk/ui_catch.c: the card draws, so the registration does not fade between its two DS screens

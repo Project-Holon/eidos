@@ -147,7 +147,9 @@ in that copy the calls and pointers to a listed function are spelt as its slot.
   event: these calls never fired one, and a mod would see an action twice.
 
 The port's replacements of game functions reach a hook with `bw_mod_slot_or`.
-The port's own menus, mod services and test tools call the function itself.
+So do the one-screen pages, for what the DS screen calls (`engine/ui/core/
+hooked.h`). The mod services, the events' payloads and the test tools call the
+function itself.
 
 **Checking the seam without a build.** The generators are standalone tools,
 so their output can be read without compiling:
@@ -340,11 +342,9 @@ code and needs no such trust.
 
 ## Still to build
 
-1. **A code pointer the game writes at run time** (a static initialiser, a
-   table filled later) keeps the plain function: the port cannot tell it from
-   any other pointer. The same limit holds for a code pointer in an overlay's
-   data to a function outside that overlay: the overlay's layer asks the
-   registry only for the overlay's own functions.
+1. **A code pointer in an overlay's data to a function outside that overlay**
+   keeps the plain function: the overlay's layer asks the registry only for the
+   overlay's own functions.
 2. **The game's own type names** in a prototype: the port normalises the
    plain types and the integer typedefs, and the build publishes the
    resolution of every type name the game's files define, so a stated

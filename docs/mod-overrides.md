@@ -159,18 +159,25 @@ that does not know its own version reports the pin and does not check it.
 
 ## Limits
 
+- **Releases.** Raw hooks did not work in eidos 0.1.6 to 0.3.0
+  (`docs/modding.md`, section 3).
+- **Black 2 and White 2** have 288 of the 309 functions
+  (`mod/hook_names.tsv`), under Black's region and address.
 - **A call inside the defining file** passes a slot too, so a hook runs there.
   For a function with an event the call reaches the hooks and not the event
   (`docs/mod-interface.md`, section 2).
-- **eidos' own menus and mod services** call some listed functions directly
-  (the bag page reads the money). A hook does not run for those calls.
+- **The one-screen pages** call the listed functions the DS screen calls, and a
+  hook runs there too (`engine/ui/core/hooked.h`). What eidos asks for itself
+  does not reach a hook: the calls of the mod API (`party_get`, `item_add`), the
+  payloads of the events, the repair of a save, Discord's status line and the
+  test switches.
 - **Code pointers into the ARM9 static module** consult the registry when
   the data is written and again after the mods load, so a stored pointer
   reaches the installed hook; an overlay's own stored pointers do the same
-  (`docs/mod-interface.md`, section 2). A code pointer the game writes at
-  run time keeps the plain function, and so does a code pointer in an
-  overlay's data to a function outside that overlay: the overlay's layer
-  asks the registry only for the overlay's own functions.
+  (`docs/mod-interface.md`, section 2). A code pointer the game's code writes
+  at run time is the slot. A code pointer in an overlay's data to a function
+  outside that overlay keeps the plain function: the overlay's layer asks the
+  registry only for the overlay's own functions.
 - **A prototype the port cannot read** is reported and not compared, so a
   game-specific type name is never a false refusal.
 - **An overlay row's prototype** is published only when that overlay is

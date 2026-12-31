@@ -93,6 +93,7 @@ extern void ov070_ITEMMENU_TaskTossConfirmInput(void *) BAG_WEAK;
 extern void ov070_ITEMMENU_TaskSellQuantityInput(void *) BAG_WEAK;
 extern void ov070_ITEMMENU_TaskSellAskConfirm(void *) BAG_WEAK;
 extern void ov070_ITEMMENU_TaskSellConfirmInput(void *) BAG_WEAK;
+#include "core/hooked.h"  /* a mod's hook on these, as on the game's own screen */
 
 /* Reads at a DS byte offset of a game struct (the layout is the decomp's;
  * pointers are 32 bits in this build). */

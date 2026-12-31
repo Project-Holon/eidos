@@ -6,6 +6,7 @@
 
 extern u32    POKE_TOOL_GetPartyValue(void *pp, u32 param, u32 arg) MN_WEAK;
 extern void *GAMESYSTEM_GetEvent(void *gameSystem) MN_WEAK;
+#include "../core/hooked.h"  /* a mod's hook on these, as on the game's own screen */
 
 extern void g2d_hw_hide_main_bgs(u32 mask) MN_WEAK;
 extern u16  bw_io_read16(u32 addr) MN_WEAK;

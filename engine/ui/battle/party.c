@@ -8,6 +8,7 @@ extern u32 WAZA_TOOL_GetParam(u32 move, u32 param)
     __attribute__((weak));                                    /* 0x0201BD28 */
 extern u32 POKE_TOOL_GetPartyValue(void *mon, u32 id, u32 arg)
     __attribute__((weak));
+#include "../core/hooked.h"  /* a mod's hook on these, as on the game's own screen */
 
 /* ------------------------------------------------------------------ */
 /* Battle party list (ov198)                                           */
