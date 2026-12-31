@@ -288,8 +288,8 @@ int ui_dialog_choice_w(const char *const *choices, int n, int w)
     for (i = 0; i < n; i++) {
         const int word = ui_text_w(choices[i], UI_FONT_LARGE);
 
-        if (word > w - 5) {
-            w = word + 10;
+        if (word > w - 14) {
+            w = word + 14;              /* (7 dots of air on each side) */
         }
     }
     return w;

@@ -122,14 +122,18 @@ static void ver_choose(EidosUiCtx *c, const EidosUiFrame *in, int W, int H, u32 
     static const char *const hints[6] = { "A", "Confirm", "\xE2\x86\x90\xE2\x86\x92", "Choose", "B", "Back" };
     static const u32 hint_keys[3] = { BW_KEY_A, BW_KEY_RIGHT, BW_KEY_B };
     const char *msg = ui_tr("Choose a game."), *ch[VER_GAMES];
-    const int bar = ui_bar_h(c), w = W - 80 < 320 ? W - 80 : 320;
-    const int h = 14 + 15 * ui_wrap(msg, w - 20, UI_FONT_LARGE, NULL, NULL) + 26, x = (W - w) / 2, y = (H - bar - h) / 2;
-    int other[VER_GAMES], n = ver_others(other), i, chosen = -1;
+    const int bar = ui_bar_h(c);
+    int other[VER_GAMES], n = ver_others(other), i, chosen = -1, w = W - 80 < 320 ? W - 80 : 320, h, x, y, row;
 
     for (i = 0; i < n; i++) {
         ch[i] = title_ver_name(other[i]);
     }
     ch[n] = ui_tr("BACK");
+    row = (n + 1) * (ui_dialog_choice_w(ch, n + 1, 58) + 6) + 14;       /* the buttons in one line */
+    w = w > row ? w : row < W - 8 ? row : W - 8;
+    h = 14 + 15 * ui_wrap(msg, w - 20, UI_FONT_LARGE, NULL, NULL) + 26;
+    x = (W - w) / 2;
+    y = (H - bar - h) / 2;
     if (k & (BW_KEY_LEFT | BW_KEY_RIGHT)) {
         g_ver_cur = (g_ver_cur + ((k & BW_KEY_LEFT) ? n : 1)) % (n + 1);
         eidos_ui_sound(0x548);
@@ -141,7 +145,7 @@ static void ver_choose(EidosUiCtx *c, const EidosUiFrame *in, int W, int H, u32 
         const int st = eidos_ui_hit(r);
 
         if (i < n && i != g_ver_cur && eidos_boot_game_state(other[i]) == VER_MISSING) {
-            ui_fill(c, r.x, r.y, r.w, r.h, UI_INK, 130);
+            ui_fill(c, r.x, r.y, r.w, r.h, UI_INK, 80);
         }
         if (st & EIDOS_UI_HOVER) {
             ui_fill(c, r.x, r.y, r.w, r.h, UI_CYAN2, 90);
