@@ -57,7 +57,6 @@ typedef struct AvatarGame {
     const AvatarSetSource *src;
     const AvatarSetSpec *spec;
     u8 field[2], front[2];       /* the walking sprite's and the battle front's sets, by body */
-    u8 fades;                    /* 1: a battle's palette on its way from or to black or white is known too */
 } AvatarGame;
 
 extern const AvatarGame g_avatar_game;

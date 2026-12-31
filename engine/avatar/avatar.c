@@ -335,7 +335,7 @@ static int faded_set_of(const u16 *pal, u16 *to, int *level)
     static const u16 k_to[2] = { 0, 0x7FFF };
     int s, t, l, i;
 
-    for (s = 0; g_avatar_game.fades && s < g_avatar_game.sets; s++) {
+    for (s = 0; s < g_avatar_game.sets; s++) {
         if (s == g_avatar_game.field[0] || s == g_avatar_game.field[1]) {
             continue;
         }

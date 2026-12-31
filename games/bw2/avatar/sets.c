@@ -54,7 +54,7 @@ static const AvatarSetSpec k_sets[SETS] = {
 };
 
 const AvatarGame g_avatar_game = {
-    SETS, k_src, k_sets, { NATE_FIELD, ROSA_FIELD }, { NATE_FRONT, ROSA_FRONT }, 1,
+    SETS, k_src, k_sets, { NATE_FIELD, ROSA_FIELD }, { NATE_FRONT, ROSA_FRONT },
 };
 
 /*
