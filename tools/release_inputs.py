@@ -46,6 +46,7 @@ JOBS = {
     "android": {"game": True, "also": ["android/"], "after": ["linux"]},
     "ios": {"game": True, "also": ["ios/"], "after": ["linux"]},
     "switch": {"game": True, "after": ["linux"]},
+    "ps4": {"game": True},
     "launcher": {"game": False, "also": ["launcher/", "assets/", "tools/launcher_update_json.py"]},
     "launcher-unix": {"game": False, "also": ["launcher/", "assets/", "tools/launcher_update_json.py"]},
 }
