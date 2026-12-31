@@ -287,9 +287,9 @@ static void test_parts(void)
     FILE *f;
 
     text(T "/m6/eidos_mod.txt", "name = Six \"x\"\n" ALL_FOUR
-         "api = 7\nrule = battle.faint rules/x.rule\nrule = battle.faint rules/gone.rule\nrule = ap rules/link.rule\ncode = x.wasm\n");
+         "api = 7\nrule = battle.faint rules/x.rule\nrule = battle.faint rules/gone.rule\nrule = trade.link rules/link.rule\ncode = x.wasm\n");
     text(T "/m6/rules/x.rule", "language 1\nrule x on battle.faint\n    do message \"hello\"\n");
-    text(T "/m6/rules/link.rule", "language 1\nrule link on ap\n    do message \"hello\"\n");
+    text(T "/m6/rules/link.rule", "language 1\nrule link on trade.link\n    do message \"hello\"\n");
     text(T "/m6/x.wasm", "x");
     text(T "/m6/games/bw2/eidos/tables/mega.txt", "x\n");
     look(T "/m6", k_data);

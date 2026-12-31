@@ -66,12 +66,12 @@ static u8 g_piece[8][4096];
 static u32 g_piece_len[8];
 static int g_pieces, g_reloads;
 
-void bw_mod_net_on_session(BwSessionHandler fn)
+void bw_mod_net_set_save_handler(BwSessionHandler fn)
 {
     g_session = fn;
 }
 
-int bw_mod_net_session_send(u32 peer, const void *buf, u32 size)
+int bw_mod_net_save_send(u32 peer, const void *buf, u32 size)
 {
     (void)peer;
     if (g_pieces < 8 && size <= sizeof g_piece[0]) {
