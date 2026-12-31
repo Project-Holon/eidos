@@ -138,6 +138,11 @@ static void album(EidosUiCtx *c, UiAlbumPage *m)
     pl_album(c, &ho_talk_shape, 0, m);
 }
 
+static void unova(EidosUiCtx *c, UiUnovaPage *m)
+{
+    pl_unova(c, &ho_talk_shape, 0, m);
+}
+
 const UiThemePages ui_pages_horos = {
     .hints = pl_hints,
     .field_bar = pl_field_bar,
@@ -174,6 +179,7 @@ const UiThemePages ui_pages_horos = {
     .lobby = lobby,
     .gift = gift,
     .album = album,
+    .unova = unova,
     .dex = dex,
     .name = name_entry,
     .townmap = townmap,

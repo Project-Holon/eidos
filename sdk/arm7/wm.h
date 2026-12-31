@@ -45,6 +45,10 @@ typedef struct BwWmAir {
  */
 void bw_arm7_wm_set_air(const BwWmAir *air);
 int  bw_arm7_wm_has_air(void);
+/* The game was told that the wireless is on: from here on the radio answers,
+ * with or without an air (alone it hears nobody).  A radio that does not answer
+ * at all is an error the game halts for ever on (arm9/net_err.c). */
+void bw_arm7_wm_needed(void);
 /* The console this one is linked with: a child's parent, or a parent's
  * first child.  1 with its MAC in out, 0 when not linked.                  */
 int  bw_arm7_wm_partner_mac(u8 out[6]);

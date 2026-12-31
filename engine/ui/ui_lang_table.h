@@ -1579,6 +1579,7 @@ static const UiLangRow k_ui_lang[] = {
     { 0xCDDF133Fu, "ENTRALINK", { "HEYLINK", "KONTAKTEBENE", "INTRAMONDO", "ZONA NEXO" } },
     { 0xCDED1A85u, "exit", { "sortie", "Ausgang", "uscita", "salida" }, 1 },
     { 0xCDEDB3F6u, "the upper right one", { "celui en haut \303\240 droite", "oben rechts", "in alto a destra", "el de arriba a la derecha" }, 1 },
+    { 0xCE164093u, "locked", { "verrouill\303\251", "gesperrt", "bloccato", "bloqueado" }, 1 },
     { 0xCE17F416u, "Black Version 2", { "Version Noire 2", "Schwarze Edition 2", "Versione Nera 2", "Edici\303\263n Negra 2" } },
     { 0xCE23E8A6u, "{A} for yes, {B} for back", { "{A} pour oui, {B} pour revenir", "{A} f\303\274r Ja, {B} f\303\274r Zur\303\274ck", "{A} per s\303\254, {B} per tornare", "{A} para s\303\255, {B} para volver" }, 1 },
     { 0xCE4A5EE0u, "MEDAL RALLY", { "RALLYE M\303\211DAILLES", "MEDAILLEN-RALLYE", "MEDAGLIERE", "RALLY DE MEDALLAS" } },

@@ -69,7 +69,10 @@ int ending_own(int ov)
     return param != NULL && rd32(param, 0) == 0u;       /* UNOVA_LINK_MODE_GAME_CLEAR: not the title menu's page */
 }
 
-static void key_run(EidosUiCtx *c, EidosUiView *view)
+int unova_picture(EidosUiCtx *c, EidosUiView *view);
+
+/* The program's own picture, as large as it goes; 0: it cannot be had. */
+int unova_picture(EidosUiCtx *c, EidosUiView *view)
 {
     static u8 *buf;
     const int cw = c->canvas->w, ch = c->canvas->h, fit = cw / KEY_PLATE_W < ch / 180 ? cw / KEY_PLATE_W : ch / 180, s = fit < 1 ? 1 : fit;
@@ -83,7 +86,7 @@ static void key_run(EidosUiCtx *c, EidosUiView *view)
     if (g2d_hw_main_graphics_dsmem == NULL || g2d_hw_sub_graphics_dsmem == NULL || bw_io_read16 == NULL
         || (buf == NULL && (buf = (u8 *)malloc((size_t)2 * 256 * 192 * 4)) == NULL)
         || g2d_hw_main_graphics_dsmem(NULL, buf) != 0 || g2d_hw_sub_graphics_dsmem(buf + 256 * 192 * 4) != 0) {
-        return;
+        return 0;
     }
     for (y = 0; y * s < ch; y++) {
         const int sub = y >= KEY_WINDOW_ROW;
@@ -101,6 +104,7 @@ static void key_run(EidosUiCtx *c, EidosUiView *view)
     if (win != NULL && ui_bmpwin_bmp(win) != NULL && (bh = ui_textbox_h(win)) > 0) {
         ui_textbox_draw(c, UI_TEXTBOX_SYSTEM, (cw - box_w) / 2, ch - ui_bar_h(c) - 6 - bh, box_w, win, -1, -1);
     }
+    return 1;
 }
 
 /* Rows of a DS picture, a canvas pixel a pixel, under its engine's MASTER_BRIGHT. */
@@ -198,6 +202,6 @@ void ending_own_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (app_work(266) != NULL) {
         roll_run(c, view);
     } else {
-        key_run(c, view);
+        (void)unova_picture(c, view);
     }
 }

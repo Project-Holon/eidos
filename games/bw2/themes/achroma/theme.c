@@ -76,4 +76,5 @@ const UiThemePages ui_pages_achroma = {
     .lobby = ac_lobby,
     .gift = ac_gift,
     .album = ac_album,
+    .unova = ac_unova,
 };
