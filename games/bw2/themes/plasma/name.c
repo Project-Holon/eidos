@@ -111,6 +111,8 @@ static void draw_who(const NmPage *p)
 
 /* ---- the question and the name ---- */
 
+#define Q_LINES 4               /* the longest question of any language, in Helix (Italian, the message) */
+
 /* The question in one line when it has room for it, with its own two otherwise; once the name is taken the game's
  * last words stand on the page, and here only whose name it is. */
 static int question_lines(const NmPage *p, float room, int most, char line[][PL_LINE], int *thirds)
@@ -124,11 +126,11 @@ static int question_lines(const NmPage *p, float room, int most, char line[][PL_
         t[i] = t[i] == '\n' ? ' ' : t[i];
     }
     *thirds = 4;
-    n = pl_lines(p->c, t, room, 4, most, line);
-    if (n * 4 > 4 && (most > 1 ? pl_lines(p->c, t, room, 3, most, line) < n : 1)) {
+    n = pl_lines(p->c, t, room, 4, Q_LINES, line);
+    if (n > most && (most == 1 || pl_lines(p->c, t, room, 3, Q_LINES, line) < n)) {
         *thirds = 3;
     }
-    return pl_lines(p->c, t, room, *thirds, 3, line);
+    return pl_lines(p->c, t, room, *thirds, Q_LINES, line);
 }
 
 static u32 head_key(const NmPage *p)
@@ -150,20 +152,20 @@ static float horos_question(const NmPage *p, int draw)
 {
     const UiNamePage *m = p->m;
     const float x = p->x + 10.5f + pl_off(&p->line, 39.0f), right = p->w - (float)m->in.safe_r - 9.0f;
-    char line[3][PL_LINE], count[24];
+    char line[Q_LINES][PL_LINE], count[24];
     int n, thirds, i;
     float wide = 0.0f, end, y;
 
     snprintf(count, sizeof count, "%d / %d", m->n, m->max);
     n = question_lines(p, right - fx_text_w(p->c, count, UI_FONT_LARGE, 4) - x - 30.0f, 1, line, &thirds);
-    end = n > 1 ? HO_CELLS + 7.5f : HO_CELLS;
+    end = n > 1 ? HO_CELLS + 10.5f : HO_CELLS;
     if (!draw) {
         return end;
     }
     y = (PL_TOP + end) / 2.0f;
     pl_text_right(p->c, right, y, count, p->s->dim, pl_row_shadow(p->s, 0), 4);
     for (i = 0; i < n && i < 2; i++) {
-        pl_text(p->c, x, y + (n > 1 ? 14.0f * (float)i - 6.5f : 0.0f), line[i], p->s->ink, pl_row_shadow(p->s, 0), thirds);
+        pl_text(p->c, x, y + (n > 1 ? 16.5f * (float)i - 7.5f : 0.0f), line[i], p->s->ink, pl_row_shadow(p->s, 0), thirds);
         wide = fmaxf(wide, fx_text_w(p->c, line[i], UI_FONT_LARGE, thirds));
     }
     if (m->mon.species != 0) {
@@ -176,7 +178,7 @@ static void helix_question(const NmPage *p)
 {
     const UiNamePage *m = p->m;
     const float x = (float)m->in.safe_l + 15.0f;
-    char line[3][PL_LINE], count[24];
+    char line[Q_LINES][PL_LINE], count[24];
     int n, thirds, i;
     float y = 39.75f;
 

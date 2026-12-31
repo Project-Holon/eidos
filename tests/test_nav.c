@@ -63,6 +63,7 @@ static int g_out;                       /* the exits lead out of a Gym */
 int acc_world_leads_out(const AccThing *t) { return g_out && acc_is_exit(t); }
 int acc_world_lead(const AccSearch *reach, int end, AccLead *out) { (void)reach; (void)end; *out = g_step; out->state = g_puzzle; return g_step.act >= 0; }
 u32 acc_world_lead_state(void) { return g_puzzle; }
+int acc_world_lead_first(void) { return 0; }
 static const char *g_hint = "";
 const char *acc_world_hint(int zone) { (void)zone; return g_hint; }
 static u32 g_read;

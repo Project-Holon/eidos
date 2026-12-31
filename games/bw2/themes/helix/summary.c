@@ -64,7 +64,7 @@ static Page page_at(EidosUiCtx *c, UiSummaryPage *m)
     p.foot = (float)(m->in.h - pl_foot_h(&m->in));
     p.line = pl_line(1, p.foot / 2.0f);
     p.x = LINE_X - fmaxf(0.0f, 640.0f - w) + (float)m->in.safe_l;
-    p.end = w - END_W - (float)m->in.safe_r;
+    p.end = w - END_W - (float)m->in.safe_r - fmaxf(p.foot - 340.0f, 0.0f) * HE_LEAN / 2.0f;     /* a high page leans further out */
     p.under = p.foot - (m->page == UI_SUM_MOVES || m->page == UI_SUM_FORGET ? MOVES_FOOT : STATS_FOOT);
     return p;
 }

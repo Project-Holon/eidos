@@ -31,7 +31,7 @@
 static const AccScreen *const k_screens[] = {
     &app_screen_starter, &app_screen_pc, &app_screen_dex, &app_screen_card, &app_screen_townmap,
     &app_screen_cgear_help, &app_screen_hall,
-    &app_screen_call, &app_screen_typed, &app_screen_trade, &app_screen_words, &app_screen_touch, &app_screen_whiteout, &app_screen_plain,
+    &app_screen_record, &app_screen_call, &app_screen_typed, &app_screen_trade, &app_screen_words, &app_screen_touch, &app_screen_whiteout, &app_screen_plain,
     NULL
 };
 

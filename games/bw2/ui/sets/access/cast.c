@@ -56,6 +56,7 @@ static const Cast k_cast[] = {
     { 251, -1, -1, 427, 76 },       /* Mom */
     { 357, -1, -1, 427, 76 },       /* Mom */
     { 104, -1, -1, 396, 14 },       /* Cedric Juniper */
+    { 105, -1, -1, 338, 0 },        /* Professor Juniper */
     { 74, 494, 3, 494, 8 },         /* Amanita, with every scientist's picture */
 };
 

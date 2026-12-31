@@ -112,7 +112,7 @@ foreach(_f ${_bw2_files})
         list(APPEND BW_SDK_SOURCES ${_bw2_port}/${_f})
     endif()
 endforeach()
-list(APPEND BW_SDK_SOURCES ${_bw2}/port.c ${_bw2}/items.c)
+list(APPEND BW_SDK_SOURCES ${_bw2}/port.c ${_bw2}/items.c ${_bw2}/world/film_clap.c)
 
 # --- the other languages' cartridges: sdk/langmap.c, with this game's maps ---
 
@@ -526,6 +526,7 @@ target_link_options(eidos_bw2 PRIVATE
     "-Wl,-u,${_u}eidos_ui_game_themes"
     "-Wl,-u,${_u}bw2_roamer_set"
     "-Wl,--wrap=G3D_SYSTEM_DrawObject"              # the battle on the real map (sdk/battle_view.c)
+    "-Wl,--wrap=G3D_SYSTEM_TransVramTextureAndCut"
     "-Wl,--wrap=G3D_SYSTEM_DrawObjectCulling"
     "-Wl,--wrap=G3D_CAMERA_Reset"
     "-Wl,--wrap=MCSS_Draw"

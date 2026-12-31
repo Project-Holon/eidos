@@ -451,6 +451,9 @@ void  bmap_set_ref(BmapScene *s, float y);
 float bmap_ground_below(const BmapScene *s, float x, float z, float y, int *hit);
 /* The same, the floors of placed models counted too (White Forest's floor is one). */
 float bmap_floor_below(const BmapScene *s, float x, float z, float y, int *hit);
+/* The same for the feet of a Pokemon: a see-through floor (mirrored glass) counts where the map's tile is open there, at
+ * that height, and no water. */
+float bmap_feet_floor(const BmapScene *s, float x, float z, float y, int *hit);
 /* Back to no player height: the lowest surface (with a step up allowed). */
 void  bmap_clear_ref(BmapScene *s);
 

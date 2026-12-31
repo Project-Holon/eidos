@@ -18,6 +18,7 @@ engine/access/offsets.h	SCU_LEVEL_STATS	=	0x172	BtlLevelUpResult, as in Black: t
 engine/access/offsets.h	SCU_PLATES	ov167/btlv_scu.c	struct BtlvScu	abilityPlates[0]	the same member under its better name
 engine/access/offsets.h	TRADE_GET	ov033/fld_trade.c	FldTradeEvent	demoParam.receivedMon	the same member
 engine/access/offsets.h	TRADE_GIVE	ov033/fld_trade.c	FldTradeEvent	demoParam.sentMon	the same member
+engine/access/offsets.h	TVTC_WINDOW	ov259/local_tvt_chara.c	struct LocalTvtChara	window	the same member
 engine/access/offsets.h	TVT_CHARAS	=	0x1C	not read here (apps_rare.c)
 engine/access/offsets.h	TVT_WINDOW	=	0x5C	not read here (apps_rare.c)
 engine/access/offsets.h	TVT_WHO	=	0x88	not read here (apps_rare.c)

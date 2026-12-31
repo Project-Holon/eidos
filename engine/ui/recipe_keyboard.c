@@ -231,6 +231,7 @@ static void kb_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         const char *pairs[12];
 
         memcpy(pairs, k->secret ? with_show : plain, sizeof(pairs[0]) * (k->secret ? 12 : 10));
+        pairs[1] = ui_tr_type_key();
         if (k->len == 0) {
             pairs[3] = "Back";          /* B on an empty field leaves */
         }
