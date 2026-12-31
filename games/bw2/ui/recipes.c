@@ -40,8 +40,9 @@ extern const EidosUiRecipe picture_recipe, wins_recipe, video_recipe;      /* se
 extern const EidosUiRecipe survey_recipe, floor_recipe, entree_recipe;   /* sets/survey/choices.c */
 extern const EidosUiRecipe habitat_recipe;               /* sets/dex/habitat.c */
 extern const EidosUiRecipe unova_recipe;                 /* sets/menus/unova_link.c */
+extern const EidosUiRecipe powers_recipe, mission_recipe, choice_recipe; /* sets/menus/gear_apps.c */
 extern const EidosUiRecipe medals_recipe, rally_recipe;  /* sets/menus/medals.c, rally.c */
-static const EidosUiRecipe *const k_menus[] = { &unova_recipe, &rally_recipe, &menu_recipe_catch, &menu_recipe_options, &menu_recipe_save, &menu_recipe_townmap,
+static const EidosUiRecipe *const k_menus[] = { &unova_recipe, &powers_recipe, &mission_recipe, &choice_recipe, &rally_recipe, &menu_recipe_catch, &menu_recipe_options, &menu_recipe_save, &menu_recipe_townmap,
                                                  &menu_recipe_card, &menu_recipe_relearn, &habitat_recipe,
                                                  &medals_recipe, &tournament_recipe, &picture_recipe, &wins_recipe, &video_recipe, &menu_recipe_cghelp, &menu_recipe_mail, &menu_recipe_hall, &menu_recipe_diploma,
                                                  &menu_recipe_wireless, &menu_recipe_online, &menu_recipe_manual,

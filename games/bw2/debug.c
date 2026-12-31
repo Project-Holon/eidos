@@ -52,6 +52,8 @@
  *     remind MEMBER               the Move Reminder with a member of the party
  *     floor                       the Unity Tower's choice of a country, every third one there
  *     entree                      the Entralink's Entree
+ *     mission N MODE [SCORE]      a Funfest Mission: its page while it runs (0), its result (1)
+ *     passpower [1]               the C-Gear's Pass Powers, three to choose from; 1: two work already
  *     globe                       the globe of the Pokemon Centers (Geonet)
  *     phone 0 ID, phone 1         a story call of the Xtransceiver, or the list of whom to call
  *     mails N, mailbox            made-up letters, and the PC's Mailbox
@@ -115,6 +117,20 @@ void *GAMESYSTEM_GetFieldMap(const void *gs);
 void *GAMESYSTEM_GetEvent(const void *gs);
 void  GAMESYSTEM_SetEvent(void *gs, void *event);
 void *EVENT_GAMECLEAR_Create(void *gs, int mode);
+void *GAME_EVENT_CreateOverlayEvent(void *gs, u32 overlay, void *(*create)(void *, void *), void *args);
+void *EVENT_FESTIVAL_Create(void *gs, void *args);
+void *EVENT_PASS_POWER_Create(void *gs, void *args);
+void *GAMESYSTEM_GetFunfestMission(void *gs);
+void *FUNFEST_MISSION_GetArchive(void *festival);
+void  FUNFEST_MISSION_Load(void *arc, u8 index, u32 level, void *mission);
+void  FUNFEST_MISSION_Start(void *festival, const void *mission, u8 joined);
+void  FUNFEST_MISSION_StartTimer(void *festival, u32 unused);
+u32   FUNFEST_MISSION_AddMissionScore(void *gs, u32 kind, u32 value);
+void *INTRUDE_GetFromSave(void *save);
+void  INTRUDE_SetPassPower(void *intrude, u32 power, int slot);
+void *GPOWER_LoadPowerTable(u16 heap);
+void  GPOWER_FreePowerTable(void *table);
+void  GPOWER_Activate(int power, const void *table, int select);
 void *GAME_EVENT_GetWork(void *event);
 void *GAME_DATA_GetMyPlayerWork(void *gd);
 const s32 *GAME_DATA_GetPlayerPosition(void *player);
@@ -909,6 +925,46 @@ static void films(int n)
     printf("live: films %d\n", n);
 }
 
+/* "mission 3 0": a Funfest Mission by its number, and its page while it runs (0) or its result (1, not of the kinds
+ * that have people of their own on the map); a third number is the score. */
+static void mission(void *gs, const char *s)
+{
+    unsigned index = 0, mode = 0, score = 3;
+    u32 config[16] = { 0 }, arg;
+    void *festival = GAMESYSTEM_GetFunfestMission(gs);
+
+    (void)sscanf(s, "%u %u %u", &index, &mode, &score);
+    FUNFEST_MISSION_Load(FUNFEST_MISSION_GetArchive(festival), (u8)index, 0, config);
+    FUNFEST_MISSION_Start(festival, config, 0);
+    FUNFEST_MISSION_StartTimer(festival, 0);
+    FUNFEST_MISSION_AddMissionScore(gs, ((const u8 *)config)[0x14], score);
+    arg = mode;
+    GAMESYSTEM_SetEvent(gs, GAME_EVENT_CreateOverlayEvent(gs, 21, EVENT_FESTIVAL_Create, &arg));
+    printf("live: mission %u, kind %u\n", index, ((const u8 *)config)[0x14]);
+}
+
+/* "passpower 1": the C-Gear's Pass Powers with three to choose from; 1: two others work already. */
+static void pass_powers(void *gs, int active)
+{
+    static const u8 k_have[3] = { 0, 13, 32 };
+    void *intrude = INTRUDE_GetFromSave(GAME_DATA_GetSaveControl(GAMESYSTEM_GetGameData(gs)));
+    void *table;
+    u32 arg = 0;
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        INTRUDE_SetPassPower(intrude, k_have[i], i);
+    }
+    if (active) {
+        table = GPOWER_LoadPowerTable(4);
+        GPOWER_Activate(3, table, 0);
+        GPOWER_Activate(16, table, 0);
+        GPOWER_FreePowerTable(table);
+    }
+    GAMESYSTEM_SetEvent(gs, GAME_EVENT_CreateOverlayEvent(gs, 14, EVENT_PASS_POWER_Create, &arg));
+    printf("live: Pass Powers\n");
+}
+
 /* Trainers in the Tag Log: the player's own GameBeaconInfo (0x60 bytes) with another number (0x10), name
  * (0x12), look and version (0x0C), and the counts at 0x04 and 0x08. */
 static void passers(int n)
@@ -1052,6 +1108,10 @@ int bw2_debug_line(const char *line)
     } else if (strcmp(word, "ending") == 0 && gs != NULL && GAMESYSTEM_GetFieldMap(gs) != NULL) {
         /* the end of the game: Hall of Fame, names, save, The End (ov012/event_gameclear.c) */
         GAMESYSTEM_SetEvent(gs, EVENT_GAMECLEAR_Create(gs, atoi(s)));
+    } else if (strcmp(word, "mission") == 0 && gs != NULL && GAMESYSTEM_GetFieldMap(gs) != NULL) {
+        mission(gs, s);
+    } else if (strcmp(word, "passpower") == 0 && gs != NULL && GAMESYSTEM_GetFieldMap(gs) != NULL) {
+        pass_powers(gs, atoi(s));
     } else if (strcmp(word, "demo") == 0) {
         demo(s);
     } else if (strcmp(word, "filmrecords") == 0) {

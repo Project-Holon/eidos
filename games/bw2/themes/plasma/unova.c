@@ -46,6 +46,12 @@ static void draw_words(const PlAside *p, const UiUnovaPage *m)
         step = thirds >= 4 ? 19 : 15;
         n = pl_lines(p->c, m->info, end - left, thirds, LINES, line);
     } while ((float)(n * step) > y1 - y0 - 44.0f && --thirds >= 3);
+    for (i = 0; m->n > 0 && i < m->n_fact; i++) {
+        const float y = y0 + 46.0f + (m->info[0] != '\0' ? (float)(n * step) + 12.0f : 0.0f) + (float)i * 20.0f;
+
+        pl_text(p->c, left, y, m->fact[i].label, p->s->ink, pl_row_shadow(p->s, 0), pl_text_fit(p->c, m->fact[i].label, end - left - 56.0f, 4));
+        pl_text_right(p->c, end, y, m->fact[i].value, p->s->accent, pl_row_shadow(p->s, 0), 4);
+    }
     for (i = 0; i < n; i++) {
         pl_text(p->c, left, y0 + 46.0f + (float)(i * step), line[i], p->s->ink, pl_row_shadow(p->s, 0), ui_max(thirds, 3));
     }
@@ -77,6 +83,10 @@ void pl_unova(EidosUiCtx *c, const PlTalkShape *shape, int leans, UiUnovaPage *m
             pl_star(c, end - 10.0f, mid, 7.0f, GREEN);
             end -= 26.0f;
         }
+        if (r->value != NULL) {
+            pl_aside_words_right(&p, end, mid, r->value, chosen ? pl_row_ink(p.s, 1) : p.s->ink, chosen, 52.0f, 4);
+            end -= 56.0f;
+        }
         pl_aside_words(&p, x, mid, r->label, chosen, m->still || (r->locked && !chosen), end - x, 5);
     }
     if (m->key_label[0] != '\0') {
@@ -85,6 +95,17 @@ void pl_unova(EidosUiCtx *c, const PlTalkShape *shape, int leans, UiUnovaPage *m
             (void)pl_aside_row(&p, p.x, 0.0f, y, y + 26.0f, 0, 0, part);
             pl_star(c, pl_aside_words_at(&p, y + 13.0f) + 4.0f, y + 13.0f, 5.0f, part);
             pl_aside_words(&p, pl_aside_words_at(&p, y + 13.0f) + 16.0f, y + 13.0f, m->key[i], 0, 0, p.right - pl_aside_words_at(&p, y + 13.0f) - 16.0f, 4);
+        }
+    }
+    for (i = 0; m->n == 0 && i < m->n_fact; i++, y += 26.0f) {
+        const UiUnovaFact *f = &m->fact[i];
+        const float x = pl_aside_words_at(&p, y + 13.0f), room = p.right - x, wide = fminf(fx_text_w(c, f->value, UI_FONT_LARGE, 4), room * 0.55f);
+
+        (void)pl_aside_row(&p, p.x, 0.0f, y, y + 26.0f, 0, 0, part);
+        pl_aside_words(&p, x, y + 13.0f, f->label, 0, 0, room - wide - 28.0f, 4);
+        pl_aside_words_right(&p, p.right - (f->fresh ? 20.0f : 0.0f), y + 13.0f, f->value, p.s->ink, 0, room * 0.55f, 4);
+        if (f->fresh) {
+            pl_star(c, p.right - 8.0f, y + 13.0f, 6.0f, GREEN);
         }
     }
     pl_aside_rest(&p, y);

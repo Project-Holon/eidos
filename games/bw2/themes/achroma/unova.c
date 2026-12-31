@@ -39,7 +39,36 @@ static void draw_row(const AcAside *p, UiUnovaRow *r, float y, float h, int chos
         ac_slab(p->c, end - 10.0f, y + h / 2.0f - 5.0f, 10.0f, 10.0f, HERE_RGB);
         end -= 20.0f;
     }
+    if (r->value != NULL) {
+        ac_text_right(p->c, end, y + h / 2.0f - 8.0f, r->value, still ? 0xB0B0B0u : AC_WHITE, 0, 4);
+        end -= 56.0f;
+    }
     (void)ac_aside_on_card(p, &q, q.x0 + 18.0f, y + h / 2.0f, r->label, r->locked ? 0xB0B0B0u : AC_WHITE, end - q.x0 - 22.0f, 4);
+}
+
+/* What is so: on the paper beside the words, or on the black under them. */
+static void draw_facts(const AcAside *p, const UiUnovaPage *m, float left, float end, float y, u32 rgb)
+{
+    int i;
+
+    for (i = 0; i < m->n_fact; i++) {
+        const UiUnovaFact *f = &m->fact[i];
+
+        if (m->n > 0) {
+            ac_text(p->c, left, y, f->label, AC_WHITE, p->light, UI_FONT_LARGE, ac_size_for(p->c, f->label, end - left - 60.0f, 4));
+            ac_text_right(p->c, end, y, f->value, rgb, p->light, 4);
+            y += 20.0f;
+        } else {
+            const float x = ac_aside_left_of(p, y + 9.0f) + 22.0f, wide = fminf(fx_text_w(p->c, f->value, UI_FONT_LARGE, 4), (p->right - x) * 0.55f);
+
+            ac_ink(p->c, &ac_paper, x, y, f->label, UI_FONT_LARGE, ac_size_for(p->c, f->label, p->right - x - wide - 24.0f, 4));
+            ac_ink_right(p->c, p->right - (f->fresh ? 18.0f : 0.0f), y, f->value, ac_size_for(p->c, f->value, (p->right - x) * 0.55f, 4));
+            if (f->fresh) {
+                ac_slab(p->c, p->right - 10.0f, y + 4.0f, 10.0f, 10.0f, HERE_RGB);
+            }
+            y += 24.0f;
+        }
+    }
 }
 
 void ac_unova(EidosUiCtx *c, UiUnovaPage *m)
@@ -50,13 +79,14 @@ void ac_unova(EidosUiCtx *c, UiUnovaPage *m)
     const AcPara words = { NULL, left, top + 26.0f, end, WORDS, (int)((foot - top - 26.0f) / WORDS), 4, 0, AC_WHITE, p.light };
     const float h = fminf(ROW_H, (p.top - 8.0f - p.first) / (float)ui_max(m->n, 4));
     const u32 part = k_part[m->part & 3];
-    int i;
+    int i, lines;
 
     for (i = 0; i < UI_UNOVA_ROWS; i++) {
         m->row[i].spot = ac_aside_nowhere;
     }
     ac_text(c, left, top, m->head, part, p.light, UI_FONT_LARGE, ac_size_for(c, m->head, end + 30.0f - left, 4));
-    (void)ac_paras(c, &words, 8.0f, m->info);
+    lines = ac_paras(c, &words, 8.0f, m->info);
+    draw_facts(&p, m, left, end, m->n > 0 ? top + 28.0f + (m->info[0] != '\0' ? WORDS * (float)lines + 14.0f : 0.0f) : p.first, part);
     for (i = 0; i < m->n; i++) {
         draw_row(&p, &m->row[i], p.first + h * (float)i, h - 6.0f, i == m->cur, m->still, part);
     }
