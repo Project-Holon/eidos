@@ -8,6 +8,10 @@
 #ifndef EIDOS_BW2_GAME_NUMBERS_H
 #define EIDOS_BW2_GAME_NUMBERS_H
 
+/* The two figures of the player. */
+#define GAME_HERO_M "Nate"
+#define GAME_HERO_F "Rosa"
+
 #define GAME_ITEM_LAST     638u
 #define GAME_MOVE_LAST     559u
 #define GAME_SPECIES_LAST  649u
@@ -107,6 +111,9 @@
 /* The overlays that show friends' figures: the Wi-Fi Club and its 2D map */
 #define GAME_OV_WIFI_CLUB        173u
 #define GAME_OV_WIFI_CLUB_MAP    204u
+
+/* The overlay of the link trade, as its functions' names begin */
+#define GAME_OV_LINK_TRADE       ov194
 
 /* The two heroes, as the interface names them */
 #define GAME_HERO_NAMES          { "Nate", "Rosa" }

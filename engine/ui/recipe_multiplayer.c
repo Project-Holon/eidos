@@ -44,6 +44,7 @@ extern int bw_mod_title_in_settings(void);
 extern int eidos_ui_options_proc_up;
 /* engine/platform/settings.h */
 extern const char *eidos_settings_net_name(void);
+extern const char *bw_mod_net_shown_name(const char *typed);
 extern const char *eidos_settings_session_code(void);
 extern const char *eidos_settings_session_join_code(void);
 extern int eidos_settings_has_clipboard(void);
@@ -500,8 +501,8 @@ static void hub(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
      * from Your games. */
     struct { const char *title, *line, *foot; int act, arg, on; } cards[5];
     int nmodes = eidos_sui_mp_modes(), ncards = 0;
-    const char *name = eidos_settings_net_name();
-    int named = name != NULL && name[0] != '\0' && strcmp(name, "Player") != 0;
+    const char *name = bw_mod_net_shown_name(eidos_settings_net_name());
+    int named = name != NULL;
     int lw = w * 3 / 5, rw = w - lw - 8, rx = x + lw + 8, i, hov, f;
     int cardh = 46, gy = y + cardh + 8;
     char buf[96], tmp[96];
@@ -739,8 +740,8 @@ static void trainer_view(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
     AvatarLook look;
     int part[AVATAR_PARTS];
     const int parts = mp_look_parts(part);
-    const char *name = eidos_settings_net_name();
-    int named = name != NULL && name[0] != '\0' && strcmp(name, "Player") != 0;
+    const char *name = bw_mod_net_shown_name(eidos_settings_net_name());
+    int named = name != NULL;
     int pw = w * 2 / 5, rx = x + pw + 8, rw = w - pw - 8, ry = y + 12, f, hov, row, pad = card_pad();
     char buf[96];
 
