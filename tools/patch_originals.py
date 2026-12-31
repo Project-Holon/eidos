@@ -75,9 +75,9 @@ def replaced(cuts):
             out += [(m.group(1), n, "stubs/ov/" + os.path.basename(path)) for n in m.group(2).split()]
     if cuts:
         for line in read(cuts).splitlines():
-            unit, names = line.split("\t")
+            unit, names = line.split("\t")[:2]
             unit = unit[unit.index("src/game/"):]
-            out += [(unit, n, "the port's own (sdk/ or stubs/)") for n in names.split(",")]
+            out += [(unit, n, "the port's own (sdk/ or stubs/)") for n in names.split(",") if n]
     return out
 
 

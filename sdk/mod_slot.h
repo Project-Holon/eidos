@@ -248,6 +248,10 @@ void *bw_mod_slot_ptr(unsigned int number);
  * none. */
 unsigned int bw_mod_slot_room(unsigned int number);
 
+/* What a call reaches that the port's code makes in the place of the game's
+ * (a function it replaced): the hook of a mod, else `fn`.  No event fires. */
+void *bw_mod_slot_or(unsigned int region, unsigned int addr, void *fn);
+
 /* Publish the original function for (region, addr).  The build's generated
  * code calls this at start-up (bw_boot_link_init) or when an overlay loads
  * (sdk/overlay_image.c, provider_load), so a wrap can reach the original.

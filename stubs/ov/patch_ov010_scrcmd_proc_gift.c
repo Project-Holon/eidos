@@ -39,6 +39,9 @@ extern u32 MYSTATUS_GetId(const struct MyStatus *mystatus);
 extern u32 POKE_TOOL_CreatePersonalRnd(u32 otId, int species, u16 form, int ratioMode, int shinyWanted, int mode);
 extern struct PokemonParam *POKE_TOOL_CreateEx(u16 species, u16 level, unsigned long long otId, u32 ivs,
                                                unsigned long long personality, u16 heapId);
+/* sdk/mod_slot.h: a mod's hook on the function, else the function */
+extern void *bw_mod_slot_or(unsigned int region, unsigned int addr, void *fn);
+#define ARM9_REGION 0xFFFFFFFFu
 extern void POKE_TOOL_SetPartyValue(struct PokemonParam *pp, u32 paramId, uptr value);
 extern void POKE_TOOL_RecalcParam(struct PokemonParam *pp);
 extern u32 FILE_UTIL_GetItemParam(u32 item, u32 sel, u32 heap);
@@ -60,7 +63,8 @@ void *SCRCMD_PROC_CreateMonFromSpec(void *gameData, PokemonSpec *spec)
     myStatus = GAME_DATA_GetMyStatus(gameData);
     trainerId = MYSTATUS_GetId((const struct MyStatus *)GAME_DATA_GetMyStatus(gameData));
     personalRnd = POKE_TOOL_CreatePersonalRnd(trainerId, (u16)spec->species, (u16)spec->form, (u32)spec->natureMode, (u32)spec->genderMode, (u32)spec->shinyMode);
-    mon = POKE_TOOL_CreateEx(spec->species, spec->level, trainerId, -1, personalRnd, spec->heapId);
+    mon = ((struct PokemonParam *(*)(u16, u16, unsigned long long, u32, unsigned long long, u16))
+               bw_mod_slot_or(ARM9_REGION, 0x02017430u, (void *)POKE_TOOL_CreateEx))(spec->species, spec->level, trainerId, -1, personalRnd, spec->heapId);
     POKE_TOOL_SetPartyValue(mon, 0x6F, spec->form);
     bw_mon_form_ability(mon, (u32)spec->species, (u32)spec->form);      /* (a form a mod adds: its own ability) */
     POKE_TOOL_SetPartyValue(mon, 6, spec->heldItem);

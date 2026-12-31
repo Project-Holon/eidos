@@ -1814,6 +1814,7 @@ def main(argv=None) -> int:
         drop = set()
         keep = set()
         renames = {}
+        uses = {}
         if a.cut_list and os.path.exists(a.cut_list):
             key = os.path.normcase(os.path.abspath(src_path)).replace("\\", "/")
             with open(a.cut_list, encoding="utf-8") as fh:
@@ -1829,12 +1830,20 @@ def main(argv=None) -> int:
                             old, _, new = pair.partition("=")
                             if old and new:
                                 renames[old] = new
+                        # the fifth: the names of a file's own functions in
+                        # its other functions (tools/bootlink.py, own_calls)
+                        for pair in (cols[4] if len(cols) > 4 else "").split(","):
+                            old, _, new = pair.partition("=")
+                            if old and new:
+                                uses[old] = new
                         # the fourth: cut names whose prototypes stay (a
                         # patch that keeps the game's signature)
                         keep.update(n for n in (cols[3] if len(cols) > 3 else "").split(",") if n)
         source, _cut = gamecut.cut(source, drop, a.cut_asm, a.cut_decls, keep)
         if renames:
             source = gamecut.rename_defs(source, renames)
+        if uses:
+            source = gamecut.rename_uses(source, uses)
         spath = os.path.abspath(src_path).replace("\\", "/")
         if "/src/game/" in spath:
             # declarations that widen an 8/16-bit return (gamecut.fix_returns)

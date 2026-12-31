@@ -435,6 +435,13 @@ int bw_mod_slot_remove(unsigned int region, unsigned int addr, void *override,
     return -1;
 }
 
+void *bw_mod_slot_or(unsigned int region, unsigned int addr, void *fn)
+{
+    void *hook = bw_mod_slot_lookup(region, addr);
+
+    return hook != NULL ? hook : fn;
+}
+
 /* ------------------------------------------------------------------ */
 /* Hooks that take words (mod_slot.h)                                  */
 /* ------------------------------------------------------------------ */

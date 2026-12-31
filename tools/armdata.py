@@ -849,7 +849,7 @@ class Model:
         if getattr(args, "cut_list", None) and os.path.exists(args.cut_list):
             with open(args.cut_list, encoding="utf-8") as fh:
                 for line in fh:
-                    p, _, names = line.rstrip("\n").partition("\t")
+                    p, names = (line.rstrip("\n").split("\t") + [""])[:2]
                     if p:
                         self._game_cuts[os.path.normcase(os.path.abspath(p))] = \
                             set(n for n in names.split(",") if n)

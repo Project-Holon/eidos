@@ -632,6 +632,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/palanm_fade.c  # a fade over a screen's type rows covers the added types' row
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_table.c     # a mod's own data tables (`table` lines)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_hooks.c     # on/off switch for port-side code hooks (docs/hooks.md)
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/slot_calls.c    # the stat recalculation's calls, by their slots
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_slot.c      # the mod seam's slot registry (docs/mod-interface.md)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_event.c     # the event dispatch: bindings, handlers, the scope stack
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_context.c   # the contexts the payloads read (docs/mod-payloads.md)
@@ -1479,6 +1480,12 @@ else()
     set_source_files_properties(${BW_MATCHED_SOURCES} PROPERTIES
         COMPILE_OPTIONS "-Wno-unused-parameter;-Wno-unused-variable;-Wno-missing-prototypes;-Wno-array-bounds")
 endif()
+
+# The stat recalculation reaches the party record by these two, so a mod's hook
+# runs there as well (sdk/slot_calls.c).
+eidos_dsaddr_path(_src ${ALETHEIA_ROOT}/src/matched/arm9/sub_02018A7C.c)
+set_source_files_properties(${_src} PROPERTIES COMPILE_DEFINITIONS
+    "POKE_TOOL_GetPartyValue=bw_slot_call_GetPartyValue;POKE_TOOL_SetPartyValue=bw_slot_call_SetPartyValue")
 
 # Two matched files name one DS object under two different names: the DS
 # build links both relocations to one address, a host linker would make two

@@ -96,6 +96,9 @@ extern struct Location *GAME_DATA_GetEscapeLocation(const struct GameData *gameD
 extern void GAME_DATA_SetEscapeLocation(struct GameData *gameData, const struct Location *location);
 extern void ZONEDATA_SetZoneStartLocation(struct Location *location, int zoneId);
 extern void ZONEDATA_SetEventFlag(struct EventWork *eventWork, int flagId);
+/* sdk/mod_slot.h: a mod's hook on the function, else the function */
+extern void *bw_mod_slot_or(unsigned int region, unsigned int addr, void *fn);
+#define ARM9_REGION 0xFFFFFFFFu
 extern u32 ZONEDATA_CheckEventFlag(struct EventWork *eventWork, int flagId);
 extern void MAP_REPLACE_ApplyWarpLocation(int warpId, struct Location *out);
 extern u16 MAP_REPLACE_GetWarpFlagId(int warpId);
@@ -157,7 +160,8 @@ static void LeaveMissingMaps(struct GameSystem *gameSystem, const GameInitWork *
     if (zoneId >= zones) {
         MAP_REPLACE_ApplyWarpLocation(warpId, &location);
         GAME_DATA_SetSpecialLocation(gameData, &location);
-        ZONEDATA_SetEventFlag(eventWork, EVENT_FLAG_CONTINUE_AT_SPECIAL);
+        ((void (*)(struct EventWork *, int))bw_mod_slot_or(ARM9_REGION, 0x02014314u, (void *)ZONEDATA_SetEventFlag))(
+            eventWork, EVENT_FLAG_CONTINUE_AT_SPECIAL);
         eidos_missing_map_log(zoneId, zones);
     }
 }

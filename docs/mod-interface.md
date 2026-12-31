@@ -136,20 +136,18 @@ the overlay's own region: the overlay's layer asks for each word it rewrote
 after the mod list changes (`bw_ovl_resolve_code_pointers`,
 `sdk/overlay_image.c`).
 
-**What a slot does not catch.** A call from inside the unit that defines the
-function binds by name and does not pass the slot, because a textual rename
-cannot tell a reference from the definition. The port's answer is the one it
-already uses when the port supplies a function of its own
-(`docs/game-tree.md`): the definition is cut out of that unit and put in a
-unit of its own, and the unit then holds only callers, which reach the slot.
-The generators do this for every declared row whose function its own unit
-calls - in the battle server, twenty-one functions move out of the merged
-unit - and report each move. A function that uses something only its own
-unit has cannot move, and the generator says so and leaves the limit.
+**The function's own file.** The build compiles a copy of the game's file, and
+in that copy the calls and pointers to a listed function are spelt as its slot.
 
-A raw hook on a function that its own unit also calls therefore reaches the
-calls from the other units, and the ones inside its own unit only when the
-definition could be moved.
+- In an overlay the slot is the one every other caller has. A row without
+  events is routed however its file uses it, because many are reached by a
+  pointer alone (the main function of an event).
+- In the ARM9, and for an overlay's row with an event that its file only points
+  at, it is a second slot, `bw_slot_..._own`. It asks for a hook and fires no
+  event: these calls never fired one, and a mod would see an action twice.
+
+The port's replacements of game functions reach a hook with `bw_mod_slot_or`.
+The port's own menus, mod services and test tools call the function itself.
 
 **Checking the seam without a build.** The generators are standalone tools,
 so their output can be read without compiling:
