@@ -183,32 +183,92 @@ off in the plain game. A mod turns it on with this file:
 
     following = on
 
-    501 = 0x3100                # Oshawott, a code from overworld.txt
-    521 female = 0x3101
-    585 form 2 = 0x3102
+    501 = sprites/501.png                   # the mod's own picture
+    501 shiny = sprites/501s.png
+    521 female = sprites/521f.png
+    550 form 1 = sprites/550b.png like 0x1003
+    25 = 0x1019                             # an object code
+    151 = none                              # does not follow
 
-`following = on` is all a mod needs. The last mod with a `following` line
-decides. A mod for both pairs of games has a second copy of the file in
-`games/bw2/eidos/tables/` ([mods.md](mods.md)). The other lines give a species a walking picture, or replace the one
-it has: `<species> [form <n>] [male|female] = <object code>`. The code is one
-of the game's or a new one the mod draws with `overworld.txt` above. A line
-without `male` or `female` is for both, a line without `form` is for form 0.
+`following = on` is all a mod needs. With several mods the last `following`
+line decides, `on` or `off`. A mod for both pairs of games has a second copy of
+the file in `games/bw2/eidos/tables/` ([mods.md](mods.md)).
 
-Pictures are looked up in this order: a mod's for the form, the game's for the
-form, a mod's for form 0, the game's for form 0. The games have pictures for
-species 1 to 493. Black 2 and White 2 also have 53 species from Unova. Black
-and White use those 53 too when the player has Black 2 or White 2 in eidos. A
-Pokémon without a picture does not walk along, and no other takes its place.
+The other lines give a species a walking picture, or replace the one it has:
 
-A walking picture made `like 0x101A` (Pikachu) is six frames of 32 × 32 side
-by side: two from behind, two from the front, two facing left. eidos mirrors
-the last two for the right.
+    <species> [form <n>] [male|female] [shiny] = <picture.png> [like <code>]
+    <species> [form <n>] [male|female] [shiny] = <object code>
+    <species> [form <n>] [male|female] [shiny] = none
 
-How the Pokémon moves is the same for every mod (`sdk/follow.c`):
+- The words after the species stand in any order. A line without `form` is for
+  form 0, a line without `male` or `female` for both, and a line without
+  `shiny` for shiny Pokémon too.
+- A picture gets an object code from eidos, so two mods never clash. An object
+  code is one of the game's or of the mod's `overworld.txt`, up to `0x3EFF`.
+- `none` without a `form` is for every form. A later line for the species
+  brings it back.
+- For the same species, form, sex and `shiny`, the last mod's line wins.
+- A species a mod adds is written with its number, from 715 on ("New species"
+  below).
+
+A picture is looked up in this order: a mod's for the form, the game's for the
+form, a mod's for form 0, the game's for form 0. A shiny Pokémon takes a mod's
+`shiny` picture where there is one, else the normal picture. The games have no
+shiny ones. A Pokémon without a picture does not walk along, and no other takes
+its place.
+
+A line that cannot be used is left out, and the log names the file, the line
+and the reason. `--check-mod` and the Mods tab list these lines too.
+
+### The picture
+
+A picture is made like the one of the object code after `like`, 0x101A
+(Pikachu's) when there is none. It has the same number of frames of the same
+size, by the rules of `overworld.txt` above. The frames are two from behind, two
+from the front and two facing left. The left ones are mirrored for the right,
+or two more frames face right.
+
+| `like` | frames | the PNG | used for |
+|---|---|---|---|
+| `0x101A` | 6 of 32 × 32 | 192 × 32 | most Pokémon |
+| `0x1000` | 8 of 32 × 32 | 256 × 32 | Pokémon whose right side is not the mirrored left one, the last two frames face right |
+| `0x111A` | 6 of 64 × 64 | 384 × 64 | large Pokémon (Lugia) |
+
+### The games' own pictures
+
+Black and White have pictures for species 1 to 493. Black 2 and White 2 also
+have 53 species of Unova. The list is member 0 of `a/2/1/1` in Black and White
+and of `a/2/0/8` in Black 2 and White 2. It is an array of records of 8 bytes
+with no header, four little-endian u16 each:
+
+| offset | value |
+|---|---|
+| 0 | species |
+| 2 | sex: 0 male, 1 female, 2 either |
+| 4 | form |
+| 6 | object code, from `0x1000` |
+
+Black and White have 566 records, Black 2 and White 2 have 620. The object
+code's row is in the parameter table, member 0 of `a/0/4/8` (`a/0/4/7` in Black
+2 and White 2): a u32 with the number of rows, then rows of 0x1C bytes. The u16
+at 0x00 is the code, the u16 at 0x10 the sprite's member in `a/0/4/9` (`a/0/4/8`
+in Black 2 and White 2).
+
+When Black or White runs and the player has Black 2 or White 2 in eidos too,
+eidos reads those three archives of the other game. Each record of a species
+that Black's list does not have gets its sprite and its row copied into Black's
+archives in memory, with an object code of eidos's own (from `0x3F10`). A mod
+cannot name these codes. Nothing is written to disk.
+
+### How it moves
+
+This is the same for every mod (`sdk/follow.c`):
 
 - It is the first Pokémon that is not an Egg and has not fainted.
 - It takes the player's own steps, one behind, at the player's speed. It jumps
   the same ledges and catches up afterwards.
+- When the player turns back onto its cell, it lets the player pass and is
+  behind the player again with the next step.
 - After a door, a warp or a loaded save, it steps out from behind the player
   at the player's first step.
 - It stands still while a menu, a talk or a scene is open. When a scene moves

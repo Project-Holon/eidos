@@ -22,23 +22,33 @@ extern "C" {
 #define BW_FOLLOW_FEMALE 1u
 #define BW_FOLLOW_ANY    2u
 
-/* Reads every mod's followers.txt and, when one turns following on, the
- * game's own list of walking pictures.  After the field's sprites and the
- * other players' figures (bw_ow_sprites_apply, avatar_field_register), before
- * a field opens the archives. */
+#define BW_FOLLOW_LIKE   0x101Au   /* what a picture is made like unless its line says so: Pikachu's */
+
+/* Reads every mod's followers.txt; its pictures become object codes
+ * (sdk/ow_sprites.c calls it while it makes the field's sprites). */
+void bw_follow_read(void);
+
+/* The rest, when a mod turned following on: the lines whose species or code
+ * there is not are left out, and the game's own list is read.  After
+ * bw_ow_sprites_apply, avatar_field_register and bw_limits_apply, before a
+ * field opens the archives. */
 void bw_follow_load(void);
 
 /* 1 when a mod turned following on. */
 int  bw_follow_on(void);
 
-/* The object code of a species' walking picture, 0 when there is none: a
- * mod's first, then the game's; the form's own, then the first form's. */
-u32  bw_follow_code(u32 species, u32 sex, u32 form);
+/* The object code of a species' walking picture, 0 when there is none or a mod
+ * says so: a mod's first, then the game's; the form's own, then form 0's. */
+u32  bw_follow_code(u32 species, u32 sex, u32 form, int shiny);
 
 /* One line of followers.txt: 1 for a blank or comment line, 0 for a line
  * taken, -1 for a line left out (`why` says why). */
 int  bw_follow_parse_line(const char *line, char *why, int why_size);
 void bw_follow_clear(void);
+
+/* The same for the mod check, which has the mod's folder (`root`) and no game:
+ * the picture is there and has the size too.  Nothing is kept. */
+int  bw_follow_check_line(const char *line, const char *root, char *why, int why_size);
 
 /* ---- the Pokemon in the field (sdk/follow.c) ---- */
 

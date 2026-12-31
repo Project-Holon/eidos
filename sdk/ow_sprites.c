@@ -32,8 +32,12 @@ typedef struct Line {
     u32 code, like;                 /* like 0: the code's own row */
     u32 mod;                        /* bw_mod_root_at index */
     u32 line;
+    const char *table;              /* the table the line stands in */
+    u16 *given;                     /* the code is chosen here and told there; 0 when the line is left out */
     char png[256];
 } Line;
+
+extern void bw_follow_read(void) __attribute__((weak));     /* sdk/follow_table.c */
 
 static Line *g_lines;
 static u32 g_nlines, g_cap;
@@ -372,8 +376,8 @@ static void put_line(const Line *l)
 {
     u32 i;
 
-    for (i = 0; i < g_nlines; i++) {
-        if (g_lines[i].code == l->code) {
+    for (i = 0; i < g_nlines && l->given == NULL; i++) {
+        if (g_lines[i].code == l->code && g_lines[i].given == NULL) {
             g_lines[i] = *l;            /* a later mod's line wins */
             return;
         }
@@ -445,11 +449,42 @@ static void read_lines(void)
             }
             l.mod = m;
             l.line = n;
+            l.table = "overworld.txt";
             snprintf(l.png, sizeof l.png, "%s", png);
             put_line(&l);
         }
         fclose(f);
     }
+}
+
+void bw_ow_sprites_add(u32 mod, u32 line, const char *table, const char *png, u32 like, u16 *code)
+{
+    Line l;
+
+    memset(&l, 0, sizeof l);
+    l.like = like;
+    l.mod = mod;
+    l.line = line;
+    l.table = table;
+    l.given = code;
+    snprintf(l.png, sizeof l.png, "%s", png);
+    *code = 0;
+    put_line(&l);
+}
+
+/* A new code nobody uses, from the last one down; 0 when all are taken. */
+static u32 free_code(const u8 *table, u32 rows)
+{
+    u32 c, i;
+
+    for (c = BW_OW_MOD_CODE_LAST; c >= BW_OW_MOD_CODE_FIRST; c--) {
+        for (i = 0; i < g_nlines && g_lines[i].code != c; i++) {
+        }
+        if (i == g_nlines && row_of(table, rows, c) < 0) {
+            return c;
+        }
+    }
+    return 0;
 }
 
 /*
@@ -517,6 +552,9 @@ void bw_ow_sprites_apply(void)
     bw_vfs_flush_path(GAME_ARC_MMDL_PICTURES);
     bw_vfs_flush_path(GAME_ARC_MMDL_KINDS);
     read_lines();
+    if (bw_follow_read != NULL) {
+        bw_follow_read();               /* (its pictures come as lines too) */
+    }
     table = read_member(GAME_ARC_MMDL_TABLE, 0, &tsize, NULL);
     if (table == NULL || tsize < 4 + ROW) {
         free(table);
@@ -529,18 +567,22 @@ void bw_ow_sprites_apply(void)
         memcpy(grown, table, tsize);
     }
     for (i = 0; grown != NULL && i < g_nlines; i++) {
-        const Line *l = &g_lines[i];
+        Line *l = &g_lines[i];
         const char *root = bw_mod_root_at(l->mod);
         u32 from = l->like != 0 ? l->like : l->code;
-        int own = row_of(table, rows, l->code), src = row_of(table, rows, from);
+        int own = l->given != NULL ? -1 : row_of(table, rows, l->code), src = row_of(table, rows, from);
         u32 size = 0, dest;
         u8 *tmpl, *sprite, *row;
         char where[1400], path[1200], why[200];
         BwPng png;
 
-        snprintf(where, sizeof where, "%s/eidos/tables/overworld.txt:%u", root != NULL ? root : "?",
-                 (unsigned)l->line);
-        if (own < 0 && (l->code < BW_OW_MOD_CODE_FIRST || l->code > BW_OW_MOD_CODE_LAST)) {
+        (void)bw_mod_table_path(path, sizeof path, root != NULL ? root : "?", l->table);
+        snprintf(where, sizeof where, "%s:%u", path, (unsigned)l->line);
+        if (l->given != NULL && src >= 0 && (l->code = free_code(table, rows)) == 0) {
+            fprintf(stderr, "eidos: %s: no object code is free; left out\n", where);
+            continue;
+        }
+        if (own < 0 && l->given == NULL && (l->code < BW_OW_MOD_CODE_FIRST || l->code > BW_OW_MOD_CODE_LAST)) {
             fprintf(stderr, "eidos: %s: 0x%X is neither a game code nor a new code 0x%X to 0x%X; left out\n", where,
                     (unsigned)l->code, BW_OW_MOD_CODE_FIRST, BW_OW_MOD_CODE_LAST);
             continue;
@@ -591,6 +633,9 @@ void bw_ow_sprites_apply(void)
         made++;
         if (own < 0) {
             added++;
+        }
+        if (l->given != NULL) {
+            *l->given = (u16)l->code;
         }
     }
     map_mod_rows(made > 0 ? grown : table, rows + added);

@@ -13,6 +13,11 @@
  * cell behind, goes round corners as the player did, jumps the same ledges,
  * and on a rail (the bridges and the round city) it takes the same rail.
  *
+ * When the player turns back onto its cell it does not walk through the
+ * player: it stays there, turned the player's way, and is behind the player
+ * again as soon as the player goes on.  Should the player stop on that cell,
+ * it steps out to the cell the player came from.
+ *
  * When it is there:
  *   - it comes out from under the player with the first step the player takes
  *     on their own after a map has opened, and is put away by the map change;
@@ -115,6 +120,7 @@ extern void *GAME_DATA_GetMyParty(void *gameData) WEAK;
 extern u32   POKEPARTY_GetCount(void *party) WEAK;
 extern void *POKEPARTY_GetMember(void *party, u32 pos) WEAK;
 extern u32   POKE_TOOL_GetPartyValue(void *pp, u32 param, u32 arg) WEAK;
+extern u32   POKE_TOOL_IsShiny(void *pp) WEAK;
 extern u16   FIELDMAP_GetZoneId(void *fieldMap) WEAK;
 extern int   FIELDMAP_IsReady(void *fieldMap) WEAK;
 extern void *FIELDMAP_GetFieldPlayer(void *fieldMap) WEAK;
@@ -179,6 +185,7 @@ extern struct Mmdl *FLDMMDL_SysSearchObjId(struct MmdlSys *sys, u32 objId) WEAK;
 
 /* The walking commands (ov021/field_player_grid.c), each for up; the game
  * gives the one of another direction (FLDMMDL_ACMD_ConvertCodeByDir). */
+#define CMD_STAND       0x00        /* it only turns */
 #define CMD_WALK        0x0C        /* 8 frames a cell */
 #define CMD_RUN         0x10        /* 4 */
 #define CMD_DASH        0x14        /* 2: what carries the player along */
@@ -219,6 +226,10 @@ static struct {
     Step  steps[STEPS];             /* the last one is the player's own */
     u32   nsteps;
     Place at;                       /* where it is or goes to */
+    int   under;                    /* the player came back onto its cell: 1 it is to turn, 2 it has */
+    int   idle;                     /* frames the player has stood there */
+    Step  back;                     /* the step that took the player there */
+    Place before;                   /* and where it began */
 } g;
 
 /* EIDOS_FOLLOW_LOG=1: what it does and why */
@@ -274,7 +285,8 @@ static u32 wanted(void *gd)
             && POKE_TOOL_GetPartyValue(mon, MON_HP, 0) != 0) {
             return bw_follow_code(POKE_TOOL_GetPartyValue(mon, MON_SPECIES, 0),
                                   POKE_TOOL_GetPartyValue(mon, MON_GENDER, 0),
-                                  POKE_TOOL_GetPartyValue(mon, MON_FORM, 0));
+                                  POKE_TOOL_GetPartyValue(mon, MON_FORM, 0),
+                                  POKE_TOOL_IsShiny != NULL && POKE_TOOL_IsShiny(mon) != 0);
         }
     }
     return 0;
@@ -363,6 +375,7 @@ static void put_away(struct Mmdl *m)
         note("away", g.last.x, g.last.z);
     }
     g.out = 0;
+    g.under = 0;
     g.fade = 0;
     g.nsteps = 0;
     if (m != NULL) {
@@ -377,6 +390,7 @@ static void leave(void)
     if (g.out) {
         note("leaves", g.at.x, g.at.z);
         g.out = 0;
+        g.under = 0;
         g.nsteps = 0;
         g.fade = FADE;
     }
@@ -442,6 +456,7 @@ static void come_out(struct MmdlSys *sys, struct Mmdl *m, const Place *from, int
     FLDMMDL_ClearStatusBit(m, STA_VANISH);
     FLDMMDL_SetMoveBit(m, MOV_START);
     g.at = *from;
+    g.under = 0;
     g.nsteps = 0;
     g.out = 1;
     note("out", from->x, from->z);
@@ -484,6 +499,31 @@ static void walk(struct Mmdl *m, struct Mmdl *player)
     }
     FLDMMDL_SetAcmd(m, (u16)FLDMMDL_ACMD_ConvertCodeByDir(s.dir, cmd));
     g.at = s.to;
+}
+
+/* The player is on its cell: it turns the player's way, and steps out when the
+ * player stays. */
+static void under(struct Mmdl *m, struct Mmdl *player)
+{
+    static const u8 opposite[4] = { 1, 0, 3, 2 };       /* up, down, left, right */
+    int dir;
+
+    if (FLDMMDL_CheckEndAcmd(m) != 1) {
+        return;
+    }
+    if (g.under == 1) {
+        FLDMMDL_SetAcmd(m, (u16)FLDMMDL_ACMD_ConvertCodeByDir(g.back.dir, CMD_STAND));
+        g.under = 2;
+    }
+    g.idle = command_of(player, &dir) < 0 || FLDMMDL_CheckEndAcmd(player) == 1 ? g.idle + 1 : 0;
+    if (g.idle > 2) {
+        note("steps out", g.before.x, g.before.z);
+        FLDMMDL_SetAcmd(m, (u16)FLDMMDL_ACMD_ConvertCodeByDir(opposite[g.back.dir & 3u], CMD_WALK));
+        g.at = g.before;
+        g.steps[0] = g.back;
+        g.nsteps = 1;
+        g.under = 0;
+    }
 }
 
 /* What the player did since the last frame: a step (1), nothing (0), or a
@@ -597,14 +637,24 @@ void bw_follow_frame(void)
             come_out(sys, m, &from, s.dir);
         }
         if (g.out) {
-            if (g.nsteps == STEPS) {
+            if (same(&s.to, &g.at) && !s.ledge) {
+                g.under = 1;
+                g.idle = 0;
+                g.back = s;
+                g.before = from;
+                g.nsteps = 0;
+                note("under", g.at.x, g.at.z);
+            } else if (g.nsteps == STEPS) {
                 put_away(m);
             } else {
+                g.under = 0;
                 g.steps[g.nsteps++] = s;
             }
         }
     }
-    if (g.out) {
+    if (g.out && g.under != 0) {
+        under(m, player);
+    } else if (g.out) {
         walk(m, player);
     } else {
         (void)fade(sys, m);

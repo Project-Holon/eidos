@@ -47,6 +47,13 @@ extern "C" {
  * start).  EIDOS_OW_EXPORT=DIR also writes each code's sprite as a PNG. */
 void bw_ow_sprites_apply(void);
 
+/* A picture another table of a mod names (followers.txt: `table`, and the
+ * line's number there): a new code, copied from `like`, the last ones first.
+ * bw_ow_sprites_apply writes the code to *code when it makes the two archives;
+ * it stays 0 when the line is left out, with a message that says why.  Only
+ * while bw_ow_sprites_apply asks for them (bw_follow_read). */
+void bw_ow_sprites_add(u32 mod, u32 line, const char *table, const char *png, u32 like, u16 *code);
+
 /* bw_ow_sprites_apply when the run went to the other game since the last
  * one (or there was none). */
 void bw_ow_sprites_ready(void);
