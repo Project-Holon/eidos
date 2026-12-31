@@ -4,6 +4,7 @@
  */
 
 #include "boot.h"
+#include "family.h"
 
 /*
  * A standalone game: one no launcher manages.  It is every start that is
@@ -86,7 +87,7 @@ void boot_profile_use(int game)
     int rc;
 
     if (!g_boot_profiles || game == g_boot_profile_game
-        || (game != BW_GAME_BLACK && game != BW_GAME_WHITE)
+        || game <= BW_GAME_UNKNOWN || game >= BW_GAMES
         || boot_user_dir(user, sizeof user) != 0) {
         return;
     }
@@ -126,12 +127,13 @@ void boot_profile_use(int game)
     snprintf(path, sizeof path, "%s/settings.ini", dir);
     boot_setenv("EIDOS_SETTINGS", path);
     eidos_settings_set_path(path);
-    /* One set of settings for the player, whichever version is played:
-     * each save of them also writes the other game's profile, when that
-     * profile is there (a profile made later starts with a copy of these:
-     * install/profiles.c). */
+    /* One set of settings for the pair of games, whichever is played: each
+     * save of them also writes the other one's profile, when that profile is
+     * there (a profile made later starts with a copy of these:
+     * install/profiles.c).  The other pair has interface styles of its own,
+     * and so its own settings. */
     eidos_settings_share_with(NULL);
-    if (bw_profile_dir(user, game == BW_GAME_WHITE ? BW_GAME_BLACK : BW_GAME_WHITE, dir, sizeof dir) == 0
+    if (bw_profile_dir(user, bw_game_partner(game), dir, sizeof dir) == 0
         && bw_path_kind_utf8(dir) == BW_PATH_DIR) {
         snprintf(path, sizeof path, "%s/settings.ini", dir);
         eidos_settings_share_with(path);
@@ -234,49 +236,52 @@ void boot_profile_first(int argc, char **argv)
 }
 
 /* ------------------------------------------------------------------ */
-/* The other version of the game                                       */
+/* The other games                                                     */
 /* ------------------------------------------------------------------ */
 
 static int g_game_now;              /* BW_GAME_*: what the run plays */
-static int g_other_state;           /* eidos_boot_other_game's answer */
+static int g_game_state[BW_GAMES];  /* eidos_boot_game_state's answers */
+static int g_game_next;             /* the game a switch goes to */
 
-/* What the run plays and whether its other version can be had, read from
- * the install once at the start and after each change (the answer costs
- * file reads: a screen asks it every frame). */
+/* What the run plays and which other games can be had, read from the
+ * install once at the start and after each change (the answer costs file
+ * reads: a screen asks it every frame). */
 void boot_game_note(int game)
 {
     char dir[BW_SETUP_PATH_MAX];
+    int g;
 
     g_game_now = game;
-    g_other_state = 0;
-    if (g_boot_profiles && (game == BW_GAME_BLACK || game == BW_GAME_WHITE)) {
-        g_other_state = bw_setup_find_game(game == BW_GAME_WHITE ? BW_GAME_BLACK : BW_GAME_WHITE,
-                                           dir, sizeof dir) == 0 ? 1 : 2;
+    for (g = BW_GAME_BLACK; g < BW_GAMES; g++) {
+        g_game_state[g] = !g_boot_profiles || game == BW_GAME_UNKNOWN || !bw_game_played(g) ? BOOT_GAME_NONE
+                          : g == game ? BOOT_GAME_NOW
+                          : bw_setup_find_game((BwGame)g, dir, sizeof dir) == 0 ? BOOT_GAME_THERE : BOOT_GAME_MISSING;
     }
 }
 
-/* The game this run plays: BW_GAME_BLACK or BW_GAME_WHITE (install.h). */
+/* The game this run plays: BW_GAME_* (install.h). */
 int eidos_boot_game(void)
 {
     return g_game_now;
 }
 
-/* The other version: 0 not offered (a run with a profile folder of its
- * own: the launcher's, a phone's), 1 its data is in the install, 2 it is
- * not: its ROM has to be added first. */
-int eidos_boot_other_game(void)
+/* A game (BW_GAME_*): not offered (a run with a profile folder of its own:
+ * the launcher's), its data is in the install, it is not (its ROM has to be
+ * added first), or it is the one played. */
+int eidos_boot_game_state(int game)
 {
-    return g_other_state;
+    return game > BW_GAME_UNKNOWN && game < BW_GAMES ? g_game_state[game] : BOOT_GAME_NONE;
 }
 
-/* Go to the other version now, without leaving the program: 0 asked (the
- * frame loop carries it out before the next frame), -1 when its data is
- * not there. */
-int eidos_boot_game_switch(void)
+/* Go to another game now, without leaving the program: 0 asked (the frame
+ * loop carries it out before the next frame), -1 when its data is not
+ * there. */
+int eidos_boot_game_switch(int game)
 {
-    if (g_other_state != 1) {
+    if (eidos_boot_game_state(game) != BOOT_GAME_THERE) {
         return -1;
     }
+    g_game_next = game;
     g_boot_game_switch_pending = 1;
     return 0;
 }
@@ -293,7 +298,7 @@ int eidos_boot_game_switch(void)
 void boot_game_switch_now(void)
 {
     char dir[BW_SETUP_PATH_MAX], ex[BW_SETUP_PATH_MAX], data[BW_SETUP_PATH_MAX];
-    int other = g_game_now == BW_GAME_WHITE ? BW_GAME_BLACK : BW_GAME_WHITE;
+    const int other = g_game_next;
 
     if (!g_boot_profiles || bw_setup_find_game((BwGame)other, dir, sizeof dir) != 0) {
         fprintf(stderr, "eidos: no game data of Pokemon %s: the game stays as it is\n",
@@ -346,7 +351,7 @@ void boot_game_switch_now(void)
 }
 
 /*
- * The other version's ROM, added while the game runs.  The player's file
+ * Another game's ROM, added while the game runs.  The player's file
  * comes from the platform's own dialog (install/picker.h), which blocks
  * until it closes: it is opened here, on the frame loop's thread at its
  * safe point, as the first-run window opens it from its own loop.  The
@@ -397,7 +402,7 @@ static int boot_add_progress(void *ctx, u32 done, u32 total, const char *what)
 static void boot_add_main(void *arg)
 {
     char dir[BW_SETUP_PATH_MAX];
-    int other = g_game_now == BW_GAME_WHITE ? BW_GAME_BLACK : BW_GAME_WHITE;
+    const int other = g_game_next;
     int rc;
 
     (void)arg;
@@ -410,11 +415,11 @@ static void boot_add_main(void *arg)
     g_add.state = rc == 0 ? BOOT_ADD_DONE : rc == BW_CANCELLED ? BOOT_ADD_NONE : BOOT_ADD_FAILED;
 }
 
-/* Ask for the other version's ROM: the file dialog opens before the next
- * frame.  0 asked, -1 when this run does not offer it or an add is going. */
-int eidos_boot_game_add(void)
+/* Ask for a game's ROM: the file dialog opens before the next frame.  0
+ * asked, -1 when this run does not offer it or an add is going. */
+int eidos_boot_game_add(int game)
 {
-    if (g_other_state != 2 || (g_add.state != BOOT_ADD_NONE && g_add.state != BOOT_ADD_FAILED)
+    if (eidos_boot_game_state(game) != BOOT_GAME_MISSING || (g_add.state != BOOT_ADD_NONE && g_add.state != BOOT_ADD_FAILED)
         || g_add.thread != NULL) {
         return -1;
     }
@@ -423,6 +428,7 @@ int eidos_boot_game_add(void)
     g_add.done = 0;
     g_add.total = 0;
     g_add.state = BOOT_ADD_CHOOSING;
+    g_game_next = game;
     return 0;
 }
 
@@ -481,7 +487,7 @@ void boot_game_add_step(void)
 {
     if (g_add.state == BOOT_ADD_CHOOSING && g_add.thread == NULL) {
         const char *env = getenv("EIDOS_GAME_ADD_ROM");     /* test switch: the file, with no dialog */
-        int other = g_game_now == BW_GAME_WHITE ? BW_GAME_BLACK : BW_GAME_WHITE;
+        const int other = g_game_next;
         char title[64];
         int rc;
 
@@ -525,8 +531,8 @@ void boot_game_add_step(void)
         g_add.thread = NULL;
         if (g_add.state == BOOT_ADD_DONE) {
             g_add.state = BOOT_ADD_NONE;
-            boot_game_note(g_game_now);     /* the other version is there now */
-            g_boot_game_switch_pending = g_other_state == 1;
+            boot_game_note(g_game_now);     /* the other game is there now */
+            g_boot_game_switch_pending = eidos_boot_game_state(g_game_next) == BOOT_GAME_THERE;
         }
     }
 }

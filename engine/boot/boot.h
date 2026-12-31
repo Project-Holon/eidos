@@ -452,6 +452,8 @@ void boot_profile_use(int game);
 void boot_crash_folder(int settled);
 int boot_user_dir(char *out, size_t n);        /* user_dir.c */
 void boot_profile_first(int argc, char **argv);
+/* eidos_boot_game_state's answers (the title's engine/ui/title/title.h has the same) */
+enum { BOOT_GAME_NONE, BOOT_GAME_THERE, BOOT_GAME_MISSING, BOOT_GAME_NOW };
 void boot_game_note(int game);
 void boot_game_switch_now(void);
 void boot_game_add_step(void);

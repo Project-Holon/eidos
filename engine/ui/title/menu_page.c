@@ -449,7 +449,7 @@ void title_menu_page(EidosUiCtx *c, const TitleMenuNow *now)
     m->logo_x = (float)x;
     m->logo_y = (float)y;
     m->logo_dot = m->logo != NULL ? (float)w / (float)m->logo->w : 1.0f;
-    m->version = tt_white() ? NAME_WHITE : NAME_BLACK;
+    m->version = ver_on() ? title_ver_name(eidos_boot_game()) : tt_white() ? NAME_WHITE : NAME_BLACK;
 
     m->card.lit = m->card.there && (ui_spot_hit(&m->card.spot) & EIDOS_UI_HOVER) != 0;
     read_rows(m, now);

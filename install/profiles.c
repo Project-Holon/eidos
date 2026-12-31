@@ -35,10 +35,10 @@ int bw_profile_dir(const char *user_dir, BwGame game, char *out, size_t n)
     int w;
 
     if (user_dir == NULL || user_dir[0] == '\0'
-        || (game != BW_GAME_BLACK && game != BW_GAME_WHITE)) {
+        || game <= BW_GAME_UNKNOWN || game >= BW_GAMES) {
         return -1;
     }
-    w = snprintf(out, n, "%s/profiles/%s", user_dir, bw_family.title[game == BW_GAME_WHITE]);
+    w = snprintf(out, n, "%s/profiles/%s", user_dir, bw_family_of(game)->title[bw_game_second(game)]);
     return (w < 0 || (size_t)w >= n) ? -1 : 0;
 }
 
@@ -461,7 +461,7 @@ int bw_profile_prepare(const char *user_dir, BwGame game, const BwProfileOld *ol
         || join(settings, sizeof(settings), out, "settings.ini") != 0
         || bw_mkdirs_utf8(saves) != 0 || bw_mkdirs_utf8(mods) != 0) {
         say(note, note_len, "The profile folder of Pokemon %s could not be made.",
-            bw_family.title[game == BW_GAME_WHITE]);
+            bw_family_of(game)->title[bw_game_second(game)]);
         return BW_PROFILE_FAILED;
     }
     if (old != NULL && old->saves != NULL && bw_profile_has_saves(old->saves)
@@ -511,9 +511,8 @@ int bw_profile_prepare(const char *user_dir, BwGame game, const BwProfileOld *ol
             say(note, note_len, "The saves in %s were copied to %s.", old->saves, saves);
         }
     }
-    /* a profile with no settings yet starts with the other game's */
-    if (bw_profile_dir(user_dir, game == BW_GAME_WHITE ? BW_GAME_BLACK : BW_GAME_WHITE,
-                       other, sizeof(other)) == 0) {
+    /* a profile with no settings yet starts with those of its pair's other game */
+    if (bw_profile_dir(user_dir, bw_game_partner(game), other, sizeof(other)) == 0) {
         char from[BW_PROFILE_PATH_MAX];
 
         if (join(from, sizeof(from), other, "settings.ini") == 0) {

@@ -2,8 +2,7 @@
  * games/bw2/start.c -- a player's start: the data from their ROM, and the
  * folder of their saves and settings (engine/boot/main.c and profile.c are
  * Black's).  The reading of the ROM is install/, the window that asks for it
- * engine/platform/wizard.c; nothing of either is this game's but the table
- * games/bw2/family.c.
+ * engine/platform/wizard.c.
  */
 
 #include "boot.h"
@@ -15,7 +14,7 @@
 /* The one of the pair this program plays. */
 static BwGame this_game(void)
 {
-    return bw_family.plays[1] ? BW_GAME_WHITE : BW_GAME_BLACK;
+    return bw_game_played(BW_GAME_WHITE2) ? BW_GAME_WHITE2 : BW_GAME_BLACK2;
 }
 
 int bw2_start_data(BwSetupRequest *req, int window, char *data_dir, size_t n, int *status)
@@ -34,9 +33,9 @@ int bw2_start_data(BwSetupRequest *req, int window, char *data_dir, size_t n, in
     /* a folder named for this run is taken at its word: another language's
      * data would stop the game much later, with no word of why */
     bw_setup_split(data_dir, extract, sizeof extract, data, sizeof data);
-    if (bw_setup_game_of(extract, code) != BW_GAME_UNKNOWN && strchr(bw_family.regions, code[3]) == NULL) {
+    if (bw_setup_game_of(extract, code) != BW_GAME_UNKNOWN && strchr(bw_family_here->regions, code[3]) == NULL) {
         fprintf(stderr, "eidos: %s holds another language's Pokemon %s (game code %s). eidos plays the %s for now.\n",
-                extract, bw_family.wanted, code, bw_family.regions_text);
+                extract, bw_games_wanted(), code, bw_family_here->regions_text);
         *status = 1;
         return 0;
     }

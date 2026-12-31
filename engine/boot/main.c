@@ -396,7 +396,7 @@ int main(int argc, char **argv)
             boot_profile_use(game);
             boot_game_note(game);
             fprintf(stderr, "eidos: Pokemon %s (%s) from %s; saves in %s%s\n",
-                    game != BW_GAME_UNKNOWN ? bw_setup_game_title((BwGame)game) : "Black or White",
+                    game != BW_GAME_UNKNOWN ? bw_setup_game_title((BwGame)game) : "of an unknown version",
                     code[0] != '\0' ? code : "no header", ex, bw_save_dir(),
                     g_boot_standalone ? "; standalone" : "");
         }

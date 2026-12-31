@@ -81,7 +81,7 @@ set(EIDOS_HEAP_MATCHED ON)
 add_compile_definitions(EIDOS_GAME_NUMBERS_H="${_bw2}/game_numbers.h" EIDOS_SCRIPT_WIDTHS_H="${_bw2}/script_widths.h")
 # this game's C takes 31 as "no type" and reads the type chart by the type
 # count, so a mod can add types (sdk/type_chart.c)
-add_compile_definitions(BW_GAME_TYPE_LIMIT=1)
+add_compile_definitions(EIDOS_BW2=1 BW_GAME_TYPE_LIMIT=1)
 
 # --- the functions the mods' events hang on, in this game --------------------
 
@@ -343,7 +343,7 @@ set(_bw2_window
     ${_e}/platform/plat_sun.c ${_e}/platform/plat_gl3d.c ${_e}/platform/plat_gl2d.c
     ${_e}/platform/plat_gl_view.c ${_e}/platform/plat_gl_ops.c
     # the player's start: the ROM read, the window that asks for it, the folders
-    ${_bw2}/start.c ${_bw2}/family.c ${_e}/boot/user_dir.c ${_e}/boot/check_mod.c ${_e}/platform/wizard.c
+    ${_bw2}/start.c ${CMAKE_CURRENT_SOURCE_DIR}/install/family.c ${_e}/boot/user_dir.c ${_e}/boot/check_mod.c ${_e}/platform/wizard.c
     ${CMAKE_CURRENT_SOURCE_DIR}/install/sha1.c ${CMAKE_CURRENT_SOURCE_DIR}/install/blz.c
     ${CMAKE_CURRENT_SOURCE_DIR}/install/ndsrom.c ${CMAKE_CURRENT_SOURCE_DIR}/install/setup.c
     ${CMAKE_CURRENT_SOURCE_DIR}/install/profiles.c ${CMAKE_CURRENT_SOURCE_DIR}/install/location.c)

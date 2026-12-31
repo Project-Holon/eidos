@@ -551,7 +551,9 @@ In a game	En partie	Im Spiel	In partita	En partida
 Player	Joueur	Spieler	Giocatore	Jugador
 Name	Nom	Name	Nome	Nombre
 BLACK	NOIR	SCHWARZ	NERO	NEGRO
+BLACK 2	NOIR 2	SCHWARZ 2	NERO 2	NEGRO 2
 WHITE	BLANC	WEISS	BIANCO	BLANCO
+WHITE 2	BLANC 2	WEISS 2	BIANCO 2	BLANCO 2
 Joined	Rejoint	Beigetreten	Unito	Unido
 Multiworld	Multimonde	Multiwelt	Multimondo	Multimundo
 Solo	Solo	Solo	Singolo	Individual
@@ -572,6 +574,9 @@ Hilda	Ludvina	Lotta	Anita	Liza
 Hilbert	Ludwig	Warren	Alcide	Lucho
 Black Version	Version Noire	Schwarze Edition	Versione Nera	Edición Negra
 White Version	Version Blanche	Weiße Edition	Versione Bianca	Edición Blanca
+Black Version 2	Version Noire 2	Schwarze Edition 2	Versione Nera 2	Edición Negra 2
+White Version 2	Version Blanche 2	Weiße Edition 2	Versione Bianca 2	Edición Blanca 2
+Choose a game.	Choisissez un jeu.	Wähle ein Spiel.	Scegli un gioco.	Elige un juego.
 Starting Pokémon %s.	Lancement de Pokémon %s.	Pokémon %s wird gestartet.	Avvio di Pokémon %s.	Iniciando Pokémon %s.
 Restart run?	Redémarrer le jeu?	Spiel neu starten?	Riavviare il gioco?	¿Reiniciar el juego?
 Leave this co-op game?	Quitter la partie coop?	Koop-Spiel verlassen?	Uscire dalla partita coop?	¿Salir de la partida coop?

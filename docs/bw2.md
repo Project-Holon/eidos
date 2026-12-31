@@ -248,9 +248,9 @@ A start without `--save-dir` or a test's options is a player's
 then `BW_DATA_ROOT`, then the folder made from the player's ROM. With none there
 the setup window of Black (`engine/platform/wizard.c`) asks for the ROM, and
 `--no-window --rom FILE` does the same without a window. The reading is
-`install/`, which knows no game by itself: `install/family.h` is the table of
-the pair a program is for (codes, names, known dumps, the languages it plays),
-Black's in `install/family.c`, this game's in `games/bw2/family.c`. All fourteen
+`install/`, which knows no game by itself: `install/family.c` is the table of
+the two pairs of games (codes, names, known dumps, the languages it plays), and
+`EIDOS_BW2` says which pair a build is for. All fourteen
 known dumps of Black 2 and White 2 are recognised. A program plays one version,
 in English, French, German, Italian and Spanish, and refuses the other version
 and the Japanese and Korean cartridges by name.
