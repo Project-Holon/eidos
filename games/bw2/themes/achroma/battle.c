@@ -468,6 +468,12 @@ static float row_x(const Page *p, const Row *w)
     return ac_edge(&p->sheet, w->mid) + 21.0f + (w->tall && w->r->icon != NULL ? 24.0f : 0.0f);
 }
 
+/* The attack command's words have the large letters, a film's too. */
+static int row_attacks(const char *words)
+{
+    return strcmp(words, "FIGHT!") == 0 || strcmp(words, "ACTION!") == 0;
+}
+
 /* The words of a row on the black (dark 1) or on the paper. */
 static void row_words(const Page *p, const Row *w, int dark, float hot)
 {
@@ -481,7 +487,7 @@ static void row_words(const Page *p, const Row *w, int dark, float hot)
         const u32 full = dark ? ac_mix(w->rgb, 0xFFFFFFu, hot) : off ? ac_mix(paper->ink, paper->cell[0], 0.55f) : paper->ink;
         const u32 half = dark ? ac_mix(w->rgb, 0u, 0.4f) : p->light ? 0xB0B0A8u : 0x404040u;
 
-        ac_word(p->c, x, w->mid, s, full, half, strcmp(s, "FIGHT!") == 0, 4);
+        ac_word(p->c, x, w->mid, s, full, half, row_attacks(s), 4);
     } else if (dark) {
         ac_text(p->c, x, y, s, off ? 0x909090u : AC_WHITE, 0, UI_FONT_LARGE, thirds);
     } else {
@@ -639,6 +645,12 @@ static const char *row_says(const UiBattle *m, int i)
     return m->state == UI_BTL_COMMAND && strcmp(m->row[i].words, "FIGHT") == 0 ? "FIGHT!" : m->row[i].words;
 }
 
+/* A command's colour: the game's where this battle gives it another one. */
+static u32 command_rgb(const UiBattle *m, int i)
+{
+    return m->row[i & 3].rgb != 0u ? m->row[i & 3].rgb : k_command[i & 3];
+}
+
 /* Which rows are drawn: their colour and letters. */
 static Row row_of(const Page *p, const Shape *s, int i)
 {
@@ -648,7 +660,7 @@ static Row row_of(const Page *p, const Shape *s, int i)
     w.r = &m->row[i];
     w.mid = row_mid(s, i);
     w.on = i == m->cur;
-    w.rgb = m->state == UI_BTL_COMMAND ? k_command[i & 3] : w.r->type >= 0 ? btl_type_rgb(w.r->type) : m->state == UI_BTL_MOVES ? 0x707070u : p->rgb;
+    w.rgb = m->state == UI_BTL_COMMAND ? command_rgb(m, i) : w.r->rgb != 0u ? w.r->rgb : w.r->type >= 0 ? btl_type_rgb(w.r->type) : m->state == UI_BTL_MOVES ? 0x707070u : p->rgb;
     if (m->state == UI_BTL_COMMAND) {
         w.words = row_says(m, i);
         w.wide = ac_word_known(w.r->words);
@@ -667,7 +679,7 @@ static float short_by(const Page *p, const Shape *s, int thirds)
         const char *says = row_says(p->m, i);
         const float right = LETTERS_RIGHT + p->dx - (r->right[0] != '\0' ? fx_text_w(p->c, r->right, UI_FONT_LARGE, 3) + 6.0f : 0.0f);
         const float begin = s->x + p->dx + ((float)FOOT - row_mid(s, i)) * AC_LEAN + 21.0f;
-        const float w = p->m->state == UI_BTL_COMMAND && ac_word_known(r->words) ? ac_word_w(p->c, says, strcmp(says, "FIGHT!") == 0, 4)
+        const float w = p->m->state == UI_BTL_COMMAND && ac_word_known(r->words) ? ac_word_w(p->c, says, row_attacks(says), 4)
                                                                                : fx_text_w(p->c, says, UI_FONT_LARGE, thirds);
 
         most = fmaxf(most, begin + w - right);
@@ -1016,7 +1028,7 @@ static u32 sheet_rgb(const UiBattle *m)
 {
     switch (m->state) {
     case UI_BTL_COMMAND:
-        return k_command[m->cur >= 0 ? m->cur & 3 : 0];
+        return command_rgb(m, m->cur >= 0 ? m->cur : 0);
     case UI_BTL_MOVES:
         return m->cur >= 0 && m->cur < m->n_row && m->row[m->cur].type >= 0 ? btl_type_rgb(m->row[m->cur].type) : 0x808080u;
     case UI_BTL_POCKETS:
@@ -1025,6 +1037,8 @@ static u32 sheet_rgb(const UiBattle *m)
         return BTL_YELLOW;
     case UI_BTL_SAY:
         return 0x808080u;
+    case UI_BTL_CHOICE:
+        return m->row[0].rgb != 0u ? m->row[0].rgb : BTL_GREEN;
     default:
         return BTL_GREEN;
     }

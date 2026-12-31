@@ -24,3 +24,4 @@ sdk/battle_shade.c	#define ARC_FRONT     72u	#define ARC_FRONT     71u	POKEGRA_G
 sdk/battle_shade.c	#define ARC_BACK      73u	#define ARC_BACK      72u	the same
 engine/world/bmap_remade.c	const BmapRemade *bmap_remade_at(unsigned i)	const BmapRemade *bmap_remade_black_at(unsigned i)	the rows by this game's names: games/bw2/world/remade.c
 engine/world/bmap_remade.c	const BmapRemade *bmap_remade_find(const char *name)	const BmapRemade *bmap_remade_black(const char *name)	the same
+sdk/battle_view.c	#define CLACT_SLOT_COUNT   7u	#define CLACT_SLOT_COUNT   3u	BTLV_CLACT_SLOT_COUNT: after the three sprites of a move stand those of a film's strip

@@ -28,6 +28,9 @@
  * docs/test-switches.md): a battle that is no link battle uses items with
  * the Wonder Launcher's rules (bagMode 1, which only a link battle has),
  * so the Ability Urge's effect can be tested.  Off, it is the game's.
+ *
+ * symbols:
+ *   BTLV_EFFECT_SetVisibilityMode  0x021F8884  thumb  ov094
  */
 
 typedef unsigned char u8;
@@ -166,6 +169,7 @@ extern int bw_bh_ability_is(int ability, int builtin);
 extern int bw_gimmick_dynamaxed(int pokeId);
 extern int bw_gimmick_dyn_no_sick(u32 sickId);
 extern int bw_bh_test_launcher_item(void);
+extern void BTLV_EFFECT_SetVisibilityMode(int mode);
 
 static int has_ability(struct BtlPokeParam *poke, int builtin)
 {
@@ -329,7 +333,8 @@ int BTL_SERVER_FLOW_ItemEffectTriggerEntryEvent(BtlServerFlow *flow, struct BtlP
 
 /* Before the turn's choices: the points each side gets for the Wonder
  * Launcher (bagMode 1).  With the test switch EIDOS_DEBUG_LAUNCHER on, any
- * battle takes the launcher's rules from its first turn. */
+ * battle takes the launcher's rules from its first turn, and its commands
+ * and their graphics (BTLV_INPUT_GetMessageBoxMode) are those of one. */
 int BTL_SERVER_FLOW_RunBagModeSetup(BtlServerFlow *flow)
 {
     int result = 0;
@@ -337,6 +342,7 @@ int BTL_SERVER_FLOW_RunBagModeSetup(BtlServerFlow *flow)
 
     if (bw_bh_test_launcher_item() != 0) {
         flow->bagMode = 1;
+        BTLV_EFFECT_SetVisibilityMode(1);
     }
     out[0] = 0;
     out[1] = 0;

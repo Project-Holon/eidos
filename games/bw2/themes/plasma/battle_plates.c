@@ -306,6 +306,7 @@ void pb_hp_plates(const Btl *b)
         waiting(b, r - 248.0f);
     }
     m->free_y = m->form == UI_BTL_SINGLE ? 70 : m->form == UI_BTL_TRIPLE ? 0 : 62;
+    m->between = (EidosUiRect){ (int)l + 188, 4, m->form == UI_BTL_SINGLE ? (int)(r - l) - 188 - 208 : 1, 26 };
 }
 
 /* ---- who is aimed at ---- */
