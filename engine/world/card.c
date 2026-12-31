@@ -621,16 +621,16 @@ static void fight_free(FightMap *m)
     }
 }
 
-static FightMap *fight_map(const WorldLight *k, int hour)
+static FightMap *fight_map(const WorldLight *k, unsigned zone, float x, float z, int hour)
 {
     FightMap *m = k->stop ? NULL : (FightMap *)calloc(1, sizeof *m);
     float y = 0.0f;
 
-    if (m == NULL || bmap_build(&m->base, k->fight_zone, k->fight_x, k->fight_z, k->season, hour, 30) != 0) {
+    if (m == NULL || bmap_build(&m->base, zone, x, z, k->season, hour, 30) != 0) {
         free(m);
         return NULL;
     }
-    if (bmap_tile_height(&m->base, k->fight_x, k->fight_z, &y)) {
+    if (bmap_tile_height(&m->base, x, z, &y)) {
         bmap_set_ref(&m->base, y);
     }
     bmap_scene_mips(&m->base);
@@ -640,7 +640,7 @@ static FightMap *fight_map(const WorldLight *k, int hour)
 
 static void battles_made(WorldLight *k, const WorldCard *of, const StillPic *p)
 {
-    FightMap *m = fight_map(k, of->hour);
+    FightMap *m = fight_map(k, k->fight_zone, k->fight_x, k->fight_z, of->hour);
     WorldCard c = *of;
     unsigned char *out[WORLD_LOOKS] = { NULL };
     float eye[3], at[3], place[2][3];
@@ -665,10 +665,10 @@ static void battles_made(WorldLight *k, const WorldCard *of, const StillPic *p)
     bw_shared_unlock();
 }
 
-/* The place of the battles at night. */
+/* The one with the flame, in its place at night. */
 static void glows_made(WorldLight *k, const WorldCard *of, StillPic *p)
 {
-    FightMap *m = fight_map(k, NIGHT);
+    FightMap *m = fight_map(k, k->lamp_zone, k->lamp_x, k->lamp_z, NIGHT);
     unsigned char *out[2] = { NULL, NULL };
     WorldCard c = *of;
     float eye[3], at[3], place[2][3];
@@ -677,7 +677,10 @@ static void glows_made(WorldLight *k, const WorldCard *of, StillPic *p)
 
     p->w = k->glow_w * FINE;
     p->h = k->glow_h * FINE;
-    c.zone = k->fight_zone;
+    c.zone = k->lamp_zone;
+    c.px = k->lamp_x;
+    c.pz = k->lamp_z;
+    c.facing = k->lamp_facing;
     c.sun = 0.0f;
     c.shadows = 1;
     c.foe = k->lamp;

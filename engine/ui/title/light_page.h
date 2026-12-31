@@ -20,6 +20,8 @@ typedef struct UiLightSample {
     float px, pz, other_x, other_z;     /* the player's place and another person's, map units */
     int fight_zone, fight_facing;       /* where the battle starts: the middle of a tile, on ground no Pokemon sinks in */
     float fight_x, fight_z;
+    int lamp_zone, lamp_facing;         /* where the one with the flame stands: a place that is dark at night */
+    float lamp_x, lamp_z;
     int facing, other_dir;              /* the player's: degrees, 0 north, 90 west; the other's: 0 down, 1 up, 2 left, 3 right */
     int season, girl;                   /* girl: the player is; the other person is not */
     float from, to;                     /* the sun's hours */

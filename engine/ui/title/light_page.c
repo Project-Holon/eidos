@@ -158,6 +158,10 @@ static void job_ask(const UiLightSample *s)
     q->k.fight_facing = s->fight_facing;
     q->k.fight_x = s->fight_x;
     q->k.fight_z = s->fight_z;
+    q->k.lamp_zone = (unsigned)s->lamp_zone;
+    q->k.lamp_x = s->lamp_x;
+    q->k.lamp_z = s->lamp_z;
+    q->k.lamp_facing = s->lamp_facing;
     q->k.other_x = s->other_x;
     q->k.other_z = s->other_z;
     q->k.season = s->season;

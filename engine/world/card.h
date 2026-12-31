@@ -48,6 +48,9 @@ typedef struct WorldLight {
     unsigned fight_zone;                /* ... and where a battle starts: the middle of a tile, as the game's do */
     float fight_x, fight_z;
     int fight_facing, season;           /* (the player's there) */
+    unsigned lamp_zone;                 /* ... and where the one with the flame stands at night, best a dark place */
+    float lamp_x, lamp_z;
+    int lamp_facing;
     float from, to;                     /* the hours the sun goes, in `steps` pictures */
     int steps;
     float tall;                         /* the part of the field's picture that is shown, up and down (1: all of it) */

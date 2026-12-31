@@ -99,25 +99,21 @@ static float hour_at(const ShadeLight *l, int tone, int c)
     return tone == SUN_SHADE ? l->hour[1][c] : tone == SUN_BETWEEN ? (l->hour[0][c] + l->hour[1][c]) / 2.0f : l->hour[0][c];
 }
 
-/* The flame's light, as lamp_on: the shade of its rings takes the lit tone, and in the next two rings the middle one. */
+/* The flame's light: beside it the dot has its lit tone, in the other rings it reaches one tone more than the sun gives
+ * it, and its own colour comes back the more the nearer it is.  So the sun's edges stay where they are and the light
+ * fades from ring to ring. */
 static void sun_lamp(const ShadeSheet *s, const ShadeLight *l, const u8 (*col)[3], int pen, u32 glow, int reach, float now, u8 *out)
 {
-    const int ring = (int)(glow & (SHADE_GLOW_HALF - 1u)), tone = s->sun_tone[pen];
-    const int full = ring > SHADE_GLOW_RINGS - reach, some = ring > SHADE_GLOW_RINGS - 2 - reach;
-    const u8 *const lit = tone == SUN_FIXED ? col[pen] : col[sun_as(pen, SUN_LIT)];
-    const u8 *const half = tone == SUN_FIXED ? col[pen] : col[sun_as(pen, SUN_BETWEEN)];
+    const int near_ = (int)(glow & (SHADE_GLOW_HALF - 1u)) - (SHADE_GLOW_RINGS - reach), tone = s->sun_tone[pen];
+    const int to = tone == SUN_FIXED ? tone : near_ >= reach || tone == SUN_LIT ? SUN_LIT : tone - 1;
+    const u8 *const own = tone == SUN_FIXED ? col[pen] : col[sun_as(pen, to)];
     int c;
 
-    for (c = 0; c < 3; c++) {
+    for (c = 0; near_ > 0 && c < 3; c++) {
+        const float beside = fminf(255.0f, floorf((float)own[c] * hour_at(l, to, c) + 0.5f));
         float o = out[c];
 
-        if (full) {
-            const float beside = (float)(glow & SHADE_GLOW_HALF ? half : lit)[c] * l->hour[0][c];
-
-            o += (lamp(fminf(255.0f, floorf(beside + 0.5f)), (float)lit[c], s->hue[c], 0.12f * (float)reach) - o) * now;
-        } else if (some && tone == SUN_SHADE) {
-            o += (fminf(255.0f, floorf((float)half[c] * hour_at(l, SUN_BETWEEN, c) + 0.5f)) - o) * now;
-        }
+        o += (lamp(beside, (float)own[c], s->hue[c], 0.14f * (float)near_) - o) * now;
         out[c] = (u8)(fminf(255.0f, fmaxf(0.0f, o)) + 0.5f);
     }
 }

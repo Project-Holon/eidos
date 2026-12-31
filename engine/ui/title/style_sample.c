@@ -41,13 +41,14 @@ const UiStyleSample ui_style_sample = {
 };
 
 /* The page after it, the shadow style: the beach of Undella Town, where a shadow falls on plain light sand; the battle on the
- * paving of Accumula Town: a Pokemon sinks into sand. */
+ * paving of Nimbasa City, where no other shadow crosses the Pokemon's: one sinks into sand. */
 const UiLightSample ui_light_sample = {
     .zone = 316, .px = 11736.0f, .pz = 4952.0f, .other_x = 11784.0f, .other_z = 4952.0f,
-    .fight_zone = 397, .fight_x = 12600.0f, .fight_z = 10488.0f, .fight_facing = 90,
+    .fight_zone = 62, .fight_x = 6936.0f, .fight_z = 7560.0f, .fight_facing = 0,
+    .lamp_zone = 317, .lamp_x = 12168.0f, .lamp_z = 11576.0f, .lamp_facing = 0,
     .facing = 0, .other_dir = 2,
     .season = 0, .girl = 0,
     .from = 7.0f, .to = 18.0f, .tall = 0.40f,
-    .own = 501, .foe = 504, .lamp = 607,                /* Oshawott, Patrat; Litwick */
+    .own = 571, .foe = 612, .lamp = 607,                /* Zoroark, Haxorus; Litwick */
     .run = world_light_run, .drop = world_light_free,
 };
