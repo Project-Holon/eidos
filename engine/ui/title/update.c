@@ -142,6 +142,7 @@ int title_upd_screen(EidosUiCtx *c, const EidosUiFrame *in, int W, int H, int re
     ask.choice = ch;
     ask.n = nch;
     ask.cur = g_upd_cur;
+    ask.follow = &g_upd_cur;
     ask.hint = hints;
     ask.n_hint = nh;
     styled = ui_ask(c, &ask, &chosen);

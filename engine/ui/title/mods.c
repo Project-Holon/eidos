@@ -943,14 +943,15 @@ static int mods_ask(ModsFrame *mf)
 {
     EidosUiCtx *c = mf->c;
     const int W = mf->W, H = mf->H;
-    const u32 k = mf->k;
     const int bar = mf->bar, x0 = mf->x0, y0 = mf->y0, ww = mf->ww, wh = mf->wh;
 
     /* the remove question, over the window */
     if (g_mods_ask) {
         const char *ch[2];
         char q[160];
-        int dw = ww - 80 < 300 ? ww - 80 : 300, dh, dx, dy, ans, chosen = -1;
+        int dw = ww - 80 < 300 ? ww - 80 : 300, dh, dx, dy, ans, chosen = -1, styled;
+        const u32 k = ui_ask_keys(mf->k);
+        UiAskIn ask = { 0 };
 
         ch[0] = ui_tr("REMOVE");
         ch[1] = ui_tr("KEEP");
@@ -963,8 +964,27 @@ static int mods_ask(ModsFrame *mf)
             g_mods_ask_cur = (k & BW_KEY_LEFT) ? 0 : 1;
             eidos_ui_sound(0x548);
         }
-        ui_dialog(c, dx, dy, dw, q, ch, 2, g_mods_ask_cur, UI_CYAN);
-        for (ans = 0; ans < 2; ans++) {
+        mf->hints[0] = "A";
+        mf->hints[1] = "Confirm";
+        mf->hints[2] = "\xE2\x86\x90\xE2\x86\x92";
+        mf->hints[3] = "Choose";
+        mf->hints[4] = "B";
+        mf->hints[5] = "Keep";
+        mf->hint_keys[0] = BW_KEY_A;
+        mf->hint_keys[1] = BW_KEY_RIGHT;
+        mf->hint_keys[2] = BW_KEY_B;
+        ask.words = q;
+        ask.choice = ch;
+        ask.n = 2;
+        ask.cur = g_mods_ask_cur;
+        ask.follow = &g_mods_ask_cur;
+        ask.hint = mf->hints;
+        ask.n_hint = 3;
+        styled = ui_ask(c, &ask, &chosen);
+        if (!styled) {
+            ui_dialog(c, dx, dy, dw, q, ch, 2, g_mods_ask_cur, UI_CYAN);
+        }
+        for (ans = 0; ans < 2 && !styled; ans++) {
             const EidosUiRect br = ui_dialog_button(ans);
             const int st = eidos_ui_hit(br);
 
@@ -991,16 +1011,9 @@ static int mods_ask(ModsFrame *mf)
         if (chosen >= 0) {
             g_mods_ask = 0;
         }
-        mf->hints[0] = "A";
-        mf->hints[1] = "Confirm";
-        mf->hints[2] = "\xE2\x86\x90\xE2\x86\x92";
-        mf->hints[3] = "Choose";
-        mf->hints[4] = "B";
-        mf->hints[5] = "Keep";
-        mf->hint_keys[0] = BW_KEY_A;
-        mf->hint_keys[1] = BW_KEY_RIGHT;
-        mf->hint_keys[2] = BW_KEY_B;
-        ui_hints(c, H - bar, W, mf->hints, 3, mf->hint_keys);
+        if (!styled) {
+            ui_hints(c, H - bar, W, mf->hints, 3, mf->hint_keys);
+        }
         mf->ret = 1;
         return 1;
     }

@@ -18,6 +18,11 @@ static const UiThemePages *pages(void)
     return t != NULL && t->pages != NULL && t->pages->ask != NULL && eidos_ui_frame_in() != NULL ? t->pages : NULL;
 }
 
+int ui_ask_styled(void)
+{
+    return pages() != NULL;
+}
+
 u32 ui_ask_keys(u32 pressed)
 {
     if (pages() != NULL) {
@@ -53,11 +58,11 @@ int ui_ask(EidosUiCtx *c, const UiAskIn *q, int *clicked)
 {
     static UiAsk page;
     static u32 seen, opened, cur_at;
-    static int cur_was;
+    static int cur_was, hot_was;
     const UiThemePages *t = pages();
     const EidosUiFrame *f = eidos_ui_frame_in();
     UiAsk *const m = &page;
-    int i;
+    int i, hot = -1;
 
     if (t == NULL) {
         return 0;
@@ -66,6 +71,7 @@ int ui_ask(EidosUiCtx *c, const UiAskIn *q, int *clicked)
         opened = f->frame;
         cur_at = f->frame - 60u;        /* (it opens with its choice already lit) */
         cur_was = q->cur;
+        hot_was = -1;
         memset(m, 0, sizeof *m);
     }
     seen = f->frame;
@@ -103,9 +109,15 @@ int ui_ask(EidosUiCtx *c, const UiAskIn *q, int *clicked)
         return 1;
     }
     for (i = 0; i < m->ask.n; i++) {
-        if (ui_spot_hit(&m->ask.spot[i]) & EIDOS_UI_CLICK) {
-            *clicked = i;
-        }
+        const int hit = ui_spot_hit(&m->ask.spot[i]);
+
+        hot = (hit & EIDOS_UI_HOVER) ? i : hot;
+        *clicked = (hit & EIDOS_UI_CLICK) ? i : *clicked;
     }
+    /* (only as it comes on a choice: the keys move on from there while it lies still) */
+    if (hot != hot_was && hot >= 0 && q->follow != NULL) {
+        *q->follow = hot;
+    }
+    hot_was = hot;
     return 1;
 }

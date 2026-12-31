@@ -147,6 +147,7 @@ static void ver_choose(EidosUiCtx *c, const EidosUiFrame *in, int W, int H, u32 
     ask.choice = ch;
     ask.n = n + 1;
     ask.cur = g_ver_cur;
+    ask.follow = &g_ver_cur;
     ask.hint = hints;
     ask.n_hint = 3;
     styled = ui_ask(c, &ask, &chosen);
@@ -319,6 +320,7 @@ int title_ver_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, i
     ask.choice = ch;
     ask.n = nch;
     ask.cur = g_ver_cur;
+    ask.follow = &g_ver_cur;
     ask.hint = hints;
     ask.n_hint = nh;
     styled = ui_ask(c, &ask, &chosen);

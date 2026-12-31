@@ -570,6 +570,15 @@ static void layout_one(MenuFrame *mf)
     mf->rows_h = 0;
 }
 
+/* A style's own question leaves the title's scene in sight, also in an upright window, whose menu has no page of the
+ * style and covers it. */
+static void scene_behind_ask(EidosUiView *view)
+{
+    if (ui_ask_styled() && title_scene_behind()) {
+        view->black_world = 0;
+    }
+}
+
 /* The windows that stand in the menu's place: 1 while one is up. */
 static int menu_windows(MenuFrame *mf)
 {
@@ -585,6 +594,7 @@ static int menu_windows(MenuFrame *mf)
     }
     if (!g_title_style_open && !g_title_mods_open && !g_title_sv_open && eidos_ui_try_state() == 0
         && title_prep_screen(c, in, W, H, state == SM_STATE_SELECT, state <= SM_STATE_SELECT)) {
+        scene_behind_ask(view);
         return 1;
     }
     if (!g_title_style_open && !g_title_sv_open && eidos_ui_try_state() == 0
@@ -593,10 +603,12 @@ static int menu_windows(MenuFrame *mf)
     }
     if (!g_title_style_open && !g_title_mods_open && !g_title_sv_open && eidos_ui_try_state() == 0
         && title_ver_screen(c, view, in, W, H, state == SM_STATE_SELECT)) {
+        scene_behind_ask(view);
         return 1;
     }
     if (!g_title_style_open && !g_title_mods_open && !g_title_sv_open && !g_title_ver_open
         && eidos_ui_try_state() == 0 && title_upd_screen(c, in, W, H, state == SM_STATE_SELECT)) {
+        scene_behind_ask(view);
         return 1;
     }
     if (!g_title_style_open && !g_title_mods_open && !g_title_ver_open && eidos_ui_try_state() == 0
