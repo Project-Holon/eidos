@@ -399,6 +399,8 @@ void pl_gift(EidosUiCtx *c, const PlTalkShape *shape, int leans, UiGiftPage *m);
 void pl_album(EidosUiCtx *c, const PlTalkShape *shape, int leans, UiAlbumPage *m);
 /* Unova Link (unova.c). */
 void pl_unova(EidosUiCtx *c, const PlTalkShape *shape, int leans, UiUnovaPage *m);
+/* The easy chat (chat.c). */
+void pl_chat(EidosUiCtx *c, int leans, UiWordsPage *m);
 /* The Habitat List (habitat.c). */
 void pl_habitat(EidosUiCtx *c, int leans, UiHabitatPage *m);
 /* The Pokedex (dex.c); `shape`: the nickname question's answers. */

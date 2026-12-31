@@ -80,6 +80,7 @@ engine/ui/recipe_settings.c
 engine/ui/settings_page.c
 engine/ui/recipe_keyboard.c
 engine/ui/keyboard_page.c
+engine/ui/recipe_words.c
 #
 # the field on wide screens (sdk/, with this game's tables in own/)
 sdk/ui_text.c

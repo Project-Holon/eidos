@@ -7,8 +7,8 @@
  * Each is the style's own question (pages/ask.h): what the game says, and
  * its choices.  The keys are the game's; the pointer taps the game's own
  * button, or walks its cursor to the row and presses A.  The surveys'
- * report is engine/ui/menus/survey.c's, the Entree's missions are the
- * game's own two screens.
+ * report is engine/ui/menus/survey.c's, the Entree's missions are
+ * sets/menus/gear_apps.c's.
  */
 #include <stdio.h>
 #include <string.h>

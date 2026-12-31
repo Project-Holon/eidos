@@ -61,6 +61,9 @@ void harmonia_gift(EidosUiCtx *c, UiGiftPage *m);
 void harmonia_album(EidosUiCtx *c, UiAlbumPage *m);
 void plasma_gift(EidosUiCtx *c, UiGiftPage *m);
 void plasma_album(EidosUiCtx *c, UiAlbumPage *m);
+void harmonia_words(EidosUiCtx *c, UiWordsPage *m);
+void plasma_words(EidosUiCtx *c, UiWordsPage *m);
+void kosmos_words(EidosUiCtx *c, UiWordsPage *m);
 
 /* theme_harmonia.c's and theme_plasma.c's surfaces */
 void harmonia_oct(EidosUiCtx *c, int x, int y, int w, int h, int cut, int in, u32 top, u32 bot, int a);

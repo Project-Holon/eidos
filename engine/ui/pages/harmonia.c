@@ -396,6 +396,7 @@ const UiThemePages harmonia_pages = {
     .look = harmonia_look,
     .gift = harmonia_gift,
     .album = harmonia_album,
+    .words = harmonia_words,
     .manual = harmonia_manual,
     .battle_bag = harmonia_battle_bag,
     .battle_party = harmonia_battle_party,

@@ -353,6 +353,7 @@ const UiThemePages plasma_pages = {
     .look = plasma_look,
     .gift = plasma_gift,
     .album = plasma_album,
+    .words = plasma_words,
     .battle_bag = plasma_battle_bag,
     .battle_party = plasma_battle_party,
     .battle_lists = 1,

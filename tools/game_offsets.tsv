@@ -777,3 +777,36 @@ engine/ui/menus/manual.c	MT_CATS	ov225/manual_data.c	struct ManualMenuTable	base
 engine/ui/menus/manual.c	MT_CATS_AT	ov225/manual_data.c	struct ManualMenuTable	offsets1
 engine/ui/field/field.c	GEAR_LIGHT	ov029/c_gear.c	CGearWork	targetPalIndex
 engine/ui/field/field.c	GEAR_GLOW	ov029/c_gear.c	CGearWork	tabState
+engine/ui/recipe_words.c	SL_SAVE	ov110/pms_select_graphic.c	struct PmsSelectGraphic	saveData
+engine/ui/recipe_words.c	SL_MENU	ov110/pms_select_graphic.c	struct PmsSelectGraphic	taskMenu
+engine/ui/recipe_words.c	SL_CHOSEN	ov110/pms_select_graphic.c	struct PmsSelectGraphic	selected
+engine/ui/recipe_words.c	SL_TOP	ov110/pms_select_graphic.c	struct PmsSelectGraphic	topRow
+engine/ui/recipe_words.c	SL_FILLED	ov110/pms_select_graphic.c	struct PmsSelectGraphic	filledCount
+engine/ui/recipe_words.c	SL_ROW_N	ov110/pms_select_graphic.c	struct PmsSelectGraphic	rowCount
+engine/ui/recipe_words.c	SL_LIST	ov110/pms_select_graphic.c	struct PmsSelectGraphic	procList
+engine/ui/recipe_words.c	PI_PARAM	ov110/pms_input.c	struct PmsInput	param
+engine/ui/recipe_words.c	PI_MODE	ov110/pms_input.c	struct PmsInput	inputMode
+engine/ui/recipe_words.c	PI_SENTENCE	ov110/pms_input.c	struct PmsInput	sentence
+engine/ui/recipe_words.c	PI_WORDS	ov110/pms_input.c	struct PmsInput	words[0]
+engine/ui/recipe_words.c	PI_VIEW	ov110/pms_input.c	struct PmsInput	view
+engine/ui/recipe_words.c	PI_DATA	ov110/pms_input.c	struct PmsInput	data
+engine/ui/recipe_words.c	PI_SEARCH	ov110/pms_input.c	struct PmsInput	search
+engine/ui/recipe_words.c	PI_STATE	ov110/pms_input.c	struct PmsInput	handlerState
+engine/ui/recipe_words.c	PI_HANDLER	ov110/pms_input.c	struct PmsInput	handler
+engine/ui/recipe_words.c	PI_SUB	ov110/pms_input.c	struct PmsInput	subHandler
+engine/ui/recipe_words.c	PI_CANCEL	ov110/pms_input.c	struct PmsInput	cancelSelected
+engine/ui/recipe_words.c	PI_SLOT	ov110/pms_input.c	struct PmsInput	wordSlot
+engine/ui/recipe_words.c	PI_CURSOR	ov110/pms_input.c	struct PmsInput	cursorPos
+engine/ui/recipe_words.c	PI_ROW	ov110/pms_input.c	struct PmsInput	wordList.topRow
+engine/ui/recipe_words.c	PI_CELLS	ov110/pms_input.c	struct PmsInput	wordList.itemCount
+engine/ui/recipe_words.c	PI_X	ov110/pms_input.c	struct PmsInput	wordList.column
+engine/ui/recipe_words.c	PI_Y	ov110/pms_input.c	struct PmsInput	wordList.row
+engine/ui/recipe_words.c	PI_BACK	ov110/pms_input.c	struct PmsInput	wordList.barFocused
+engine/ui/recipe_words.c	PI_SLOTS	ov110/pms_input.c	struct PmsInput	wordSlotCount
+engine/ui/recipe_words.c	PI_BROWSE	ov110/pms_input.c	struct PmsInput	browseMode
+engine/ui/recipe_words.c	PI_STYLUS	ov110/pms_input.c	struct PmsInput	uiInputMode
+engine/ui/recipe_words.c	PD_COUNTS	ov110/pms_input_data.c	struct PmsInputData	categoryCount[0]
+engine/ui/recipe_words.c	PD_STARTS	ov110/pms_input_data.c	struct PmsInputData	categoryStart[0]
+engine/ui/recipe_words.c	PD_WORDS	ov110/pms_input_data.c	struct PmsInputData	categoryWords[0]
+engine/ui/recipe_words.c	PS_KEYS	ov110/pmsi_search.c	struct PmsiSearch	inputKeys[0]
+engine/ui/recipe_words.c	PS_COUNT	ov110/pmsi_search.c	struct PmsiSearch	inputCount

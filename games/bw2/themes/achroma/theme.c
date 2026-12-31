@@ -80,4 +80,5 @@ const UiThemePages ui_pages_achroma = {
     .album = ac_album,
     .trade = ac_trade,
     .unova = ac_unova,
+    .words = ac_words,
 };
