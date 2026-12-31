@@ -317,7 +317,33 @@ void ac_field_bar(EidosUiCtx *c, UiFieldBar *m)
 
 /* ---- a page's top bar ---- */
 
+/* In capitals: the title's wide letters have no others, and some cartridges write a page's name in small ones. */
+static void capitals(char *out, size_t n, const char *s)
+{
+    size_t i;
+
+    for (i = 0; s[i] != '\0' && i + 1u < n; i++) {
+        const u8 b = (u8)s[i], before = i > 0u ? (u8)s[i - 1u] : 0u;
+
+        /* (the accented ones follow C3: 20 apart too, but for the divided-by sign) */
+        out[i] = (char)((b >= 'a' && b <= 'z') || (before == 0xC3u && b >= 0xA0u && b <= 0xBEu && b != 0xB7u) ? b - 0x20u : b);
+    }
+    out[i] = '\0';
+}
+
 void ac_page_top(EidosUiCtx *c, const UiPageIn *in, const UiPageTop *t, u32 rgb, u32 word)
+{
+    char title[96];
+    UiPageTop top = *t;
+
+    if (t->title != NULL) {
+        capitals(title, sizeof title, t->title);
+        top.title = title;
+    }
+    ac_page_top_as(c, in, &top, rgb, word);
+}
+
+void ac_page_top_as(EidosUiCtx *c, const UiPageIn *in, const UiPageTop *t, u32 rgb, u32 word)
 {
     const int large = in->large_bars != 0, light = in->look == AC_LOOK_WHITE2, down = large ? 2 : 0;
     const int right = in->w - in->safe_r - 8, w = ui_text_w(t->right, UI_FONT_LARGE);

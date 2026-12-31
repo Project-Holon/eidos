@@ -129,6 +129,8 @@ int   ac_text_drop(const char *utf8);
 void ac_field_bar(EidosUiCtx *c, UiFieldBar *m);
 /* A page's: its title in `word`, the lines in `rgb`. */
 void ac_page_top(EidosUiCtx *c, const UiPageIn *in, const UiPageTop *t, u32 rgb, u32 word);
+/* The same with the title as it is written: a name. */
+void ac_page_top_as(EidosUiCtx *c, const UiPageIn *in, const UiPageTop *t, u32 rgb, u32 word);
 /* A key's cap (the keyboard's or the pad's own picture) 12 dots high; its width, drawn when c is set.
  * narrow: the top bar's, a dot narrower. */
 int  ac_key(EidosUiCtx *c, int x, int y, const char *key, int light, int narrow);

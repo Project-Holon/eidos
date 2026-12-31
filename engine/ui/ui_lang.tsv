@@ -5,6 +5,7 @@
 ACC.	PRÉC.	GEN.	PREC.	PREC.
 ACCURACY	PRÉCISION	GENAUIGKEIT	PRECISIONE	PRECISIÓN
 ADVENTURE STARTED	DÉBUT DE L'AVENTURE	ABENTEUERBEGINN	INIZIO AVVENTURA	INICIO DE LA AVENTURA
+Exit preview	Quitter l'aperçu	Vorschau beenden	Esci dall'anteprima	Salir de la vista previa
 Found here	Trouvé ici	Hier gefunden	Trovato qui	Se encuentra aquí
 AREA	ZONE	GEBIET	ZONA	ZONA
 ATTACK	ATTAQUE	ANGRIFF	ATTACCO	ATAQUE
@@ -13,6 +14,10 @@ Ability	Talent	Fähigkeit	Abilità	Habilidad
 Amount	Quantité	Anzahl	Quantità	Cantidad
 Arrows	Flèches	Pfeile	Frecce	Flechas
 Attack	Attaque	Angriff	Attacco	Ataque
+Give	Donner	Geben	Dai	Dar
+Last items	Derniers objets	Letzte Items	Ultimi strumenti	Últimos objetos
+Move item	Déplacer objet	Item bewegen	Sposta strumento	Mover objeto
+Next screen	Écran suivant	Nächster Bildschirm	Schermata successiva	Pantalla siguiente
 NICKNAME	SURNOM	SPITZNAME	SOPRANNOME	MOTE
 BACK	RETOUR	ZURÜCK	INDIETRO	ATRÁS
 BADGES	BADGES	ORDEN	MEDAGLIE	MEDALLAS
@@ -176,6 +181,7 @@ POKEMON STORAGE	STOCKAGE POKÉMON	POKÉMON-LAGER	BOX POKÉMON	ALMACENAMIENTO
 POKEMON	POKÉMON	POKÉMON	POKÉMON	POKÉMON
 POWER	PUISSANCE	STÄRKE	POTENZA	POTENCIA
 PRESS START	APPUYEZ SUR START	DRÜCKE START	PREMI START	PULSA START
+Proceed	Continuer	Weiter	Continua	Continuar
 PSN	PSN	GIF	AVV	ENV
 PSYCHIC	PSY	PSYCHO	PSICO	PSÍQUICO
 Page	Page	Seite	Pagina	Página
@@ -196,6 +202,7 @@ RIBBONS	RUBANS	BÄNDER	FIOCCHI	CINTAS
 RIGHT	DROITE	RECHTS	DESTRA	DERECHA
 RIVAL	RIVAL	RIVALE	RIVALE	RIVAL
 ROCK	ROCHE	GESTEIN	ROCCIA	ROCA
+Rotate	Tourner	Drehen	Ruota	Girar
 RUN	FUITE	FLUCHT	FUGA	HUIR
 Recipes	Recettes	Rezepte	Ricette	Recetas
 Register	Enregistrer	Registrieren	Registra	Registrar
@@ -204,6 +211,7 @@ SCREENS	ÉCRANS	BILDSCHIRME	SCHERMI	PANTALLAS
 SEAMLESS	FLUIDE	NAHTLOS	CONTINUO	CONTINUO
 SETTINGS	RÉGLAGES	EINSTELLUNGEN	IMPOSTAZIONI	AJUSTES
 SHIFT	CHANGER	TAUSCHEN	SCAMBIO	CAMBIAR
+Show	Afficher	Anzeigen	Mostra	Mostrar
 SKILLS	COMPÉTENCES	FÄHIGKEITEN	ABILITÀ	HABILIDADES
 SLP	SOM	SLF	SON	DOR
 SOUND	SON	TON	AUDIO	SONIDO
@@ -235,6 +243,7 @@ Square	Carré	Quadrat	Quadrato	Cuadrado
 Stack the screens, put them side by side, or show one screen.	Écrans empilés, côte à côte, ou un seul écran.	Bildschirme übereinander, nebeneinander oder nur einer.	Schermi impilati, affiancati o uno solo.	Pantallas apiladas, lado a lado o una sola.
 Star	Étoile	Stern	Stella	Estrella
 Summary	Résumé	Bericht	Info	Datos
+Teach	Apprendre	Beibringen	Insegna	Enseñar
 TIME	TEMPS	ZEIT	TEMPO	TIEMPO
 TMs & HMs	CT et CS	TM & VM	MT e MN	MT y MO
 TRAINER CARD	CARTE DRESSEUR	TRAINERPASS	SCHEDA ALLENATORE	FICHA ENTRENADOR

@@ -81,6 +81,30 @@ console's menu. What the package needs is the second module's generated C:
 
 None of these was built or played yet.
 
+### What a tester goes through
+
+Only a device can tell whether the change of the game works there: the module's
+memory is mapped a second time, and the graphics and the sound open again in
+the same window. Use saves you can lose, and send the log
+(`stderr.txt` in the eidos folder) with what you found.
+
+1. Start eidos with Black (or White) and Black 2 (or White 2) installed. The
+   title menu comes up, with sound.
+2. Choose VERSION on the title menu and go to the other pair, ten times, back
+   and forth. Each time the picture stands for a moment, goes black, and the
+   other title menu fades in. Note how long it takes the first and the tenth
+   time. Look for a white flash, a torn picture and a wrong size.
+3. After the tenth change: does the controller still work, and on a phone the
+   touch? Is there sound?
+4. Continue a save in Black 2, walk a few steps, open the X menu and save.
+   Leave to the title screen, change to Black and back, continue: you stand
+   where you saved.
+5. Fight a wild Pokémon in Black 2 after a change, and one in Black after the
+   next change. Pictures, sound, and does it end?
+6. Close eidos in Black 2 and start it again: it opens Black 2.
+7. Leave eidos in the background for a minute after a change (a phone: another
+   app; a console: its menu) and come back.
+
 ## The Switch build
 
 `host/switch/build.sh <host build dir> <wabt source> <SDL3 include dir>
