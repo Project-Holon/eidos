@@ -177,7 +177,11 @@ void bmap_drop_cave_light(BmapScene *s);
 void bmap_forest_set_down(BmapScene *s);
 
 /* trees.c */
-void bmap_find_trees(BmapScene *s);
+typedef struct {
+    unsigned char seen, named, cut, dark;       /* of the picture alone: a tree's name, cut out of a card, a tree's shadow */
+    unsigned char met, green;                   /* of one call: a draw wears it, it is foliage */
+} BmapTreePic;
+void bmap_find_trees(BmapScene *s, BmapTreePic *known);
 
 int bmap_tree_picture(const BmapScene *s, const BmapDraw *d);     /* does the draw wear a tree's picture, or its shadow's? */
 
