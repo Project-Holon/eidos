@@ -327,6 +327,7 @@ void ac_gift(EidosUiCtx *c, UiGiftPage *m);                    /* gift.c */
 void ac_album(EidosUiCtx *c, UiAlbumPage *m);
 void ac_trade(EidosUiCtx *c, UiTradePage *m);                  /* trade.c */
 void ac_unova(EidosUiCtx *c, UiUnovaPage *m);                  /* unova.c */
+void ac_words(EidosUiCtx *c, UiWordsPage *m);                  /* chat.c */
 
 /* ---- menu.c ---- */
 

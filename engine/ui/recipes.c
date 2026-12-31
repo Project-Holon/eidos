@@ -44,6 +44,8 @@ extern const u32 ui_recipes_lower_count;
 
 extern const EidosUiRecipe *const ui_recipes_multiplayer[];
 extern const u32 ui_recipes_multiplayer_count;
+extern const EidosUiRecipe *const ui_recipes_words[];
+extern const u32 ui_recipes_words_count;
 extern const EidosUiRecipe *const ui_recipes_keyboard[];
 extern const u32 ui_recipes_keyboard_count;
 
@@ -58,6 +60,8 @@ const EidosUiRecipeGroup eidos_ui_groups[] = {
     /* the name entry runs over the app that opened it (the end of a
      * battle, the boxes, an Egg hatching, ...): before those apps */
     { ui_recipes_input, &ui_recipes_input_count },
+    /* the easy chat runs over the Trainer Card or the letter that asks for a sentence */
+    { ui_recipes_words, &ui_recipes_words_count },
     { ui_recipes_title, &ui_recipes_title_count },
     { ui_recipes_mystery, &ui_recipes_mystery_count },
     { ui_recipes_battle, &ui_recipes_battle_count },

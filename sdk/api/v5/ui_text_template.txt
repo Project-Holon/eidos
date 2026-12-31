@@ -1974,6 +1974,14 @@ Filter on =
 Filter off = 
 not in the filter = 
 plain = 
+EASY CHAT = 
+Greeting = 
+Victory = 
+Defeat = 
+Sentence = 
+Groups = 
+Letters = 
+Erase = 
 
 # Labels the interface draws that have no translation of its own yet.
 
@@ -1981,6 +1989,7 @@ plain =
 ????.? lbs. = 
 A manual is wedged inside the Medal Box. = 
 AAAAAAACEEEEIIIIDNOOOOO*OUUUUYTS = 
+AB = 
 ANTOINE = 
 ATK = 
 Always = 

@@ -13,6 +13,7 @@ set(EIDOS_BW_PAGES
     ${_ui}/pages/bw_trade.c
     ${_ui}/pages/bw_multiplayer.c
     ${_ui}/pages/bw_gift.c
+    ${_ui}/pages/bw_words.c
     ${_ui}/pages/bw_manual.c
     ${_ui}/pages/bw_battle.c
     ${_ui}/pages/bw_mail.c

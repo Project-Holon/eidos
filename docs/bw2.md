@@ -255,8 +255,10 @@ commands are 2000 (call) and 2001 (is it there) in a script of these games, not
 
 With one screen Unova Link is a page of the style (`ui/sets/menus/unova_link.c`).
 Its Memory Link needs DS Download Play, which does not exist here: the search
-ends after ten seconds and the game says that it is unable to connect. Easy chat,
-the C-Gear's Pass Powers and the Funfest Mission page still show both DS screens.
+ends after ten seconds and the game says that it is unable to connect. The same
+page shows the C-Gear's Pass Powers, the Entree's list of Funfest Missions and a
+mission while it runs and at its end (`ui/sets/menus/gear_apps.c`). The easy chat
+is the page of both games (`engine/ui/recipe_words.c`).
 
 With one screen the title's scene goes on behind the menu
 (`ov/patch_ov162_startmenu.c`). The game frees it before the menu, so the menu
