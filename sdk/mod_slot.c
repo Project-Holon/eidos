@@ -74,13 +74,20 @@ typedef struct BwModSlot {
 static BwModSlot g_slots[BW_MOD_SLOT_MAX];
 static unsigned  g_count;
 
+/* The row of a pair by its hash: a row's number + 1, 0 for none.  A slot asks
+ * at every call of its function, and the list has some 300 rows. */
+#define SLOT_INDEX (BW_MOD_SLOT_MAX * 4u)
+static unsigned short g_index[SLOT_INDEX];
+
 static BwModSlot *find(unsigned int region, unsigned int addr, int create)
 {
-    unsigned int i;
+    unsigned int at = ((addr >> 1) * 0x9E3779B1u ^ region * 0x85EBCA6Bu) >> 16;
 
-    for (i = 0; i < g_count; i++) {
-        if (g_slots[i].region == region && g_slots[i].addr == addr) {
-            return &g_slots[i];
+    for (; g_index[at % SLOT_INDEX] != 0; at++) {
+        BwModSlot *s = &g_slots[g_index[at % SLOT_INDEX] - 1u];
+
+        if (s->region == region && s->addr == addr) {
+            return s;
         }
     }
     if (!create || g_count >= BW_MOD_SLOT_MAX) {
@@ -89,6 +96,7 @@ static BwModSlot *find(unsigned int region, unsigned int addr, int create)
     memset(&g_slots[g_count], 0, sizeof(g_slots[g_count]));
     g_slots[g_count].region = region;
     g_slots[g_count].addr = addr;
+    g_index[at % SLOT_INDEX] = (unsigned short)(g_count + 1u);
     return &g_slots[g_count++];
 }
 
