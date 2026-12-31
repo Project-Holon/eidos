@@ -1586,6 +1586,7 @@ int eidos_shade_picture(unsigned species, int back, int female, const float dir[
     int *at = NULL, rc = -1, glows;
     u32 i, n = 0, flame = 0;
 
+    shade_sun_source(bw_sun_data);      /* (the first launch's page comes before eidos_shade_store) */
     memset(&files, 0, sizeof files);
     memset(&light, 0, sizeof light);
     memset(&who, 0, sizeof who);
