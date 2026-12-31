@@ -69,7 +69,7 @@ ov010	0x02159750	SCRIPT_WORK_CmdResetEventFlag	wpp	ov012 0x02154690	ov012 0x0215
 ov010	0x0215AC68	SCRCMD_WORK_CmdSetMiscFlag	wpp	ov012 0x02155810	ov012 0x02155850
 ov010	0x0215ADCC	SCRCMD_WORK_CmdSetSpecialLocation	wpp	ov012 0x02155974	ov012 0x021559B4
 ov010	0x0215AEE8	SCRCMD_WORK_CmdRegisterZukanSeen	wpp	ov012 0x02155A90	ov012 0x02155AD0
-ov010	0x0215AFE0	SCRCMD_WORK_CmdEnableNationalDex	wpp	-the game has no such function	-the game has no such function
+ov010	0x0215AFE0	SCRCMD_WORK_CmdEnableNationalDex	wpp	-this game has no such function	-this game has no such function
 ov010	0x0215B014	SCRCMD_WORK_CmdSetZukanObtained	wpp	ov012 0x02155BC4	ov012 0x02155C04
 ov010	0x0215B068	SCRCMD_WORK_CmdSetFixedEventFlag	wpp	ov012 0x02155CE4	ov012 0x02155D24
 ov010	0x0215B138	SCRCMD_WORK_CmdSetMiscByte	wpp	ov012 0x02155DB4	ov012 0x02155DF4
@@ -122,30 +122,30 @@ ov010	0x0216EE7C	EVENT_BATTLE_NotifyBattleEnd	vp	ov012 0x02168F38	ov012 0x02168F
 ov010	0x0216EF84	EVENT_BATTLE_SetResultSound	vp	ov012 0x0216907C	ov012 0x021690BC
 ov010	0x0216EFF0	EVENT_BATTLE_FinishBattleTask	vpp	ov012 0x021690E8	ov012 0x02169128
 ov010	0x0216F948	WAZA_OSHIE_CreateMoveList	ppw	ov012 0x02169CAC	ov012 0x02169CEC
-ov018	0x0217FB5C	EVENT_COMM_COMMON_CreateTalkStartEvent	pppppww	-the game has no such function	-the game has no such function
-ov018	0x0217FC08	EVENT_COMM_COMMON_CreateTalkEvent	pppppww	-the game has no such function	-the game has no such function
-ov018	0x0217FD34	EVENT_COMM_COMMON_CreateTalkedEvent	pppppww	-the game has no such function	-the game has no such function
-ov018	0x0217FE6C	EVENT_COMM_COMMON_TalkEventMain	wppp	-the game has no such function	-the game has no such function
-ov018	0x02180538	EVENT_COMM_COMMON_MissionResultEventMain	wppp	-the game has no such function	-the game has no such function
-ov018	0x02181D8C	EVENT_COMM_COMMON_CreateSupportMsgEvent	ppw	-the game has no such function	-the game has no such function
-ov018	0x02182150	EVENT_COMM_COMMON_OfferEventMain	wppp	-the game has no such function	-the game has no such function
-ov018	0x021823A8	EVENT_COMM_COMMON_ItemSaleEventMain	wppp	-the game has no such function	-the game has no such function
-ov018	0x0218261C	EVENT_COMM_COMMON_ItemPurchaseEventMain	wppp	-the game has no such function	-the game has no such function
+ov018	0x0217FB5C	EVENT_COMM_COMMON_CreateTalkStartEvent	pppppww	-this game has no such function	-this game has no such function
+ov018	0x0217FC08	EVENT_COMM_COMMON_CreateTalkEvent	pppppww	-this game has no such function	-this game has no such function
+ov018	0x0217FD34	EVENT_COMM_COMMON_CreateTalkedEvent	pppppww	-this game has no such function	-this game has no such function
+ov018	0x0217FE6C	EVENT_COMM_COMMON_TalkEventMain	wppp	-this game has no such function	-this game has no such function
+ov018	0x02180538	EVENT_COMM_COMMON_MissionResultEventMain	wppp	-this game has no such function	-this game has no such function
+ov018	0x02181D8C	EVENT_COMM_COMMON_CreateSupportMsgEvent	ppw	-this game has no such function	-this game has no such function
+ov018	0x02182150	EVENT_COMM_COMMON_OfferEventMain	wppp	-this game has no such function	-this game has no such function
+ov018	0x021823A8	EVENT_COMM_COMMON_ItemSaleEventMain	wppp	-this game has no such function	-this game has no such function
+ov018	0x0218261C	EVENT_COMM_COMMON_ItemPurchaseEventMain	wppp	-this game has no such function	-this game has no such function
 ov020	0x02183B6C	EVENT_MAPCHANGE_CreateByMode	ppp	ov035 0x0217C940	ov035 0x0217C980
 ov020	0x02183C9C	EVENT_MAPCHANGE_NewGameStartEvent	wppp	ov035 0x0217CA60	ov035 0x0217CAA0
 ov020	0x021841C0	EVENT_MAPCHANGE_ChangeFieldEvent	wppp	ov035 0x0217CFF0	ov035 0x0217D030
 ov020	0x02184C78	EVENT_MAPCHANGE_RunFixedZoneEvent	wppp	ov035 0x0217DA64	ov035 0x0217DAA4
 ov020	0x02185694	EVENT_MAPCHANGE_RunSituationWarpArrivalEvent	wppp	ov035 0x0217E380	ov035 0x0217E3C0
-ov020	0x02187098	FIELD_WFBC_DATA_LOCAL_ScrCmdCallPersonTalkEvent	wpp	-the game has no such function	-the game has no such function
-ov020	0x021870C4	FIELD_WFBC_DATA_LOCAL_CreatePersonTalkEvent	ppp	-the game has no such function	-the game has no such function
-ov020	0x021871F8	FIELD_WFBC_DATA_LOCAL_PersonTalkEventMain	wppp	-the game has no such function	-the game has no such function
+ov020	0x02187098	FIELD_WFBC_DATA_LOCAL_ScrCmdCallPersonTalkEvent	wpp	-this game has no such function	-this game has no such function
+ov020	0x021870C4	FIELD_WFBC_DATA_LOCAL_CreatePersonTalkEvent	ppp	-this game has no such function	-this game has no such function
+ov020	0x021871F8	FIELD_WFBC_DATA_LOCAL_PersonTalkEventMain	wppp	-this game has no such function	-this game has no such function
 ov021	0x02188CE8	FIELDMAP_GetEncount	pp	ov036 0x02180524	ov036 0x02180564
 ov021	0x021893C0	FIELDMAP_ChangeZone	vp	ov036 0x02180BF4	ov036 0x02180C34
-ov021	0x021894E0	FIELDMAP_AddZoneNpcs	vpppw	-it takes other arguments there	-it takes other arguments there
+ov021	0x021894E0	FIELDMAP_AddZoneNpcs	vpppw	-it takes other arguments in this game	-it takes other arguments in this game
 ov021	0x02189BD0	FIELD_EVENT_CHECK_CheckGridEvents	ppppp	ov036 0x021814DC	ov036 0x0218151C
 ov021	0x0218A278	FIELD_EVENT_CHECK_CheckRailEvents	ppp	ov036 0x02181A60	ov036 0x02181AA0
 ov021	0x0218A4BC	FIELD_EVENT_CHECK_Run	ppp	ov036 0x02181CB0	ov036 0x02181CF0
-ov021	0x0218A9B0	FIELD_EVENT_CHECK_CheckStepEvents	ppp	-it takes other arguments there	-it takes other arguments there
+ov021	0x0218A9B0	FIELD_EVENT_CHECK_CheckStepEvents	ppp	-it takes other arguments in this game	-it takes other arguments in this game
 ov021	0x0218B32C	FIELD_EVENT_CHECK_LedgeJumpTaskMain	wppp	ov036 0x02182BF8	ov036 0x02182C38
 ov021	0x0218B3DC	FIELD_EVENT_CHECK_CreateLedgeJumpTask	ppppww	ov036 0x02182CA8	ov036 0x02182CE8
 ov021	0x0218B408	FIELD_EVENT_CHECK_CheckLedgeJump	pppp	ov036 0x02182CD4	ov036 0x02182D14
@@ -157,8 +157,8 @@ ov021	0x021A5F74	FIELD_PLAYER_NOGRID_StartWalkLedgeJump	vppwwww	ov036 0x0219D5E4
 ov021	0x021A6338	FIELD_PLAYER_NOGRID_StartSlowLedgeJump	vppwwww	ov036 0x0219D9A8	ov036 0x0219D9E8
 ov021	0x021A836C	FIELD_MENU_Create	pwwppw	ov036 0x0219FA10	ov036 0x0219FA50
 ov021	0x021A954C	FIELD_ENCOUNT_CreateZoneWildMons	wppwp	ov036 0x021A0C38	ov036 0x021A0C78
-ov021	0x021A957C	FIELD_ENCOUNT_PickRoamer	pppw	-it takes other arguments there	-it takes other arguments there
-ov021	0x021A9DC8	FIELD_ENCOUNT_RandPercent	w	-the game has no such function	-the game has no such function
+ov021	0x021A957C	FIELD_ENCOUNT_PickRoamer	pppw	-it takes other arguments in this game	-it takes other arguments in this game
+ov021	0x021A9DC8	FIELD_ENCOUNT_RandPercent	w	-this game has no such function	-this game has no such function
 ov021	0x021A9DE0	FIELD_ENCOUNT_PickGroundSlot	ww	ov036 0x021A15D8	ov036 0x021A1618
 ov021	0x021A9E64	FIELD_ENCOUNT_PickWaterSlot	ww	ov036 0x021A15F8	ov036 0x021A1638
 ov021	0x021A9E98	FIELD_ENCOUNT_PickFishingSlot	ww	ov036 0x021A1618	ov036 0x021A1658
@@ -204,14 +204,14 @@ ov021	0x021C1228	FIELD_PLAYER_GRID_EVENT_CreateJumpTask	ppwww	ov036 0x021BAD9C	o
 ov021	0x021C32F4	SODATEYA_ReceiveEgg	vpp	ov036 0x021BD3CC	ov036 0x021BD404
 ov021	0x021C3530	SODATEYA_GrantExp	vpw	ov036 0x021BD648	ov036 0x021BD680
 ov021	0x021C360C	SODATEYA_LearnMove	vpw	ov036 0x021BD724	ov036 0x021BD75C
-ov021	0x021C3C78	SODATEYA_RollNature	vpp	-it takes other arguments there	-it takes other arguments there
-ov021	0x021C3D1C	SODATEYA_RollAbilitySlot	vppw	-it takes other arguments there	-it takes other arguments there
-ov021	0x021C4030	SODATEYA_ApplyMasudaMethod	vpp	-it takes other arguments there	-it takes other arguments there
+ov021	0x021C3C78	SODATEYA_RollNature	vpp	-it takes other arguments in this game	-it takes other arguments in this game
+ov021	0x021C3D1C	SODATEYA_RollAbilitySlot	vppw	-it takes other arguments in this game	-it takes other arguments in this game
+ov021	0x021C4030	SODATEYA_ApplyMasudaMethod	vpp	-it takes other arguments in this game	-it takes other arguments in this game
 ov021	0x021C4678	SCRCMD_IAIGIRI_StartOnPlayer	wpp	ov033 0x02178544	ov033 0x02178584
 ov021	0x021C7E30	FIELD_FLASH_Apply	vp	ov036 0x021C1C48	ov036 0x021C1C80
 ov021	0x021CC500	FLD_TRADE_CreateEvent	ppww	ov033 0x0217A9D8	ov033 0x0217AA18
 ov021	0x021CD2A4	EVENT_NAMEIN_Create	ppppwp	ov033 0x021775E8	ov033 0x02177628
-ov021	0x021CF5D8	ENCEFF_SelectEffectAndBgm	vwwwppp	-it takes other arguments there	-it takes other arguments there
+ov021	0x021CF5D8	ENCEFF_SelectEffectAndBgm	vwwwppp	-it takes other arguments in this game	-it takes other arguments in this game
 ov021	0x021CF748	ENCEFF_SelectEffectAndBgmForTrainer	vwppp	ov036 0x021C618C	ov036 0x021C61C4
 ov070	0x021B7B80	ITEMMENU_TaskSellConfirmInput	vp	ov142 0x0219B1A0	ov142 0x0219B1E0
 ov070	0x021BAFC4	ITEMMENU_PrintMoney	vp	ov142 0x0219F978	ov142 0x0219F9B8

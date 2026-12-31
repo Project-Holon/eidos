@@ -108,7 +108,7 @@ def main():
             here = next((h for h in ({(r, a & ~1) for n in names for r, a in tree.at.get(spelled.get(n, n), ())}
                                      for names in tries) if h), set())
             if not here:
-                cells.append("-the game has no such function")
+                cells.append("-this game has no such function")
                 continue
             if len(here) > 1:
                 print("hooknames: %s: several places in %s: %s" % (c[1], game, sorted(here)), file=sys.stderr)
@@ -116,12 +116,12 @@ def main():
             place = here.pop()
             its = tree.head(place)
             if its is None:
-                cells.append("-its arguments are not known there")
+                cells.append("-its arguments are not known in this game")
                 continue
             if args.compare and re.sub(r"\w+$", "", its[1]) != re.sub(r"\w+$", "", mine[1]):
                 print("%s\t%s\n    Black   %s\n    %s %s" % (c[1], c[2], mine[1], game, its[1]))
             if letters(its[0]) != letters(mine[0]):
-                cells.append("-it takes other arguments there")
+                cells.append("-it takes other arguments in this game")
                 continue
             cells.append("%s 0x%08X" % place)
             count[k] += 1
