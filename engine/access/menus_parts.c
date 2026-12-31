@@ -9,7 +9,7 @@
 #include "offsets.h"
 #include "party/party.h"
 
-extern void *GAME_DATA_GetMiscSave(void *gd) BW_WEAK;
+extern void *(GAME_DATA_GetMiscSave)(void *gd) BW_WEAK;     /* (party.h has made the name a macro) */
 extern u32   MISC_GetMoney(void *misc) BW_WEAK;
 extern u32   WAZA_TOOL_GetParam(u32 move, u32 param) BW_WEAK;
 #include "../ui/core/hooked.h"  /* a mod's hook on these, as on the game's own screen */
