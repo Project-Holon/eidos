@@ -25,6 +25,7 @@
  * symbols:
  *   FLDMMDL_ACMD_ConvertCodeByDir        0x02197E7C  thumb  ov021
  *   FLDMMDL_AddMmdl                      0x0216CE60  thumb  ov010
+ *   FLDMMDL_BLACT_GetBbActSys            0x0219C9DC  thumb  ov021
  *   FLDMMDL_ChangeObjCode                0x0216E204  thumb  ov010
  *   FLDMMDL_CheckDrawInitComp            0x0216DB24  thumb  ov010
  *   FLDMMDL_CheckEndAcmd                 0x0216D454  thumb  ov010
@@ -33,6 +34,7 @@
  *   FLDMMDL_ClearStatusBit               0x0216D550  thumb  ov010
  *   FLDMMDL_DeleteMmdl                   0x0216CF2C  thumb  ov010
  *   FLDMMDL_GetAcmdCode                  0x0216D7C4  thumb  ov010
+ *   FLDMMDL_GetDrawProcWork              0x0216D6F0  thumb  ov010
  *   FLDMMDL_GetDirDisp                   0x0216D5F8  thumb  ov010
  *   FLDMMDL_GetDirMove                   0x0216D608  thumb  ov010
  *   FLDMMDL_GetGridNowX                  0x0216D83C  thumb  ov010
@@ -47,6 +49,7 @@
  *   FLDMMDL_SetMoveBit                   0x0216D568  thumb  ov010
  *   FLDMMDL_SetStatusBit                 0x0216D548  thumb  ov010
  *   FLDMMDL_SysGetFreeMmdl               0x0216DEEC  thumb  ov010
+ *   FLDMMDL_SysGetBlActCont              0x0216D520  thumb  ov010
  *   FLDMMDL_SysSearchObjId               0x0216DE94  thumb  ov010
  */
 #include <stdio.h>
@@ -120,11 +123,17 @@ extern u32   ZONEDATA_IsUnionRoom(u32 id) WEAK;
 extern u32   ZONEDATA_IsZone96Pair(u32 id) WEAK;
 extern void *SAVE_CONTROL_GetBlock(struct SaveControl *save, u32 block) WEAK;
 extern void  FLDMMDL_StoreSaveTable(struct MmdlSys *sys, u8 *records) WEAK;
+extern int   BILLBOARD_ACT_GetEntryElemId(void *sys, u16 entry) WEAK;
+extern void *BILLBOARD_ACT_GetBoard(void *sys) WEAK;
+extern void  BILLBOARD_SetElemAlpha(void *board, int elem, u8 *alpha) WEAK;
 extern int   ov010_SCRIPT_SYS_EventMain(struct GameEvent *event, int *seq, void *work) WEAK;
 
 extern int  FLDMMDL_ACMD_ConvertCodeByDir(int dir, int code) WEAK;
 extern struct Mmdl *FLDMMDL_AddMmdl(struct MmdlSys *sys, const struct MmdlHeader *header, int zoneId) WEAK;
 extern void FLDMMDL_ChangeObjCode(struct Mmdl *mmdl, u32 objCode) WEAK;
+extern void *FLDMMDL_BLACT_GetBbActSys(void *cont) WEAK;
+extern void *FLDMMDL_SysGetBlActCont(struct MmdlSys *sys) WEAK;
+extern void *FLDMMDL_GetDrawProcWork(struct Mmdl *mmdl) WEAK;
 extern int  FLDMMDL_CheckDrawInitComp(const struct Mmdl *mmdl) WEAK;
 extern int  FLDMMDL_CheckEndAcmd(struct Mmdl *mmdl) WEAK;
 extern int  FLDMMDL_CheckStatusBit(const struct Mmdl *mmdl, u32 bit) WEAK;
@@ -194,6 +203,7 @@ typedef struct Step {
 } Step;
 
 #define STEPS 16
+#define FADE  8                     /* frames it takes to go out of sight */
 
 static struct {
     int   field;                    /* a field was there in the last frame */
@@ -201,6 +211,7 @@ static struct {
     u32   tick;
     u32   code;                     /* the picture that is wanted */
     int   out;                      /* it walks; else it waits, unseen */
+    int   fade;                     /* the frames left of its going */
     int   have_last;
     Place last;                     /* the cell the player is on or goes to */
     struct BwPortVecFx32 pos;       /* where the player was a frame ago */
@@ -330,6 +341,21 @@ static void put(struct Mmdl *m, const Place *at, const struct BwPortVecFx32 *pos
     }
 }
 
+/* How much of it shows: 31 all, 0 nothing. */
+static void show(struct MmdlSys *sys, struct Mmdl *m, int alpha)
+{
+    void *cont, *act;
+    const u16 *entry;           /* (a billboard's draw work starts with its entry) */
+    u8 a = (u8)alpha;
+
+    if (FLDMMDL_CheckDrawInitComp(m) != 1 || (cont = FLDMMDL_SysGetBlActCont(sys)) == NULL
+        || (act = FLDMMDL_BLACT_GetBbActSys(cont)) == NULL || (entry = (const u16 *)FLDMMDL_GetDrawProcWork(m)) == NULL
+        || *entry == 0xFFFFu) {
+        return;
+    }
+    BILLBOARD_SetElemAlpha(BILLBOARD_ACT_GetBoard(act), BILLBOARD_ACT_GetEntryElemId(act, *entry), &a);
+}
+
 /* Unseen, until the player takes a step on their own. */
 static void put_away(struct Mmdl *m)
 {
@@ -337,11 +363,37 @@ static void put_away(struct Mmdl *m)
         note("away", g.last.x, g.last.z);
     }
     g.out = 0;
+    g.fade = 0;
     g.nsteps = 0;
     if (m != NULL) {
         FLDMMDL_SetStatusBit(m, STA_VANISH);
         FLDMMDL_SetMoveBit(m, MOV_NO_EFFECTS);
     }
+}
+
+/* It goes: it stands where it is and fades. */
+static void leave(void)
+{
+    if (g.out) {
+        note("leaves", g.at.x, g.at.z);
+        g.out = 0;
+        g.nsteps = 0;
+        g.fade = FADE;
+    }
+}
+
+/* A frame of its going; 1 when it is gone. */
+static int fade(struct MmdlSys *sys, struct Mmdl *m)
+{
+    if (g.fade > 0) {
+        g.fade--;
+        show(sys, m, g.fade * 31 / FADE);
+        if (g.fade == 0) {
+            put_away(m);
+            show(sys, m, 31);
+        }
+    }
+    return g.fade == 0;
 }
 
 static struct Mmdl *make(struct MmdlSys *sys, struct Mmdl *player, u32 zone)
@@ -379,8 +431,12 @@ static struct Mmdl *make(struct MmdlSys *sys, struct Mmdl *player, u32 zone)
 }
 
 /* It comes out where the player stood: the player's step uncovers it. */
-static void come_out(struct Mmdl *m, const Place *from, int dir)
+static void come_out(struct MmdlSys *sys, struct Mmdl *m, const Place *from, int dir)
 {
+    if (g.fade > 0) {
+        put_away(m);
+        show(sys, m, 31);
+    }
     put(m, from, &g.pos, dir);
     FLDMMDL_ClearMoveBit(m, MOV_NO_EFFECTS);
     FLDMMDL_ClearStatusBit(m, STA_VANISH);
@@ -503,6 +559,7 @@ void bw_follow_frame(void)
     g.event = ev != NULL;
     if (m == NULL) {                /* (the map changed: the game empties its people) */
         g.out = 0;
+        g.fade = 0;
         g.nsteps = 0;
     }
     did = player_step(player, &from, &s);
@@ -510,7 +567,8 @@ void bw_follow_frame(void)
         note(did > 0 ? "step" : "moved", g.last.x, g.last.z);
     }
     if (g.code == 0 || FIELD_PLAYER_GetFormCode(fp) != 0 || link_room(zone)) {
-        if (m != NULL) {
+        leave();
+        if (m != NULL && (g.code == 0 || fade(sys, m))) {
             put_away(m);
             FLDMMDL_DeleteMmdl(m);
         }
@@ -533,10 +591,10 @@ void bw_follow_frame(void)
         return;
     }
     if (did < 0 || (did > 0 && script_runs(ev))) {
-        put_away(m);
+        leave();
     } else if (did > 0) {
         if (!g.out && ev == NULL && FLDMMDL_CheckDrawInitComp(m) == 1) {
-            come_out(m, &from, s.dir);
+            come_out(sys, m, &from, s.dir);
         }
         if (g.out) {
             if (g.nsteps == STEPS) {
@@ -548,6 +606,8 @@ void bw_follow_frame(void)
     }
     if (g.out) {
         walk(m, player);
+    } else {
+        (void)fade(sys, m);
     }
     FLDMMDL_GetPos(player, &g.pos);
 }
