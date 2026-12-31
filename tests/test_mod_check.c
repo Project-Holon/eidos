@@ -345,10 +345,11 @@ static void test_rules(void)
     CHECK(!BLACK2->loads);
 }
 
-/* A code file: Black 2 takes one that calls nothing it does not have. */
+/* A code file: Black 2 takes one that does not use Black's addresses. */
 static void test_code(void)
 {
     static const char hello[] = "\0asm\1\0\0\0" "\1\4\1\x60\0\0" "\2\x0d\1\5" "eidos\3" "log\0";
+    static const char hook[] = "\0asm\1\0\0\0" "\1\4\1\x60\0\0" "\2\x12\1\5" "eidos\x08" "override\0";
     static const char hooks[] = "\0asm\1\0\0\0" "\1\4\1\x60\0\0"
                                 "\2\x2a\3\5" "eidos\3" "log\0\0" "\5" "eidos\x08" "override\0\0" "\5" "eidos\3" "rd8\0";
     const BwModCheckLine *l;
@@ -357,18 +358,21 @@ static void test_code(void)
     put(T "/m18/m.wasm", hello, sizeof hello);
     look(T "/m18", k_data);
     CHECK(BLACK->loads && BLACK2->loads && WHITE2->loads);
+    put(T "/m18/m.wasm", hook, sizeof hook);
+    look(T "/m18", k_data);
+    CHECK(BLACK->loads && BLACK2->loads && WHITE2->loads);
     put(T "/m18/m.wasm", hooks, sizeof hooks);
     look(T "/m18", k_data);
     CHECK(BLACK->loads && !BLACK2->loads && !WHITE2->loads);
-    CHECK_EQ_INT(bw_mod_check_problems(BLACK2), 2);
+    CHECK_EQ_INT(bw_mod_check_problems(BLACK2), 1);
     l = line_of(BLACK2, BW_MOD_CHECK_NOT_SUPPORTED, "m.wasm");
-    CHECK(l != NULL && strstr(l->text, "calls override") != NULL);
+    CHECK(l != NULL && strstr(l->text, "(rd8)") != NULL);
     CHECK_EQ_INT(BLACK->read_count, 1);
     CHECK_EQ_INT(BLACK2->read_count, 0);
-    /* its own file for these two may use their addresses, not a hook */
+    /* its own file for these two may use their addresses */
     put(T "/m18/games/bw2/m.wasm", hooks, sizeof hooks);
     look(T "/m18", k_data);
-    CHECK_EQ_INT(bw_mod_check_problems(BLACK2), 1);
+    CHECK_EQ_INT(bw_mod_check_problems(BLACK2), 0);
 }
 
 int main(void)

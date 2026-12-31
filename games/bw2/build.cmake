@@ -549,6 +549,7 @@ endif()
 target_link_options(eidos_bw2 PRIVATE
     "-Wl,-u,${_u}eidos_ui_game_themes"
     "-Wl,-u,${_u}bw2_roamer_set"
+    "-Wl,-u,${_u}bw_mod_hook_place"                 # asked for by a weak name (sdk/mod_wasm.c)
     "-Wl,--wrap=G3D_SYSTEM_DrawObject"              # the battle on the real map (sdk/battle_view.c)
     "-Wl,--wrap=G3D_SYSTEM_TransVramTextureAndCut"
     "-Wl,--wrap=G3D_SYSTEM_DrawObjectCulling"
