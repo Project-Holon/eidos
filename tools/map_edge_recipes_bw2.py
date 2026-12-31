@@ -120,13 +120,14 @@ class Place:
         textures of their own: seen from outside they are white, and what covers them must not be there inside."""
         self.seen_from, self.apart = zone, True
 
-    def forest_instead(self, cell, x0, z0, x1, z1):
+    def forest_instead(self, cell, x0, z0, x1, z1, wood=104):
         """The filler forest in place of the block in a cell behind the gate, with grass alone on [x0, x1) x [z0, z1):
-        there stands the gate's house, which the block on this side draws."""
+        there stands the gate's house, which the block on this side draws.  wood: the forest of that part of the
+        region (104 has pointed trees, WOOD round ones)."""
         assert self.apart
         cx, cz = cell
         a, b, c, d = x0 - cx * 32, z0 - cz * 32, x1 - cx * 32, z1 - cz * 32
-        tiles = lambda x, z, u, v: ["g 104 %d %d %d %d %d %d" % (x, z, u, v, x, z)] if x < u and z < v else []
+        tiles = lambda x, z, u, v: ["g %d %d %d %d %d %d %d" % (wood, x, z, u, v, x, z)] if x < u and z < v else []
         self.instead[cell] = ";".join(tiles(0, 0, 32, b) + tiles(0, b, a, d) + tiles(c, b, 32, d) + tiles(0, d, 32, 32)
                                       + ((["f grass01ax"] + tiles(a, b, c, d) + ["f"]) if a < c and b < d else []))
 
@@ -255,8 +256,8 @@ def r20():
     p.behind_gate(446)                                      # to Virbank City: the forest, and grass up to the gate's house
     p.wood(287, 1, 195, 624, 208, 640)
     p.grass(287, 1, 192, 624, 195, 640)
-    p.forest_instead((6, 20), 192, 648, 197, 656)
-    p.forest_instead((6, 21), 192, 672, 192, 672)
+    p.forest_instead((6, 20), 192, 648, 197, 656, WOOD)
+    p.forest_instead((6, 21), 192, 672, 192, 672, WOOD)
     return p
 
 
