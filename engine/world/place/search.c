@@ -810,6 +810,7 @@ typedef struct {
 #define SEE_START_APART 0.32f
 #define SEE_ENOUGH 0.125f           /* of a Pokemon: less than this lost is no reason to look further */
 #define SEE_FAULT 0.25f             /* ... one that loses this much is a clear fault, ... */
+#define SEE_SLOPE 150.0f            /* what a flat place may cost more than one with a slope under a foot */
 #define SEE_GAIN 0.125f             /* ... mended where the one that loses most loses at least this much less */
 #define SEE_NEARER 2.0f             /* ... and this many tiles less to the player are clearly nearer */
 #define SEE_STEP 0.03f              /* ... and the finer steps must show at least this much more */
@@ -1031,10 +1032,14 @@ static void look_end(Look *k)
 static int look_begin(Look *k, const BmapScene *s, const BmapPlaceSpec *sp, const unsigned char *grass, float scale, float reach,
                       const Spot *best, float base, int near, float px, float pz, double pa)
 {
+    float most;
+
     memset(k, 0, sizeof *k);
     k->t0 = clock();
     k->near = near;
-    k->wrong = bmap_level_wrong(best->x, best->z, best->a, NULL);
+    bmap_level_flat(1, 1e9f);
+    k->wrong = bmap_level_wrong(best->x, best->z, best->a, &most);
+    bmap_level_flat(1, (k->wrong & (FEET_HEIGHT | FEET_WATER)) != 0 ? 0.0f : most);
     k->g = bmap_sight_open(s, sp, grass, scale, sp->px, sp->pz, reach + (k->wrong ? 16.0f * WIDER : 0.0f));
     if (k->g == NULL) {
         return 0;
@@ -1045,6 +1050,10 @@ static int look_begin(Look *k, const BmapScene *s, const BmapPlaceSpec *sp, cons
     k->was = k->seen;
     k->bad0 = seen_bad(&k->seen);
     k->worst0 = k->seen.worst;
+    if (k->wrong == 0 || (k->wrong == FEET_SLOPE && k->bad0 >= SEE_ENOUGH)) {     /* (what hides the battle comes before a slope) */
+        bmap_level_flat(0, 0.0f);
+        k->wrong = 0;
+    }
     if (!k->wrong && k->bad0 < SEE_ENOUGH) {
         look_end(k);
         return 0;
@@ -1062,7 +1071,14 @@ static int look_begin(Look *k, const BmapScene *s, const BmapPlaceSpec *sp, cons
     k->first.lost = k->bad0;
     k->first.dz = g_bmap_foe_dz;
     k->way0 = look_way(k, best->x, best->z);
-    if (k->wrong) {                 /* (whatever stands right is better, but for a fault the search's choice has not) */
+    if (k->wrong == FEET_SLOPE) {   /* (another place no farther than SEE_SLOPE costs, where nearly all shows too; else the choice stays) */
+        k->cost += SEE_SLOPE;
+        k->first.base = k->cost;
+        k->bad0 = SEE_ENOUGH;
+        k->worst0 = place_maxf(k->worst0, SEE_ENOUGH);
+        k->first.lost = k->bad0;
+        k->way0 = k->view = PLACE_NONE;
+    } else if (k->wrong) {          /* (whatever stands right is better, but for a fault the search's choice has not) */
         k->cost = k->first.base = k->first.lost = k->bad0 = k->way0 = k->view = PLACE_NONE;
         k->worst0 = place_maxf(k->worst0, SEE_FAULT);
     }
@@ -1306,6 +1322,10 @@ static Spot search_start(const Search *q)
 
         if (look_begin(&k, q->s, sp, q->grass, q->k, far, &best, best_base, 0, q->px, q->pz, q->a)) {
             start_look(&k, q, &list, &best);
+            if (k.cost > 1e29f) {       /* nowhere there: on a slope then */
+                bmap_level_flat(0, 0.0f);
+                start_look(&k, q, &list, &best);
+            }
             if (k.cost > 1e29f) {       /* nowhere there: to the sides too, and further */
                 Search w = *q;
 
@@ -1538,6 +1558,10 @@ static void search_near(const Search *q, Spot *best)
 
         if (look_begin(&k, q->s, sp, q->grass, q->k, (float)near_tiles * 16.0f, &spot, near_cost(&l, spot.x, spot.z, spot.a), 1, 0.0f, 0.0f, 0.0)) {
             near_look(&k, &l, near_tiles, &spot);
+            if (k.cost > 1e29f) {       /* nowhere there: on a slope then */
+                bmap_level_flat(0, 0.0f);
+                near_look(&k, &l, near_tiles, &spot);
+            }
             if (k.cost > 1e29f) {       /* nowhere there: further */
                 near_look(&k, &l, near_tiles + WIDER, &spot);
             }
@@ -1758,10 +1782,13 @@ Spot bmap_find_spot(BmapScene *s, const BmapPlaceSpec *sp, float k, float start[
     foe_at(best.dz);
     if (getenv("BMAP_PLACE_LOG") != NULL) {
         float most = 0.0f;
-        const int wrong = bmap_level_wrong(best.x, best.z, best.a, &most);
+        int wrong;
+
+        bmap_level_flat(1, 1e9f);
+        wrong = bmap_level_wrong(best.x, best.z, best.a, &most);
 
         fprintf(stderr, "bmap: feet %d%s%s%s most %.1f\n", wrong, wrong & FEET_HEIGHT ? " height" : "", wrong & FEET_WATER ? " water" : "",
-                wrong & FEET_EDGE ? " edge" : "", (double)most);
+                wrong & FEET_EDGE ? " edge" : wrong & FEET_SLOPE ? " slope" : "", (double)most);
     }
     if (g_near_took_n == 0) {
         /* (for bmap_place_near_measured: what place_score measures at the place taken) */

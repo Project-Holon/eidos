@@ -7,14 +7,16 @@
 
 #define NEAR_STEP 8.5f              /* half a tile up or down is the player's own ground (map units) */
 #define FAR_STEP 16.5f              /* a whole one only where a slope or stairs lead there */
+#define SLOPE_STEP 2.5f             /* the ground this much lower or higher under a foot: it hangs over it, its shadow beside it (map units) */
+#define SLOPE_FOOT 8.0f             /* ... as far as a wide one's feet stand from its middle */
 #define FOOT 1.5f                   /* what a Pokemon stands on: cells of its figure to each side of its middle */
 #define WALK 24                     /* how far the slopes are followed from the player (tiles) */
 #define SIDE (2 * WALK + 1)
 
 static struct {
     const BmapScene *s;
-    float k, x, y, z;
-    int rule, water;
+    float k, x, y, z, off;
+    int rule, water, flat;
     int tx, tz;                             /* the player's tile */
     unsigned char walk[SIDE * SIDE][2];     /* by tile and height (bmap_tile_planes): the player gets there on foot */
 } g_level;
@@ -72,6 +74,7 @@ void bmap_level_begin(const BmapScene *s, const BmapPlaceSpec *sp, float k)
     g_level.rule = sp->doubles >= 0 && sp->doubles < 4 ? sp->doubles : 0;
     g_level.tx = (int)floorf(sp->px / 16.0f);
     g_level.tz = (int)floorf(sp->pz / 16.0f);
+    g_level.flat = 0;
     walk_begin();
 }
 
@@ -125,8 +128,21 @@ static int faults(float x, float z, double a, float *most, int any)
                 wrong |= FEET_EDGE;
             }
         }
+        wrong |= g_level.flat && !g_level.water && off > g_level.off + 0.5f ? FEET_SLOPE : 0;
+        for (j = 0; g_level.flat && !g_level.water && j < 8 && !(wrong & (any ? ~0 : FEET_SLOPE)); j++) {
+            int hit = 0;
+            const float h = bmap_feet_floor(s, mx + SLOPE_FOOT * ring[j][0], mz + SLOPE_FOOT * ring[j][1], y + NEAR_STEP, &hit);
+
+            wrong |= hit && fabsf(h - y) > SLOPE_STEP ? FEET_SLOPE : 0;
+        }
     }
     return wrong;
+}
+
+void bmap_level_flat(int on, float off)
+{
+    g_level.flat = on;
+    g_level.off = place_maxf(off, SLOPE_STEP);
 }
 
 int bmap_level_wrong(float x, float z, double a, float *most)

@@ -192,7 +192,10 @@ extern const int k_bmap_nslots[4];
 #define FIG_CELL 12.0f              /* a cell of a Pokemon's figure (sight.c), in a DS screen's pixels */
 
 /* level.c: does every Pokemon of a battle stand on the ground the player stands on? */
-enum { FEET_HEIGHT = 1, FEET_WATER = 2, FEET_EDGE = 4 };
+enum { FEET_HEIGHT = 1, FEET_WATER = 2, FEET_EDGE = 4, FEET_SLOPE = 8 };
+/* Does a slope under the feet count as a fault (FEET_SLOPE)?  Not at first.  Then a place where a Pokemon stands more than
+ * `off` map units higher or lower than the player is one too: no slope is left for a step. */
+void bmap_level_flat(int on, float off);
 void bmap_level_begin(const BmapScene *s, const BmapPlaceSpec *sp, float k);
 /* The place x, z with the facing a, the foe as far as g_bmap_foe_dz says: 0, or what is wrong with it (FEET_).
  * most (or NULL): the most a Pokemon stands above or below the player, in map units. */
