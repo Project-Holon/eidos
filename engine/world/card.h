@@ -16,6 +16,7 @@ typedef struct WorldCardFigure {
     unsigned char *rgba;        /* NULL: it is not drawn                       */
     int w, h;
     int species, back, female;  /* a Pokemon in the battle: the light falls on it there (sdk/battle_shade.c); 0: it does not */
+    unsigned tick;              /* ... the moment of its idle animation the picture shows */
 } WorldCardFigure;
 
 typedef struct WorldCard {

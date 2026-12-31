@@ -1514,11 +1514,11 @@ void eidos_shade_paint(const u8 *texel, const u8 *pal, u8 *rgba)
 
 /* ---- a picture of its own ---- */
 
-/* For each dot of a Pokemon's standing figure the texel of its sheet it shows, -1: none; *pal: its colours.  The figure is
+/* For each dot of a Pokemon's figure, `tick` frames into its idle animation, the texel of its sheet it shows, -1: none; *pal: its colours.  The figure is
  * put together as always (engine/g2d/rig.c), from a sheet whose texels tell their own number: 200 is as many as a colour's
  * number can hold, so it takes two. */
 #define PARTS 200u
-static int *texels_of(const ShadeWho *who, int w, int h, u16 pal[16])
+static int *texels_of(const ShadeWho *who, u32 tick, int w, int h, u16 pal[16])
 {
     const u32 block = who->num * 20u, dots = (u32)w * (u32)h;
     BwArcFile arc;
@@ -1526,7 +1526,7 @@ static int *texels_of(const ShadeWho *who, int w, int h, u16 pal[16])
     G2dRigPlay *play = (G2dRigPlay *)calloc(1, sizeof *play);
     int *at = (int *)calloc(dots, sizeof *at);
     u8 *sheet = NULL;
-    u32 i, pass;
+    u32 i, pass, k;
     int ok = play != NULL && at != NULL && bw_arc_open(&arc, "a/0/0/4") == 0;
 
     memset(&rig, 0, sizeof rig);
@@ -1553,6 +1553,9 @@ static int *texels_of(const ShadeWho *who, int w, int h, u16 pal[16])
             rig.ncgr.pixels[i] = sheet[i] == 0u || i >= SHADE_TEXELS ? 0u : (u8)(1u + (pass == 0u ? i / PARTS : i % PARTS));
         }
         g2d_rig_play_start(play, &rig, 0);
+        for (k = 0; k < tick; k++) {
+            g2d_rig_play_tick(play);
+        }
         ok = g2d_rig_play_pose(play, &pose) == 0;
         if (ok && ((int)pose.width != w || (int)pose.height != h)) {
             ok = 0;                     /* (another picture than the one that was given) */
@@ -1572,7 +1575,7 @@ static int *texels_of(const ShadeWho *who, int w, int h, u16 pal[16])
     return at;
 }
 
-int eidos_shade_picture(unsigned species, int back, int female, const float dir[3], float strength, float hour[2][3], int glow,
+int eidos_shade_picture(unsigned species, int back, int female, unsigned tick, const float dir[3], float strength, float hour[2][3], int glow,
                         const volatile int *stop, int w, int h, u8 *rgba)
 {
     const int to = shade_dir(dir);
@@ -1602,7 +1605,7 @@ int eidos_shade_picture(unsigned species, int back, int female, const float dir[
     rec = glows ? load(&who, shade_files_sum(&files), &n) : NULL;
     shade_blank(sheet, to);
     if ((glows && ((rec == NULL && shade_make_flame(&who, &files, stop, &rec, &n) != 0) || shade_open(rec, n, to, sheet) != 0))
-        || (at = texels_of(&who, w, h, pal)) == NULL) {
+        || (at = texels_of(&who, tick, w, h, pal)) == NULL) {
         goto out;
     }
     shade_sun_light(sun, dir, 0, sheet);

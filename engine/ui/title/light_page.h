@@ -19,6 +19,7 @@ typedef struct UiLightFight {
     int zone, facing;                   /* the middle of a tile, on ground no Pokemon sinks in; one with a flame: a place that is dark at night */
     float x, z, sun;                    /* sun: the hour (0 with a flame: night) */
     u16 own, foe;                       /* one with a flame: foe alone */
+    u16 tick;                           /* the moment of foe's idle animation, game frames (some are lit for a moment only) */
 } UiLightFight;
 
 typedef struct UiLightSample {

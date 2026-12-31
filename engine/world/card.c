@@ -69,7 +69,7 @@ static const float k_menu_target[3] = { -1.0f, 1.1f, 0.0f };
 /* sdk/field_sun.c; Black 2 has none, and its battles the game's own shadows. */
 extern void eidos_sun_picture(G3dSun *l, int look, unsigned zone, unsigned season, float hour, int battle, float turn) WEAK;
 /* sdk/battle_shade.c: a program without it has the sprites as the game draws them, on a card as in its battles. */
-extern int eidos_shade_picture(unsigned species, int back, int female, const float dir[3], float strength, float hour[2][3], int glow,
+extern int eidos_shade_picture(unsigned species, int back, int female, unsigned tick, const float dir[3], float strength, float hour[2][3], int glow,
                                const volatile int *stop, int w, int h, unsigned char *rgba) WEAK;
 
 void world_card_hero(const WorldCard *k, float *row, float *dot)
@@ -363,7 +363,7 @@ static int battle_shot(WorldCard *k, BmapScene *s, const StillPic *p, const floa
             continue;
         }
         if (l->valid && f[i]->species != 0 && eidos_shade_picture != NULL) {
-            (void)eidos_shade_picture((unsigned)f[i]->species, f[i]->back, f[i]->female, l->dir, l->strength, s->hour, k->glow - 1,
+            (void)eidos_shade_picture((unsigned)f[i]->species, f[i]->back, f[i]->female, f[i]->tick, l->dir, l->strength, s->hour, k->glow - 1,
                                       &k->stop, f[i]->w, f[i]->h, f[i]->rgba);
         }
         ox = (float)(x0 + x1 + 1) / 2.0f;

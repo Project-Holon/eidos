@@ -132,19 +132,18 @@ static const UiImage *walker(int girl, int dir)
     return ui_overworld_look(&plain, dir, -1);
 }
 
-static const UiImage *mon(int species, int back)
+static const UiImage *mon(int species, int back, u32 tick)
 {
-    int ox, oy;
-
-    return species != 0 ? ui_mon_front_form_anim((u16)species, 0, back ? UI_MON_BACK : 0, 0, 0, &ox, &oy) : NULL;
+    return species != 0 ? ui_mon_front_at((u16)species, back ? UI_MON_BACK : 0, tick) : NULL;
 }
 
 /* The picture i of all, NULL when it is not loaded yet; *species, *back: whose. */
-static const UiImage *picture(const UiLightSample *s, int i, int *species, int *back)
+static const UiImage *picture(const UiLightSample *s, int i, int *species, int *back, unsigned *tick)
 {
     static const int dir[4] = { 1, 2, 0, 3 };
 
     *species = *back = 0;
+    *tick = 0;
     if (i < 2) {
         return i == 0 ? walker(s->girl, dir[(s->facing / 90) & 3]) : walker(!s->girl, s->other_dir);
     }
@@ -154,8 +153,9 @@ static const UiImage *picture(const UiLightSample *s, int i, int *species, int *
         *species = *back ? s->fight[i / 2].own : s->fight[i / 2].foe;
     } else {
         *species = g.glow >= 0 && g.lw > 0 ? s->lamp[i - 2 * WORLD_FIGHTS].foe : 0;
+        *tick = s->lamp[i - 2 * WORLD_FIGHTS].tick;
     }
-    return mon(*species, *back);
+    return mon(*species, *back, *tick);
 }
 
 static WorldFight fight_of(const UiLightFight *f, WorldCardFigure *own, WorldCardFigure *foe)
@@ -180,15 +180,17 @@ static WorldFight fight_of(const UiLightFight *f, WorldCardFigure *own, WorldCar
 static void job_ask(const UiLightSample *s)
 {
     int i, species, back;
+    unsigned tick;
     Job *q;
 
     for (i = 0; i < 3 && g.loaded < FIGURES; i++) {
-        const UiImage *im = picture(s, g.loaded, &species, &back);
+        const UiImage *im = picture(s, g.loaded, &species, &back, &tick);
 
         if (im == NULL && (g.loaded < 2 || species != 0) && ++g.waited < PATIENCE) {
             return;
         }
-        g.got[g.loaded++] = figure_of(im, species, back);
+        g.got[g.loaded] = figure_of(im, species, back);
+        g.got[g.loaded++].tick = tick;
         g.waited = 0;
     }
     if (g.loaded < FIGURES) {

@@ -350,15 +350,15 @@ static const UiLightSample k_light = {
     .zone = 412, .px = 11848.0f, .pz = 4968.0f, .other_x = 11896.0f, .other_z = 4968.0f,
     .fight = {
         { .zone = 446, .x = 2264.0f, .z = 10616.0f, .facing = 180, .sun = 15.0f, .own = 620, .foe = 625 },     /* Route 20: Mienshao, Bisharp */
-        { .zone = 158, .x = 984.0f, .z = 584.0f, .facing = 270, .sun = 15.0f, .own = 560, .foe = 561 },     /* Desert Resort: Scrafty, Sigilyph */
+        { .zone = 475, .x = 9864.0f, .z = 1256.0f, .facing = 0, .sun = 15.0f, .own = 635, .foe = 530 },     /* Route 23: Hydreigon, Excadrill */
         { .zone = 346, .x = 776.0f, .z = 552.0f, .facing = 0, .sun = 15.0f, .own = 537, .foe = 545 },     /* Moor of Icirrus: Seismitoad, Scolipede */
         { .zone = 368, .x = 9608.0f, .z = 2936.0f, .facing = 90, .sun = 15.0f, .own = 542, .foe = 589 },     /* Route 12: Leavanny, Escavalier */
     },
     .lamp = {
-        { .zone = 346, .x = 648.0f, .z = 824.0f, .facing = 180, .foe = 607 },     /* Moor of Icirrus: Litwick */
-        { .zone = 446, .x = 2264.0f, .z = 10616.0f, .facing = 180, .foe = 500 },     /* Route 20: Emboar */
-        { .zone = 326, .x = 6392.0f, .z = 9528.0f, .facing = 270, .foe = 555 },     /* Route 4: Darmanitan */
-        { .zone = 475, .x = 9864.0f, .z = 1256.0f, .facing = 0, .foe = 623 },     /* Route 23: Golurk */
+        { .zone = 446, .x = 2264.0f, .z = 10616.0f, .facing = 180, .foe = 522, .tick = 226 },     /* Route 20: Blitzle, while it is lit */
+        { .zone = 240, .x = 12536.0f, .z = 4344.0f, .facing = 270, .foe = 603, .tick = 280 },     /* Undella Bay: Eelektrik, while it is lit */
+        { .zone = 374, .x = 11112.0f, .z = 5656.0f, .facing = 90, .foe = 615 },     /* Route 14: Cryogonal */
+        { .zone = 445, .x = 408.0f, .z = 728.0f, .facing = 0, .foe = 623 },     /* Floccesy Ranch: Golurk */
     },
     .facing = 0, .other_dir = 2,
     .season = 0, .girl = 0,
