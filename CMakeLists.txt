@@ -1756,7 +1756,8 @@ target_include_directories(eidos_install PUBLIC
 # four games; a program of one module says no to the other pair's ROM.
 option(EIDOS_ALL_GAMES "the module goes into a program with the other pair's module beside it" OFF)
 if(EIDOS_ALL_GAMES)
-    set_property(SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/install/family.c APPEND PROPERTY
+    set_property(SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/install/family.c
+                        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/pairs.c APPEND PROPERTY
         COMPILE_DEFINITIONS EIDOS_ALL_GAMES=1)
 endif()
 add_executable(eidos_extract ${CMAKE_CURRENT_SOURCE_DIR}/install/extract_main.c)
@@ -3341,7 +3342,18 @@ if(VITA)
     # the bubble's icon, the picture while it starts and the LiveArea page:
     # 8-bit indexed PNGs without alpha, the only kind the system installs
     set(VITA_SYS "${CMAKE_CURRENT_SOURCE_DIR}/vita/sce_sys")
+    # Black 2 and White 2 are a second program in the same package
+    # (engine/boot/pairs.c, games/bw2/vita.cmake): its .self, built before
+    set(EIDOS_VITA_BW2 "" CACHE FILEPATH "Black 2 and White 2's program for the package, eidos_bw2.self")
+    set(_vita_second)
+    if(EIDOS_VITA_BW2)
+        if(NOT EIDOS_ALL_GAMES)
+            message(FATAL_ERROR "EIDOS_VITA_BW2 needs EIDOS_ALL_GAMES=ON")
+        endif()
+        set(_vita_second FILE "${EIDOS_VITA_BW2}" bw2.bin)
+    endif()
     vita_create_vpk(eidos.vpk EIDS00001 eidos_boot.self VERSION 01.00 NAME "eidos"
+        ${_vita_second}
         FILE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" LICENSE
         FILE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE-MIT" LICENSE-MIT
         FILE "${CMAKE_CURRENT_SOURCE_DIR}/LEGAL.md" LEGAL.md

@@ -993,6 +993,12 @@ jobs:
           ref: ${{ needs.meta.outputs.pin }}
           token: ${{ secrets.ALETHEIA_TOKEN || github.token }}
           path: aletheia
+      - uses: actions/checkout@v4
+        if: needs.meta.outputs.epigonoi != ''
+        with:
+          repository: Project-Holon/epigonoi
+          ref: ${{ needs.meta.outputs.epigonoi }}
+          path: epigonoi
       # tools/release_inputs.py: a package an earlier run built from the
       # same inputs is taken from the cache and the build is skipped
       - name: Fingerprint of this job's inputs
@@ -1014,6 +1020,26 @@ jobs:
         env:
           EIDOS_MBEDTLS_CACHE: ${{ github.workspace }}/.cache/mbedtls
         run: python3 tools/fetch_mbedtls.py
+      # Black 2 and White 2 are a second program in the same package
+      # (docs/consoles.md, "The Vita build"): built first, the package takes it
+      - name: The source tree of Black 2 and White 2
+        if: steps.reuse.outputs.cache-hit != 'true' && needs.meta.outputs.epigonoi != ''
+        run: python3 epigonoi/tools/porttree.py "$PWD/epigonoi-tree"
+      - name: Black 2 and White 2's program (VitaSDK)
+        if: steps.reuse.outputs.cache-hit != 'true' && needs.meta.outputs.epigonoi != ''
+        run: |
+          docker run --rm -v "$PWD:$PWD" -w "$PWD" vitasdk/vitasdk:latest sh -c '
+            set -e
+            cmake -S . -B build-vita-bw2 -G Ninja \
+              -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake \
+              -DCMAKE_C_FLAGS="-O2 -fno-strict-aliasing -fwrapv -fno-delete-null-pointer-checks -fsigned-char" \
+              -DEIDOS_RELEASE=ON -DEIDOS_DEFAULT_RELAY="${{ env.EIDOS_DEFAULT_RELAY }}" \
+              -DEIDOS_GAME=bw2 -DEIDOS_ALL_GAMES=ON \
+              -DEIDOS_OVERLAYS=ALL -DEIDOS_WASM=OFF \
+              -DALETHEIA_ROOT="$PWD/epigonoi-tree" -DEIDOS_BLACK_ROOT="$PWD/aletheia" \
+              -DBW_DATA_ROOT="$PWD/no-game-data/extract/data" \
+              -DSDL3_DIR=$VITASDK/arm-vita-eabi/lib/cmake/SDL3
+            cmake --build build-vita-bw2 --target eidos_bw2.self'
       - name: eidos.vpk (VitaSDK)
         if: steps.reuse.outputs.cache-hit != 'true'
         run: |
@@ -1022,13 +1048,14 @@ jobs:
             cmake -S . -B build-vita -G Ninja \
               -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake \
               -DCMAKE_C_FLAGS="-O2 -fno-strict-aliasing -fwrapv -fno-delete-null-pointer-checks -fsigned-char" \
-              -DEIDOS_RELEASE=ON \
+              -DEIDOS_RELEASE=ON -DEIDOS_DEFAULT_RELAY="${{ env.EIDOS_DEFAULT_RELAY }}" \
               -DEIDOS_BOOT=ON -DEIDOS_BOOT_ALL_GAME=ON -DEIDOS_OVERLAYS=ALL \
               -DEIDOS_TLS=ON -DEIDOS_MBEDTLS_ROOT="$PWD/.cache/mbedtls/mbedtls-3.6.7" \
               -DEIDOS_WASM=OFF -DEIDOS_DATA_TESTS=OFF -DEIDOS_REAL_OVERLAY_TESTS=OFF \
               -DALETHEIA_ROOT="$PWD/aletheia" \
               -DBW_DATA_ROOT="$PWD/no-game-data/extract/data" \
-              -DSDL3_DIR=$VITASDK/arm-vita-eabi/lib/cmake/SDL3
+              -DSDL3_DIR=$VITASDK/arm-vita-eabi/lib/cmake/SDL3 \
+              ${{ needs.meta.outputs.epigonoi && '-DEIDOS_ALL_GAMES=ON -DEIDOS_VITA_BW2="$PWD/build-vita-bw2/eidos_bw2.self"' || '' }}
             cmake --build build-vita --target eidos.vpk'
       - name: Package
         if: steps.reuse.outputs.cache-hit != 'true'
@@ -1050,10 +1077,91 @@ jobs:
           path: dist/*.vpk
           if-no-files-found: error
 
+  # The PS4: Ubuntu 24.04, OpenOrbis's toolchain (docs/consoles.md, "The PS4
+  # build").  Its game modules are built with EIDOS_PS4, so it takes none from
+  # the Linux job.  Homebrew too: a console that runs unsigned packages.
+  ps4:
+    name: ps4
+    needs: meta
+    if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'consoles' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      EIDOS_WAMR_CACHE: ${{ github.workspace }}/.cache/wamr
+      EIDOS_MBEDTLS_CACHE: ${{ github.workspace }}/.cache/mbedtls
+      EIDOS_WASM_CACHE: ${{ github.workspace }}/.cache/wasm
+      EIDOS_SDL_CACHE: ${{ github.workspace }}/.cache/sdl
+      EIDOS_PS4_CACHE: ${{ github.workspace }}/.cache/ps4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Project-Holon/aletheia
+          ref: ${{ needs.meta.outputs.pin }}
+          token: ${{ secrets.ALETHEIA_TOKEN || github.token }}
+          path: aletheia
+      - uses: actions/checkout@v4
+        if: needs.meta.outputs.epigonoi != ''
+        with:
+          repository: Project-Holon/epigonoi
+          ref: ${{ needs.meta.outputs.epigonoi }}
+          path: epigonoi
+      # tools/release_inputs.py: a package an earlier run built from the
+      # same inputs is taken from the cache and the build is skipped
+      - name: Fingerprint of this job's inputs
+        id: fp
+        shell: bash
+        run: $(command -v python3 || command -v python) tools/release_inputs.py ps4 --extra "${{ needs.meta.outputs.version }} ${{ needs.meta.outputs.pin }} ${{ needs.meta.outputs.epigonoi }}" >> "$GITHUB_OUTPUT"
+      - name: A package built from the same inputs
+        id: reuse
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            dist
+          key: release-ps4-${{ steps.fp.outputs.hash }}
+      - name: Packages
+        if: steps.reuse.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 lld-18 g++ cmake ninja-build pkg-config patch python3-venv bison flex glslang-tools
+      - uses: actions/cache@v4
+        if: steps.reuse.outputs.cache-hit != 'true'
+        with:
+          path: .cache
+          key: deps-ps4-${{ hashFiles('tools/fetch_sdl.py', 'tools/fetch_wamr.py', 'tools/fetch_mbedtls.py', 'tools/fetch_wasm.py', 'tools/fetch_ps4.py') }}
+      - name: Stand-ins for the few ROM bytes the sources include (docs/release.md)
+        if: steps.reuse.outputs.cache-hit != 'true'
+        run: python3 tools/package_release.py placeholders --aletheia-root aletheia
+      - name: The package (OpenOrbis, Mesa's RADV)
+        if: steps.reuse.outputs.cache-hit != 'true'
+        run: |
+          python3 tools/build_ps4.py --build-dir build-ps4 --jobs 4 --relay "$EIDOS_DEFAULT_RELAY" \
+            --aletheia-root "$PWD/aletheia" \
+            ${{ needs.meta.outputs.epigonoi && '--epigonoi-root "$PWD/epigonoi"' || '' }}
+      - name: Package
+        if: steps.reuse.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p dist
+          cp build-ps4/Eidos-PS4-v*.pkg "dist/eidos-ps4.pkg"
+          ls -l dist
+      # keep the package for a later run with the same inputs
+      - name: Keep the package for a run that builds the same inputs
+        if: steps.reuse.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            dist
+          key: release-ps4-${{ steps.fp.outputs.hash }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-ps4
+          path: dist/*.pkg
+          if-no-files-found: error
+
   # ---------------------------------------------------------------- Release
   release:
     name: draft release
-    needs: [meta, windows, linux, macos, launcher, launcher-unix, android, ios, switch, vita]
+    needs: [meta, windows, linux, macos, launcher, launcher-unix, android, ios, switch, vita, ps4]
     # a release or test-build run needs every job to have passed
     if: >-
       !cancelled() && needs.windows.result == 'success' &&
@@ -1062,7 +1170,8 @@ jobs:
        ((inputs.release || inputs.prerelease != '') && needs.linux.result == 'success' &&
         needs.macos.result == 'success' && needs.launcher-unix.result == 'success' &&
         needs.android.result == 'success' && needs.ios.result == 'success' &&
-        needs.switch.result == 'success' && needs.vita.result == 'success'))
+        needs.switch.result == 'success' && needs.vita.result == 'success' &&
+        needs.ps4.result == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

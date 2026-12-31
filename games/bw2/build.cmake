@@ -63,6 +63,8 @@ set(ENV{EIDOS_SOURCE_TREE} game)
 add_compile_options(-Wall -Wextra -fsigned-char -ftrivial-auto-var-init=zero)
 if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
     include(${_bw2}/wasm.cmake)     # the module of the 64-bit programs
+elseif(VITA)
+    include(${_bw2}/vita.cmake)     # the PS Vita's second program
 else()
     add_compile_options(-mno-align-double)
 endif()
@@ -172,12 +174,14 @@ set_property(SOURCE ${_bw2_engine} APPEND PROPERTY COMPILE_OPTIONS -O2)
 set_property(SOURCE ${_bw2_audio} APPEND PROPERTY COMPILE_OPTIONS -O2)
 set_property(SOURCE ${_bw2_port}/sdk/mem_fast.c APPEND PROPERTY COMPILE_OPTIONS -O2 -fno-builtin)
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")
-    set_property(SOURCE ${_bw2_audio} APPEND PROPERTY COMPILE_OPTIONS -msse2 -mfpmath=sse)
+    if(NOT VITA)
+        set_property(SOURCE ${_bw2_audio} APPEND PROPERTY COMPILE_OPTIONS -msse2 -mfpmath=sse)
+    endif()
     set_property(SOURCE ${_bw2_port}/sdk/mem_fast.c APPEND PROPERTY COMPILE_OPTIONS -fno-tree-loop-distribute-patterns)
 endif()
 # (the files that hand structs to Win32 and the C library)
 file(GLOB _bw2_native ${_bw2_port}/sdk/plat_*.c)
-if(NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")   # (there: bw2_wasm_layout, at the end)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "WASI" AND NOT VITA)   # (there: bw2_wasm_layout, at the end)
     set_property(SOURCE ${_bw2_native} APPEND PROPERTY COMPILE_OPTIONS -malign-double)
 endif()
 set(_bw2_native_layout ${_bw2_native})
@@ -256,6 +260,8 @@ set(_bw2_uibind ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/uibind.p
     --out-dir ${_bw2_ui} --cc ${CMAKE_C_COMPILER})
 if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
     list(APPEND _bw2_uibind --wasm)
+elseif(VITA)
+    list(APPEND _bw2_uibind --vita)
 endif()
 execute_process(COMMAND ${_bw2_uibind} RESULT_VARIABLE _rc)
 if(NOT _rc EQUAL 0)
@@ -358,6 +364,10 @@ set(_bw2_window
 # Light and shade on the battle's sprites, and the threads that make its sheets.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/shade_sources.cmake)
 list(APPEND _bw2_window ${EIDOS_SHADE_SOURCES} ${CMAKE_CURRENT_SOURCE_DIR}/sdk/plat_crew.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/sun_data.c)
+if(VITA)        # (no voice there, cmake/ui_sources.cmake: the speech's hooks stay empty)
+    list(FILTER _bw2_window EXCLUDE REGEX "/engine/access/|/ui/sets/access/")
+    list(APPEND _bw2_window ${_e}/boot/vita.c)
+endif()
 
 # --- the ARM9's program ------------------------------------------------------
 
@@ -512,7 +522,7 @@ target_compile_options(eidos_window PRIVATE -O2)
 file(GLOB _bw2_native ${_e}/platform/*.c ${_e}/platform/settings_ui/*.c ${CMAKE_CURRENT_SOURCE_DIR}/install/*.c
      ${CMAKE_CURRENT_SOURCE_DIR}/sdk/plat_crew.c)
 list(APPEND _bw2_native_layout ${_bw2_native} ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_wasm.c)
-if(NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "WASI" AND NOT VITA)
     set_property(SOURCE ${_bw2_native} APPEND PROPERTY COMPILE_OPTIONS -malign-double)
 endif()
 set(EIDOS_WASM_LIB eidos_window)
@@ -524,7 +534,9 @@ endif()
 
 add_executable(eidos_bw2 ${CMAKE_CURRENT_SOURCE_DIR}/sdk/game_options.c ${_bw2}/boot.c ${_bw2}/live.c ${_bw2}/live_field.c ${_bw2}/debug.c ${_bw2}/readlog.c ${_bw2}/heap_room.c ${_bw2}/difficulty.c $<TARGET_OBJECTS:eidos_boot_game>)
 target_link_libraries(eidos_bw2 PRIVATE eidos_window eidos)
-include(${_bw2}/access.cmake)    # the speech
+if(NOT VITA)
+    include(${_bw2}/access.cmake)    # the speech
+endif()
 if(WIN32)       # (as in CMakeLists.txt: the icon, and UTF-8 names for the files)
     enable_language(RC)
     target_sources(eidos_bw2 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/assets/eidos.rc)
@@ -565,7 +577,7 @@ endif()
 # (as in CMakeLists.txt: the module of a program that has both)
 option(EIDOS_ALL_GAMES "the module goes into a program with the other pair's module beside it" OFF)
 if(EIDOS_ALL_GAMES)
-    set_property(SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/install/family.c APPEND PROPERTY
+    set_property(SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/install/family.c ${_e}/boot/pairs.c APPEND PROPERTY
         COMPILE_DEFINITIONS EIDOS_ALL_GAMES=1)
 endif()
 # No data folder is built in: a player's start asks for the ROM (start.c), a
@@ -615,4 +627,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk/game_options.c
         ${_bw2}/boot.c ${_bw2}/live.c ${_bw2}/live_field.c ${_bw2}/debug.c ${_bw2}/readlog.c ${_bw2}/heap_room.c ${_bw2}/difficulty.c ${_port_wrappers})
     bw2_wasm_module(eidos_bw2)
+elseif(VITA)
+    bw2_vita_layout("${_bw2_native_layout}" ${BW_SDK_SOURCES} ${_bw2_engine} ${_bw2_audio} ${_bw2_window}
+        ${CMAKE_CURRENT_SOURCE_DIR}/sdk/game_options.c ${_e}/boot/vita.c
+        ${_bw2}/boot.c ${_bw2}/live.c ${_bw2}/live_field.c ${_bw2}/debug.c ${_bw2}/readlog.c ${_port_wrappers})
+    include(${_bw2}/vita_program.cmake)
 endif()

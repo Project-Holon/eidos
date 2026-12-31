@@ -64,6 +64,7 @@
 #include "online.h"
 #include "readlog.h"
 #include "window.h"
+#include "../../engine/boot/vita_start.h"
 
 /* engine/boot/ (boot.h has the shared program's whole state) */
 int boot_launcher_arg(int argc, char **argv, int *i, int apply);
@@ -291,6 +292,9 @@ static void finish(int status)
     }
     print_resident();
     fflush(NULL);
+#if defined(__vita__)
+    boot_vita_next();
+#endif
     _Exit(status);
 }
 
@@ -657,6 +661,9 @@ int main(int argc, char **argv)
     int i, status = 0;
     u32 addr;
 
+#if defined(__vita__)
+    argv = boot_vita_args(&argc);
+#endif
     {
         int count = argc;
         char **names = bw_os_utf8_argv(&count, argv);
@@ -671,6 +678,11 @@ int main(int argc, char **argv)
         return status;
     }
     setvbuf(stderr, NULL, _IONBF, 0);
+#if defined(__vita__)
+    if (!boot_vita_kubridge_ok()) {
+        return 1;
+    }
+#endif
     bw_mod_set_parts_check(bw_mod_check_parts);     /* (a mod is loaded when all of it works) */
     argv = bw_os_utf8_argv(&argc, argv);    /* (paths in UTF-8 on Windows too) */
     memset(&setup, 0, sizeof setup);

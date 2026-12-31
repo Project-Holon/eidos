@@ -76,8 +76,14 @@ console's menu. What the package needs is the second module's generated C:
   (`tools/build64.py --epigonoi-root`): `bw2_*.c` and `bw2.h` lie beside
   `game_*.c` then.
 - PS4: `tools/build_ps4.py --epigonoi-root`, one package, one title.
-- Vita: not there. Its program is compiled for ARM without the modules, and
-  `games/bw2/build.cmake` has no Vita part.
+- Vita: its programs are compiled for ARM without the modules, so the package
+  has two, `eboot.bin` for Black and White and `bw2.bin` for Black 2 and
+  White 2, with one bubble. Changing the game ends one and starts the other
+  (`sceAppMgrLoadExec`, `engine/boot/pairs.c`), and `ux0:data/eidos/next.txt`
+  tells it which game to play. `bw2.bin` is built first (`-DEIDOS_GAME=bw2
+  -DEIDOS_ALL_GAMES=ON`, target `eidos_bw2.self`), and the package takes it with
+  `-DEIDOS_ALL_GAMES=ON -DEIDOS_VITA_BW2=<file>`. The release workflow has both
+  commands.
 
 None of these was built or played yet.
 
@@ -189,8 +195,8 @@ settings, saves and log (`stderr.txt`) also go.
 | libdrm 2.4.125 | freedesktop.org | MIT | headers only |
 | OpenSSL 1.1.1f | Ubuntu 20.04 | OpenSSL | no (OpenOrbis's PkgTool loads it) |
 
-Building for oneself asks nothing. Whoever gives the `.pkg` to others should
-settle first what these licences ask for.
+eidos is under GPL-3.0 from 0.3.1, as OpenOrbis's C library is, so the release
+has the package (`eidos-ps4.pkg`, the job `ps4` of the release workflow).
 
 The pieces, in `host/ps4/`:
 

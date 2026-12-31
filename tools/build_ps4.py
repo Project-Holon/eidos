@@ -81,6 +81,7 @@ def main():
     ap.add_argument('--epigonoi-root', help='Black 2 and White 2 in the program too (tools/build64.py)')
     ap.add_argument('--black-extract')
     ap.add_argument('--bw2-data-root')
+    ap.add_argument('--relay', help='EIDOS_DEFAULT_RELAY (tools/build64.py)')
     ap.add_argument('--jobs', type=int, default=5,
                     help="parallel compiles of the game's C, which take 1 GB or so each")
     a = ap.parse_args()
@@ -103,6 +104,8 @@ def main():
     for option in ('epigonoi_root', 'black_extract', 'bw2_data_root'):
         if getattr(a, option):
             args += ['--' + option.replace('_', '-'), os.path.abspath(getattr(a, option))]
+    if a.relay:
+        args += ['--relay', a.relay]
     before = generated(os.path.join(game, 'host'))
     run(args)
     keep_times(before, generated(os.path.join(game, 'host')))
