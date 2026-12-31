@@ -74,14 +74,14 @@ extern void BILLBOARD_ACT_SetEntryEnabled(struct BbActSys *sys, int entryIndex, 
 extern void FLDMMDL_GetPos(struct Mmdl *mmdl, VecFx32 *pos);
 
 /* sdk/follow.c */
-extern int eidos_follow_feet(const void *mmdl, int (*at)[3], int max);
+extern int eidos_follow_feet(const void *mmdl, int (*at)[4], int max);
 extern void eidos_follow_shift(const int *at);
 extern const int *eidos_follow_shifted(void);
 
 void FLDEFF_SPLASH_AddBoard(struct FieldEffectSys *sys, struct Mmdl *mmdl)
 {
     SplashBoardParam param;
-    int at[MARSH_PARTS][3], n = eidos_follow_feet(mmdl, at, MARSH_PARTS), i;
+    int at[MARSH_PARTS][4], n = eidos_follow_feet(mmdl, at, MARSH_PARTS), i;
 
     param.res = (SplashBoardRes *)FIELD_EFFECT_GetResource(sys, MARSH_RESOURCE);
     param.mmdl = mmdl;
@@ -107,8 +107,8 @@ void FLDEFF_SPLASH_InitBoardObj(struct FieldEffectObj *obj, SplashBoardWork *wor
     FLDMMDL_GetPos(work->param.mmdl, &pos);
     actSys = work->param.res->actSys;
     desc.slot = work->param.res->imageIdx;
-    desc.width = 0x1000;
-    desc.height = 0x1000;
+    desc.width = (short)shift[3];
+    desc.height = (short)shift[3];
     desc.layer = 0x1f;
     desc.pad07 = 0;
     desc.flags = 1;

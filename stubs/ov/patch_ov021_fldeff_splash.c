@@ -4,7 +4,8 @@
  *
  * The splash round the feet of a person at the sea's edge.  The Pokemon that follows the player is drawn further back
  * than its cell and can be wider than a person (sdk/follow.c): its splash is where it is drawn, is there while that
- * place is water, and is drawn once for each part of its feet.  One that flies has none.  For all others these are the
+ * place is water, and goes closely round its
+ * feet, two side by side for long ones.  One that flies has none.  For all others these are the
  * game's functions.
  *
  * symbols:
@@ -34,7 +35,7 @@ struct FieldEffectObj;
 struct FieldG3dObjCtrl;
 
 typedef struct VecFx32 { int x, y, z; } VecFx32;
-typedef struct G3dObjectStatus { VecFx32 trans; } G3dObjectStatus;      /* its first member */
+typedef struct G3dObjectStatus { VecFx32 trans, scale; } G3dObjectStatus;       /* its first members */
 
 /* src/game/ov021/fldeff_splash.c's */
 typedef struct SplashModelRes {
@@ -73,7 +74,7 @@ extern int FLDMMDL_CheckMoveBitSplash(struct Mmdl *mmdl);
 extern void FLDMMDL_GetPos(struct Mmdl *mmdl, VecFx32 *pos);
 
 /* sdk/follow.c; -1: it is not the Pokemon that follows */
-extern int eidos_follow_feet(const void *mmdl, int (*at)[3], int max);
+extern int eidos_follow_feet(const void *mmdl, int (*at)[4], int max);
 extern int eidos_follow_splash_add(const void *mmdl);
 extern int eidos_follow_splash_stays(const void *mmdl);
 
@@ -119,9 +120,11 @@ void FLDEFF_SPLASH_DrawModelObj(struct FieldEffectObj *obj, SplashModelWork *wor
 {
     const int objIdx = work->objIdx;
     struct FieldG3dObjCtrl *ctrl = FIELD_EFFECT_GetFieldMapData(work->param.res->sys);
-    VecFx32 *to = &FIELD_G3DOBJ_GetObjectTrans(ctrl, objIdx)->trans;
+    G3dObjectStatus *status = FIELD_G3DOBJ_GetObjectTrans(ctrl, objIdx);
+    const VecFx32 scale = status->scale;
+    VecFx32 *to = &status->trans;
     VecFx32 pos;
-    int at[SPLASH_PARTS][3], n = eidos_follow_feet(work->param.mmdl, at, SPLASH_PARTS), i;
+    int at[SPLASH_PARTS][4], n = eidos_follow_feet(work->param.mmdl, at, SPLASH_PARTS), i;
 
     FIELD_EFFECT_GetObjectPos(obj, &pos);
     if (n < 0) {
@@ -129,10 +132,14 @@ void FLDEFF_SPLASH_DrawModelObj(struct FieldEffectObj *obj, SplashModelWork *wor
         FIELD_G3DOBJ_DrawObject(ctrl, objIdx);
         return;
     }
+    FLDMMDL_GetPos(work->param.mmdl, &pos);     /* (it has moved since the effect did) */
+    pos.z += SPLASH_FORWARD;
     for (i = 0; i < n; i++) {
         to->x = pos.x + at[i][0];
         to->y = pos.y + at[i][1];
         to->z = pos.z + at[i][2];
+        status->scale.x = status->scale.y = status->scale.z = at[i][3];
         FIELD_G3DOBJ_DrawObject(ctrl, objIdx);
     }
+    status->scale = scale;              /* (all the splashes are one object) */
 }

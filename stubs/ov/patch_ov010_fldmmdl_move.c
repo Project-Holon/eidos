@@ -39,13 +39,13 @@ extern int FLDMMDL_GetPosY(struct Mmdl *mmdl);
 extern void FLDEFF_RIPPLE_Start(struct FieldEffectSys *fieldEffect, int gridX, int gridZ, int height);
 
 /* sdk/follow.c */
-extern int eidos_follow_feet(const void *mmdl, int (*at)[3], int max);
+extern int eidos_follow_feet(const void *mmdl, int (*at)[4], int max);
 extern void eidos_follow_shift(const int *at);
 
 static void ripples(struct Mmdl *mmdl, struct FieldEffectSys *effects, int x, int z)
 {
     const int y = FLDMMDL_GetPosY(mmdl);
-    int at[RIPPLE_PARTS][3], n = eidos_follow_feet(mmdl, at, RIPPLE_PARTS), i;
+    int at[RIPPLE_PARTS][4], n = eidos_follow_feet(mmdl, at, RIPPLE_PARTS), i;
 
     if (n < 0) {
         FLDEFF_RIPPLE_Start(effects, x, z, y);

@@ -398,6 +398,7 @@ static void show(struct MmdlSys *sys, struct Mmdl *m, int alpha)
 #define PLAYER_HALF 8               /* the player's body, to each side of the middle */
 #define PLAYER_TALL 26
 #define CLEAR       3               /* the ground that shows between the two */
+#define BEHIND      1               /* in one row with the player it is drawn behind the player */
 #define COVER       5               /* what one hides of the other when they stand in a column */
 #define GAP_SPEED   16              /* 1/16 units a frame: one unit, and an eighth of a long way */
 
@@ -417,7 +418,7 @@ static int toward(int v, int to)
 static void gap(struct Mmdl *m)
 {
     struct BwPortVecFx32 v;
-    int x = 0, z = 0;
+    int x = 0, z = -BEHIND;
 
     if (FLDMMDL_SetDrawOffsetOutside == NULL) {
         return;
@@ -449,8 +450,10 @@ static void gap(struct Mmdl *m)
             z = -above;
         }
     }
-    g.off_x = toward(g.off_x, x * 16);
     g.off_z = toward(g.off_z, z * 16);
+    if (z <= 0 || g.off_z >= z * 8) {
+        g.off_x = toward(g.off_x, x * 16);      /* (below the player: first down, then in, not across the player) */
+    }
     v.x = g.off_x * 256;            /* (fx32: 4096 is a unit) */
     v.y = 0;
     v.z = g.off_z * 256;
@@ -459,13 +462,16 @@ static void gap(struct Mmdl *m)
 
 /* ---- what it does to the ground (the patches of the field's effects ask: stubs/ov/patch_ov021_fldeff_splash.c) ---- */
 
-#define PART 14                     /* texels of its feet that one splash goes round: a person's */
+#define RING   20                   /* the game's splash, in map units: it goes round a person's feet */
+#define AROUND 2                    /* and this far past the Pokemon's on each side */
+#define UNITS(texels) ((texels) * 7 / 8)        /* of a walking picture: 28 units for 32 (sBlactBoardScale) */
 
-/* Where the splashes round its feet go, fx32 from its cell: one for each part of them, side by side.  0: none, it flies;
- * -1: this is not the Pokemon that follows. */
-int eidos_follow_feet(const void *mmdl, int (*at)[3], int max)
+/* Where the splashes round its feet go, fx32 from its cell, and their size (4096: a person's).  One closely round them,
+ * or more side by side where one would be drawn too large.  0: none, it flies; -1: this is not the Pokemon that
+ * follows. */
+int eidos_follow_feet(const void *mmdl, int (*at)[4], int max)
 {
-    int d, wide, mid, n, i;
+    int d, wide, mid, n = 1, each, i;
 
     if (mmdl == NULL || mmdl != g.mmdl) {
         return -1;
@@ -474,33 +480,31 @@ int eidos_follow_feet(const void *mmdl, int (*at)[3], int max)
         return 0;
     }
     d = FLDMMDL_GetDirDisp(g.mmdl) & 3;
-    wide = g.size.foot_left[d] + g.size.foot_right[d];
-    mid = g.size.foot_right[d] - g.size.foot_left[d];       /* (twice as far) */
-    if (g.size.top[d] == 0 || wide <= PART) {
-        n = 1;
-        mid = g.size.top[d] == 0 ? 0 : mid;
-    } else {
-        n = (wide + PART - 1) / PART;
-        n = n > max ? max : n;
+    /* fx32 */
+    wide = g.size.top[d] == 0 ? RING * 4096 : UNITS((g.size.foot_left[d] + g.size.foot_right[d]) * 2048) + 2 * AROUND * 4096;
+    mid = UNITS((g.size.foot_right[d] - g.size.foot_left[d]) * 1024);
+    /* n of them that overlap by a quarter: 3n + 1 quarters of one */
+    while (n < max && wide * 4 / (3 * n + 1) > RING * 4096 * 4 / 3) {
+        n++;
     }
+    each = wide * 4 / (3 * n + 1);
     for (i = 0; i < n; i++) {
-        const int along = n > 1 ? (wide - PART) * (2 * i - (n - 1)) * 2048 / (n - 1) : 0;
-
-        at[i][0] = g.off_x * 256 + mid * 2048 + along;
+        at[i][0] = g.off_x * 256 + mid + (2 * i - (n - 1)) * (each / 8 * 3);
         at[i][1] = 0;
-        at[i][2] = g.off_z * 256;
+        at[i][3] = each / RING;
+        at[i][2] = g.off_z * 256 + (at[i][3] < 4096 ? (at[i][3] - 4096) * 8 : 0);       /* (a small one lies nearer) */
     }
     return n;
 }
 
-/* The place a ring or a splash that starts now is moved by. */
-static int g_shift[3];
+/* How a ring or a splash that starts now is moved, and its size. */
+static int g_shift[4] = { 0, 0, 0, 4096 };
 void eidos_follow_shift(const int *at)
 {
     int i;
 
-    for (i = 0; i < 3; i++) {
-        g_shift[i] = at != NULL ? at[i] : 0;
+    for (i = 0; i < 4; i++) {
+        g_shift[i] = at != NULL ? at[i] : i == 3 ? 4096 : 0;
     }
 }
 const int *eidos_follow_shifted(void) { return g_shift; }

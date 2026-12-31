@@ -52,14 +52,14 @@ extern void FLDMMDL_GetPos(struct Mmdl *mmdl, VecFx32 *pos);
 extern short FLDMMDL_GetGridOldX(struct Mmdl *mmdl);
 extern short FLDMMDL_GetGridOldZ(struct Mmdl *mmdl);
 extern void FLDMMDL_MOVE_GridToVectorPos(int gridX, int gridZ, VecFx32 *pos);
-extern int eidos_follow_feet(const void *mmdl, int (*at)[3], int max);          /* sdk/follow.c */
+extern int eidos_follow_feet(const void *mmdl, int (*at)[4], int max);          /* sdk/follow.c */
 
 void FLDEFF_FOOTMARK_SetMMdl(struct Mmdl *mmdl, struct FieldEffectSys *fieldEffectCtrl, int type)
 {
     FootmarkEffectWork *effWork;
     FootmarkTaskHead head;
     VecFx32 pos;
-    int resNo, at[1][3];
+    int resNo, at[1][4];
 
     if (eidos_follow_feet(mmdl, at, 1) == 0) {
         return;

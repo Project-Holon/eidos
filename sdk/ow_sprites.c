@@ -331,7 +331,7 @@ static int texel(const u8 *file, const Btx *b, u32 frame, u32 x, u32 y)
     return in % 2u == 0 ? t & 15 : t >> 4;
 }
 
-#define FOOT_ROWS 6u
+#define FOOT_ROWS 4u
 
 /* The frames of a Pokemon's picture: two from behind, two from the front, two that face left. */
 int bw_ow_sprite_size(u32 code, BwOwSize *s)
@@ -348,11 +348,12 @@ int bw_ow_sprite_size(u32 code, BwOwSize *s)
     if (file != NULL && btx_parse(file, n, &b) == 0 && b.frames >= 6u) {
         for (f = 0; f < 4u; f++) {
             s->left[f] = s->right[f] = s->top[f] = 0;
-            s->foot_left[f] = s->foot_right[f] = -(int)b.cw;
+            s->foot_left[f] = s->foot_right[f] = 0;
             s->low[f] = (int)b.ch;
         }
         for (f = 0; f < 6u; f++) {
             u32 left = b.cw, right = 0, top = b.ch, low = 0;
+            int foot_left = -(int)b.cw, foot_right = foot_left;
             const u32 d = f / 2u;
 
             for (y = 0; y < b.ch; y++) {
@@ -373,11 +374,13 @@ int bw_ow_sprite_size(u32 code, BwOwSize *s)
                 for (y = low > FOOT_ROWS ? low - FOOT_ROWS : 0; y < low; y++) {
                     for (x = 0; x < b.cw; x++) {
                         if (texel(file, &b, f, x, y) != 0) {
-                            s->foot_left[d] = larger(s->foot_left[d], (int)(b.cw / 2u) - (int)x);
-                            s->foot_right[d] = larger(s->foot_right[d], (int)x + 1 - (int)(b.cw / 2u));
+                            foot_left = larger(foot_left, (int)(b.cw / 2u) - (int)x);
+                            foot_right = larger(foot_right, (int)x + 1 - (int)(b.cw / 2u));
                         }
                     }
                 }
+                s->foot_left[d] += foot_left;
+                s->foot_right[d] += foot_right;
             }
         }
         s->left[3] = s->right[2];       /* (to the right the left one is drawn turned over) */
