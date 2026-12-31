@@ -19,6 +19,7 @@
 #include "pc_page.h"
 #include "menus/menus.h"
 #include "multiplayer_pages.h"
+#include "game_numbers.h"
 
 extern const char *eidos_settings_net_name(void);
 extern const char *eidos_settings_session_join_code(void);
@@ -78,7 +79,7 @@ static const char *my_name(int *named)
 static const UiImage *my_figure(void)
 {
     AvatarLook look;
-    u8 bytes[5];
+    u8 bytes[AVATAR_LOOK_BYTES];
 
     avatar_look(&look);
     avatar_look_bytes(bytes);
@@ -232,25 +233,59 @@ static void together(EidosUiCtx *c, const EidosUiFrame *in)
 
 /* ---- the player's look ---- */
 
+int mp_look_parts(int part[5])
+{
+    static const u8 order[AVATAR_PARTS] = { AVATAR_PART_HAIR, AVATAR_PART_ACCENT, AVATAR_PART_VISOR, AVATAR_PART_PANTS, AVATAR_PART_SKIN };
+    int i, n = 0;
+
+    for (i = 0; i < AVATAR_PARTS; i++) {
+        if (avatar_choice_count(order[i]) > 0) {
+            part[n++] = order[i] + 1;
+        }
+    }
+    return n;
+}
+
+const char *mp_look_label(int part)
+{
+    static const char *const label[1 + AVATAR_PARTS] = { "Trainer", "Hair", "Outfit", "Trousers", "Skin", "Visor and shoes" };
+
+    return ui_tr(label[part]);
+}
+
+u8 *mp_look_choice(AvatarLook *l, int part)
+{
+    u8 *const at[1 + AVATAR_PARTS] = { &l->body, &l->hair, &l->accent, &l->pants, &l->skin, &l->visor };
+
+    return at[part];
+}
+
+const char *mp_hero_name(int body)
+{
+    static const char *const name[2] = GAME_HERO_NAMES;
+
+    return ui_tr(name[body != 0]);
+}
+
 static void shade_choose(int part, int id)
 {
     AvatarLook l;
 
     avatar_look(&l);
-    *(part == 0 ? &l.hair : part == 1 ? &l.accent : part == 2 ? &l.pants : &l.skin) = (u8)id;
+    *mp_look_choice(&l, part) = (u8)id;
     avatar_set_look(&l);
     eidos_ui_sound(0x548);
 }
 
 static void look(EidosUiCtx *c, const EidosUiFrame *in)
 {
-    static const char *const label[AVATAR_PARTS] = { "Hair", "Outfit", "Trousers", "Skin" };
     static UiLookPage page;
     static char version[40];
     static int was = -1;
     static u32 since;
     UiLookPage *m = &page;
     AvatarLook l;
+    int part[UI_LOOK_ROWS] = { -1, 0 };         /* a row's part, as TR_BODY counts them; -1: the name */
     int i, j, hint, clicked = 0;
 
     avatar_look(&l);
@@ -260,29 +295,29 @@ static void look(EidosUiCtx *c, const EidosUiFrame *in)
     m->me = my_name(&m->named);
     m->figure = my_figure();
     m->walker = my_walker(in->frame);
+    m->n_row = UI_LOOK_COLOURS + mp_look_parts(part + UI_LOOK_COLOURS);
     m->cur = mp_at(TR_NAME, -1) ? UI_LOOK_NAME : mp_at(TR_DONE, -1) ? UI_LOOK_DONE : -1;
-    for (i = 0; i < UI_LOOK_ROWS; i++) {
+    for (i = 0; i < m->n_row; i++) {
         UiLookRow *r = &m->row[i];
-        const int part = i - UI_LOOK_HAIR;
 
         r->n = r->chosen = 0;
-        r->label = ui_tr(i == UI_LOOK_NAME ? "Name" : i == UI_LOOK_BODY ? "Trainer" : label[part]);
+        r->label = i == UI_LOOK_NAME ? ui_tr("Name") : mp_look_label(part[i]);
         if (i == UI_LOOK_NAME) {
             r->value = m->me;
             continue;
         }
-        if (mp_at(TR_BODY + i - UI_LOOK_BODY, -1)) {
+        if (mp_at(TR_BODY + part[i], -1)) {
             m->cur = i;
         }
         if (i == UI_LOOK_BODY) {
-            r->value = ui_tr(l.body ? "Hilda" : "Hilbert");
+            r->value = mp_hero_name(l.body);
             continue;
         }
-        r->chosen = part == 0 ? l.hair : part == 1 ? l.accent : part == 2 ? l.pants : l.skin;
-        r->value = ui_tr(avatar_choice_name(part, r->chosen));
-        r->n = ui_min(avatar_choice_count(part), UI_LOOK_SHADES);
+        r->chosen = *mp_look_choice(&l, part[i]);
+        r->value = ui_tr(avatar_choice_name(part[i] - 1, r->chosen));
+        r->n = ui_min(avatar_choice_count(part[i] - 1), UI_LOOK_SHADES);
         for (j = 0; j < r->n; j++) {
-            r->shade[j] = avatar_choice_rgb(l.body, part, j);
+            r->shade[j] = avatar_choice_rgb(l.body, part[i] - 1, j);
         }
     }
     if (m->cur != was) {
@@ -300,22 +335,22 @@ static void look(EidosUiCtx *c, const EidosUiFrame *in)
     } else {
         (void)ui_page_hints_input(&m->hints);
     }
-    for (i = UI_LOOK_HAIR; i <= UI_LOOK_SKIN; i++) {
+    for (i = UI_LOOK_COLOURS; i < m->n_row; i++) {
         for (j = 0; j < m->row[i].n; j++) {
             if (ui_spot_hit(&m->row[i].shades[j]) & EIDOS_UI_CLICK) {
-                shade_choose(i - UI_LOOK_HAIR, j);
+                shade_choose(part[i], j);
                 clicked = i;
             }
         }
     }
-    for (i = 0; i < UI_LOOK_ROWS; i++) {
+    for (i = 0; i < m->n_row; i++) {
         /* (a colour that was touched is chosen, the row does not step on as well) */
         if (i != clicked || i == 0) {
-            mp_spot(&m->row[i].spot, i == UI_LOOK_NAME ? TR_NAME : TR_BODY + i - UI_LOOK_BODY, 0, 1);
+            mp_spot(&m->row[i].spot, i == UI_LOOK_NAME ? TR_NAME : TR_BODY + part[i], 0, 1);
         } else {
             UiSpot still = m->row[i].spot;
 
-            mp_spot_still(&still, TR_BODY + i - UI_LOOK_BODY, 0);
+            mp_spot_still(&still, TR_BODY + part[i], 0);
         }
     }
     mp_spot(&m->done_spot, TR_DONE, 0, 1);

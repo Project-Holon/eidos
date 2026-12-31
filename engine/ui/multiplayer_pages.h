@@ -6,6 +6,7 @@
 #ifndef EIDOS_UI_MULTIPLAYER_PAGES_H
 #define EIDOS_UI_MULTIPLAYER_PAGES_H
 
+#include "avatar.h"
 #include "theme_pages.h"
 
 /* What a target does: EIDOS_SUI_MP_ACT_*, or one of these. */
@@ -17,8 +18,18 @@
 #define TR_OPEN 900
 #define TR_NAME 901
 #define TR_BODY 902
-#define TR_DONE 907
-#define TR_LEAVE 908            /* BACK on a page: the B key                   */
+#define TR_VISOR 907            /* part 5: the visor and the shoes, in a game that has them */
+#define TR_DONE 908
+#define TR_LEAVE 909            /* BACK on a page: the B key                   */
+#define TR_IS_PART(act) ((act) >= TR_BODY && (act) <= TR_VISOR)
+
+/* The parts of a look in the order a page shows them: 1 to 5 as TR_BODY counts them; how many this game has. */
+int  mp_look_parts(int part[5]);
+/* A part's label, and its choice in the look (0: the body). */
+const char *mp_look_label(int part);
+u8  *mp_look_choice(AvatarLook *l, int part);
+/* The name of the hero the body stands for. */
+const char *mp_hero_name(int body);
 
 #define MP_NONE (-9)
 

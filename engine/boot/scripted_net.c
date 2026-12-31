@@ -65,6 +65,18 @@ static void mp_test_step(BootRun *run)
             bw_port_session_leave();
         }
     }
+    {
+        /* EIDOS_MP_TEST_AGAIN_AT=<frame>: hosts or joins once more from that frame on, after a Leave */
+        static int again;
+        static BootSwitch again_at;
+        const char *aa = boot_switch(&again_at, "EIDOS_MP_TEST_AGAIN_AT");
+
+        if (aa != NULL && !again && n >= (u64)strtoul(aa, NULL, 10) &&
+            (bw_mp_state() == BW_MP_OFF || bw_mp_state() == BW_MP_ENDED)) {
+            again = 1;
+            mp_test_done = mp_test_started = 0;
+        }
+    }
 }
 
 /* A scripted Link run (sdk/link.h): EIDOS_LINK_TEST=host:<file> hosts a

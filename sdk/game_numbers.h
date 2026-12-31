@@ -100,6 +100,9 @@
 #define GAME_AVATAR_CODE_LAST    4u
 #define GAME_AVATAR_FORM_OF_SLOT { 0 }
 
+/* The two heroes, as the interface names them (engine/ui/ui_lang.tsv has the other languages) */
+#define GAME_HERO_NAMES          { "Hilbert", "Hilda" }
+
 /* The object codes of the field's figures (FLDMMDL_ObjCodeToTableIndex): from
  * 0, from 0x1000 and from 0x2000 up to these, their rows one after another */
 #define GAME_OBJCODE_END_0       0xDFu

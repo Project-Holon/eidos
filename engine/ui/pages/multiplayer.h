@@ -62,9 +62,9 @@ typedef struct UiTogetherPage {
 
 /* ---- the player's look ---- */
 
-#define UI_LOOK_ROWS   6
+#define UI_LOOK_ROWS   7
 #define UI_LOOK_SHADES 24
-enum { UI_LOOK_NAME, UI_LOOK_BODY, UI_LOOK_HAIR, UI_LOOK_OUTFIT, UI_LOOK_TROUSERS, UI_LOOK_SKIN, UI_LOOK_DONE };
+enum { UI_LOOK_NAME, UI_LOOK_BODY, UI_LOOK_COLOURS, UI_LOOK_DONE = UI_LOOK_ROWS };       /* COLOURS: the first of the rows with colours */
 
 typedef struct UiLookRow {
     const char *label;          /* "Hair"                                      */
@@ -82,8 +82,9 @@ typedef struct UiLookPage {
     const char *me;
     int named;
     const UiImage *figure, *walker;         /* as UiTogetherPage's             */
-    UiLookRow row[UI_LOOK_ROWS];            /* in the order of UI_LOOK_NAME to UI_LOOK_SKIN */
-    int cur;                    /* UI_LOOK_*                                   */
+    int n_row;                  /* 6, or 7 in a game whose heroes have a visor */
+    UiLookRow row[UI_LOOK_ROWS];            /* name, body, then a row for each part */
+    int cur;                    /* of row[], or UI_LOOK_DONE                   */
     u32 cur_age;
     const char *done;           /* "Done"                                      */
     UiSpot done_spot;           /* out                                         */

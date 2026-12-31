@@ -108,6 +108,9 @@
 #define GAME_OV_WIFI_CLUB        173u
 #define GAME_OV_WIFI_CLUB_MAP    204u
 
+/* The two heroes, as the interface names them */
+#define GAME_HERO_NAMES          { "Nate", "Rosa" }
+
 /* The banks of a/0/0/2 the port reads or adds lines to */
 #define GAME_TEXT_MOVE_USED      16u
 #define GAME_TEXT_BATTLE_SETS    18u

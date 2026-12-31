@@ -24,6 +24,7 @@ GROUP(shop);
 GROUP(dex);
 GROUP(input);
 GROUP(title);
+GROUP(mystery);
 GROUP(boot);
 GROUP(starter);
 
@@ -47,6 +48,7 @@ const EidosUiRecipeGroup eidos_ui_groups[] = {
     { ui_recipes_settings, &ui_recipes_settings_count },
     { ui_recipes_input, &ui_recipes_input_count },      /* over the screen that opened it */
     { ui_recipes_title, &ui_recipes_title_count },
+    { ui_recipes_mystery, &ui_recipes_mystery_count },
     { ui_recipes_watch, &ui_recipes_watch_count },      /* a film: before the battle that plays it */
     { ui_recipes_battle, &ui_recipes_battle_count },
     { ui_recipes_bag, &ui_recipes_bag_count },
