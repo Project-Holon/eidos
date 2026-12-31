@@ -1395,6 +1395,7 @@ static const UiLangRow k_ui_lang[] = {
     { 0xB641C3EDu, "in the hole", { "dans le trou", "im Loch", "nel buco", "en el agujero" }, 1 },
     { 0xB67736F4u, "SOUND", { "SON", "TON", "AUDIO", "SONIDO" } },
     { 0xB680A59Eu, "RELEASE", { "REL\303\202CHER", "FREILASSEN", "LIBERA", "LIBERAR" } },
+    { 0xB68D1EE8u, "In this game its code cannot change:", { "Dans ce jeu, son code ne peut pas changer :", "In diesem Spiel kann ihr Code nicht \303\244ndern:", "In questo gioco il suo codice non pu\303\262 cambiare:", "En este juego su c\303\263digo no puede cambiar:" } },
     { 0xB68F707Eu, "POKEMON", { "POK\303\211MON", "POK\303\211MON", "POK\303\211MON", "POK\303\211MON" } },
     { 0xB6973EF7u, "Get", { "Obtenir", "Holen", "Scarica", "Obtener" } },
     { 0xB6B65838u, "How others see you", { "Comment les autres vous voient", "Wie andere dich sehen", "Come ti vedono gli altri", "C\303\263mo te ven los dem\303\241s" } },

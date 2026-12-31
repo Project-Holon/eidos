@@ -55,6 +55,10 @@ int bw_mod_wasm_start(void *wasm, const BwModHost *host, void **state);
  * NULL is no module. */
 void bw_mod_wasm_unhook(void *wasm);
 
+/* The functions of the game the module asked to hook and could not, by name
+ * with commas between them, "" for none. */
+const char *bw_mod_wasm_hooks_off(const void *wasm);
+
 /* Run the module's eidos_mod_stop. */
 void bw_mod_wasm_stop(void *wasm);
 

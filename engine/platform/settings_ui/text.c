@@ -4,6 +4,7 @@
 
 #include "sui.h"
 #include "mod_check.h"
+#include "mod_loader.h"
 
 /*
  * The port's own network settings (engine/platform/settings.c): the
@@ -871,6 +872,12 @@ void eidos_sui_help_line(int i, char *out, int n)
             }
             l[0] = HELP_MOD_SWITCH1;
             l[1] = HELP_MOD_SWITCH2;
+            if (bw_mod_loader_hooks_off(bw_mod_menu_name_at((u32)r->arg))[0] != '\0') {
+                /* (it runs, but some functions it hooks are not in this game) */
+                l[0] = HELP_MOD_HOOKS_OFF;
+                l[1] = bw_mod_loader_hooks_off(bw_mod_menu_name_at((u32)r->arg));
+                data = 2;
+            }
             break;
         case ROW_MOD_OPTION:
             if (g_sui.tab >= TAB_MOD_BASE) {

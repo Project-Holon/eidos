@@ -485,6 +485,7 @@ Not made for this game: =
 some of its files do not fit it. = 
 Its rules do not work in this game. = 
 The data it adds does not work in this game. = 
+In this game its code cannot change: = 
 Its code does not work in this game. = 
 Its own texts do not work in this game. = 
 Made for a newer eidos. = 

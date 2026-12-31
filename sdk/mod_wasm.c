@@ -37,6 +37,7 @@
 #include "dsmem.h"
 #include "armdata.h"
 #include "mod_frame.h"
+#include "mod_hook_names.h"
 #include "mod_slot.h"
 #include "mod_state.h"
 #include "mod_script_cmd.h"
@@ -44,6 +45,9 @@
 #include "plat_thread.h"
 
 extern const char *bw_mod_savedata_namespace(void) __attribute__((weak));
+/* sdk/mod_hook_names.c: the programs of Black 2 and White 2 have it */
+extern int bw_mod_hook_place(unsigned int *region, unsigned int *addr, const char **name, const char **why)
+    __attribute__((weak));
 
 /* The stack of one instance, and the pages the port adds to its memory for
  * payload copies.  WAMR's own app heap is not used: WAMR places it at the
@@ -90,6 +94,7 @@ typedef struct BwWasmMod {
     BwWasmHook         *hook;           /* the hooks that run now, or NULL */
     unsigned long long  hook_thread;    /* ... and on which thread */
     int                 hook_failed;    /* a trap in a hook has been told */
+    char                hooks_off[160]; /* the functions it could not hook, by name */
     int                 hook_busy;      /* a call from another thread has been told */
     int                 closing;        /* closed while a hook of it runs: freed after */
     BwWasmCommand       commands[BW_WASM_COMMANDS];
@@ -677,30 +682,60 @@ static int hook_fits(BwWasmMod *w, u32 index, const char *sig, char *why, size_t
     return 0;
 }
 
+/* A function the mod could not hook, for the settings page (the Mods tab). */
+static void hook_off(BwWasmMod *w, const char *name, u32 addr)
+{
+    const size_t have = strlen(w->hooks_off);
+    char what[96];
+
+    if (name != NULL) {
+        snprintf(what, sizeof what, "%s", name);
+    } else {
+        snprintf(what, sizeof what, "0x%08X", (unsigned)addr);
+    }
+    if (strstr(w->hooks_off, what) == NULL) {
+        snprintf(w->hooks_off + have, sizeof w->hooks_off - have, "%s%s", have != 0u ? ", " : "", what);
+    }
+}
+
+const char *bw_mod_wasm_hooks_off(const void *wasm)
+{
+    return wasm != NULL ? ((const BwWasmMod *)wasm)->hooks_off : "";
+}
+
 static int32_t wc_override(wasm_exec_env_t env, int32_t region, int32_t addr,
                            int32_t index)
 {
     BwWasmMod *w = wasm_mod_of(env);
-    const u32 at = (u32)addr & ~1u;
+    unsigned int in = (u32)region, at = (u32)addr & ~1u;
     char why[200] = "";
-    const char *sig, *name;
+    const char *sig, *name = NULL, *no = NULL;
 
     if (w == NULL) {
         return -1;
     }
-    sig = bw_mod_slot_words_sig((u32)region, at);
-    name = bw_mod_slot_row_name((u32)region, at);
-    if (!bw_mod_slot_declared((u32)region, at)) {
+    /* (Black 2 and White 2: the pair is Black's, and stands for the name) */
+    if (bw_mod_hook_place != NULL && bw_mod_hook_place(&in, &at, &name, &no) != 0) {
+        snprintf(why, sizeof why, "%s", no);
+    }
+    sig = bw_mod_slot_words_sig(in, at);
+    if (name == NULL) {
+        name = bw_mod_slot_row_name(in, at);
+    }
+    if (why[0] != '\0') {
+        /* (told below) */
+    } else if (!bw_mod_slot_declared(in, at)) {
         snprintf(why, sizeof why, "it is not on the list of functions a mod can hook (hooks.json)");
     } else if (sig == NULL) {
         snprintf(why, sizeof why, "this function cannot be hooked by a .wasm mod in this build");
     } else if (hook_fits(w, (u32)index, sig, why, sizeof why) == 0
-               && bw_mod_slot_install_words((u32)region, at, wasm_run_hook, w, (u32)index, w->label) != 0) {
+               && bw_mod_slot_install_words(in, at, wasm_run_hook, w, (u32)index, w->label) != 0) {
         snprintf(why, sizeof why, "too many mods hook it");
     }
     if (why[0] != '\0') {
         fprintf(stderr, "eidos: mod %s: override %s%s0x%08X (region %d): %s\n", w->label, name != NULL ? name : "",
-                name != NULL ? ", " : "", (unsigned)at, (int)region, why);
+                name != NULL ? ", " : "", (unsigned)addr, (int)region, why);
+        hook_off(w, name, (u32)addr);
         return -1;
     }
     /* the code pointers the game keeps in its data reach the hook too */
@@ -1233,6 +1268,12 @@ void bw_mod_wasm_close(void *wasm)
 void bw_mod_wasm_unhook(void *wasm)
 {
     (void)wasm;
+}
+
+const char *bw_mod_wasm_hooks_off(const void *wasm)
+{
+    (void)wasm;
+    return "";
 }
 
 void bw_mod_wasm_set_log_tap(void (*tap)(const char *label, const char *text, int len))

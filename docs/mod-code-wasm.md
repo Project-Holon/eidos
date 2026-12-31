@@ -2,7 +2,7 @@
 
 Status: agreed with kenon on 2026-10-21; the contract is mod API version 4
 (`sdk/api/v5`). The loader is built (`sdk/mod_wasm.c`, "The loader" below):
-a `.wasm` code mod loads and runs. Overrides, three service handlers and
+a `.wasm` code mod loads and runs, hooks included. One service handler and
 the per-instance limits are still to come (docs/archive/mod-backlog.md).
 
 ## Summary
@@ -139,10 +139,34 @@ namespace, settings and tables, and the same place in the load order.
   it reloads a native library: the instance is stopped and freed, and a new
   one is made from the file.
 
-Not yet: `override` and `original` answer -1, and `on_save_received`
-binds nothing (a save does not fit the port's page); each says so once in
-the log. The memory cap and the step budget of "Seams" item 5 are not
+Not yet: `on_save_received` binds nothing (a save does not fit the port's
+page) and says so once in the log. The memory cap and the step budget of "Seams" item 5 are not
 enforced.
+
+**Hooks** (`sdk/mod_slot.h`, "Hooks that take their arguments as numbers").
+`override(region, addr, index)` puts the table entry `index` in front of the
+function's chain. eidos 0.3.0 and older answered -1 to every one.
+
+- The entry takes the function's arguments in order: an i32 for a number of up
+  to 32 bits and for a pointer, an i64 for a 64-bit number. It gives back an
+  i32, an i64 or nothing, as the function does. Small unsigned numbers come
+  widened with zeroes, small signed ones with their sign. A module whose table
+  is exported (`--export-table`) has the shape checked at the `override`.
+- `original(args, nargs)` goes to the next link inward: the next mod's hook,
+  then the game's function. `args` holds 32-bit words, a 64-bit number as two
+  with the low one first. `nargs` 0 passes on what came in. A hook that does
+  not call it replaces the function.
+- A pointer is its DS address. A pointer to a variable of the caller has none:
+  it is a plain number, and `rd8` to `write` reach 4096 bytes from it while the
+  hook runs.
+- What the hook itself does may call the hooked function again (a state call
+  that reads the save). That call goes to the next link, not back to the hook.
+- A hook that traps is told once in the log, and the game goes on with its own
+  function. If the hook had been to `original` already, that result stands and
+  the function does not run twice.
+- 0 is success. -1 has its reason in the log, and the Mods tab names the
+  function: it is not in `hooks.json`, the entry has another shape, more than
+  eight hooks, or this game does not have the function ("Black 2 and White 2").
 
 **The wasm features the port accepts.** The runtime is built with the
 WebAssembly 1.0 core plus these proposals (`cmake/wamr/CMakeLists.txt`):
@@ -175,6 +199,11 @@ again after a stop.
 The same file runs in all four games; what these two do not have yet is in
 `docs/bw2.md` ("The mods' code"), and a file that calls it is not loaded there.
 
+A hook names its function by the row of `hooks.json`, Black's region and
+address, in every game. `mod/hook_names.tsv` says where that function is in
+Black 2 and White 2, so the mod writes one pair. A function that is missing
+there, or that takes other arguments there, is refused with that reason.
+
 ## API versions
 
 Version 4 adds wasm. The port accepts a list of versions (3 and 4), so
@@ -184,7 +213,7 @@ native mods built for 3 keep loading.
 
 Content limits first (items, then moves; docs/research/limits/), the
 `.bw` reader (spec in kenon's docs/bw-format.md), then this bridge: events
-and services first, overrides and memory access second. The struct
+and services first, hooks and memory access second. The struct
 accessor generator lives in eidos `tools/`, reading aletheia's
 self-contained headers at the pinned revision.
 

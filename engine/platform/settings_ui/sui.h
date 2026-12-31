@@ -181,6 +181,8 @@ static inline int strip_tab(int pos)
 
 #define HELP_MOD_CODE_OFF   "Its code does not work in this game."
 
+#define HELP_MOD_HOOKS_OFF  "In this game its code cannot change:"
+
 #define HELP_MOD_WORDS_OFF  "Its own texts do not work in this game."
 
 #define HELP_MOD_NEEDS_EIDOS  "Made for a newer eidos."
