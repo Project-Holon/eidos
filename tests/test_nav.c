@@ -63,7 +63,8 @@ static int g_out;                       /* the exits lead out of a Gym */
 int acc_world_leads_out(const AccThing *t) { return g_out && acc_is_exit(t); }
 int acc_world_lead(const AccSearch *reach, int end, AccLead *out) { (void)reach; (void)end; *out = g_step; out->state = g_puzzle; return g_step.act >= 0; }
 u32 acc_world_lead_state(void) { return g_puzzle; }
-int acc_world_lead_first(void) { return 0; }
+static int g_first;                     /* the Leader can be walked to, and something comes first */
+int acc_world_lead_first(void) { return g_first; }
 static const char *g_hint = "";
 const char *acc_world_hint(int zone) { (void)zone; return g_hint; }
 static u32 g_read;
@@ -576,6 +577,39 @@ int main(void)
     g_change++;
     frames(120);
     expect("and there", g_said, "Walking to Leader Test, 4 steps|Arrived, Leader Test, press A|");
+
+    /* a Leader whom one could walk to, but not in time (the wind of Black 2's Mistralton Gym): first to a
+     * place to wait at, where the walk stands until the Gym has done something, then the straight way */
+    g_first = 1;
+    thing(PERSON, ACC_C_PERSON, "Leader Test", 3, 10);
+    g_t[PERSON].leader = ACC_LEADER_HERE;
+    memset(&g_step.to, 0, sizeof g_step.to);
+    snprintf(g_step.to.name, sizeof g_step.to.name, "shelter");
+    g_step.to.category = ACC_C_PLACE;
+    g_step.to.at.map = 1;
+    g_step.to.at.x = 5;
+    g_step.to.at.z = 8;
+    g_step.to.w = g_step.to.d = g_step.to.step_on = 1;
+    g_step.to.faces = g_step.to.to_zone = -1;
+    g_step.to.key = 0xF0000100u;
+    g_step.act = ACC_ACT_WAIT;
+    g_puzzle = 4;
+    g_change++;
+    put(3, 8, ACC_RIGHT);
+    nav_choose(&g_t[PERSON]);
+    expect("first to the shelter", key(K, SHIFT, 60), "Leader Test, next: shelter, 2 steps|Arrived|");
+    g_said[0] = '\0';
+    frames(300);
+    g_p.free = 0;                       /* the Gym is at work */
+    frames(60);
+    expect("and it stands there", g_said, "");
+    expect("on the spot", g_p.at.x == 5 && g_p.at.z == 8 ? "there" : "elsewhere", "there");
+    g_puzzle = 5;                       /* the gust is over, and the Leader is in time now */
+    g_step.act = -1;
+    g_p.free = 1;
+    frames(120);
+    expect("then the straight way", g_said, "Walking to Leader Test, 3 steps|Arrived, Leader Test, press A|");
+    g_first = 0;
 
     /* nothing the player can do leads there: said, and no walk */
     thing(PERSON, ACC_C_PERSON, "Leader Test", 13, 4);

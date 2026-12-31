@@ -42,7 +42,13 @@ the cell holds the block it was made from: the game puts other blocks into some 
 has happened, and those need a patch of their own.
 
 Black 2's patches come from `tools/map_edge_recipes_bw2.py`, one function for each place in the story's order. Most of
-them carry the outermost rows of trees or ground on, repeated in the step they stand in.
+them carry the outermost rows of trees or ground on, repeated in the step they stand in. An empty cell beside a gate is
+built whole (`Place.build`), as Black's are. The window of three blocks needs the bigger heap 1, which
+`games/bw2/heap_room.c` makes at boot.
+
+Behind a gate lies a place whose blocks have textures of their own, which the route does not load: they would be white.
+There the block gets the route's textures in place of its own (`n TEX NEW`) and loses what the route has nothing like
+(`d TEX`), in a patch that is only used from that route (`Place.stand_in`, `behind_gate`).
 
 Rules the recipes keep, each learned from a fault seen in the game:
 

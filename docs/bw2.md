@@ -165,7 +165,8 @@ audience along the bottom edge and the film's lines between them. Its close-ups
 a film is made (`ui/sets/battle/reel.c`), the strip of its turns, the band with
 the scene's number and the names and colours of the commands are the film's, and
 the clapperboard that ends a scene is as wide as the picture
-(`world/film_clap.c`). The lines to choose from are a list beside the message
+(`world/film_clap.c`). The lines to choose from are a list beside the message, and
+SCENARIO opens the film's plot and mission, its script and its costars
 (`ui/sets/battle/studio.c`). The World
 Tournament's cup and kind of battle are a banner along the bottom edge, and its
 table of the rounds is a page of the wide picture (`ui/tournament.c`).
@@ -300,6 +301,37 @@ own for them, the ground behind the professor, the player and the rival goes on
 to the window's edges with its pattern (`beside` in `plat_gl.c`'s world shader
 and in `shaders/world.hlsl`), under the widened 3D: the frames of the boy or girl
 question and the two figures are 3D models and slide on past the DS's edge.
+
+### The pages that still show both screens
+
+Every program the game can start was compared with the pages of this build
+(31 December 2026). The ones below have no page yet, so one-screen mode shows
+both DS screens there. None may stay that way in 0.3.1. The number is the
+overlay, the group is the part of the work that does it.
+
+| Page | Overlay | How a player gets there | Group | State |
+|---|---|---|---|---|
+| Choice of a script, choice of a film, record monitor | 322, 323, 325 | Pokéstar Studios | films | written, in test |
+| Vs. Recorder | 272 | the Key Item | films | open |
+| Saving a battle video | 306 | after a battle in the Battle Subway and the other battle places | films | open |
+| Map of the Battle Subway, record list | 317 | Battle Subway | films | open |
+| Records board and downloads of the World Tournament | 326, 327 | Driftveil, World Tournament | films | open |
+| Notice board | 318 | Marine Tube | films | open |
+| Result | 313 | Trial House | films | open |
+| Photo of the musical | 209 | Musical Theater | films | open |
+| Easy chat words | 185 | Trainer Card and every place that asks for a sentence | heroes | open |
+| Unova Link | 332 | title menu, and the keys after the end of the game | heroes | open |
+| Pass Powers | 328 | C-Gear, Entralink | heroes | open |
+| Choice of a Funfest Mission | 309 | C-Gear, Entralink | heroes | open |
+| Details of a mission | 308 | Tag Log | heroes | open |
+| Questions and results | 310 | Passerby survey | questions | open |
+| Choice of the country | 311 | the globe | questions | open |
+| The other player's data | 143 | Entralink | questions | open |
+| Trade, drawing, Spin Trade, another player's Trainer Card | 194, 070, 216, 186 | Union Room | online | open |
+| Battle and Feeling Check over infrared | 174, 175 | C-Gear, infrared | online | open |
+| Xtransceiver with friends | 257, 259 | C-Gear | online | open |
+| GTS, GeoNet, random matches | 204, 191, 290 | Pokémon Center, upper floor | online | open |
+| Mystery Gift, downloads to another DS, save check | 197, 181, 190 | title menu, online places | online | open |
 
 ### The flight over Aspertia City
 

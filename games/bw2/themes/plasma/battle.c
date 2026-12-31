@@ -356,6 +356,10 @@ void pl_battle(EidosUiCtx *c, int leans, UiBattle *m)
     Btl b = { 0 };
     BtlList list;
 
+    if (m->state == UI_BTL_STORY) {
+        pl_story(c, leans, m);
+        return;
+    }
     b.c = c;
     b.s = pl_set(m->in.look);
     b.m = m;

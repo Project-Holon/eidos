@@ -198,6 +198,8 @@ void pl_bar_words_wide(EidosUiCtx *c, const PlSet *s, int leans, float x, float 
 void pl_bar_frame(EidosUiCtx *c, int leans, const UiSpot *spot, u32 rgb);
 /* The sign with the page's name in the corner; entry: UI_ENTRY_*.  Where it ends: */
 float pl_page_head(EidosUiCtx *c, const UiPageIn *in, int entry, const char *title);
+/* The same in a colour of the page's own. */
+float pl_page_head_in(EidosUiCtx *c, const UiPageIn *in, int entry, u32 rgb, const char *title);
 
 /* What stands at its right end: a thing's name and, before it, its picture. */
 void pl_bar_thing(EidosUiCtx *c, const PlSet *s, const UiPageIn *in, const char *name, const UiImage *icon);
@@ -379,6 +381,8 @@ void pl_dress(EidosUiCtx *c, int leans, UiGear2Page *m);
 void pl_help(EidosUiCtx *c, int leans, UiHelpPage *m);
 /* The battle, its Bag and its party (battle.c). */
 void pl_battle(EidosUiCtx *c, int leans, UiBattle *m);
+/* A film that is being made (story.c). */
+void pl_story(EidosUiCtx *c, int leans, UiBattle *m);
 /* The Habitat List (habitat.c). */
 void pl_habitat(EidosUiCtx *c, int leans, UiHabitatPage *m);
 /* The Pokedex (dex.c); `shape`: the nickname question's answers. */
