@@ -715,7 +715,7 @@ static int trainer_figures(EidosUiCtx *c, const AvatarLook *look, const UiImage 
 {
     const char *e = ui_getenv("EIDOS_UI_PAGES");        /* for comparisons: 0 the walking figure alone */
     EidosUiRect r;
-    u8 bytes[5];
+    u8 bytes[AVATAR_LOOK_BYTES];
 
     if ((e != NULL && e[0] == '0') || w < 200 || h < 220) {
         return 0;

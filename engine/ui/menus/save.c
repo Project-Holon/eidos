@@ -155,7 +155,7 @@ static void event_message(const SaveInfo *s, char *out, int max)
 
 /* The trainer's picture (the Trainer Card's, below). */
 /* whose card the picture is (the save screen's is the player's own) */
-extern void avatar_card_owner(int own, const u8 look_bytes[5]) __attribute__((weak));
+extern void avatar_card_owner(int own, const u8 look_bytes[6]) __attribute__((weak));
 extern u32 MYSTATUS_GetSex(const void *mystatus) __attribute__((weak));
 
 /* The words that show: `msg` holds the event's (event_message). */
