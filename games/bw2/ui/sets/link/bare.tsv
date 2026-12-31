@@ -1,0 +1,24 @@
+# The union work is 4 bytes longer in front of the chat; the trade's is the same.
+engine/ui/field/lower_cards.c	j->entry + 0x10	=	UnionChatEntry, UnionChatLog (ov028/union_comm_types.h): the same
+engine/ui/field/lower_cards.c	rd16(j->entry, 0x18	=	UnionChatEntry, UnionChatLog (ov028/union_comm_types.h): the same
+engine/ui/field/lower_cards.c	e[0x21]	=	UnionChatEntry, UnionChatLog (ov028/union_comm_types.h): the same
+engine/ui/field/lower_cards.c	rd16(e, 0x18	=	UnionChatEntry, UnionChatLog (ov028/union_comm_types.h): the same
+engine/ui/field/lower_cards.c	uw + 0x30E0	uw + 0x30E4	UnionRoomWork.chatLog (ov028/union_comm_types.h)
+engine/ui/field/lower_cards.c	rd32(log, 0x43C	=	UnionChatEntry, UnionChatLog (ov028/union_comm_types.h): the same
+engine/ui/field/lower_cards.c	log + 0x24	=	UnionChatEntry, UnionChatLog (ov028/union_comm_types.h): the same
+engine/ui/field/lower_cards.c	e[0x20]	=	UnionChatEntry, UnionChatLog (ov028/union_comm_types.h): the same
+engine/ui/field/lower_cards.c	e[0x22]	=	UnionChatEntry, UnionChatLog (ov028/union_comm_types.h): the same
+engine/ui/field/lower_cards.c	panel[0x30]	=	UnionSubdispWork.appealNo (ov082/union_subdisp_types.h)
+engine/ui/menus/link_trade.c	rd16(h, 4u + (u32)page * 40u + 2u * (u32)k	=	BoxSaveHeader: the names, 20 letters each
+engine/ui/menus/link_trade.c	rd16(rec, 0	=	TradeWork (ov194/pokemontrade_types.h): the same struct
+engine/ui/menus/link_trade.c	rd32(w, UT_OFFER_BOX + 4u * (u32)k	=	TradeWork (ov194/pokemontrade_types.h): the same struct
+engine/ui/menus/link_trade.c	rd32(w, UT_OFFER_SLOT + 4u * (u32)k	=	TradeWork (ov194/pokemontrade_types.h): the same struct
+engine/ui/menus/link_trade.c	rdp(w, UT_MONBUF + 4u	=	TradeWork (ov194/pokemontrade_types.h): the same struct
+engine/ui/menus/link_trade.c	rdp(w, UT_OFFER_MON + 4u * (u32)i	=	TradeWork (ov194/pokemontrade_types.h): the same struct
+engine/ui/menus/link_trade_page.c	rd32(w, UT_OFFER_BOX + 4u * (u32)k	=	TradeWork (ov194/pokemontrade_types.h): the same struct
+engine/ui/menus/link_trade_page.c	rd32(w, UT_OFFER_SLOT + 4u * (u32)k	=	TradeWork (ov194/pokemontrade_types.h): the same struct
+engine/ui/menus/link_trade_page.c	rd16(rec, 0	=	TradeWork (ov194/pokemontrade_types.h): the same struct
+engine/ui/menus/link_trade_page.c	rd8(menu, 0	=	the menu's cursor, its first byte
+engine/ui/menus/link_trade_page.c	rdp(w, UT_MONBUF + 4u * (u32)(1 - side)	=	TradeWork (ov194/pokemontrade_types.h): the same struct
+engine/ui/menus/link_trade_page.c	rdp(w, UT_LABEL_WIN + 4u * (u32)side	=	TradeWork (ov194/pokemontrade_types.h): the same struct
+engine/ui/menus/link_trade_page.c	rdp(w, side == 0 ? UT_OWN : UT_PEER	=	TradeWork (ov194/pokemontrade_types.h): the same struct

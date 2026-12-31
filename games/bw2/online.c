@@ -8,7 +8,9 @@
 
 #include <stdio.h>
 
+#include "avatar.h"
 #include "boot.h"
+#include "game_numbers.h"
 #include "mod_net.h"
 #include "mp.h"
 #include "save.h"
@@ -29,6 +31,15 @@ void bw2_online_start(void)
         bw_slots_apply();
     }
     g_told = 0;
+}
+
+/* A player who typed no name goes by the figure's. */
+const char *bw_net_figure_name(void)
+{
+    AvatarLook look;
+
+    avatar_look(&look);
+    return look.body ? GAME_HERO_F : GAME_HERO_M;
 }
 
 /* The player's own settings: read when the window opens (window.c), so the first frame after a start passes them on. */

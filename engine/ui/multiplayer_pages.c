@@ -22,6 +22,7 @@
 #include "game_numbers.h"
 
 extern const char *eidos_settings_net_name(void);
+extern const char *bw_mod_net_shown_name(const char *typed);
 extern const char *eidos_settings_session_join_code(void);
 extern int eidos_settings_has_clipboard(void);
 
@@ -69,9 +70,9 @@ static const char *notice(void)
 
 static const char *my_name(int *named)
 {
-    const char *name = eidos_settings_net_name();
+    const char *name = bw_mod_net_shown_name(eidos_settings_net_name());
 
-    *named = name != NULL && name[0] != '\0' && strcmp(name, "Player") != 0;
+    *named = name != NULL;
     return *named ? name : ui_tr("Choose a name");
 }
 

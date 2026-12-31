@@ -21,5 +21,3 @@ unsigned long long bw_mod_catalog_size_at(u32 index) { (void)index; return 0; }
 
 /* pages */
 int dress_ui_now(DressUiNow *out) { memset(out, 0, sizeof *out); return 0; }
-int trade_ui_now(TradeUiNow *out) { memset(out, 0, sizeof *out); return 0; }
-int union_ui_now(UnionUiNow *out) { memset(out, 0, sizeof *out); return 0; }

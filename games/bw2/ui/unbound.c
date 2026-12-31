@@ -92,7 +92,6 @@ int ui_version_bank(int black2, int white2)
 /* ---- the field's lower screens: the sheet shows the game's own ----------- */
 
 int field_dowsing_card(EidosUiCtx *c, const EidosUiFrame *in, const u8 *work) { (void)c; (void)in; (void)work; return 0; }
-int field_union_card(EidosUiCtx *c, const EidosUiFrame *in, const FieldNow *f) { (void)c; (void)in; (void)f; return 0; }
 int field_entralink_card(EidosUiCtx *c, const EidosUiFrame *in, const u8 *work) { (void)c; (void)in; (void)work; return 0; }
 
 /* ---- parts of pages that are not here ------------------------------------ */

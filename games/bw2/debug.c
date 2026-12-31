@@ -50,6 +50,8 @@
  *     box MODE                    the PC's boxes, as its script opens them (0 the first
  *                                 row of its menu, 4 the Battle Box)
  *     remind MEMBER               the Move Reminder with a member of the party
+ *     floor                       the Unity Tower's choice of a country, every third one there
+ *     entree                      the Entralink's Entree
  *     mails N, mailbox            made-up letters, and the PC's Mailbox
  *     manual                      the PC's Help program
  *     gear [on]                   the C-Gear; on: switched on without a radio
@@ -246,6 +248,20 @@ static void say_state(const char *what)
            fm != NULL && bw_overlay_is_loaded(OV_FIELD) ? (int)ov036_FIELDMAP_GetZoneId(fm) : -1,
            ev != NULL ? (unsigned long)((u32 *)ev)[1] : 0ul,
            (unsigned long)GFL_HEAP_GetTotalFreeSizeChecked(4));
+}
+
+int bw2_debug_reached(char what, unsigned number)
+{
+    void *gs = game_system(), *fm;
+
+    if (what != 'z') {
+        return bw_overlay_is_loaded(number) ? what == 'o' : what == 'g';
+    }
+    if (gs == NULL || !bw_overlay_is_loaded(OV_EVENTS) || !bw_overlay_is_loaded(OV_FIELD)) {
+        return 0;
+    }
+    fm = GAMESYSTEM_GetFieldMap(gs);
+    return fm != NULL && ov036_FIELDMAP_GetZoneId(fm) == number;
 }
 
 static void refuse(const char *what)
@@ -527,6 +543,34 @@ static void open_box(const char *s)
     GAMESYSTEM_SetEvent(gs, FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, 255, bw_dsref_ov036_gBox2ProcData, p,
                                                                     opened_done, NULL));
     printf("live: box %d\n", mode);
+}
+
+/* The program's own table of its three functions, in the overlay itself (ov311, ov143). */
+#define PROC_FLOOR  ((void *)(uintptr_t)0x0219E440u)
+#define PROC_ENTREE ((void *)(uintptr_t)0x0219FE70u)
+
+static void open_choice(int entree)
+{
+    void *fm = quiet_field(), *gs = game_system();
+    u8 *p;
+    int i;
+
+    if (fm == NULL) {
+        refuse(entree ? "entree" : "floor");
+        return;
+    }
+    p = GFL_HEAP_Alloc(4, 0x140, 1, "live choice", 0);
+    if (entree) {
+        *(void **)p = gs;               /* MonolithToolSetup.gameCtx */
+    } else {
+        p[0] = 2;                       /* the floor one is on; a byte a country from 0x2F on */
+        for (i = 1; i < 233; i += 3) {
+            p[0x2F + i] = 1;
+        }
+    }
+    GAMESYSTEM_SetEvent(gs, FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, entree ? 143 : 311, entree ? PROC_ENTREE : PROC_FLOOR, p,
+                                                                    opened_done, NULL));
+    printf("live: %s\n", entree ? "entree" : "floor");
 }
 
 static void open_reminder(const char *s)
@@ -952,6 +996,8 @@ int bw2_debug_line(const char *line)
         open_program(s);
     } else if (strcmp(word, "box") == 0) {
         open_box(s);
+    } else if (strcmp(word, "floor") == 0 || strcmp(word, "entree") == 0) {
+        open_choice(word[0] == 'e');
     } else if (strcmp(word, "remind") == 0) {
         open_reminder(s);
     } else if (strcmp(word, "mails") == 0) {

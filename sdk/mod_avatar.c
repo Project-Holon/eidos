@@ -101,12 +101,9 @@
  *
  * symbols:
  *   FIELD_PLAYER_GetFormObjCode          0x021A3190  thumb  ov021
- *   FLDMMDL_CheckDrawInitComp            0x0216DB24  thumb  ov010
- *   FLDMMDL_OnMoveBitMoveStart           0x0216DA70  thumb  ov010
- *   FLDMMDL_SetDrawStatus                0x0216D674  thumb  ov010
- *   FLDMMDL_SetMoveBit                   0x0216D568  thumb  ov010
  *   FLDMMDL_ACMD_ConvertCodeByDir        0x02197E7C  thumb  ov021
  *   FLDMMDL_AddMmdl                      0x0216CE60  thumb  ov010
+ *   FLDMMDL_CheckDrawInitComp            0x0216DB24  thumb  ov010
  *   FLDMMDL_CheckEndAcmd                 0x0216D454  thumb  ov010
  *   FLDMMDL_CheckStatusBit               0x0216D55C  thumb  ov010
  *   FLDMMDL_DeleteMmdl                   0x0216CF2C  thumb  ov010
@@ -115,11 +112,14 @@
  *   FLDMMDL_GetObjId                     0x0216D588  thumb  ov010
  *   FLDMMDL_GetPos                       0x0216D88C  thumb  ov010
  *   FLDMMDL_OnMoveBitMovePause           0x0216DAF8  thumb  ov010
+ *   FLDMMDL_OnMoveBitMoveStart           0x0216DA70  thumb  ov010
  *   FLDMMDL_SetAcmd                      0x0216D410  thumb  ov010
  *   FLDMMDL_SetDirAll                    0x0216D60C  thumb  ov010
+ *   FLDMMDL_SetDrawStatus                0x0216D674  thumb  ov010
  *   FLDMMDL_SetGridNowX                  0x0216D844  thumb  ov010
  *   FLDMMDL_SetGridNowY                  0x0216D85C  thumb  ov010
  *   FLDMMDL_SetGridNowZ                  0x0216D874  thumb  ov010
+ *   FLDMMDL_SetMoveBit                   0x0216D568  thumb  ov010
  *   FLDMMDL_SetPos                       0x0216D89C  thumb  ov010
  *   FLDMMDL_SetStatusBit                 0x0216D548  thumb  ov010
  *   FLDMMDL_SetStatusBitZoneDeleteOff    0x0216DB80  thumb  ov010

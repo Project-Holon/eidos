@@ -7,6 +7,9 @@
  *     press KEYS N        hold (A, UP, L+R) for N frames, then 2 frames of rest
  *     mash KEYS N         press every 20 frames for N frames
  *     talk N              A every 20 frames until no event runs, N at most
+ *     until KEYS zone Z N the same until the field of zone Z runs, N at most (KEYS - for none);
+ *     until KEYS person ID N   until this person is on the map
+ *     until KEYS ov O N   until overlay O is loaded, until KEYS gone O N until it is not
  *     touch X Y N         the stylus on the lower screen for N frames
  *     pad STEP            a gamepad SDL makes up: add xbox, down start, up start (engine/platform/test_pad.h)
  *     finger ID KIND X Y  a finger of the window system, KIND 0 down, 1 moved, 2 up, X Y in the window
@@ -52,6 +55,8 @@ static unsigned g_film, g_filmed;   /* film: its step, or 0, and its frames so f
 static char g_film_name[40];
 static unsigned g_quiet;            /* talk: frames without an event, plus one */
 static u32 g_mash_keys;
+static char g_until;             /* z, o, g: what ends the presses early */
+static unsigned g_until_no;
 static char g_meet[200];             /* meet: its file while the other game is not there */
 static long g_met;                  /* and the file's size when it is */
 
@@ -152,6 +157,11 @@ static int start_step(void)
     } else if (sscanf(g_line, "mash %79s %u", a, &n) == 2) {
         g_mash_keys = keys_of(a);
         g_mash = g_left = n;
+    } else if (sscanf(g_line, "until %79s %15s %u %u", a, path, &x, &n) == 4) {
+        g_mash_keys = a[0] == '-' ? 0u : keys_of(a);
+        g_mash = g_left = n;
+        g_until = path[0];
+        g_until_no = x;
     } else if (sscanf(g_line, "talk %u", &n) == 1) {
         g_mash_keys = BW_KEY_A;
         g_mash = g_left = n;
@@ -210,6 +220,7 @@ int bw2_live_step(void (*idle)(void))
         }
         g_film = 0;
         g_mash = 0;
+        g_until = 0;
         g_quiet = 0;
         if (!read_line()) {
             idle();
@@ -226,7 +237,13 @@ int bw2_live_step(void (*idle)(void))
             g_left = 2;
         }
     }
-    if (g_mash != 0 && g_quiet < 2 && (g_mash - g_left) % 20u == 0u) {
+    if (g_until != 0 && g_left > 2 && (g_until == 'p' ? bw2_live_person((int)g_until_no) : bw2_debug_reached(g_until, g_until_no))) {
+        fprintf(stderr, "eidos_bw2: live: %s: after %u\n", g_line, g_mash - g_left);
+        g_left = 2;
+        g_mash = 0;
+        g_until = 0;
+    }
+    if (g_mash != 0 && g_mash_keys != 0 && g_quiet < 2 && (g_mash - g_left) % 20u == 0u) {
         (void)bw_input_script_press(bw_input_frame_number(), g_mash_keys, 4);
     }
     g_left--;

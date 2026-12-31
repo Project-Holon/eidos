@@ -174,6 +174,8 @@ void  ac_say_strip(EidosUiCtx *c, const UiPageIn *in, float top);
 #define AC_SAY_LINE 20
 /* The answers as a sheet that stands on row `foot`. */
 void  ac_answers(EidosUiCtx *c, const UiPageIn *in, UiAnswers *a, float foot, u32 rgb);
+/* A question of eidos' own: the field's words and answers. */
+void ac_ask(EidosUiCtx *c, UiAsk *m);
 /* What is said over a page, with its answers; sets m->top. */
 void  ac_say(EidosUiCtx *c, const UiPageIn *in, UiSay *m, u32 rgb);
 /* Black 2's blue, White 2's red. */
@@ -323,6 +325,7 @@ void ac_joining(EidosUiCtx *c, UiJoiningPage *m);
 void ac_lobby(EidosUiCtx *c, UiLobbyPage *m);
 void ac_gift(EidosUiCtx *c, UiGiftPage *m);                    /* gift.c */
 void ac_album(EidosUiCtx *c, UiAlbumPage *m);
+void ac_trade(EidosUiCtx *c, UiTradePage *m);                  /* trade.c */
 
 /* ---- menu.c ---- */
 

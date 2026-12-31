@@ -23,6 +23,7 @@ typedef struct UiNameKey {
  * UI_NAME_SPACE: there the cursor is never on it. */
 enum { UI_NAME_BACK, UI_NAME_SHIFT, UI_NAME_SPACE, UI_NAME_DELETE, UI_NAME_OK, UI_NAME_BUTTONS };
 
+#define UI_NAME_BAR 6
 #define UI_NAME_READY 3         /* names that are ready to be taken: a text to the people one passes by */
 
 typedef struct UiNamePage {
@@ -33,6 +34,9 @@ typedef struct UiNamePage {
     char letter[UI_NAME_MAX][8];        /* the name so far: a letter each      */
     int n, max;                 /* how many there are, and how many can be     */
     int full;                   /* nothing more goes in                        */
+    int at;                     /* the place the next letter goes to: n, but for a caret that was moved back */
+    const char *line;           /* a text that can be longer than UI_NAME_MAX, in one line (`letter` is empty then), or NULL */
+    int line_at;                /* the byte of it the caret stands before      */
     /* who: a Pokemon with its picture, or the player */
     UiPageMon mon;              /* its name is the species'; species 0: nobody */
     const UiImage *front;
@@ -52,6 +56,10 @@ typedef struct UiNamePage {
     UiPageButton button[UI_NAME_BUTTONS];
     int n_ready;                /* how many ready names there are: 0 on most   */
     UiPageButton ready[UI_NAME_READY];  /* their words; off: empty; lit: the pointer is on it */
+    int n_bar;                  /* eidos' own keyboard: its buttons, in the place of `button`, in the order the cursor goes
+                                   through them; 0 on the game's               */
+    UiPageButton bar[UI_NAME_BAR];
+    int bar_shift;              /* which of them is Shift, or -1               */
     int shift;                  /* Shift is on                                 */
     int done;                   /* the name is taken: no keys, `question` is the game's last message, A goes on */
     UiPageHints hints;

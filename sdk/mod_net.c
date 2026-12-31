@@ -2922,7 +2922,7 @@ int bw_mod_net_session_host(char *code_out, u32 size)
      * named it. */
     token_make(token);
     n = snprintf(payload, sizeof(payload), "%s %s %s", BW_MOD_NET_PROTO,
-                 token, g_player[0] != '\0' ? g_player : "player");
+                 token, bw_mod_net_name());
     if (n < 0 || (size_t)n >= sizeof(payload)) {
         bw_mutex_unlock(g_lock);
         return BW_MOD_NET_E_ARG;
@@ -2988,7 +2988,7 @@ int bw_mod_net_session_host(char *code_out, u32 size)
     copy_text(code_out, (size_t)size, reply);
     if (g_session.name[0] == '\0') {
         copy_text(g_session.name, sizeof(g_session.name),
-                  g_player[0] != '\0' ? g_player : "player");
+                  bw_mod_net_name());
     }
     copy_text(g_session.token, sizeof(g_session.token), token);
     {
@@ -3037,7 +3037,7 @@ int bw_mod_net_air_move(const char *key)
     bw_mutex_lock(g_lock);
     if (g_session.running) {
         n = snprintf(payload, sizeof(payload), "%s %s %s %s", BW_MOD_NET_PROTO,
-                     g_session.token, key, g_player[0] != '\0' ? g_player : "player");
+                     g_session.token, key, bw_mod_net_name());
         rc = (n > 0 && (size_t)n < sizeof(payload) &&
               relay_send('A', payload, (u32)n) == 0) ? BW_MOD_NET_OK : BW_MOD_NET_E_IO;
     }
@@ -3104,7 +3104,7 @@ static int session_enter(char kind, const char *code)
         }
     }
     n = snprintf(payload, sizeof(payload), "%s %s %s %s", BW_MOD_NET_PROTO,
-                 token, clean, g_player[0] != '\0' ? g_player : "player");
+                 token, clean, bw_mod_net_name());
     if (n < 0 || (size_t)n >= sizeof(payload)) {
         bw_mutex_unlock(g_lock);
         return BW_MOD_NET_E_ARG;
@@ -3168,7 +3168,7 @@ static int session_enter(char kind, const char *code)
     copy_text(g_session.code, sizeof(g_session.code), clean);
     if (g_session.name[0] == '\0') {
         copy_text(g_session.name, sizeof(g_session.name),
-                  g_player[0] != '\0' ? g_player : "player");
+                  bw_mod_net_name());
     }
     copy_text(g_session.token, sizeof(g_session.token), token);
     g_net_stop = 0;
@@ -3885,7 +3885,17 @@ void bw_mod_net_set_name(const char *name)
 
 const char *bw_mod_net_name(void)
 {
-    return g_player[0] != '\0' ? g_player : "player";
+    const char *name = bw_mod_net_shown_name(g_player);
+
+    return name != NULL ? name : "player";
+}
+
+const char *bw_mod_net_shown_name(const char *typed)
+{
+    if (typed != NULL && typed[0] != '\0' && strcmp(typed, "Player") != 0) {
+        return typed;
+    }
+    return bw_net_figure_name != NULL ? bw_net_figure_name() : NULL;
 }
 
 /*

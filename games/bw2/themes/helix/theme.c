@@ -23,6 +23,11 @@ static void saves(EidosUiCtx *c, UiSavesPage *m)
     pl_title_saves(c, 1, m);
 }
 
+static void ask(EidosUiCtx *c, UiAsk *m)
+{
+    pl_ask(c, &he_talk_shape, m);
+}
+
 static void badges(EidosUiCtx *c, UiBadgesPage *m)
 {
     pl_badges(c, 1, m);
@@ -138,6 +143,11 @@ static void album(EidosUiCtx *c, UiAlbumPage *m)
     pl_album(c, &he_talk_shape, 1, m);
 }
 
+static void trade(EidosUiCtx *c, UiTradePage *m)
+{
+    pl_trade(c, &he_talk_shape, 1, m);
+}
+
 const UiThemePages ui_pages_helix = {
     .hints = pl_hints,
     .field_bar = pl_field_bar,
@@ -149,6 +159,8 @@ const UiThemePages ui_pages_helix = {
     .title_menu = title_menu,
     .saves = saves,
     .title_start = title_start,
+    .ask = ask,
+    .keyboard = 1,
     .exact_arrows = 1,
     .empty_ribbons = 1,
     .title_dx = -14,
@@ -174,6 +186,7 @@ const UiThemePages ui_pages_helix = {
     .lobby = lobby,
     .gift = gift,
     .album = album,
+    .trade = trade,
     .dex = dex,
     .name = name_entry,
     .townmap = townmap,

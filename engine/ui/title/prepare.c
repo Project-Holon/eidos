@@ -33,6 +33,29 @@ static void prep_close(int answer)
     eidos_ui_crossfade();
 }
 
+/* The question, and the bar while it works, as the style's own.  0: the style has none, nothing was drawn. */
+static int prep_ask(EidosUiCtx *c, const char *head, const char *sub, int done, int total, int *act)
+{
+    static const char *const hint[2][6] = { { "A", "Choose", "\xE2\x86\x90\xE2\x86\x92", "Move", "B", "Skip" }, { "B", "Stop" } };
+    const char *choice[2];
+    char words[320];
+    UiAskIn ask = { 0 };
+
+    choice[0] = ui_tr("Prepare");
+    choice[1] = ui_tr("Skip");
+    snprintf(words, sizeof words, "%s\n%s", head, sub);
+    ask.words = words;
+    ask.choice = choice;
+    ask.n = g_prep_run ? 0 : 2;
+    ask.cur = g_prep_cur;
+    ask.follow = &g_prep_cur;
+    ask.done = done;
+    ask.of = !g_prep_run ? 0 : total > 0 ? total : 1;
+    ask.hint = hint[g_prep_run != 0];
+    ask.n_hint = g_prep_run ? 1 : 3;
+    return ui_ask(c, &ask, act);
+}
+
 /* 1 while it is up. */
 int title_prep_screen(EidosUiCtx *c, const EidosUiFrame *in, int W, int H, int ready, int arriving)
 {
@@ -80,12 +103,13 @@ int title_prep_screen(EidosUiCtx *c, const EidosUiFrame *in, int W, int H, int r
     }
     head = ui_tr("Prepare Battle Assets");
     sub = g_prep_run ? ui_tr("Making the battle maps' 3D models...") : ui_tr("The first battle in each place starts faster.");
-    {
+    k = ui_ask_keys(k);
+    title_backdrop(c, W, H, (int)in->frame);
+    if (!prep_ask(c, head, sub, done, total, &act)) {
         const char *hp[6];
         u32 hk[3];
         int hn = 0, bw = W < 420 ? W - 80 : 340, bx = (W - bw) / 2, top = (H - bar) / 2 - 34;
 
-        title_backdrop(c, W, H, (int)in->frame);
         ui_fill(c, 0, 0, W, H, UI_RAW(0x000000u), title_dim(150));
         ui_text(c, (W - ui_text_w(head, UI_FONT_LARGE) * 2) / 2, top - 22, head, UI_RAW(0xFFFFFFu),
                 (s32)UI_RAW(0x101014u), UI_FONT_LARGE, 2);

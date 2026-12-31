@@ -275,6 +275,19 @@ static int first_step(void)
 }
 
 /* One frame of the walk.  0: it is over. */
+int bw2_live_person(int id)
+{
+    void *map = field(), *m;
+    u32 iter = 0;
+
+    while (map != NULL && ov012_FLDMMDL_SysSearchUseMmdl(ov036_FIELDMAP_GetMmdlSys(map), &m, &iter)) {
+        if (ov012_FLDMMDL_GetObjId(m) == id) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int bw2_live_walk(void)
 {
     void *map = field();

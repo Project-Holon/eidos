@@ -15,6 +15,7 @@
 #include "acc_port.h"
 #include "../avatar/avatar.h"
 #include "../platform/port_keyboard.h"
+#include "mod_net.h"
 #include "mp.h"
 #include "settings.h"
 #include "settings_ui.h"
@@ -52,9 +53,9 @@ static int in_session(void)
 
 static const char *own_name(void)
 {
-    const char *name = eidos_settings_net_name();
+    const char *name = bw_mod_net_shown_name(eidos_settings_net_name());
 
-    return name != NULL && name[0] != '\0' && strcmp(name, "Player") != 0 ? name : ui_tr("Choose a name");
+    return name != NULL ? name : ui_tr("Choose a name");
 }
 
 static void game_parts(int i, AccLine *l)

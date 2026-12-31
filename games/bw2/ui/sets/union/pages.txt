@@ -1,0 +1,5 @@
+# the Union Room's drawing and Spin Trade, a link battle's VS screen, the Geonet globe
+engine/ui/menus/oekaki.c
+engine/ui/menus/spin_trade.c
+engine/ui/menus/vs.c
+engine/ui/menus/geonet.c

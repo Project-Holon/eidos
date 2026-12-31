@@ -6,6 +6,7 @@
 #include "menus.h"
 #include "../theme_pages.h"
 #include "link_trade.h"
+#include "game_numbers.h"
 
 extern u8     UI_GetInputMode(void) MN_WEAK;
 extern const u16 *MYSTATUS_GetName(const void *status) MN_WEAK;
@@ -109,10 +110,12 @@ extern u32 POKE_TOOL_IsBoxShiny(void *boxMon) MN_WEAK;
     X(NEGO_StepBeginDeclineConfirm, UT_CHOOSE) X(NEGO_StepDeclineMenuChoice, UT_CHOOSE) \
     X(NEGO_StepOpenDeclineMenu, UT_CHOOSE)
 
-#define UT_DECL(n, ph) extern void ov119_POKETRADE_##n(void *p) MN_WEAK;
+#define UT_JOIN(ov, n) ov##_POKETRADE_##n
+#define UT_NAME(ov, n) UT_JOIN(ov, n)
+#define UT_DECL(n, ph) extern void UT_NAME(GAME_OV_LINK_TRADE, n)(void *p) MN_WEAK;
 UT_STEPS(UT_DECL)
 #undef UT_DECL
-#define UT_FN(n, ph) ov119_POKETRADE_##n,
+#define UT_FN(n, ph) UT_NAME(GAME_OV_LINK_TRADE, n),
 static void (*const ut_fns[])(void *) = { UT_STEPS(UT_FN) };
 #undef UT_FN
 #define UT_PH(n, ph) ph,

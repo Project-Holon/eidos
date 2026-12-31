@@ -137,13 +137,14 @@ static u32 head_key(const NmPage *p)
 {
     const UiNamePage *m = p->m;
     const float at[5] = { p->x, p->line.mid, p->cw, p->foot, p->xr };
-    const int v[6] = { m->n, m->max, m->done, m->mon.species != 0 ? m->mon.gender : 2, m->in.safe_r, m->in.safe_l };
+    const int v[7] = { m->n, m->max, m->at, m->done, m->mon.species != 0 ? m->mon.gender : 2, m->in.safe_r, m->in.safe_l };
     u32 key = fx_key_text(fx_key(fx_key(0, at, sizeof at), v, sizeof v), m->question);
     int i;
 
-    for (i = 0; i < m->n; i++) {
+    for (i = 0; i < m->n && m->line == NULL; i++) {
         key = fx_key_text(key, m->letter[i]);
     }
+    key = m->line != NULL ? fx_key_text(fx_key(key, &m->line_at, sizeof m->line_at), m->line) : key;
     return fx_key_text(key, m->mon.name != NULL ? m->mon.name : "");
 }
 
@@ -195,6 +196,37 @@ static void helix_question(const NmPage *p)
     }
 }
 
+/* One line of text at row y from x on, `room` wide, with its caret: a longer one is shown from where the caret is in
+ * sight. */
+static void draw_line(const NmPage *p, float x, float y, float room)
+{
+    const char *s = p->m->line, *const caret = p->m->line + p->m->line_at;
+    const float up = 10.5f;
+    char t[200];
+    float at;
+    size_t n;
+
+    for (;;) {
+        snprintf(t, sizeof t, "%.*s", (int)(caret - s), s);
+        at = fx_text_w(p->c, t, UI_FONT_LARGE, 6);
+        if (at <= room - 6.0f || s >= caret) {
+            break;
+        }
+        do {
+            s++;
+        } while (((u8)*s & 0xC0u) == 0x80u);
+    }
+    snprintf(t, sizeof t, "%s", s);
+    for (n = strlen(t); n > 0 && fx_text_w(p->c, t, UI_FONT_LARGE, 6) > room; n = strlen(t)) {
+        do {
+            n--;
+        } while (n > 0 && ((u8)t[n] & 0xC0u) == 0x80u);
+        t[n] = '\0';
+    }
+    pl_text(p->c, x, y, t, p->s->ink, pl_row_shadow(p->s, 0), 6);
+    pl_box(p->c, x + at + 0.5f, y - up, x + at + 2.3f, y + up, p->s->accent, 255);
+}
+
 static void horos_name(const NmPage *p)
 {
     const UiNamePage *m = p->m;
@@ -204,13 +236,19 @@ static void horos_name(const NmPage *p)
     int i;
 
     pl_band_row(p->c, p->s, l, p->x, p->end, PL_TOP, cells, PL_REST, 0);
-    pl_band_row(p->c, p->s, l, p->x, p->end, cells, p->low, PL_NONE, 0);
-    for (i = 0; i < m->max; i++) {
+    pl_band_row(p->c, p->s, l, p->x, p->end, cells, p->low, m->line != NULL ? PL_REST : PL_NONE, 0);
+    if (m->line != NULL) {
+        const float y = (cells + p->low) / 2.0f, x = from + 4.5f + pl_off(l, y);
+
+        draw_line(p, x, y, p->w - (float)m->in.safe_r - 15.0f - x);
+    }
+    for (i = 0; i < m->max && m->line == NULL; i++) {
         const float x0 = i == 0 ? p->x : from + (float)i * wide, x1 = from + (float)(i + 1) * wide;
 
-        pl_band_row(p->c, p->s, l, x0, x1, cells, p->low, i == m->n && !m->done ? PL_CHOSEN : PL_REST, p->rgb);
+        pl_band_row(p->c, p->s, l, x0, x1, cells, p->low, i == m->at && !m->done ? PL_CHOSEN : PL_REST, p->rgb);
         if (i < m->n) {
-            centred(p, from + ((float)i + 0.5f) * wide + 4.5f, (cells + p->low) / 2.0f, m->letter[i], p->s->ink, pl_row_shadow(p->s, 0), cells > HO_CELLS ? 8 : 9);
+            centred(p, from + ((float)i + 0.5f) * wide + 4.5f, (cells + p->low) / 2.0f, m->letter[i], pl_row_ink(p->s, i == m->at && !m->done),
+                    pl_row_shadow(p->s, i == m->at && !m->done), cells > HO_CELLS ? 8 : 9);
         }
         pl_band(p->c, l, x1 - 0.675f, x1 + 0.675f, cells, p->low, p->s->dim, 255);
     }
@@ -225,14 +263,19 @@ static void helix_name(const NmPage *p)
     const float wide = fmaxf(p->cw, fminf(LANE_MOST, (p->xr - p->x) / (float)(m->max > 0 ? m->max : 1)));
     int i;
 
-    pl_band_row(p->c, p->s, l, p->x, p->xr, PL_TOP, p->low, PL_NONE, 0);
+    pl_band_row(p->c, p->s, l, p->x, p->xr, PL_TOP, p->low, m->line != NULL ? PL_REST : PL_NONE, 0);
+    if (m->line != NULL) {
+        draw_line(p, p->x + 12.0f + pl_off(l, 61.5f), 61.5f, p->xr - p->x - 24.0f);
+        helix_question(p);
+        return;
+    }
     for (i = 0; i < m->max && i < COLUMNS; i++) {
         const float x0 = p->x + (float)i * wide, x1 = x0 + wide;
-        const int on = i == m->n && !m->done;
+        const int on = i == m->at && !m->done;
 
         pl_band_row(p->c, p->s, l, x0, x1, PL_TOP, p->low, on ? PL_CHOSEN : PL_REST, p->rgb);
         if (i < m->n) {
-            centred(p, (x0 + x1) / 2.0f + 0.8f, 61.5f, m->letter[i], p->s->ink, pl_row_shadow(p->s, 0), 9);
+            centred(p, (x0 + x1) / 2.0f + 0.8f, 61.5f, m->letter[i], pl_row_ink(p->s, on), pl_row_shadow(p->s, on), 9);
         }
         if (!on) {
             pl_band(p->c, l, x0 + 6.0f, x1 - 6.0f, p->low - 6.75f, p->low - 3.75f, i < m->n ? p->rgb : p->s->dim, 255);
@@ -306,7 +349,7 @@ static void key_word(const NmPage *p, const Cell *a, const char *word, int on)
 }
 
 /* The row of buttons: how many are shown, in their order, and where each begins and ends. */
-static int buttons_at(const NmPage *p, int order[UI_NAME_BUTTONS], Cell a[UI_NAME_BUTTONS])
+static int buttons_at(const NmPage *p, UiPageButton *which[UI_NAME_BAR], Cell a[UI_NAME_BAR])
 {
     static const int row[UI_NAME_BUTTONS] = { UI_NAME_DELETE, UI_NAME_SPACE, UI_NAME_SHIFT, UI_NAME_BACK, UI_NAME_OK };
     static const float share[UI_NAME_BUTTONS] = { 4.0f, 3.5f, 2.5f, 2.5f, 3.5f };
@@ -314,12 +357,22 @@ static int buttons_at(const NmPage *p, int order[UI_NAME_BUTTONS], Cell a[UI_NAM
     float all = 0.0f, x = p->x;
     int i, n = 0;
 
-    for (i = 0; i < UI_NAME_BUTTONS; i++) {
+    for (i = 0; i < p->m->n_bar; i++) {
+        const float wide = (last - p->x) / (float)p->m->n_bar;
+
+        a[i].l = p->x + (float)i * wide;
+        a[i].r = a[i].l + wide;
+        a[i].mid = a[i].l + wide / 2.0f;
+        a[i].y0 = y0;
+        a[i].y1 = p->foot;
+        which[n++] = &p->m->bar[i];
+    }
+    for (i = 0; i < UI_NAME_BUTTONS && p->m->n_bar == 0; i++) {
         if (p->m->button[row[i]].shown) {
             all += share[i];
         }
     }
-    for (i = 0; i < UI_NAME_BUTTONS; i++) {
+    for (i = 0; i < UI_NAME_BUTTONS && p->m->n_bar == 0; i++) {
         if (p->m->button[row[i]].shown) {
             a[n].l = x;
             x += (last - p->x) * share[i] / all;
@@ -327,7 +380,7 @@ static int buttons_at(const NmPage *p, int order[UI_NAME_BUTTONS], Cell a[UI_NAM
             a[n].mid = (a[n].l + x) / 2.0f;
             a[n].y0 = y0;
             a[n].y1 = p->foot;
-            order[n++] = row[i];
+            which[n++] = &p->m->button[row[i]];
         }
     }
     if (n > 0) {
@@ -379,10 +432,13 @@ static u32 keys_key(const NmPage *p)
     for (i = 0; i < m->n_ready; i++) {
         key = fx_key_text(key, m->ready[i].label);
     }
+    for (i = 0; i < m->n_bar; i++) {
+        key = fx_key_text(key, m->bar[i].label);
+    }
     return key;
 }
 
-static void keys_ground(const NmPage *p, int n, const int *order, const Cell *b)
+static void keys_ground(const NmPage *p, int n, UiPageButton *const *which, const Cell *b)
 {
     const UiNamePage *m = p->m;
     const PlLine *l = &p->line;
@@ -394,7 +450,17 @@ static void keys_ground(const NmPage *p, int n, const int *order, const Cell *b)
 
         pl_band_row(p->c, p->s, l, a.l, a.r, a.y0, a.y1, PL_REST, 0);
     }
-    for (k = 0; k < m->rows; k++) {
+    for (i = 0; i < m->n_key && m->n_bar > 0; i++) {        /* (eidos' own rows begin where they like: a line on each side of a key) */
+        const Cell a = cell_at(p, m->key[i].col, m->key[i].row);
+
+        if (m->key[i].col > 0) {
+            pl_band(p->c, l, a.l - 0.525f, a.l + 0.525f, a.y0, a.y1, p->s->dim, 204);
+        }
+        if (m->key[i].col + 2 < 2 * COLUMNS) {
+            pl_band(p->c, l, a.l + p->cw - 0.525f, a.l + p->cw + 0.525f, a.y0, a.y1, p->s->dim, 204);
+        }
+    }
+    for (k = 0; k < m->rows && m->n_bar == 0; k++) {
         const float y = p->low + (float)k * p->step;
         const int first = m->cols == 2 * COLUMNS ? 2 : k > 0 ? k : 2;
 
@@ -411,8 +477,8 @@ static void keys_ground(const NmPage *p, int n, const int *order, const Cell *b)
     }
     for (i = 0; i < n; i++) {
         pl_band_row(p->c, p->s, l, b[i].l, b[i].r, b[i].y0, b[i].y1, PL_REST, 0);
-        button_word(p, &b[i], &m->button[order[i]], 0);
-        if (order[i] == UI_NAME_SHIFT && m->shift) {
+        button_word(p, &b[i], which[i], 0);
+        if (m->shift && which[i] == (m->n_bar == 0 ? &m->button[UI_NAME_SHIFT] : m->bar_shift >= 0 ? &m->bar[m->bar_shift] : NULL)) {
             pl_band(p->c, l, b[i].l + 6.0f, b[i].r - 6.0f, b[i].y1 - 6.75f, b[i].y1 - 3.75f, p->rgb, 255);
         }
         if (i > 0) {
@@ -467,15 +533,16 @@ static void draw_chosen(const NmPage *p, const Cell *a, const char *word, const 
 static void draw_keys(const NmPage *p)
 {
     UiNamePage *m = p->m;
-    int order[UI_NAME_BUTTONS] = { 0 }, i;
-    Cell b[UI_NAME_BUTTONS];
-    const int n = buttons_at(p, order, b);
+    UiPageButton *which[UI_NAME_BAR] = { NULL };
+    int i;
+    Cell b[UI_NAME_BAR];
+    const int n = buttons_at(p, which, b);
     float least, most;
     FxPart part;
 
     pl_off_ends(&p->line, p->low, p->foot, &least, &most);
     if (pl_part(p->c, &part, "name keys", p->line.leans, keys_key(p), p->x + least, p->low, fminf(p->end + most, p->w), p->foot)) {
-        keys_ground(p, n, order, b);
+        keys_ground(p, n, which, b);
         fx_part_end(p->c, &part);
     }
     for (i = 0; i < m->n_key; i++) {
@@ -487,9 +554,9 @@ static void draw_keys(const NmPage *p)
         }
     }
     for (i = 0; i < n; i++) {
-        m->button[order[i]].spot = spot_of(p, b[i].l, b[i].r, b[i].y0, b[i].y1);
-        if (m->button[order[i]].lit) {
-            draw_chosen(p, &b[i], m->button[order[i]].label, &m->button[order[i]], 1);
+        which[i]->spot = spot_of(p, b[i].l, b[i].r, b[i].y0, b[i].y1);
+        if (which[i]->lit) {
+            draw_chosen(p, &b[i], which[i]->label, which[i], 1);
         }
     }
     for (i = 0; i < m->n_ready; i++) {

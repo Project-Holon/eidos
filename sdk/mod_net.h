@@ -280,6 +280,12 @@ u16  bw_mod_net_relay_port(void);
 void bw_mod_net_set_name(const char *name);
 const char *bw_mod_net_name(void);
 
+/* The name others see for the typed one: itself, or with none typed the name
+ * of the player's figure in a game that gives it one (bw_net_figure_name:
+ * Nate or Rosa in Black 2 and White 2).  NULL: the player has no name yet. */
+const char *bw_mod_net_shown_name(const char *typed);
+const char *bw_net_figure_name(void) __attribute__((weak));
+
 /*
  * The file the session tokens are kept in: one random token per session
  * code, so a player who comes back to a code (after a drop or a restart)

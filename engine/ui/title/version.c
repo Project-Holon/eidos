@@ -124,9 +124,13 @@ static void ver_choose(EidosUiCtx *c, const EidosUiFrame *in, int W, int H, u32 
     const char *msg = ui_tr("Choose a game."), *ch[VER_GAMES];
     const int bar = ui_bar_h(c);
     int other[VER_GAMES], n = ver_others(other), i, chosen = -1, w = W - 80 < 320 ? W - 80 : 320, h, x, y, row;
+    UiAskIn ask = { 0 };
+    int styled;
 
+    k = ui_ask_keys(k);
     for (i = 0; i < n; i++) {
         ch[i] = title_ver_name(other[i]);
+        ask.away |= eidos_boot_game_state(other[i]) == VER_MISSING ? 1u << i : 0u;
     }
     ch[n] = ui_tr("BACK");
     row = (n + 1) * (ui_dialog_choice_w(ch, n + 1, 58) + 6) + 14;       /* the buttons in one line */
@@ -139,8 +143,18 @@ static void ver_choose(EidosUiCtx *c, const EidosUiFrame *in, int W, int H, u32 
         eidos_ui_sound(0x548);
     }
     title_backdrop(c, W, H, (int)in->frame);
-    ui_dialog(c, x, y, w, msg, ch, n + 1, g_ver_cur, UI_CYAN);
-    for (i = 0; i <= n; i++) {
+    ask.words = msg;
+    ask.choice = ch;
+    ask.n = n + 1;
+    ask.cur = g_ver_cur;
+    ask.follow = &g_ver_cur;
+    ask.hint = hints;
+    ask.n_hint = 3;
+    styled = ui_ask(c, &ask, &chosen);
+    if (!styled) {
+        ui_dialog(c, x, y, w, msg, ch, n + 1, g_ver_cur, UI_CYAN);
+    }
+    for (i = 0; i <= n && !styled; i++) {
         const EidosUiRect r = ui_dialog_button(i);
         const int st = eidos_ui_hit(r);
 
@@ -160,7 +174,9 @@ static void ver_choose(EidosUiCtx *c, const EidosUiFrame *in, int W, int H, u32 
     if ((k & BW_KEY_B) || eidos_ui_right_click()) {
         chosen = n;
     }
-    ui_hints(c, H - bar, W, hints, 3, hint_keys);
+    if (!styled) {
+        ui_hints(c, H - bar, W, hints, 3, hint_keys);
+    }
     if (chosen == n) {
         ver_close();
     } else if (chosen >= 0) {
@@ -179,7 +195,8 @@ int title_ver_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, i
     const char *other, *why = "", *ch[2];
     const char *rom_folder = getenv("EIDOS_ROM_FOLDER");     /* a console's (host/main.c, vita_args) */
     char msg[1200];
-    int bar = ui_bar_h(c), state, permille = 0, dw, dh, dx, dy, lines, nch = 0, chosen = -1, ans, busy;
+    int bar = ui_bar_h(c), state, permille = 0, dw, dh, dx, dy, lines, nch = 0, chosen = -1, ans, busy, styled, nh;
+    UiAskIn ask = { 0 };
 
     (void)view;
     if (rom_folder != NULL && rom_folder[0] == '\0') {
@@ -216,6 +233,7 @@ int title_ver_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, i
         g_title_ver_cool = 15;
         return 0;
     }
+    k = ui_ask_keys(k);
     busy = state == VADD_CHOOSING || state == VADD_CHECKING || state == VADD_WRITING || state == VADD_DONE;
     other = ui_tr(title[g_ver_game]);
 
@@ -278,12 +296,42 @@ int title_ver_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, i
         g_ver_cur = (k & BW_KEY_LEFT) ? 0 : 1;
         eidos_ui_sound(0x548);
     }
-    ui_dialog(c, dx, dy, dw, msg, ch, nch, g_ver_cur, UI_CYAN);
-    if (state == VADD_CHECKING || state == VADD_WRITING) {
+    nh = 0;
+    if (nch == 2) {
+        hints[0] = "A";
+        hints[1] = "Confirm";
+        hints[2] = "\xE2\x86\x90\xE2\x86\x92";
+        hints[3] = "Choose";
+        hints[4] = "B";
+        hints[5] = "Back";
+        hint_keys[0] = BW_KEY_A;
+        hint_keys[1] = BW_KEY_RIGHT;
+        hint_keys[2] = BW_KEY_B;
+        nh = 3;
+    } else if (state == VADD_CHECKING || state == VADD_WRITING) {
+        hints[0] = "B";
+        hints[1] = "Stop";
+        hint_keys[0] = BW_KEY_B;
+        nh = 1;
+        ask.done = (state == VADD_WRITING ? 1000 : 0) + permille;
+        ask.of = 2000;
+    }
+    ask.words = msg;
+    ask.choice = ch;
+    ask.n = nch;
+    ask.cur = g_ver_cur;
+    ask.follow = &g_ver_cur;
+    ask.hint = hints;
+    ask.n_hint = nh;
+    styled = ui_ask(c, &ask, &chosen);
+    if (!styled) {
+        ui_dialog(c, dx, dy, dw, msg, ch, nch, g_ver_cur, UI_CYAN);
+    }
+    if (!styled && (state == VADD_CHECKING || state == VADD_WRITING)) {
         /* the bar in the place of the choices, the two steps one after the other */
         ui_progress(c, dx + 10, dy + dh - 16, dw - 20, (state == VADD_WRITING ? 1000 : 0) + permille, 2000, UI_CYAN);
     }
-    for (ans = 0; ans < nch; ans++) {
+    for (ans = 0; ans < nch && !styled; ans++) {
         const EidosUiRect br = ui_dialog_button(ans);
         const int st = eidos_ui_hit(br);
 
@@ -312,24 +360,8 @@ int title_ver_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, i
         eidos_boot_game_add_cancel();   /* nothing stays behind; the question comes back */
         eidos_ui_sound(0x551);
     }
-    if (nch == 2) {
-        hints[0] = "A";
-        hints[1] = "Confirm";
-        hints[2] = "\xE2\x86\x90\xE2\x86\x92";
-        hints[3] = "Choose";
-        hints[4] = "B";
-        hints[5] = "Back";
-        hint_keys[0] = BW_KEY_A;
-        hint_keys[1] = BW_KEY_RIGHT;
-        hint_keys[2] = BW_KEY_B;
-        ui_hints(c, H - bar, W, hints, 3, hint_keys);
-    } else if (state == VADD_CHECKING || state == VADD_WRITING) {
-        hints[0] = "B";
-        hints[1] = "Stop";
-        hint_keys[0] = BW_KEY_B;
-        ui_hints(c, H - bar, W, hints, 1, hint_keys);
-    } else {
-        ui_hints(c, H - bar, W, hints, 0, hint_keys);
+    if (!styled) {
+        ui_hints(c, H - bar, W, hints, nh, hint_keys);
     }
     return 1;
 }

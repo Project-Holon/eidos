@@ -1279,6 +1279,7 @@ if(EIDOS_SDL_FOUND)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_input.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/keyboard_parts.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_keyboard.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/keyboard_page.c
         ${EIDOS_FIELD_UI_SOURCES}
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/item_show.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/choice_list.c
@@ -1291,6 +1292,7 @@ if(EIDOS_SDL_FOUND)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/game_text.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_pages.c     # pages a theme draws whole
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/ask.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/fine.c            # drawing at the window's own pixels
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_debug.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_plasma.c

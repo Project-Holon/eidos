@@ -93,6 +93,38 @@ static void draw_question(const Page *p, float x, float y)
     }
 }
 
+/* One line of text over its rule, with the caret: a longer one is shown from where the caret is in sight. */
+static void draw_line(const Page *p, float x, float y)
+{
+    EidosUiCtx *c = p->c;
+    const char *s = p->m->line, *const caret = s + p->m->line_at;
+    const float room = p->s.x + (360.0f - y - 66.0f) * AC_LEAN - 14.0f - x;
+    char t[200];
+    float at;
+    size_t n;
+
+    for (;;) {
+        snprintf(t, sizeof t, "%.*s", (int)(caret - s), s);
+        at = fx_text_w(c, t, UI_FONT_LARGE, 4);
+        if (at <= room - 6.0f || s >= caret) {
+            break;
+        }
+        do {
+            s++;
+        } while (((u8)*s & 0xC0u) == 0x80u);
+    }
+    snprintf(t, sizeof t, "%s", s);
+    for (n = strlen(t); n > 0 && fx_text_w(c, t, UI_FONT_LARGE, 4) > room; n = strlen(t)) {
+        do {
+            n--;
+        } while (n > 0 && ((u8)t[n] & 0xC0u) == 0x80u);
+        t[n] = '\0';
+    }
+    ac_box(c, (int)x, (int)y + 66, (int)room, 2, GREY);
+    ac_text(c, x, y + 46.0f, t, AC_WHITE, p->light, UI_FONT_LARGE, 4);
+    ac_box(c, (int)(x + at) + 1, (int)y + 46, 2, 18, p->light ? 0x10A8C8u : 0x40F0F8u);
+}
+
 static void draw_name(const Page *p)
 {
     EidosUiCtx *c = p->c;
@@ -102,10 +134,13 @@ static void draw_name(const Page *p)
     int i;
 
     draw_question(p, x, y);
-    for (i = 0; i < m->max; i++) {
+    if (m->line != NULL) {
+        draw_line(p, x, y);
+    }
+    for (i = 0; i < m->max && m->line == NULL; i++) {
         const float at = x + (float)i * 17.0f;
 
-        ac_box(c, (int)at, (int)y + 66, 14, 2, i == m->n && !m->done ? (p->light ? 0x10A8C8u : 0x40F0F8u) : GREY);
+        ac_box(c, (int)at, (int)y + 66, 14, 2, i == m->at && !m->done ? (p->light ? 0x10A8C8u : 0x40F0F8u) : GREY);
         if (i < m->n) {
             ac_text(c, floorf(at + 7.0f - fx_text_w(c, m->letter[i], UI_FONT_LARGE, 6) / 2.0f), y + 38.0f, m->letter[i], AC_WHITE, p->light,
                     UI_FONT_LARGE, 6);
@@ -199,6 +234,20 @@ static void draw_buttons(const Page *p)
     const float y = ac_foot_row(&m->in, FOOT_ROW);
     float over = y - 41.0f;
 
+    if (m->n_bar > 0) {             /* eidos' own, in its cursor's order: two and two, the last two at the foot */
+        const int rows = (m->n_bar + 1) / 2;
+        int i;
+
+        for (i = 0; i < rows; i++) {
+            const int first = i == 0 ? 0 : 2 * i - (m->n_bar & 1), alone = i == 0 && (m->n_bar & 1);
+            UiPageButton *const two[2] = { &m->bar[first], alone ? NULL : &m->bar[first + 1] };
+            const int shift = m->shift && m->bar_shift >= first && m->bar_shift < first + (alone ? 1 : 2);
+
+            ac_pair(p->c, &p->s, &m->in, y - 41.0f * (float)(rows - 1 - i), two, shift ? 0xF8D840u : NAME_RGB);
+        }
+        return;
+    }
+
     if (b[UI_NAME_DELETE].shown) {
         ac_pair(p->c, &p->s, &m->in, y, foot, NAME_RGB);
     }
@@ -276,7 +325,7 @@ void ac_name(EidosUiCtx *c, UiNamePage *m)
     /* more rows of buttons, or the large bars: the keys' rows are lower */
     p.first += p.s.y - SHEET_Y;
     {
-        const int more = m->button[UI_NAME_SHIFT].shown + m->button[UI_NAME_BACK].shown;
+        const int more = m->n_bar > 0 ? (m->n_bar - 1) / 2 : m->button[UI_NAME_SHIFT].shown + m->button[UI_NAME_BACK].shown;
         const float room = ac_foot_row(&m->in, FOOT_ROW) - 20.0f - 41.0f * (float)more - p.first + 18.0f;
 
         if (m->rows > 0 && (float)m->rows * p.step > room) {

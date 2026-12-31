@@ -54,6 +54,7 @@ static void word(UiNamePage *m, const char *t)
         m->letter[m->n][0] = t[m->n];
         m->letter[m->n][1] = '\0';
     }
+    m->at = m->n;
 }
 
 static void who(UiNamePage *m, int species, const char *name, int gender)

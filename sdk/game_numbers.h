@@ -12,6 +12,10 @@
 #include EIDOS_GAME_NUMBERS_H
 #else
 
+/* The two figures of the player. */
+#define GAME_HERO_M "Hilbert"
+#define GAME_HERO_F "Hilda"
+
 #define GAME_ITEM_LAST     626u
 #define GAME_MOVE_LAST     559u
 #define GAME_SPECIES_LAST  649u
@@ -99,6 +103,9 @@
 #define GAME_AVATAR_CODES        { { 1 }, { 4 } }
 #define GAME_AVATAR_CODE_LAST    4u
 #define GAME_AVATAR_FORM_OF_SLOT { 0 }
+
+/* The overlay of the link trade, as its functions' names begin */
+#define GAME_OV_LINK_TRADE       ov119
 
 /* The two heroes, as the interface names them (engine/ui/ui_lang.tsv has the other languages) */
 #define GAME_HERO_NAMES          { "Hilbert", "Hilda" }

@@ -44,6 +44,7 @@ extern int bw_mod_title_in_settings(void);
 extern int eidos_ui_options_proc_up;
 /* engine/platform/settings.h */
 extern const char *eidos_settings_net_name(void);
+extern const char *bw_mod_net_shown_name(const char *typed);
 extern const char *eidos_settings_session_code(void);
 extern const char *eidos_settings_session_join_code(void);
 extern int eidos_settings_has_clipboard(void);
@@ -500,8 +501,8 @@ static void hub(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
      * from Your games. */
     struct { const char *title, *line, *foot; int act, arg, on; } cards[5];
     int nmodes = eidos_sui_mp_modes(), ncards = 0;
-    const char *name = eidos_settings_net_name();
-    int named = name != NULL && name[0] != '\0' && strcmp(name, "Player") != 0;
+    const char *name = bw_mod_net_shown_name(eidos_settings_net_name());
+    int named = name != NULL;
     int lw = w * 3 / 5, rw = w - lw - 8, rx = x + lw + 8, i, hov, f;
     int cardh = 46, gy = y + cardh + 8;
     char buf[96], tmp[96];
@@ -739,8 +740,8 @@ static void trainer_view(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
     AvatarLook look;
     int part[AVATAR_PARTS];
     const int parts = mp_look_parts(part);
-    const char *name = eidos_settings_net_name();
-    int named = name != NULL && name[0] != '\0' && strcmp(name, "Player") != 0;
+    const char *name = bw_mod_net_shown_name(eidos_settings_net_name());
+    int named = name != NULL;
     int pw = w * 2 / 5, rx = x + pw + 8, rw = w - pw - 8, ry = y + 12, f, hov, row, pad = card_pad();
     char buf[96];
 
@@ -1338,7 +1339,9 @@ static void question(EidosUiCtx *c, int mx, int my, int mw, int mh)
 {
     const char *ask, *help, *answer[2];
     char text[200];
-    int cur = eidos_sui_lobby_question(&ask, &help, answer), w = mw - 80 < 300 ? mw - 80 : 300, h, x, y, i;
+    static const char *const hint[6] = { "A", "Choose", "\xE2\x86\x90\xE2\x86\x92", "Move", "B", "Back" };
+    int cur = eidos_sui_lobby_question(&ask, &help, answer), w = mw - 80 < 300 ? mw - 80 : 300, h, x, y, i, styled, press = -1;
+    UiAskIn own = { 0 };
 
     if (cur < 0) {
         return;
@@ -1348,8 +1351,20 @@ static void question(EidosUiCtx *c, int mx, int my, int mw, int mh)
     x = mx + (mw - w) / 2;
     y = my + (mh - h) / 2;
     ui_fill(c, mx, my, mw, mh, UI_INK, 120);
-    ui_dialog(c, x, y, w, text, answer, 2, cur, UI_CYAN);
-    for (i = 0; i < 2; i++) {
+    own.words = text;
+    own.choice = answer;
+    own.n = 2;
+    own.cur = cur;
+    own.hint = hint;
+    own.n_hint = 3;
+    styled = ui_ask(c, &own, &press);
+    if (press >= 0) {
+        eidos_sui_request_touch(1, press);
+    }
+    if (!styled) {
+        ui_dialog(c, x, y, w, text, answer, 2, cur, UI_CYAN);
+    }
+    for (i = 0; i < 2 && !styled; i++) {
         const EidosUiRect r = ui_dialog_button(i);
         const int st = eidos_ui_hit(r);
 

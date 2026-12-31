@@ -12,6 +12,9 @@ const char *bw2_live_shot(void);
 /* live_field.c: the steps where, go, walk, to and exit. */
 int bw2_live_field(const char *line, const char *dir);
 int bw2_live_walk(void);
+
+/* The person with this number is on the map. */
+int bw2_live_person(int id);
 /* 1: an event runs, or the game is not on a map. */
 int bw2_live_busy(void);
 

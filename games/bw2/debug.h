@@ -11,4 +11,7 @@ void bw2_debug_frame(void);             /* once a frame of a scripted run */
  * field is quiet (docs/test-switches.md). */
 void bw2_debug_env(void);
 
+/* What `until` waits for: 'z' the field of a zone runs, 'o' an overlay is loaded, 'g' it is gone. */
+int bw2_debug_reached(char what, unsigned number);
+
 #endif

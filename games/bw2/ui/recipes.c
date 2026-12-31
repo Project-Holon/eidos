@@ -33,16 +33,20 @@ GROUP(starter);
 /* the menus this game has so far */
 extern const EidosUiRecipe menu_recipe_catch, menu_recipe_options, menu_recipe_save, menu_recipe_townmap, menu_recipe_card, menu_recipe_relearn, menu_recipe_cghelp,
                            menu_recipe_mail, menu_recipe_hall, menu_recipe_diploma, menu_recipe_wireless, menu_recipe_online, menu_recipe_manual,
-                           menu_recipe_ending, menu_recipe_trade, menu_recipe_egg, menu_recipe_demo3d;
+                           menu_recipe_ending, menu_recipe_union_trade, menu_recipe_vs, menu_recipe_oekaki, menu_recipe_guru2, menu_recipe_guru2_lobby, menu_recipe_geonet, menu_recipe_trade, menu_recipe_egg, menu_recipe_demo3d, menu_recipe_survey;
+extern const EidosUiRecipe calls_recipe;                 /* sets/union/calls.c */
 extern const EidosUiRecipe tournament_recipe;            /* tournament.c */
 extern const EidosUiRecipe picture_recipe, wins_recipe, video_recipe;      /* sets/menus/pictures.c, wins.c, video.c */
+extern const EidosUiRecipe survey_recipe, floor_recipe, entree_recipe;   /* sets/survey/choices.c */
 extern const EidosUiRecipe habitat_recipe;               /* sets/dex/habitat.c */
 extern const EidosUiRecipe medals_recipe, rally_recipe;  /* sets/menus/medals.c, rally.c */
 static const EidosUiRecipe *const k_menus[] = { &rally_recipe, &menu_recipe_catch, &menu_recipe_options, &menu_recipe_save, &menu_recipe_townmap,
                                                  &menu_recipe_card, &menu_recipe_relearn, &habitat_recipe,
                                                  &medals_recipe, &tournament_recipe, &picture_recipe, &wins_recipe, &video_recipe, &menu_recipe_cghelp, &menu_recipe_mail, &menu_recipe_hall, &menu_recipe_diploma,
                                                  &menu_recipe_wireless, &menu_recipe_online, &menu_recipe_manual,
-                                                 &menu_recipe_ending, &menu_recipe_trade, &menu_recipe_egg, &menu_recipe_demo3d };
+                                                 &menu_recipe_ending, &menu_recipe_union_trade, &menu_recipe_vs, &menu_recipe_trade, &menu_recipe_oekaki, &menu_recipe_guru2,
+                                                 &menu_recipe_guru2_lobby, &menu_recipe_geonet, &calls_recipe, &menu_recipe_egg, &menu_recipe_demo3d,
+                                                 &survey_recipe, &floor_recipe, &entree_recipe, &menu_recipe_survey };
 static const u32 k_menu_count = sizeof k_menus / sizeof k_menus[0];
 
 const EidosUiRecipeGroup eidos_ui_groups[] = {
