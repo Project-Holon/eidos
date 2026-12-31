@@ -708,7 +708,7 @@ BwRootState bw_setup_check(const char *path, int trusted,
         char code[5];
 
         /* (a folder with no header.bin is taken at its word) */
-        if (bw_setup_game_of(ex, code) == BW_GAME_UNKNOWN && code[0] != '\0') {
+        if (!bw_game_played(bw_setup_game_of(ex, code)) && code[0] != '\0') {
             say(why, why_len, "The game data in %s is of another game (game code %s). "
                 "eidos needs Pokemon %s.", ex, code, bw_games_wanted());
             return BW_ROOT_OTHER_IMAGE;
