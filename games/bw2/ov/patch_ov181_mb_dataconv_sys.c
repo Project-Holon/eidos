@@ -1,68 +1,74 @@
 /*
- * patches: src/game/ov181/mb_dataconv_sys.c MB_DATACONV_UpdateEntry
+ * patches: src/game/ov181/mb_dataconv_sys.c MB_DATACONV_Request
  *
- * The Memory Link sends a program to another DS (DS Download Play) and waits
- * for one to come, for as long as the player likes.  No console comes here: a
- * session's players have no Download Play.  So the search ends by itself after
- * ten seconds.  It then says it was heard and has no time left to wait for the
- * other console, and the game says in its own words that it is unable to
- * connect to the other DS system and closes the Memory Link.
- *
- * symbols:
- *   MB_PARENT_SYS_AllBootable  0x0219F1BC  thumb
- *   MB_PARENT_SYS_StartBoot  0x0219F1F8  thumb
- *   MB_PARENT_SYS_Cancel  0x0219F278  thumb
- *   MB_PARENT_SYS_GetState  0x0219F4C0  thumb
+ * The Memory Link sends a program to another DS (DS Download Play), waits for
+ * as long as the player likes, and then talks to that program.  No console
+ * comes here: a session's players have no Download Play.  So the wireless is
+ * not started for it.  The search ends by itself after ten seconds, or at once
+ * when the player stops it, and the talk that follows has no time left: the
+ * game says in its own words that it is unable to connect to the other DS
+ * system, and goes back.
  */
 
+typedef unsigned short u16;
 typedef unsigned int u32;
 
-/* MbDataConv (ov181/mb_dataconv_sys.c), its first members */
+/* MbDataConv (ov181/mb_dataconv_sys.c) */
 typedef struct MbDataConv {
-    u32 pad00[3];
-    u32 connectFrames;          /* 0x0C: frames of the wait for the child */
+    u16 heapId;
+    void *net;
+    void *registry;
+    u32 connectFrames;
     u32 step;
-    int holdReboot;             /* 0x14 */
-    int cancel;                 /* 0x18 */
+    int holdReboot;
+    int cancel;                 /* the player stopped the search */
+    int distributed;
+    int wirelessStarted;
+    struct {
+        u32 words[2];
+    } parentInfo;
+    int (*stepFunction)(struct MbDataConv *work, u32 *step);
+    u32 result;                 /* MB_DATACONV_RESULT_* */
 } MbDataConv;
 
-enum { STATE_IDLE = 0, STATE_RECRUITING = 2, STATE_ENDED_STARTED = 5, STATE_FAILED = 7 };        /* MB_PARENT_STATE_* */
-enum { ENTRY_RUNNING, ENTRY_BOOTED, ENTRY_STOPPED };        /* MB_DATACONV_ENTRY_* */
-enum { SEARCH_FRAMES = 600, CONNECT_FRAMES = 1800 };        /* the second: MB_DATACONV_Connect's limit */
+enum { RESULT_TIMEOUT = 1 };
+enum { SEARCH_FRAMES = 600 };
+enum { REQUEST_DISTRIBUTE, REQUEST_HOLD_REBOOT, REQUEST_CANCEL, REQUEST_CONNECT };
 
-extern int MB_PARENT_SYS_AllBootable(void);
-extern void MB_PARENT_SYS_StartBoot(void);
-extern void MB_PARENT_SYS_Cancel(void);
-extern int MB_PARENT_SYS_GetState(void);
-
-static u32 sSearched;           /* frames of this search */
-
-int MB_DATACONV_UpdateEntry(MbDataConv *work)
+/* Returns 1 at the end; the step counts the frames. */
+static int search(MbDataConv *work, u32 *step)
 {
-    int given_up;
-
-    switch (MB_PARENT_SYS_GetState()) {
-    case STATE_RECRUITING:
-        if (work->cancel == 1 || ++sSearched > SEARCH_FRAMES) {
-            MB_PARENT_SYS_Cancel();
-        } else if (work->holdReboot == 0 && MB_PARENT_SYS_AllBootable()) {
-            MB_PARENT_SYS_StartBoot();
-        }
-        break;
-    case STATE_ENDED_STARTED:
-        sSearched = 0;
-        return ENTRY_BOOTED;
-    case STATE_FAILED:
-        MB_PARENT_SYS_Cancel();
-        break;
-    case STATE_IDLE:
-        given_up = work->cancel != 1 && sSearched > SEARCH_FRAMES;
-        sSearched = 0;
-        if (given_up) {
-            work->connectFrames = CONNECT_FRAMES;
-            return ENTRY_BOOTED;
-        }
-        return ENTRY_STOPPED;
+    if (*step == 0) {
+        work->cancel = 0;
     }
-    return ENTRY_RUNNING;
+    (*step)++;
+    return work->cancel == 1 || *step > SEARCH_FRAMES;
+}
+
+/* Returns 1 at the end. */
+static int connect_none(MbDataConv *work, u32 *step)
+{
+    (void)step;
+    work->result = RESULT_TIMEOUT;
+    return 1;
+}
+
+int MB_DATACONV_Request(MbDataConv *work, u32 request)
+{
+    switch (request) {
+    case REQUEST_DISTRIBUTE:
+        work->stepFunction = search;
+        break;
+    case REQUEST_HOLD_REBOOT:
+        break;
+    case REQUEST_CANCEL:
+        if (work->stepFunction == search) {
+            work->cancel = 1;
+        }
+        break;
+    case REQUEST_CONNECT:
+        work->stepFunction = connect_none;
+        break;
+    }
+    return 1;
 }
