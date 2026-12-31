@@ -146,7 +146,8 @@ audience along the bottom edge and the film's lines between them. Its close-ups
 a film is made (`ui/sets/battle/reel.c`), the strip of its turns, the band with
 the scene's number and the names and colours of the commands are the film's, and
 the clapperboard that ends a scene is as wide as the picture
-(`world/film_clap.c`). The World
+(`world/film_clap.c`). The lines to choose from are a list beside the message
+(`ui/sets/battle/studio.c`). The World
 Tournament's cup and kind of battle are a banner along the bottom edge, and its
 table of the rounds is a page of the wide picture (`ui/tournament.c`).
 
