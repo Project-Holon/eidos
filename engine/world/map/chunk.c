@@ -204,6 +204,74 @@ static float placed_height(unsigned chunk, unsigned id, s32 x, s32 z, float y)
     return y;
 }
 
+/* The rooms whose mesh has a black cover behind it: a skirt from the top of the near wall down and away, so that the
+ * field's steep camera sees black there and not the wall's back.  A battle's camera can stand behind that wall, and the
+ * skirt then lay before its lens and hid the room (the player's first Pokemon in the Black Tower).  By the number of the
+ * mesh; Black has no such room. */
+static const unsigned k_black_cover[] = { 0xFFFFFFFFu };
+
+/* Takes the cover away from the mesh added from vertex v0 (its triangles from tag t0) in the cell of the walk grid w: the
+ * faces that are black at every corner, drawn from one side, have no open tile under their corners and middle, and
+ * face away from the middle of the open tiles.  From inside the room none of them is ever drawn. */
+static void drop_black_cover(Ctx *c, unsigned chunk, const WalkChunk *w, size_t v0, size_t t0)
+{
+    const float x0 = (float)w->cx * CELL_UNITS, z0 = (float)w->cz * CELL_UNITS;
+    float mid[2] = { 0.0f, 0.0f };
+    unsigned i, n = 0, gone = 0;
+    size_t t, to = t0;
+    int q;
+
+    for (i = 0; i < sizeof k_black_cover / sizeof k_black_cover[0] && k_black_cover[i] != chunk; i++) {
+    }
+    if (i == sizeof k_black_cover / sizeof k_black_cover[0] || (c->nv - v0) / 3u != c->ntag - t0) {
+        return;
+    }
+    for (i = 0; i < 32u * 32u; i++) {
+        if ((w->cls[i] & 3) == BMAP_TILE_OPEN) {
+            mid[0] += x0 + ((float)(i % 32u) + 0.5f) * TILE;
+            mid[1] += z0 + ((float)(i / 32u) + 0.5f) * TILE;
+            n++;
+        }
+    }
+    if (n == 0u) {
+        return;
+    }
+    mid[0] /= (float)n;
+    mid[1] /= (float)n;
+    for (t = t0; t < c->ntag; t++) {
+        const BmapVertex *v = &c->v[v0 + 3u * (t - t0)];
+        const float ax = v[1].x - v[0].x, ay = v[1].y - v[0].y, az = v[1].z - v[0].z;
+        const float bx = v[2].x - v[0].x, by = v[2].y - v[0].y, bz = v[2].z - v[0].z;
+        const float nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+        const float mx = (v[0].x + v[1].x + v[2].x) / 3.0f, mz = (v[0].z + v[1].z + v[2].z) / 3.0f;
+        int cover = c->tag[t].cull == 1 && !c->tag[t].translucent
+                    && nx * nx + nz * nz > 0.04f * (nx * nx + ny * ny + nz * nz)
+                    && nx * (mx - mid[0]) + nz * (mz - mid[1]) > 0.0f;
+
+        for (q = 0; q < 4 && cover; q++) {
+            const float x = q < 3 ? v[q].x : mx, z = q < 3 ? v[q].z : mz;
+            const int tx = (int)floorf((x - x0) / TILE), tz = (int)floorf((z - z0) / TILE);
+
+            cover = (q == 3 || (v[q].r | v[q].g | v[q].b) == 0)
+                    && (tx < 0 || tz < 0 || tx > 31 || tz > 31 || (w->cls[tz * 32 + tx] & 3) != BMAP_TILE_OPEN);
+        }
+        if (cover) {
+            gone++;
+            continue;
+        }
+        if (to != t) {
+            memmove(&c->v[v0 + 3u * (to - t0)], v, 3u * sizeof *v);
+            c->tag[to] = c->tag[t];
+        }
+        to++;
+    }
+    c->ntag = to;
+    c->nv = v0 + 3u * (to - t0);
+    if (getenv("BMAP_PLACE_LOG") != NULL) {
+        fprintf(stderr, "bmap: mesh m%05u: %u faces of its black cover left out\n", chunk, gone);
+    }
+}
+
 int bmap_add_chunk(Ctx *c, Area *ar, unsigned chunk, int cx, int cz)
 {
     Blob b;
@@ -215,6 +283,7 @@ int bmap_add_chunk(Ctx *c, Area *ar, unsigned chunk, int cx, int cz)
     Blob *gs;
     u32 bmd, from, to, a, e;
     unsigned count, k;
+    const size_t mesh_v0 = c->nv, mesh_t0 = c->ntag;
     size_t gm0, gm1, v0, g0, nwet;
     int rc = 0;
     Placed *pl = NULL;
@@ -262,7 +331,12 @@ int bmap_add_chunk(Ctx *c, Area *ar, unsigned chunk, int cx, int cz)
     }
     if (!c->cur_far && from > 8u) {
         {
+            const size_t walks = c->nwalk;
+
             bmap_add_walk(c, bb, from == 16u ? 2u : 1u, cx, cz);
+            if (c->nwalk > walks) {
+                drop_black_cover(c, chunk, &c->walk[c->nwalk - 1u], mesh_v0, mesh_t0);
+            }
         }
     }
     a = rd32(bb, from);

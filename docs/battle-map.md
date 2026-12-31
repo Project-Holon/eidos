@@ -64,6 +64,15 @@ file says which maps it is for:
 `stadium.c` comes after the map is finished: it gives Nimbasa City's sports
 floors walls and a roof.
 
+`arena.c` does the same for the arena of the Pokemon World Tournament (Black 2
+and White 2): the map ends south of the ring, so the stands go on round it, made
+of the west stand and the north side's crowd, and every spectator faces the
+ring.
+
+The rooms of the Black Tower have a black cover behind the near wall, for the
+field's camera. `chunk.c` leaves it out, by the numbers of those rooms' meshes
+(`k_black_cover`).
+
 A repair is for named places or a named picture. It is not a rule that looks
 at colours or shapes and guesses. One rule of looks remains, and it is here so
 that nobody takes it for the game's: **a room's sky**. A room has no sky

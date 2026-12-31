@@ -332,7 +332,26 @@ void bmap_set_ref(BmapScene *s, float y)
     }
 }
 
-static float surface_below(const BmapScene *s, float x, float z, float y, int placed, int *hit)
+/* Is a see-through sheet at the height h over (x, z) a floor, not water?  The mirrored glass of the Black Tower's rooms
+ * lies over a room drawn upside down.  The map's own tile there says so: one walks on it, at that height, and it is no
+ * water. */
+#define GLASS_NEAR 1.0f
+
+static int glass_floor(const BmapScene *s, float x, float z, float h)
+{
+    float level[2];
+    int n = bmap_tile(s, x, z) != BMAP_TILE_OPEN || bmap_water_at(s, x, z, h) ? 0 : bmap_tile_planes(s, x, z, level);
+
+    while (n > 0) {
+        if (fabsf(level[--n] - h) <= GLASS_NEAR) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* (placed: placed models count too; glass: see-through floors too) */
+static float surface_below(const BmapScene *s, float x, float z, float y, int placed, int glass, int *hit)
 {
     const Priv *g = (const Priv *)s->priv;
     float best = -1e30f;
@@ -355,7 +374,7 @@ static float surface_below(const BmapScene *s, float x, float z, float y, int pl
         float area = (b[0] - a[0]) * (cc[2] - a[2]) - (b[2] - a[2]) * (cc[0] - a[0]);
         float w0, w1, w2, h;
 
-        if (area == 0.0f || t->water || (t->placed && !placed)) {
+        if (area == 0.0f || (t->water && !glass) || (t->placed && !placed)) {
             continue;
         }
         w0 = ((b[0] - x) * (cc[2] - z) - (b[2] - z) * (cc[0] - x)) / area;
@@ -365,7 +384,7 @@ static float surface_below(const BmapScene *s, float x, float z, float y, int pl
             continue;
         }
         h = w0 * a[1] + w1 * b[1] + w2 * cc[1];
-        if (h <= y + 0.5f && h > best) {
+        if (h <= y + 0.5f && h > best && (!t->water || glass_floor(s, x, z, h))) {
             best = h;
         }
     }
@@ -378,12 +397,17 @@ static float surface_below(const BmapScene *s, float x, float z, float y, int pl
 
 float bmap_ground_below(const BmapScene *s, float x, float z, float y, int *hit)
 {
-    return surface_below(s, x, z, y, 0, hit);
+    return surface_below(s, x, z, y, 0, 0, hit);
 }
 
 float bmap_floor_below(const BmapScene *s, float x, float z, float y, int *hit)
 {
-    return surface_below(s, x, z, y, 1, hit);
+    return surface_below(s, x, z, y, 1, 0, hit);
+}
+
+float bmap_feet_floor(const BmapScene *s, float x, float z, float y, int *hit)
+{
+    return surface_below(s, x, z, y, 1, 1, hit);
 }
 
 void bmap_clear_ref(BmapScene *s)
