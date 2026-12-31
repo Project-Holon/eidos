@@ -356,7 +356,7 @@ static const UiLightSample k_light = {
     },
     .lamp = {
         { .zone = 321, .x = 11064.0f, .z = 9608.0f, .facing = 0, .foe = 522, .tick = 226 },     /* Route 3: Blitzle, while it is lit */
-        { .zone = 240, .x = 12536.0f, .z = 4344.0f, .facing = 270, .foe = 603, .tick = 280 },     /* Undella Bay: Eelektrik, while it is lit */
+        { .zone = 370, .x = 10952.0f, .z = 3496.0f, .facing = 180, .foe = 603, .tick = 280 },     /* Route 13: Eelektrik, while it is lit */
         { .zone = 474, .x = 11944.0f, .z = 2440.0f, .facing = 90, .foe = 615 },     /* Route 22: Cryogonal */
         { .zone = 445, .x = 408.0f, .z = 728.0f, .facing = 0, .foe = 623 },     /* Floccesy Ranch: Golurk */
     },
