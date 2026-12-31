@@ -331,7 +331,6 @@ patch_ov180_hall_of_fame_sprites.c	~	ARC_TOOL_CreateHandle(216, 0x808d) => ARC_T
 patch_ov119_pokemontrade_nego.c
 patch_ov119_pokemontrade_save.c
 patch_ov119_POKETRADE_3D_EmitCubeVertex.c
-patch_ov019_union_oneself.c
 patch_ov121_mystery.c
 patch_ov121_mystery.c	MYSTERY_TaskNetExit	pool:0xA68=0xA6A pool:d_021DFB80/g_021DFB80=STA_ACT_LIGHT_SetActorFlagB/d_x21DFB80 pool:ov114_id/ov114_id=ov190_id/ov190_id	the line number of the allocation, its file name and the overlay of the Wi-Fi screen (the next rows)
 patch_ov121_mystery.c	~	 *   d_021DFB80 0x021DFB80 data ov121 a1\n =>  *   (the file name stands below)\n	the file name is written out here

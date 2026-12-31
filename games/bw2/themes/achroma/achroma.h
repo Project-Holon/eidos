@@ -320,6 +320,7 @@ void ac_joining(EidosUiCtx *c, UiJoiningPage *m);
 void ac_lobby(EidosUiCtx *c, UiLobbyPage *m);
 void ac_gift(EidosUiCtx *c, UiGiftPage *m);                    /* gift.c */
 void ac_album(EidosUiCtx *c, UiAlbumPage *m);
+void ac_trade(EidosUiCtx *c, UiTradePage *m);                  /* trade.c */
 
 /* ---- menu.c ---- */
 

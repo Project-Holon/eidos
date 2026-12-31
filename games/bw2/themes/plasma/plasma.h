@@ -386,6 +386,8 @@ void pl_play_list(EidosUiCtx *c, int leans, UiPlayListPage *m);
 void pl_play_options(EidosUiCtx *c, int leans, UiPlayOptionsPage *m);
 void pl_joining(EidosUiCtx *c, int leans, UiJoiningPage *m);
 void pl_lobby(EidosUiCtx *c, const PlTalkShape *shape, int leans, UiLobbyPage *m);
+/* A trade between two players (trade.c). */
+void pl_trade(EidosUiCtx *c, const PlTalkShape *shape, int leans, UiTradePage *m);
 /* Mystery Gift and its Card Album (gift.c). */
 void pl_gift(EidosUiCtx *c, const PlTalkShape *shape, int leans, UiGiftPage *m);
 void pl_album(EidosUiCtx *c, const PlTalkShape *shape, int leans, UiAlbumPage *m);

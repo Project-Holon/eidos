@@ -138,6 +138,11 @@ static void album(EidosUiCtx *c, UiAlbumPage *m)
     pl_album(c, &he_talk_shape, 1, m);
 }
 
+static void trade(EidosUiCtx *c, UiTradePage *m)
+{
+    pl_trade(c, &he_talk_shape, 1, m);
+}
+
 const UiThemePages ui_pages_helix = {
     .hints = pl_hints,
     .field_bar = pl_field_bar,
@@ -174,6 +179,7 @@ const UiThemePages ui_pages_helix = {
     .lobby = lobby,
     .gift = gift,
     .album = album,
+    .trade = trade,
     .dex = dex,
     .name = name_entry,
     .townmap = townmap,
