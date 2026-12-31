@@ -374,6 +374,8 @@ starts. They can be set by hand to try that behaviour on a desktop.
 | `EIDOS_DEBUG_CRASH=N:trap\|fault\|panic\|hang` | At frame N the game stops on purpose: `trap` an illegal instruction, `fault` a store through a wild pointer (past the module's memory in the 64-bit program), `panic` through `bw_panic`, `hang` a loop with no end for `--watchdog` (native builds only: the 64-bit program has no watchdog) (`engine/boot/frame.c`). For the crash report's test: the report goes to stderr and to `crashes/` beside the profile's settings.ini (`sdk/crash_log.h`). |
 | `EIDOS_KEEP_GOING=1` | A fault the port can survive is logged and the game goes on, instead of stopping (`sdk/panic.c`). |
 | `EIDOS_FAST_FORWARD=2\|3\|4\|max` | The fast forward speed for tests, held from the start (`engine/platform/platform.c`). Never for a run that measures or checks the part under test. |
+| `EIDOS_TEST_FAST=FROM-TO` | Fast forward's control is held from the game's step FROM to step TO: what comes after it is under test (`engine/platform/platform.c`). |
+| `EIDOS_TEST_CLICK_LATE=N` | A scripted finger's events come N pumps later, so between two steps of the game too (`engine/platform/platform.c`). |
 | `EIDOS_FAST_UNTIL_BATTLE=1\|start` | Fast forward until a battle's transition (`start`: until its first frame), then the game's own speed. The sound is sped up with the game whatever `Settings > Controls > Fast-forward sound` says, so waits for a sound do not slow the jump. |
 | `EIDOS_SPOTS_SIZE=WxH` | The spot editor's window size (`tools/spot-editor/eidos_spots.c`). |
 

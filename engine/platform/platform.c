@@ -2794,6 +2794,24 @@ int eidos_platform_clicked(const EidosPlatform *p)
     return p != NULL && !g_edges_seen && (p->m_pressed || p->m_rpressed || p->ui_f.pressed);
 }
 
+/* EIDOS_TEST_FAST=FROM-TO, tests: fast forward's control is held from the game's step FROM on up to TO */
+static void test_fast(EidosPlatform *p)
+{
+    static int read, from, to, n;
+
+    if (!read) {
+        const char *v = getenv("EIDOS_TEST_FAST");
+
+        read = v != NULL && sscanf(v, "%d-%d", &from, &to) == 2 ? 1 : 2;
+    }
+    if (read == 1) {
+        n += !p->between;
+        if (n >= from && n <= to) {
+            p->fast_held = p->fast_on = n < to;
+        }
+    }
+}
+
 int eidos_platform_pump_between(EidosPlatform *p)
 {
     int r;
@@ -3114,6 +3132,7 @@ int eidos_platform_pump(EidosPlatform *p)
         }
         p->fast_on = eidos_platform_fast_step(p->fast_on, p->fast_held, was_held,
                                               eidos_settings_get(EIDOS_OPT_FAST_MODE) == 1, g_fast_forward_locked);
+        test_fast(p);
     }
     p->buttons_pressed = p->buttons & ~p->buttons_prev;
     read_stylus(p);

@@ -130,7 +130,9 @@ void bw2_window_frame(const EidosFrameLoop *loop, const char *shot)
     late = !run->ff_skip && shot == NULL && eidos_platform_lag_frames(run->plat) >= 2u && run->skipped < 3u
            && (bw_io_read32(G2D_HW_DISPCAPCNT) & 0x80000000u) == 0u;
     run->lag_skip = late;
-    snprintf(g_shot, sizeof g_shot, "%s", shot != NULL ? shot : "");
+    if (shot != NULL) {                 /* (kept until a picture was shown: at the display's rate not every step has one) */
+        snprintf(g_shot, sizeof g_shot, "%s", shot);
+    }
     boot_render(run, NULL, NULL);       /* the interface each frame, the screens unless it is late or fast forward leaves it out */
     if (bw2_window_sound()) {
         if (speed > 1) {
