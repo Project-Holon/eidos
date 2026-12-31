@@ -398,16 +398,17 @@ static void show(struct MmdlSys *sys, struct Mmdl *m, int alpha)
 #define PLAYER_HALF 8               /* the player's body, to each side of the middle */
 #define PLAYER_TALL 26
 #define CLEAR       3               /* the ground that shows between the two */
-#define BEHIND      1               /* in one row with the player it is drawn behind the player */
+#define BEHIND      1               /* it is drawn behind the player while the two pass each other in a row */
 #define COVER       5               /* what one hides of the other when they stand in a column */
-#define GAP_SPEED   16              /* 1/16 units a frame: one unit, and an eighth of a long way */
+#define GAP_SPEED   16              /* 1/16 units a frame: one unit, an eighth of a long way, a quarter of one back to the cell */
 
 /* The map units between two in a column for `tall` texels to show (the camera looks down at the ground). */
 #define DEPTH(tall) ((tall) * 12 / 11)
 
 static int toward(int v, int to)
 {
-    const int far = v < to ? to - v : v - to, step = far / 8 > GAP_SPEED ? far / 8 : GAP_SPEED;
+    const int far = v < to ? to - v : v - to, part = abs(to) < abs(v) ? far / 4 : far / 8;
+    const int step = part > GAP_SPEED ? part : GAP_SPEED;
 
     return far <= step ? to : v < to ? v + step : v - step;
 }
@@ -415,10 +416,10 @@ static int toward(int v, int to)
 /* It is drawn as far back from the player as its picture asks for.  Beside the player: it ends CLEAR before the player's
  * body.  Below the player on the screen it hides no more than the feet, above the player its own feet are all that is
  * hidden.  The picture is the one it shows: it may still face the way it came from. */
-static void gap(struct Mmdl *m)
+static void gap(struct Mmdl *m, struct Mmdl *player)
 {
     struct BwPortVecFx32 v;
-    int x = 0, z = -BEHIND;
+    int x = 0, z = 0;
 
     if (FLDMMDL_SetDrawOffsetOutside == NULL) {
         return;
@@ -448,6 +449,19 @@ static void gap(struct Mmdl *m)
             z = below;
         } else if (dx == 0 && dz < 0 && above > 0) {
             z = -above;
+        }
+    }
+    if (z == 0 && g.out) {
+        /* (always behind, it would stand in the player's shadow) */
+        struct BwPortVecFx32 a, b;
+        const int d = FLDMMDL_GetDirDisp(m) & 3;
+        int far;
+
+        FLDMMDL_GetPos(m, &a);
+        FLDMMDL_GetPos(player, &b);
+        far = (a.x - b.x) / 4096 + g.off_x / 16;
+        if (far < 0 ? -far < g.size.right[d] + PLAYER_HALF - 2 : far < g.size.left[d] + PLAYER_HALF - 2) {
+            z = -BEHIND;
         }
     }
     g.off_z = toward(g.off_z, z * 16);
@@ -860,7 +874,7 @@ void bw_follow_frame(void)
     } else {
         (void)fade(sys, m);
     }
-    gap(m);
+    gap(m, player);
     splash(fm, m);
     FLDMMDL_GetPos(player, &g.pos);
 }
