@@ -317,6 +317,8 @@ src/game/ov010/fldmmdl.c	FLDMMDL_ClearMmdlWork	91dd6c4859ec
 src/game/ov010/fldmmdl.c	FLDMMDL_InitPosition	c5ad8000a259
 src/game/ov010/fldmmdl.c	FLDMMDL_MoveTcbProc	f6643a6dc488
 src/game/ov010/fldmmdl.c	FLDMMDL_SysDeleteZoneChangeMmdl	b98c93cc8291
+src/game/ov010/fldmmdl_move.c	FLDMMDL_MOVE_AttrEffectSplashNowPos	abacb9db7597
+src/game/ov010/fldmmdl_move.c	FLDMMDL_MOVE_AttrEffectSplashOldPos	70235c85c063
 src/game/ov010/scrcmd_proc.c	SCRCMD_PROC_CheckMonKnowsMove	e51e5b5879eb
 src/game/ov010/scrcmd_proc.c	SCRCMD_PROC_CreateMonFromSpec	f3025fa73900
 src/game/ov010/script_sys.c	SCRIPT_SYS_LoadScriptFile	39810b94170e
@@ -361,8 +363,16 @@ src/game/ov021/fieldmap.c	FIELDMAP_SetupMapperParam	f51378275442
 src/game/ov021/fld3d_ci.c	FLD3D_CI_DrawEffect	bce5f4167f5f
 src/game/ov021/fld_wipe_3dobj.c	SCRCMD_StartFld3dCiByTable	cf21d3f8e216
 src/game/ov021/fldeff_d06denki.c	FLDEFF_D06DENKI_SparkDraw	c97a3729b63e
+src/game/ov021/fldeff_footmark.c	FLDEFF_FOOTMARK_SetMMdl	91bc7da2c5bc
 src/game/ov021/fldeff_hide.c	FLDEFF_HIDE_Draw	bac5a3a64a2e
+src/game/ov021/fldeff_ripple.c	FLDEFF_RIPPLE_InitObj	681f56260492
+src/game/ov021/fldeff_ripple.c	FLDEFF_RIPPLE_Start	5976048041e7
 src/game/ov021/fldeff_shadow.c	FLDEFF_SHADOW_Update	509433ee77a9
+src/game/ov021/fldeff_splash.c	FLDEFF_SPLASH_AddBoard	edaf3547213b
+src/game/ov021/fldeff_splash.c	FLDEFF_SPLASH_AddModel	8896dbd312fd
+src/game/ov021/fldeff_splash.c	FLDEFF_SPLASH_DrawModelObj	4be23898c369
+src/game/ov021/fldeff_splash.c	FLDEFF_SPLASH_InitBoardObj	7f6194718dee
+src/game/ov021/fldeff_splash.c	FLDEFF_SPLASH_UpdateModelObj	32e127d7369e
 src/game/ov021/scrcmd_msgwin.c	SCRCMD_MSGWIN_CmdAddMenuItem	16598739f06f
 src/game/ov021/scrcmd_proc_fld.c	SCRCMD_PROC_FLD_BuildItemListByBadges	f34adeca19ae
 src/game/ov021/scrcmd_proc_fld.c	SCRCMD_PROC_FLD_BuildItemListFixed	8c87e524280f
