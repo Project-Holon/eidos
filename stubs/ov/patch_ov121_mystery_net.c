@@ -154,6 +154,16 @@ static const char *mg_language(void)
     }
 }
 
+static const char *mg_game(void)
+{
+    switch (GAME_VERSION_Code) {
+    case 20: return "white";
+    case 22: return "white2";
+    case 23: return "black2";
+    default: return "black";
+    }
+}
+
 /* Ask the relay; the module then reports the action until it has the
  * answer (and the player's pick). */
 static void mg_start(const char *method, int action)
@@ -177,7 +187,7 @@ static void mg_start(const char *method, int action)
     date[8] = (char)('0' + (unsigned int)d.d / 10u % 10u);
     date[9] = (char)('0' + (unsigned int)d.d % 10u);
     date[10] = '\0';
-    (void)bw_mod_net_gift_start(method, mg_language(), GAME_VERSION_Code == 20 ? "white" : "black", date);
+    (void)bw_mod_net_gift_start(method, mg_language(), mg_game(), date);
     g_fake = action;
 }
 
