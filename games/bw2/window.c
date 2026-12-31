@@ -42,18 +42,15 @@ int bw2_window_open(const Bw2WindowConfig *cfg)
         eidos_settings_set_path(file);
     }
     eidos_settings_load();
-    option("--layout", cfg->layout);
-    option("--speech", cfg->speech);
+    options(cfg->argc, cfg->argv);
     if (cfg->scale > 0) {
+        char name[] = "--resolution", *arg[3] = { NULL, name, scale };
+
         snprintf(scale, sizeof scale, "%d", cfg->scale);
-        option("--resolution", scale);
+        options(3, arg);
     }
     memset(&c, 0, sizeof c);
-#ifdef EIDOS_BW2_WHITE2
-    c.title = "eidos: Pokemon White 2";
-#else
-    c.title = "eidos: Pokemon Black 2";
-#endif
+    c.title = BW2_WHITE2 ? "eidos: Pokemon White 2" : "eidos: Pokemon Black 2";
     eidos_settings_fill_config(&c);
     c.audio = 1;
     c.audio_push = 1;

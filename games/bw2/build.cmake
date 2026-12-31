@@ -12,8 +12,10 @@
 #   EIDOS_BLACK_ROOT    Black's tree, whose names tools/portcopy.py reads to
 #                       carry the port's sources over
 #   EIDOS_OVERLAYS      the overlays to compile (ids, or ALL)
-#   EIDOS_BW2_VERSION   black2 or white2: the cartridge both folders above are of
 #
+# One build for both games: it has English Black 2's layout, and White 2's
+# images are laid out as Black 2's when they are read (sdk/langmap.c), as
+# White's are in Black's build.  Both folders above are Black 2's.
 
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
     message(FATAL_ERROR "EIDOS_GAME=bw2 builds with 32-bit pointers only (cmake/ilp32-toolchain.cmake)")
@@ -30,16 +32,8 @@ set(BW_DATA_ROOT "" CACHE STRING "The player's extracted NitroFS tree")
 # (the title alone needs 11;12;27;29;32;162;264;331)
 set(EIDOS_OVERLAYS ALL CACHE STRING
     "Overlays compiled into the program: ids separated by ';', or ALL")
-set(EIDOS_BW2_VERSION black2 CACHE STRING "The cartridge: black2 or white2")
 set(_bw2_addrs ${_bw2}/port_addrs.txt)
 set(_bw2_own --own ${_bw2}/ov)
-if(EIDOS_BW2_VERSION STREQUAL "white2")
-    set(_bw2_addrs ${_bw2}/port_addrs_white2.txt)
-    list(APPEND _bw2_own --own ${_bw2}/ov_white2)
-    add_compile_definitions(EIDOS_BW2_WHITE2=1)
-elseif(NOT EIDOS_BW2_VERSION STREQUAL "black2")
-    message(FATAL_ERROR "EIDOS_BW2_VERSION is black2 or white2, not ${EIDOS_BW2_VERSION}")
-endif()
 get_filename_component(ALETHEIA_ROOT "${ALETHEIA_ROOT}" ABSOLUTE)
 foreach(_d ${ALETHEIA_ROOT}/src/game ${ALETHEIA_ROOT}/layout ${EIDOS_BLACK_ROOT}/src/game)
     if(NOT IS_DIRECTORY "${_d}")
@@ -58,10 +52,9 @@ get_filename_component(_bw2_extract "${BW_DATA_ROOT_ABS}" DIRECTORY)
 # (tools/games.py).
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 set(Python3_EXECUTABLE ${CMAKE_COMMAND} -E env EIDOS_GAME=bw2 EIDOS_SOURCE_TREE=game
-    EIDOS_BW2_VERSION=${EIDOS_BW2_VERSION} EIDOS_BW2_DECLARED=${CMAKE_BINARY_DIR}/declared_set.txt
+    EIDOS_BW2_DECLARED=${CMAKE_BINARY_DIR}/declared_set.txt
     PYTHONDONTWRITEBYTECODE=1 ${Python3_EXECUTABLE})
 set(ENV{EIDOS_GAME} bw2)
-set(ENV{EIDOS_BW2_VERSION} ${EIDOS_BW2_VERSION})
 set(ENV{EIDOS_BW2_DECLARED} ${CMAKE_BINARY_DIR}/declared_set.txt)
 set(ENV{EIDOS_SOURCE_TREE} game)
 
@@ -127,20 +120,16 @@ set(EIDOS_BW2_MAPS "${ALETHEIA_ROOT}" CACHE PATH "the tree with the address maps
 list(APPEND BW_SDK_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/sdk/langmap.c)
 execute_process(
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/langmap_c.py
-            ${EIDOS_BW2_MAPS} ${CMAKE_BINARY_DIR}/langmap/langmap_table.h ${EIDOS_BW2_VERSION}
+            ${EIDOS_BW2_MAPS} ${CMAKE_BINARY_DIR}/langmap/langmap_table.h black2
     RESULT_VARIABLE _rc)
 if(NOT _rc EQUAL 0)
-    message(FATAL_ERROR "tools/langmap_c.py failed (${_rc}): has EIDOS_BW2_MAPS the layout/langmap/ of ${EIDOS_BW2_VERSION}?")
+    message(FATAL_ERROR "tools/langmap_c.py failed (${_rc}): has EIDOS_BW2_MAPS the layout/langmap/ of the eight cartridges?")
 endif()
 file(GLOB _maps ${EIDOS_BW2_MAPS}/layout/langmap/*.tsv)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/langmap_c.py ${_maps})
 set_property(SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/sdk/langmap.c APPEND PROPERTY INCLUDE_DIRECTORIES
     ${CMAKE_BINARY_DIR}/langmap)
-if(EIDOS_BW2_VERSION STREQUAL "white2")
-    set(_lang BW_LANG_BASE_CODE="IRDO" BW_LANG_BASE_NAME="English White 2")
-else()
-    set(_lang BW_LANG_BASE_CODE="IREO" BW_LANG_BASE_NAME="English Black 2")
-endif()
+set(_lang BW_LANG_BASE_CODE="IREO" BW_LANG_BASE_NAME="English Black 2")
 set_property(SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/sdk/langmap.c ${_bw2_port}/sdk/overlay_image.c APPEND PROPERTY
     COMPILE_DEFINITIONS ${_lang} "BW_LANG_SECOND='D'" BW_LANG_HAS_BYTE_WORDS=1)
 # (the release number, for a mod's `eidos` line)
@@ -231,7 +220,7 @@ execute_process(
 if(NOT _rc EQUAL 0)
     message(FATAL_ERROR "tools/patchport.py failed (${_rc})")
 endif()
-file(GLOB _bw2_ov_files ${_bw2}/ov/* ${_bw2}/ov_white2/*)
+file(GLOB _bw2_ov_files ${_bw2}/ov/*)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/tools/patchport.py ${_bw2_ov_files})
 list(APPEND EIDOS_OVLINK_PLATFORM_ARGS
