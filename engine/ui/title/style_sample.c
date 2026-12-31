@@ -51,9 +51,9 @@ const UiLightSample ui_light_sample = {
         { .zone = 368, .x = 9864.0f, .z = 2824.0f, .facing = 0, .sun = 9.0f, .own = 500, .foe = 530 },      /* Route 12: Emboar, Excadrill */
     },
     .lamp = {
-        { .zone = 235, .x = 5032.0f, .z = 12200.0f, .facing = 270, .foe = 607 },                            /* Liberty Garden: Litwick */
-        { .zone = 374, .x = 11992.0f, .z = 5448.0f, .facing = 90, .foe = 500 },                             /* Route 14: Emboar */
-        { .zone = 158, .x = 1160.0f, .z = 1096.0f, .facing = 180, .foe = 555 },                             /* Desert Resort: Darmanitan */
+        { .zone = 346, .x = 680.0f, .z = 840.0f, .facing = 90, .foe = 607 },                                /* Moor of Icirrus: Litwick */
+        { .zone = 331, .x = 2440.0f, .z = 6152.0f, .facing = 0, .foe = 500 },                               /* Route 6: Emboar */
+        { .zone = 154, .x = 9544.0f, .z = 9928.0f, .facing = 180, .foe = 555 },                             /* Pinwheel Forest: Darmanitan */
         { .zone = 206, .x = 616.0f, .z = 632.0f, .facing = 180, .foe = 623 },                               /* Dragonspiral Tower: Golurk */
     },
     .facing = 0, .other_dir = 2,
