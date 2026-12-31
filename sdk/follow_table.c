@@ -346,9 +346,12 @@ static void take_elsewhere(void)
     memset(&table, 0, sizeof table);
     memset(&pics, 0, sizeof pics);
     for (k = 0; k < 2 && !have; k++) {
+        const char *test = getenv("EIDOS_FOLLOW_FROM");     /* (a program of one pair takes no other pair's folder) */
         char dir[1024], path[1200];
 
-        if (bw_setup_find_game(from[k], dir, sizeof dir) != 0) {
+        if (test != NULL) {
+            snprintf(dir, sizeof dir, "%s", test);
+        } else if (bw_setup_find_game(from[k], dir, sizeof dir) != 0) {
             continue;
         }
         snprintf(path, sizeof path, "%s/data/%s", dir, GAME_FOLLOWERS_ELSEWHERE);
