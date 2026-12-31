@@ -250,6 +250,7 @@ The size of each DS pixel. Auto fills the window. =
 The volume of the music and the sound effects. = 
 Trainer = 
 Triangle = 
+Type (a letter) = 
 Type = 
 UNOVA = 
 UP = 

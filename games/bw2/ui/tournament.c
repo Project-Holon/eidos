@@ -229,9 +229,7 @@ int field_lower_own(EidosUiCtx *c, const FieldNow *f)
 
 #define FOOT          80                /* the message box's room at the foot */
 #define WHITE         0xFFFFFFu
-#define LIT           0xFF7300u
-#define LIT_DOT       0xFFDE10u
-#define LINE_SEQ_DRAWN(seq) (((seq) & 1) != 0)                  /* 8, 10: a line grows, 9, 11: it is there */
+#define LINE_SEQ_GONE 14                /* the line of one that lost the second round.  8, 10: a line grows, 9, 11: it is there */
 #define FIRST_FRAMES  22                /* the frames in which it grows, in the first round and in the second */
 #define SECOND_FRAMES 11
 
@@ -284,8 +282,8 @@ static int way(int line, int side, int (*at)[2])
         at[n][0] = STUB, at[n++][1] = from;
         at[n][0] = x1, at[n++][1] = from;
         at[n][0] = x1, at[n++][1] = middle;
+        at[n][0] = x2, at[n++][1] = middle;
     } else {
-        at[n][0] = x1, at[n++][1] = middle;
         at[n][0] = x2, at[n++][1] = middle;
         at[n][0] = x2, at[n++][1] = centre;
     }
@@ -295,8 +293,8 @@ static int way(int line, int side, int (*at)[2])
     return n;
 }
 
-/* `part` of `whole` of the way, `thick` dots wide; a lit one has its dots, `phase` on. */
-static void way_draw(u8 *px, int (*at)[2], int n, int part, int whole, int thick, u32 rgb, int lit, int phase)
+/* `part` of `whole` of the way, `thick` dots wide; a lit one has dots of the colour `spots` (0: none), `phase` on. */
+static void way_draw(u8 *px, int (*at)[2], int n, int part, int whole, int thick, u32 rgb, u32 spots, int phase)
 {
     int i, k, length = 0, gone = 0, end;
 
@@ -311,8 +309,8 @@ static void way_draw(u8 *px, int (*at)[2], int n, int part, int whole, int thick
 
         table_rect(px, sx < 0 ? x - go - half : x - half, sy < 0 ? y - go - half : y - half, (sx != 0 ? go : 0) + thick,
                    (sy != 0 ? go : 0) + thick, rgb);
-        for (k = (4 - (gone & 3) + phase) & 3; lit && k < go; k += 4) {
-            table_rect(px, x + sx * k - 1, y + sy * k - 1, 2, 2, LIT_DOT);
+        for (k = (4 - (gone & 3) + phase) & 3; spots != 0u && k < go; k += 4) {
+            table_rect(px, x + sx * k - 1, y + sy * k - 1, 2, 2, spots);
         }
         gone += go;
     }
@@ -361,7 +359,7 @@ static int table_make(int w, int h, int head)
         way_draw(g_table.base, at, way(i, 1, at), 1, 1, 2, WHITE, 0, 0);
     }
     y = (trainer_row(0) + trainer_row(3)) / 2;
-    x = at[2][0];                       /* the last line's end: from there to the other side */
+    x = at[1][0];                       /* the last line's end: from there to the other side */
     table_rect(g_table.base, w - x < x ? w - x : x, y - 1, abs(w - 2 * x), 2, WHITE);
     for (i = 0; i < CROWN_W * CROWN_H; i++) {
         const u8 *s = lines + ((size_t)(CROWN_Y + i / CROWN_W) * ART_W + (size_t)(CROWN_X + i % CROWN_W)) * 4;
@@ -399,11 +397,13 @@ static void trainer_draw(const u8 *work, const u8 *objs, int n)
 /* The ways the winners have gone. */
 static void lit_draw(const u8 *work)
 {
+    static const u32 grows[2] = { 0xFF7300u, 0xFFDE10u }, there[2] = { 0xFF1800u, 0xFFBD08u }, gone[2] = { 0x7B7B7Bu, 0xB4B4C5u };
     int i, at[4][2];
 
     for (i = 0; i < 6; i++) {
         void *line = rdp(work, LIST_ACTORS + 4 * (ACTOR_LINE + i));
-        int seq, frame, whole, side, y;
+        const u32 *rgb;
+        int seq, frame, whole, part, side, y;
 
         if (line == NULL || CLACT_GetActorDrawEnable(line) == 0u) {
             continue;
@@ -413,8 +413,9 @@ static void lit_draw(const u8 *work)
         whole = i < 4 ? FIRST_FRAMES : SECOND_FRAMES;
         y = CLACT_GetActorSurfacePosAxis(line, 0, 1);
         side = y == 48 || y == 120 || y == 92;                  /* the lower of the two (sLines' places) */
-        way_draw(g_table.px, at, way(i, side, at), LINE_SEQ_DRAWN(seq) ? 1 : frame + 1, LINE_SEQ_DRAWN(seq) ? 1 : whole, 4, LIT, 1,
-                 LINE_SEQ_DRAWN(seq) ? frame & 3 : 0);
+        rgb = seq == LINE_SEQ_GONE ? gone : (seq & 1) != 0 ? there : grows;
+        part = rgb == grows ? frame + 1 : whole;
+        way_draw(g_table.px, at, way(i, side, at), part, whole, 4, rgb[0], rgb[1], rgb == there ? frame & 3 : 0);
     }
 }
 

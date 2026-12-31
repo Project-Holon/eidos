@@ -195,7 +195,7 @@ static void page_hints(const NameState *s, UiNamePage *m, int back)
     const char *what[5];
     int i;
 
-    what[0] = back ? "Back" : "Type";
+    what[0] = back ? "Back" : ui_tr_type_key();
     what[1] = m->kind == UI_NAME_PORT && s->len == 0 ? "Back" : "Delete";
     what[2] = "OK";
     what[3] = "Page";

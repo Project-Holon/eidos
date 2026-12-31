@@ -12,6 +12,7 @@
  */
 
 #include <stdlib.h>
+#include <string.h>
 
 #include "battle/battle.h"
 #include "fine.h"
@@ -43,7 +44,22 @@
 #define LINE_ROWS    20
 #define LINE_W       240
 
+/* the close-ups: BtlStudioCutin, its script's values */
+#define CUTIN_ARC    "a/2/7/4"
+#define CUTIN_SCRIPT 0x0C
+#define CUTIN_STEP   0x1A
+#define CUTIN_ACTOR  0x24
+#define CUTIN_ACTORS 4
+#define CUTIN_LOADED 0x76
+#define CUTIN_SEX    0x78
+#define CUTIN_NEAR   32                 /* a picture this near to an edge of the screen belongs to that edge */
+#define SCRIPT_HEAD  11
+#define SCRIPT_STEP  9
+#define SCRIPT_LOAD  4
+
 extern u16 bw_io_read16(u32 addr);
+extern void *ov167_BTL_MAIN_GetStudioCutin(void *main);
+extern u32 CLACT_GetActorDrawEnable(void *actor);
 extern s16 CLACT_GetActorSurfacePosAxis(void *actor, u32 space, u32 axis);
 extern u16 CLACT_GetActorAnimSeq(void *actor);
 extern u16 CLACT_GetActorAnimIndex(void *actor);
@@ -286,6 +302,84 @@ static void card_sides(EidosUiCtx *c, const EidosUiView *view, const EidosUiFram
     }
 }
 
+/* A picture of the upper screen, its corner at (x, y) of a screen whose dot is `per192` / 192 pixels: as sharp as the
+ * film under it.  `fade`: the master brightness. */
+static void screen_picture(EidosUiCtx *c, const UiImage *im, int x, int y, int per192, int fade)
+{
+    int row, i;
+
+    for (row = 0; row < im->h; row++) {
+        const u8 *s = im->rgba + (size_t)row * (size_t)im->w * 4;
+        const int y0 = y + row * per192 / 192, y1 = y + (row + 1) * per192 / 192;
+        int at, from, to;
+
+        for (from = 0; from < im->w; from = to) {
+            const u8 *d = s + from * 4;
+            const u32 rgb = (u32)faded_on(d[0], 0, fade) << 16 | (u32)faded_on(d[1], 0, fade) << 8 | (u32)faded_on(d[2], 0, fade);
+
+            for (to = from + 1; to < im->w && memcmp(s + to * 4, d, 4) == 0; to++) {
+            }
+            for (i = y0; d[3] != 0 && i < y1; i++) {
+                at = x + from * per192 / 192;
+                fx_run_px(c, at, x + to * per192 / 192, i, rgb, 255);
+            }
+        }
+    }
+}
+
+/*
+ * A close-up over the film (pokewood_cutin.c): up to four sprites of the upper screen, which slide in from its edges.
+ * Each stands at its edge of the wide picture here, one that touches none in the middle.  A step of its script may load
+ * other pictures: those of the last one that did are up.
+ */
+static void cutin_draw(EidosUiCtx *c, const EidosUiView *view, const Bt *b, int film)
+{
+    const int w = c->canvas->w * ui_canvas_sub(c->canvas), k = c->canvas->k;
+    const int per192 = view->box_h * ui_canvas_sub(c->canvas) / k, top = view->box_y * ui_canvas_sub(c->canvas) / k;   /* (in its pixels) */
+    const u8 *cutin = gptr_ok(b->main) ? (const u8 *)ov167_BTL_MAIN_GetStudioCutin(b->main) : NULL, *script;
+    const int fade = brightness_now();
+    const u16 *data, *files;
+    EidosUiRect saved;
+    UiSheet sheet;
+    int i, sex;
+
+    if (!gptr_ok(cutin) || rd16(cutin, CUTIN_LOADED) == 0u || !gptr_ok(script = rdp(cutin, CUTIN_SCRIPT)) || !gptr_ok(data = rdp(script, 0))) {
+        return;
+    }
+    sex = rd16(cutin, CUTIN_SEX) == 0u ? 0 : 4;
+    files = data + 3 + sex;
+    for (i = 0; i < (int)rd16(cutin, CUTIN_STEP); i++) {
+        const u16 *step = data + SCRIPT_HEAD + i * SCRIPT_STEP;
+
+        if (step[0] == SCRIPT_LOAD) {
+            files = step + 1 + sex;
+        }
+    }
+    sheet.path = CUTIN_ARC;
+    sheet.clr = files[0];
+    sheet.chr = files[1];
+    sheet.cer = files[2];
+    sheet.anr = files[3];
+    ui_push(c, 0, 0, &saved);
+    ui_clip(c, 0, 0, c->canvas->w, film);
+    for (i = CUTIN_ACTORS - 1; i >= 0; i--) {
+        void *actor = rdp(cutin, CUTIN_ACTOR + 4 * i);
+        const UiImage *im;
+        int ox, oy, x, gap, at;
+
+        if (!gptr_ok(actor) || CLACT_GetActorDrawEnable(actor) == 0u
+            || (im = ui_cell_picture(&sheet, CLACT_GetActorAnimSeq(actor), CLACT_GetActorAnimIndex(actor), 4096, &ox, &oy)) == NULL) {
+            continue;
+        }
+        x = CLACT_GetActorSurfacePosAxis(actor, 0, 0) + ox;
+        gap = 256 - (128 + ox + im->w);         /* to the right edge from where it rests, the middle's place */
+        at = 128 + ox <= CUTIN_NEAR && 128 + ox <= gap ? x * per192 / 192 : gap <= CUTIN_NEAR ? w - (256 - x) * per192 / 192
+                                                                                            : w / 2 + (x - 128) * per192 / 192;
+        screen_picture(c, im, at, top + (CLACT_GetActorSurfacePosAxis(actor, 0, 1) + oy) * per192 / 192, per192, fade);
+    }
+    ui_pop(c, 0, 0, &saved);
+}
+
 static void watch_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     const int w = c->canvas->w, h = c->canvas->h, dot = h >= 720 ? h / 360 : 1;     /* (a fine canvas: larger dots) */
@@ -326,6 +420,7 @@ static void watch_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         view->wide_bg = 1;
         g2d_hw_hide_main_bgs(0x2u | 0x4u | 0x10u);
     }
+    cutin_draw(c, view, &b, film);
     memset(&say, 0, sizeof say);
     bt_page_say(&b, &say);
     for (i = 0; i < say.lines && say.letters != NULL; i++) {

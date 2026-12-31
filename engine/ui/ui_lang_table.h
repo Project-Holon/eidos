@@ -756,6 +756,7 @@ static const UiLangRow k_ui_lang[] = {
     { 0x6375B5EBu, "mossy rock", { "rocher couvert de mousse", "bemooster Felsen", "roccia muschiosa", "roca con musgo" }, 1 },
     { 0x6385FD70u, "Back to the title screen.", { "Retour \303\240 l'\303\251cran titre.", "Zur\303\274ck zum Titelbildschirm.", "Torna allo schermo del titolo.", "Volver a la pantalla del t\303\255tulo." } },
     { 0x63B064F1u, "Made for a newer eidos.", { "Pr\303\251vu pour une version plus r\303\251cente d'eidos.", "F\303\274r ein neueres eidos gemacht.", "Fatta per un eidos pi\303\271 recente.", "Hecho para un eidos m\303\241s reciente." } },
+    { 0x63B330C7u, "Type (a letter)", { "Saisir", "Tippen", "Scrivi", "Escribir" } },
     { 0x64083491u, "1 SAVE", { "1 SAUVEGARDE", "1 SPIELSTAND", "1 SALVATAGGIO", "1 PARTIDA" } },
     { 0x64084143u, "Battle platforms", { "Socles de combat", "Kampfplattformen", "Piattaforme lotta", "Plataformas" } },
     { 0x6420CB8Du, "Z-Move", { "Capacit\303\251 Z", "Z-Attacke", "Mossa Z", "Movimiento Z" } },
