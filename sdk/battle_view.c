@@ -1502,11 +1502,11 @@ static int read_place(uintptr_t setup, BvJob *j)
         /* The spot editor's Preview in game (and tests): EIDOS_DEBUG_BMAP_AT="zone x z facing season hour
          * [reach [y]]" stages the backdrop at another place */
         const char *at = getenv("EIDOS_DEBUG_BMAP_AT");
-        unsigned z, f, se, h, re = 0;
-        float x, zz, y = 0.0f;
+        unsigned z, f, se, re = 0;
+        float x, zz, h, y = 0.0f;
         int n;
 
-        if (at != NULL && (n = sscanf(at, "%u %f %f %u %u %u %u %f", &z, &x, &zz, &f, &se, &h, &re, &y)) >= 6) {
+        if (at != NULL && (n = sscanf(at, "%u %f %f %u %u %f %u %f", &z, &x, &zz, &f, &se, &h, &re, &y)) >= 6) {
             j->reach = (int)re;
             j->py = y;
             j->has_py = n >= 8;
@@ -1515,7 +1515,8 @@ static int read_place(uintptr_t setup, BvJob *j)
             j->pz = zz;
             j->facing = (int)f;
             j->season = (int)se;
-            j->hour = (int)h;
+            j->hour = (int)h;                   /* (14.5: half past two) */
+            j->minute = (int)((h - floorf(h)) * 60.0f + 0.5f) % 60;
         }
     }
     return 0;
