@@ -349,16 +349,16 @@ const UiStyleSample *eidos_ui_game_style_sample(void)
 static const UiLightSample k_light = {
     .zone = 412, .px = 11848.0f, .pz = 4968.0f, .other_x = 11896.0f, .other_z = 4968.0f,
     .fight = {
-        { .zone = 120, .x = 6344.0f, .z = 2248.0f, .facing = 0, .sun = 17.0f, .own = 635, .foe = 612 },     /* Opelucid City: Hydreigon, Haxorus */
-        { .zone = 465, .x = 12760.0f, .z = 2200.0f, .facing = 0, .sun = 9.0f, .own = 503, .foe = 537 },     /* Humilau City: Samurott, Seismitoad */
-        { .zone = 448, .x = 3096.0f, .z = 10408.0f, .facing = 0, .sun = 15.0f, .own = 545, .foe = 569 },    /* Virbank City: Scolipede, Garbodor */
-        { .zone = 62, .x = 6936.0f, .z = 7480.0f, .facing = 180, .sun = 10.0f, .own = 523, .foe = 530 },    /* Nimbasa City: Zebstrika, Excadrill */
+        { .zone = 446, .x = 2264.0f, .z = 10616.0f, .facing = 180, .sun = 15.0f, .own = 620, .foe = 625 },     /* Route 20: Mienshao, Bisharp */
+        { .zone = 158, .x = 984.0f, .z = 584.0f, .facing = 270, .sun = 15.0f, .own = 560, .foe = 561 },     /* Desert Resort: Scrafty, Sigilyph */
+        { .zone = 346, .x = 776.0f, .z = 552.0f, .facing = 0, .sun = 15.0f, .own = 537, .foe = 545 },     /* Moor of Icirrus: Seismitoad, Scolipede */
+        { .zone = 368, .x = 9608.0f, .z = 2936.0f, .facing = 90, .sun = 15.0f, .own = 542, .foe = 589 },     /* Route 12: Leavanny, Escavalier */
     },
     .lamp = {
-        { .zone = 437, .x = 1000.0f, .z = 11096.0f, .facing = 0, .foe = 607 },                              /* Route 19: Litwick */
-        { .zone = 446, .x = 2504.0f, .z = 10424.0f, .facing = 90, .foe = 500 },                             /* Route 20: Emboar */
-        { .zone = 319, .x = 12456.0f, .z = 10104.0f, .facing = 90, .foe = 555 },                            /* Route 2: Darmanitan */
-        { .zone = 374, .x = 11720.0f, .z = 5496.0f, .facing = 270, .foe = 609 },                            /* Route 14: Chandelure */
+        { .zone = 346, .x = 648.0f, .z = 824.0f, .facing = 180, .foe = 607 },     /* Moor of Icirrus: Litwick */
+        { .zone = 446, .x = 2264.0f, .z = 10616.0f, .facing = 180, .foe = 500 },     /* Route 20: Emboar */
+        { .zone = 326, .x = 6392.0f, .z = 9528.0f, .facing = 270, .foe = 555 },     /* Route 4: Darmanitan */
+        { .zone = 475, .x = 9864.0f, .z = 1256.0f, .facing = 0, .foe = 623 },     /* Route 23: Golurk */
     },
     .facing = 0, .other_dir = 2,
     .season = 0, .girl = 0,
