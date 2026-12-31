@@ -4,10 +4,12 @@ tools/build_ps4.py -- the PS4 package, from nothing (docs/consoles.md,
 "The PS4 build").  On Linux:
 
     python3 tools/build_ps4.py --build-dir build-ps4
-        [--aletheia-root DIR] [--epigonoi-root DIR] [--jobs N]
+        [--aletheia-root DIR] [--epigonoi-root DIR] [--jobs N] [--release]
 
 --epigonoi-root: Black 2 and White 2's source tree; the program then plays the
 four games.
+
+--release: on a machine with no ROM (docs/release.md), as for tools/build64.py.
 
 What the build takes from other projects is downloaded the first time, into
 caches outside the repository (tools/fetch_wasm.py, fetch_mbedtls.py,
@@ -79,6 +81,7 @@ def main():
     ap.add_argument('--build-dir', required=True)
     ap.add_argument('--aletheia-root')
     ap.add_argument('--epigonoi-root', help='Black 2 and White 2 in the program too (tools/build64.py)')
+    ap.add_argument('--release', action='store_true', help='build with no game data (tools/build64.py)')
     ap.add_argument('--black-extract')
     ap.add_argument('--bw2-data-root')
     ap.add_argument('--relay', help='EIDOS_DEFAULT_RELAY (tools/build64.py)')
@@ -99,6 +102,8 @@ def main():
     game = os.path.join(build, 'game64')
     args = [sys.executable, os.path.join(ROOT, 'tools', 'build64.py'), '--build-dir', game,
             '--generate', '--define', 'EIDOS_PS4=1', '--parts', '96', '--sdl3-prefix', sdl]
+    if a.release:
+        args.append('--release')
     if a.aletheia_root:
         args += ['--aletheia-root', os.path.abspath(a.aletheia_root)]
     for option in ('epigonoi_root', 'black_extract', 'bw2_data_root'):

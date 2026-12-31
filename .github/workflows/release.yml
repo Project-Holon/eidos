@@ -1135,7 +1135,7 @@ jobs:
       - name: The package (OpenOrbis, Mesa's RADV)
         if: steps.reuse.outputs.cache-hit != 'true'
         run: |
-          python3 tools/build_ps4.py --build-dir build-ps4 --jobs 4 --relay "$EIDOS_DEFAULT_RELAY" \
+          python3 tools/build_ps4.py --build-dir build-ps4 --release --jobs 4 --relay "$EIDOS_DEFAULT_RELAY" \
             --aletheia-root "$PWD/aletheia" \
             ${{ needs.meta.outputs.epigonoi && '--epigonoi-root "$PWD/epigonoi"' || '' }}
       - name: Package
