@@ -958,8 +958,6 @@ static int check_named(BwModCheck *c, const char *root, const char *file, int bw
 /* What a mod's code can call of the port that Black 2 and White 2 do not have
  * (docs/bw2.md, "The mods' code").  Every other import runs in all four. */
 static const struct { const char *import, *what; } k_no_import[] = {
-    { "override", "hooks on Black's functions" },
-    { "original", "hooks on Black's functions" },
     { "session_host", "multiplayer" }, { "session_join", "multiplayer" }, { "session_leave", "multiplayer" },
     { "session_send", "multiplayer" }, { "on_session", "multiplayer" },
     { "save_send", "multiplayer" }, { "on_save_received", "multiplayer" }, { "peer_position", "multiplayer" },

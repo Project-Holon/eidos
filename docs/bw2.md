@@ -117,7 +117,7 @@ Rows that would do nothing here are left out:
 | Renderer | the second renderer (`engine/platform/plat_sdlgpu.c`) in this program's build |
 | the Multiplayer screen's own saves (`games/game<k>.sav`) and a built-in preview save in the style chooser | multiplayer (`sdk/save_games.c`) and a Black 2 save packed as `sdk/preview_save.c` has Black's |
 | the Network tab (title menu) | multiplayer (`games/bw2/nomods.c`) |
-| rules on five events and some calls of a mod's code ("The mods' events", "The mods' code", below), hooks on functions (`override`), native mod libraries | the parts that run them; until then a mod that has one is not loaded, and the Mods tab says why (`sdk/mod_check.c`) |
+| rules on five events and some calls of a mod's code ("The mods' events", "The mods' code", below), native mod libraries | the parts that run them; until then a mod that has one is not loaded, and the Mods tab says why (`sdk/mod_check.c`) |
 
 The Accessibility tab is there: menus, messages and battles are read aloud
 (`games/bw2/access.cmake`, `ui/sets/access/`). Walking is silent for now: the
@@ -194,14 +194,21 @@ all four games: `game_code` says which one is running. A file under
 `--check-mod` and the loader read what a code file calls. One that calls these
 is not loaded, because the part behind them is not in these games:
 
-- `override` and `original`: hooks on functions, which are given by Black's
-  addresses.
 - `session_*`, `on_session`, `save_send`, `on_save_received`, `peer_position`,
   `world_*`, `ap_*`, `on_command` and `publish`: multiplayer, Archipelago and
   other programs.
 - `rd8` to `wr32`, `read` and `write` (the game's memory by address), unless
   the file stands in `games/bw2/` or the mod is for Black 2 and White 2 alone.
   Black's addresses mean something else here.
+
+Hooks on functions (`override`, `original`) run. A mod names the function by
+Black's row of `hooks.json`, and `mod/hook_names.tsv` says where it is in Black
+2 and in White 2: 288 of the 309. `tools/hooknames.py` writes that table from
+the three source trees, `sdk/mod_hook_names.c` reads it in the program, and
+`tools/declport.py` stops the build when the table and the tree disagree. The
+other 21 are refused, each with its reason in the log and its name in the Mods
+tab: 13 do not exist here, and 8 take other arguments. What a pointer argument
+points at can have another layout than in Black, as with any memory.
 
 A native library (`.dll`, `.so`) is refused too.
 

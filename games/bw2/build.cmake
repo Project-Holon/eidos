@@ -87,10 +87,11 @@ add_compile_definitions(BW_GAME_TYPE_LIMIT=1)
 
 message(STATUS "EIDOS_GAME=bw2: the events' functions (tools/declport.py)")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/declport.py
-    ${CMAKE_CURRENT_SOURCE_DIR}/mod/declared_set.txt ${_bw2}/declared_without.tsv)
+    ${CMAKE_CURRENT_SOURCE_DIR}/mod/declared_set.txt ${CMAKE_CURRENT_SOURCE_DIR}/mod/hook_names.tsv
+    ${_bw2}/declared_without.tsv)
 execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/declport.py
         --black-root ${EIDOS_BLACK_ROOT} --root ${ALETHEIA_ROOT} --tables ${_bw2}/ui
-        --without ${_bw2}/declared_without.tsv --out ${CMAKE_BINARY_DIR}/declared_set.txt
+        --without ${_bw2}/declared_without.tsv --game ${EIDOS_BW2_VERSION} --out ${CMAKE_BINARY_DIR}/declared_set.txt
     RESULT_VARIABLE _rc)
 if(NOT _rc EQUAL 0)
     message(FATAL_ERROR "tools/declport.py failed (${_rc})")
@@ -326,6 +327,7 @@ set(_bw2_settings
     ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_vm_control.c      # the script machines, with a mod's commands
     # what a mod's code reaches that reads nothing of the game
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_world.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_wasm.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/md5.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_hook_names.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_web.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/net_https.c)
 
 file(GLOB _bw2_set_sources CONFIGURE_DEPENDS ${_bw2}/ui/sets/*/*.c)
