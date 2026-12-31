@@ -254,8 +254,8 @@ static void rows(const Btl *b, const BtlList *l)
         w.wide = wide(m, r);
         w.attack = w.wide && i == 0;
         w.move = m->state != UI_BTL_COMMAND && m->state != UI_BTL_TARGET && (r->type >= 0 || m->state == UI_BTL_MOVES);
-        w.word = word[b->s->light ? 1 : 0][i & 3];
-        w.rgb = m->state == UI_BTL_COMMAND ? k_command[i & 3] : plain_bag ? k_pocket[i < 5 ? i : 4] : m->state == UI_BTL_ITEMS || m->state == UI_BTL_ITEM
+        w.word = r->rgb != 0u ? pl_mix(r->rgb, 0u, 0.3f) : word[b->s->light ? 1 : 0][i & 3];
+        w.rgb = r->rgb != 0u ? r->rgb : m->state == UI_BTL_COMMAND ? k_command[i & 3] : plain_bag ? k_pocket[i < 5 ? i : 4] : m->state == UI_BTL_ITEMS || m->state == UI_BTL_ITEM
             ? k_pocket[g_pocket] : m->state == UI_BTL_CHOICE && i > 0 ? k_command[0] : m->state == UI_BTL_TARGET ? BTL_FOE : GREEN;
         if (r->empty) {         /* no item was used yet */
             static const UiBattleRow none = { .words = "", .right = "" };

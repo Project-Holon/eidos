@@ -119,9 +119,10 @@ Rows that would do nothing here are left out:
 | the Network tab (title menu) | multiplayer (`games/bw2/nomods.c`) |
 | rules on five events and some calls of a mod's code ("The mods' events", "The mods' code", below), hooks on functions (`override`), native mod libraries | the parts that run them; until then a mod that has one is not loaded, and the Mods tab says why (`sdk/mod_check.c`) |
 
-The Accessibility tab is there: menus, messages and battles are read aloud
-(`games/bw2/access.cmake`, `ui/sets/access/`). Walking is silent for now: the
-map list, the directions and the auto-walk are not bound to this game yet.
+The Accessibility tab is there: menus, messages and battles are read aloud, and
+so is walking: the map list, the directions and the auto-walk, with the Gyms'
+machines, the way to each Leader and the places where the story goes on
+(`games/bw2/access.cmake`, `ui/sets/access/`).
 
 With one screen the end of the story is Black's (`engine/ui/menus/ending.c`):
 the Hall of Fame's first show, the save and The End. The page with the Challenge
@@ -137,6 +138,17 @@ table `film_wide.inc` says which shape goes on and how, `film_parts.inc` has
 the parts of our own, `film_hidden.inc` what a wide picture must not see. The
 Royal Unova's cruise (1) has a map on the lower screen: here it is a small map
 in the upper right corner (`ui/sets/menus/cruise.c`).
+
+A finished Pokestar Studios film is watched in its cinema
+(`ui/sets/battle/watch.c`): the film over the whole width, the seats with the
+audience along the bottom edge and the film's lines between them. Its close-ups
+(`pokewood_cutin.c`, 185 scripts) stand at the edges of the wide picture. While
+a film is made (`ui/sets/battle/reel.c`), the strip of its turns, the band with
+the scene's number and the names and colours of the commands are the film's, and
+the clapperboard that ends a scene is as wide as the picture
+(`world/film_clap.c`). The World
+Tournament's cup and kind of battle are a banner along the bottom edge, and its
+table of the rounds is a page of the wide picture (`ui/tournament.c`).
 
 ### What mods add
 
@@ -341,8 +353,7 @@ kept in `remade_bw2/` beside the settings.
 
 What Black has and this game does not yet (`sets/backdrop/backdrop.c`): remade
 models, the gyms' devices as the files have them, N's
-close-up, the clouds under the League, the blocks of Black City and White Forest,
-the ball's shadow.
+close-up, the clouds under the League, the blocks of Black City and White Forest.
 
 Each version's own places (Opelucid City, Black City or White Forest) come from the
 field's own map, so they are right in both. The area is read from the zone's

@@ -119,7 +119,7 @@ foreach(_f ${_bw2_files})
         list(APPEND BW_SDK_SOURCES ${_bw2_port}/${_f})
     endif()
 endforeach()
-list(APPEND BW_SDK_SOURCES ${_bw2}/port.c ${_bw2}/items.c)
+list(APPEND BW_SDK_SOURCES ${_bw2}/port.c ${_bw2}/items.c ${_bw2}/world/film_clap.c)
 
 # --- the other languages' cartridges: sdk/langmap.c, with this game's maps ---
 

@@ -105,6 +105,15 @@ void bt_chooser_corners(EidosUiCtx *c, const Bt *b)
 static const int tap_x[4] = { 127, 40, 215, 128 };
 static const int tap_y[4] = { 84, 167, 167, 171 };
 
+extern int ov094_BTLV_EFFECT_GetVisibilityMode(void) __attribute__((weak));
+
+/* The Bag's command: a battle with the Wonder Launcher has the game's other screen for it (BTLV_INPUT_GetMessageBoxMode),
+ * in the same colour. */
+static const char *bag_words(void)
+{
+    return ov094_BTLV_EFFECT_GetVisibilityMode != NULL && ov094_BTLV_EFFECT_GetVisibilityMode() == 1 ? ui_tr("LAUNCHER") : ui_tr("BAG");
+}
+
 /* Whose commands Back opens again: the one asked before this one in the
  * same turn (the game leaves out who cannot choose), or NULL. */
 static const char *asked_before(const UiBattle *m, int can_back)
@@ -146,7 +155,7 @@ static void action_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     bt_note_key_choice(b, cur);
     m->n_row = 4;
     m->row[0].words = ui_tr("FIGHT");
-    m->row[1].words = ui_tr("BAG");
+    m->row[1].words = bag_words();
     m->row[2].words = ui_tr("POK\xC3\x89MON");
     m->row[3].words = can_back ? ui_tr("BACK") : ui_tr("RUN");
     for (i = 0; i < 4; i++) {
@@ -197,7 +206,7 @@ static void action_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
 static void commands_draw(EidosUiCtx *c, const UiBattleLayout *l, int cur, const int en[4], int can_back)
 {
     static const u32 colors[4] = { UI_FIGHT, UI_BAGY, UI_MON, UI_RUN };
-    const char *const names[4] = { ui_tr("FIGHT"), ui_tr("BAG"), ui_tr("POK\xC3\x89MON"),
+    const char *const names[4] = { ui_tr("FIGHT"), bag_words(), ui_tr("POK\xC3\x89MON"),
                                    can_back ? ui_tr("BACK") : ui_tr("RUN") };
     const UiThemeOps *theme = ui_theme_active();
     int i;

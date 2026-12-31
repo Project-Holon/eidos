@@ -103,6 +103,10 @@ typedef struct CgearUiNow {
 } CgearUiNow;
 void cgear_ui_now(CgearUiNow *out);
 
+/* The PC's Hall of Fame record as its page has it now (pages/hall.h), NULL
+ * while there is none (engine/ui/menus/hall.c). */
+const struct UiHallPage *hall_ui_now(void);
+
 /* The Union Room's trade (engine/ui/menus/link_trade.c). */
 enum { TRADE_UI_SCENE, TRADE_UI_BROWSE, TRADE_UI_SUMMARY, TRADE_UI_CHOOSE };
 typedef struct TradeUiNow {
