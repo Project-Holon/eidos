@@ -1633,7 +1633,7 @@ class Link:
         # port binds to them.
         self.declared = {}          # overlay tag -> {addr: declared name}
         self.declared_events = {}   # (overlay tag, addr) -> [event names]
-        self.declared_by_addr = {}  # addr -> (overlay id, declared name, events)
+        self.declared_by_addr = {}  # addr -> [(overlay id, declared name, events)]
         self.arm9_slot_calls = set()  # (overlay tag, name) routed to an ARM9 slot
         # The declared ARM9 rows: an overlay unit that calls one reaches it
         # through the boot link's slot (bw_slot_arm9_<address>), the way an
@@ -1648,8 +1648,8 @@ class Link:
             self.declared_events[(region, addr)] = events
             m = re.match(r"^ov0*(\d+)$", region)
             if m:
-                self.declared_by_addr.setdefault(
-                    addr, (int(m.group(1)), dname, events))
+                self.declared_by_addr.setdefault(addr, []).append(
+                    (int(m.group(1)), dname, events))
         self.image = None
         self.veneers = {}          # veneer address -> target address (listing)
         self.veneer_fwd = {}       # forwarder name -> (target name, signature)
@@ -2511,6 +2511,22 @@ class Link:
             return None
         addr &= ~1
         return addr if addr in decl else None
+
+    def declared_for(self, name, addr):
+        """The declared row that a trampoline's name means, or None.  Two
+        overlays can have a function at one address, so the row counts only
+        when the name is its function's (or no function's there: an old
+        spelling)."""
+        rows = self.declared_by_addr.get(addr, [])
+        for row in rows:
+            st = self.state.get(row[0])
+            if name == row[1] or (st is not None and name == st.at.get(addr)):
+                return row
+        for c in self.al.windows(addr):
+            st = self.state.get(c)
+            if st is not None and name == st.at.get(addr):
+                return None
+        return rows[0] if rows else None
 
     def slot_name(self, st, addr):
         return "bw_slot_%s_%08X" % (st.ov.tag, addr)
@@ -3407,7 +3423,13 @@ def write_dispatch(link, path, set_name):
                 # the prototype (SAVE_OUTSIDE_IsCorrupt is ov228's; ov183
                 # has another function at 0x021DFE98).
                 sig = s
-        decl = link.declared_by_addr.get(addr)
+        decl = link.declared_for(name, addr)
+        if decl is None:
+            # A name of another overlay's function.  Whatever is resident is
+            # called, so a declared function there is called by its slot.
+            targets = [(c, "bw_slot_%s_%08X" % (link.state[c].ov.tag, addr)
+                        if c in link.state and any(m["addr"] == addr for m in link.state[c].mod_slots) else sym, s)
+                       for c, sym, s in targets]
         events = []
         if decl is not None:
             # A declared address: the declared function's prototype is the
