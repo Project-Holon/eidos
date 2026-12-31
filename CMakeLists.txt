@@ -3511,6 +3511,15 @@ if(NOT MSVC AND NOT APPLE AND NOT VITA AND EIDOS_BOOT AND TARGET eidos_platform)
         "-Wl,--wrap=BMP_Delete")
 endif()
 
+# The search for a battle's place measures up to some hundred places while the player waits: unoptimised (the
+# default here, no CMAKE_BUILD_TYPE) it took 12 s at Striaton's water.  So -O2, as the engine above has it.  No
+# -mfpmath=sse, on a 32-bit PC as well: of 2,856 searches it moved a dozen to another place, -O2 alone none.
+if((NOT CMAKE_BUILD_TYPE OR CMAKE_BUILD_TYPE STREQUAL "Debug")
+   AND NOT CMAKE_CONFIGURATION_TYPES
+   AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang" AND NOT MSVC)
+    set_property(SOURCE ${EIDOS_PLACE_SOURCES} APPEND PROPERTY COMPILE_OPTIONS -O2 -fno-omit-frame-pointer)
+endif()
+
 # The one-screen layout's battle backdrop (docs/battle-backdrop.md): the
 # game's scenery draws are wrapped (sdk/battle_view.c) and the real map is
 # built and placed beside them (engine/world).  GNU ld only, with the game's boot
