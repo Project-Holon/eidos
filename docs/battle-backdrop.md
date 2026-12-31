@@ -586,7 +586,7 @@ The map's work runs on a thread beside the game, and none of it waits on a frame
 
 In the 64-bit build the game's threads are fibers that take turns, so a fiber that built a map stopped the game
 for as long as it worked. There the map's work runs on the host's job thread (`host/par.c`,
-`bw_thread_start_beside`): a real thread at a low priority that runs the module's code on an instance of its
+`bw_thread_start_beside`): a real thread that runs the module's code on an instance of its
 own, as the compositors' workers do. What runs there keeps to what holds between real threads: the heap, the C
 library's file list and formatted output (`sdk/wasm_heap.c`), `bw_shared_lock`. Where the host has no such
 thread, nothing is built ahead.

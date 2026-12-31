@@ -510,14 +510,6 @@ void eidos_map_edges_ahead_wait(void)
     }
 }
 
-/* A page waits for the thread's place: no crawling on a busy PC. */
-void eidos_map_edges_ahead_raise(void)
-{
-    if (!g_ahead.done) {
-        bw_thread_beside_raise(g_ahead.thread);
-    }
-}
-
 /* Each frame of the game: 1 while the thread works.  Once it is through, it is given back.  `idle`: no other work
  * has the thread, so the build may start (once a run, and in the one-screen layout only: no other shows the cells). */
 int eidos_map_edges_ahead_frame(int idle)
@@ -560,7 +552,7 @@ static u8 *ahead_take(int at, u32 *size)
     u8 *b = NULL;
 
     if (at >= 0 && k_built[at].matrix == 0u) {
-        g_ahead.stop = 1;               /* (the grid wants them all now: no waiting for a thread of low priority) */
+        g_ahead.stop = 1;               /* (the grid wants them all now: no waiting for the thread) */
         g_ahead.tried = 1;              /* (and builds the others itself: nothing is left for the thread) */
     }
     eidos_map_edges_ahead_wait();
