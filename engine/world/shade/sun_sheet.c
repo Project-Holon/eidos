@@ -16,6 +16,9 @@
 #define SIDES_MOST 4096u
 #define PACK_MOST  0x400000u
 
+/* The battle's camera stands 21.170 degrees to the side; the numbers are for a sun told from where it looks. */
+static const double k_side_c = 0.9325107792262433, k_side_s = 0.3611421418594967;
+
 struct ShadeSun {
     SunSide *side;
     void *mem;
@@ -117,7 +120,7 @@ void shade_sun_facing(const ShadeSun *s, float (*face)[3])
 
 void shade_sun_light(ShadeSun *s, const float d[3], u64 pose, ShadeSheet *sheet)
 {
-    const double to[3] = { d[0], d[1], d[2] };
+    const double to[3] = { d[0] * k_side_c - d[2] * k_side_s, d[1], d[0] * k_side_s + d[2] * k_side_c };
     int i, n;
 
     if (sun_poses(s->side)) {
