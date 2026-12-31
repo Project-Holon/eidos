@@ -3,9 +3,9 @@
  * and out again, in the place of Black's world_lead.c: the next thing to do, worked
  * out afresh each time from the state the machines are in now.
  *
- * Castelia, Driftveil and Mistralton have machines that always go to the same place:
- * the pathfinder rides them (wg_carry), and only the last step to another room is left
- * to say here.  Opelucid is a row of rules.  Humilau is searched: each ride moves a
+ * Castelia and Driftveil have machines that always go to the same place: the pathfinder
+ * rides them (wg_carry), and only the last step to another room is left to say here.
+ * Mistralton's wind blows back whoever only walks on: its way is worked out with it.  Opelucid is a row of rules.  Humilau is searched: each ride moves a
  * pad, and may push another on.  In the other Gyms the Leader is walked to.
  */
 #include <stdio.h>
@@ -185,6 +185,163 @@ static const AccThing *opelucid(int end)
     }
     way = tier == 0 && progress == 1 ? machine(WG_STATUE + SWITCH) : machine(WG_STATUE + UP);
     return way != NULL ? way : side;
+}
+
+/* ---- Mistralton ---------------------------------------------------------------- */
+
+/* sMistraltonGrid (ov094): '.' a gust carries the player down from there, to before the
+ * next tile that is not '.' or somebody; '#' it does not; 'S' from here on its clock runs, 'P' not here; 'C' the cannon. */
+static const char k_hall[51][24] = {
+    ".#####################.", "........#######........", "........#PPPPP#........", "........#PPPPP#........",
+    ".########PPPPP########.", ".#PPPPPPPPPPPPPPPPPPP#.", ".#PPPPPPPPPPPPPPPPPPP#.", ".##########P########P#.",
+    "..........#C#..........", ".###...................", ".###...................", ".###...................",
+    ".###...................", ".#.....................", ".......................", ".......................",
+    ".......................", "............#..........", ".....................#.", ".#####........########.",
+    ".#####.#......########.", ".#####........########.", ".#.....................", ".......................",
+    ".......................", "...........#.......#...", "......######...........", ".......####.#####......",
+    "....#..####.####.......", "............####.......", ".......................", ".......................",
+    ".......................", ".....................#.", "...#.....#........####.", "...####..#.#......####.",
+    "...####..#####....####.", "...####..#####.........", ".........#####.........", ".........#####.........",
+    ".........#####.........", ".#.......#####.......#.", ".#########SSS#########.", ".........#####.........",
+    ".........#####.........", ".........#####.........", ".........#####.........", ".........#####.........",
+    ".........#####.........", "..........###..........", "..........###.........."
+};
+enum { HALL_W = 23, HALL_D = 51, TILES = HALL_W * HALL_D, GUST = 120 };
+
+static AccThing g_shelter;
+
+/* The floor of the hall for one search. */
+typedef struct Hall { s16 to[TILES][4], far[TILES], high[TILES], tile[TILES], queue[TILES + 1], first[TILES]; u8 taken[TILES]; } Hall;
+
+/* Every tile within `most` steps of `start`, the nearest first; their count. */
+static int hall_near(Hall *h, int start, int most)
+{
+    int at, n = 1, dir;
+
+    memset(h->far, 0xFF, sizeof h->far);
+    h->far[start] = 0;
+    h->tile[0] = (s16)start;
+    for (at = 0; at < n && h->far[h->tile[at]] < most; at++) {
+        for (dir = 0; dir < 4; dir++) {
+            const int to = h->to[h->tile[at]][dir];
+
+            if (to >= 0 && h->far[to] < 0) {
+                h->far[to] = (s16)(h->far[h->tile[at]] + 1);
+                h->tile[n++] = (s16)to;
+            }
+        }
+    }
+    return n;
+}
+
+/* The steps there is time for before the next gust: a tile takes four ticks of its clock,
+ * and some are lost at corners. */
+static int hall_steps(int clock)
+{
+    const int left = (GUST - 8 - clock) * 2 / 9;
+
+    return left > 0 ? left : 0;
+}
+
+/*
+ * A gust comes every four seconds, whether the player walks or stands.  So the way is a
+ * row of places to stand in when it comes, each in time from where the one before leaves
+ * the player: the shortest such row.  NULL: the Leader is in time, or no such row.
+ */
+static const AccThing *mistralton(const AccSearch *reach)
+{
+    const AccTile from = reach->from;
+    const int start = from.z * HALL_W + from.x, n_thing = acc_world_things();
+    AccThing *t = NULL;
+    Hall *h;
+    int i, k, at, n, dir, clock = wg_wind_steps(), goal = -1;
+
+    if (from.x < 0 || from.x >= HALL_W || from.z < 0 || from.z >= HALL_D || k_hall[from.z][from.x] == 'P' || (h = malloc(sizeof *h)) == NULL) {
+        return NULL;
+    }
+    memset(h->to, 0xFF, sizeof h->to);
+    memset(h->taken, 0, sizeof h->taken);
+    for (i = 0; i < n_thing; i++) {
+        const AccThing *p = acc_world_thing(i);
+
+        if (p->category == ACC_C_PERSON && p->at.x >= 0 && p->at.x < HALL_W && p->at.z >= 0 && p->at.z < HALL_D) {
+            h->taken[p->at.z * HALL_W + p->at.x] = 1;
+        }
+    }
+    /* the steps from every tile there is a way to; the floor's height goes along */
+    memset(h->far, 0xFF, sizeof h->far);
+    h->far[start] = 0;
+    h->tile[0] = (s16)start;
+    h->high[start] = from.h;
+    for (at = 0, n = 1; at < n; at++) {
+        AccTile tile = from;
+
+        tile.x = (s16)(h->tile[at] % HALL_W);
+        tile.z = (s16)(h->tile[at] / HALL_W);
+        tile.h = h->high[h->tile[at]];
+        for (dir = 0; dir < 4; dir++) {
+            AccStep st;
+            int to;
+
+            acc_world_step(&tile, dir, reach->how, &st);
+            if (st.kind != ACC_STEP_OK || st.to.x < 0 || st.to.x >= HALL_W || st.to.z < 0 || st.to.z >= HALL_D) {
+                continue;
+            }
+            to = st.to.z * HALL_W + st.to.x;
+            h->to[h->tile[at]][dir] = (s16)to;
+            if (h->far[to] < 0) {
+                h->far[to] = 0;
+                h->high[to] = st.to.h;
+                h->tile[n++] = (s16)to;
+            }
+        }
+    }
+    if (clock < 0) {                    /* it starts at the gate */
+        n = hall_near(h, start, TILES);
+        for (i = 0; i < n && k_hall[h->tile[i] / HALL_W][h->tile[i] % HALL_W] != 'S'; i++) {
+        }
+        clock = i < n ? -4 * h->far[h->tile[i]] : 0;
+    }
+    memset(h->first, 0xFF, sizeof h->first);        /* of a tile a gust leaves the player on: the first place of the row */
+    h->queue[0] = (s16)start;
+    for (at = 0, k = 1; at < k && goal < 0; at++) {
+        n = hall_near(h, h->queue[at], hall_steps(at == 0 ? clock : 8));
+        for (i = 0; i < n; i++) {
+            const int tile = h->tile[i], first = at == 0 ? tile : h->first[h->queue[at]];
+            int x = tile % HALL_W, z = tile / HALL_W;
+
+            if (k_hall[z][x] == 'P') {
+                goal = at == 0 ? start : first;     /* the Leader's side: the wind does not come there */
+                break;
+            }
+            while (k_hall[z][x] == '.' && z + 1 < HALL_D && k_hall[z + 1][x] == '.' && !h->taken[(z + 1) * HALL_W + x]) {
+                z++;
+            }
+            if (h->first[z * HALL_W + x] < 0) {
+                h->first[z * HALL_W + x] = (s16)first;
+                h->queue[k++] = (s16)(z * HALL_W + x);
+            }
+        }
+        if (at == 0 && goal == start) {
+            free(h);
+            return NULL;
+        }
+    }
+    nav_trace("mistralton: clock %d, %d places looked at, the first %d %d", clock, at, goal % HALL_W, goal / HALL_W);
+    if (goal >= 0) {
+        t = &g_shelter;
+        memset(t, 0, sizeof *t);
+        t->category = ACC_C_PLACE;
+        t->at = from;
+        t->at.x = (s16)(goal % HALL_W);
+        t->at.z = (s16)(goal / HALL_W);
+        t->w = t->d = t->step_on = 1;
+        t->faces = t->to_zone = -1;
+        t->key = 0xF0000100u + (u32)goal;
+        snprintf(t->name, sizeof t->name, "%s", ui_tr("shelter from the wind, wait for the gust there"));
+    }
+    free(h);
+    return t;
 }
 
 /* ---- Humilau ------------------------------------------------------------------ */
@@ -395,11 +552,23 @@ static const AccThing *humilau(const AccSearch *reach, int end)
 
 /* ---- the next step ----------------------------------------------------------- */
 
+/* How many gusts there were: the wind's clock has started again. */
+static u32 gusts(void)
+{
+    static int clock;
+    static u32 n;
+    const int now = wg_wind_steps();
+
+    n += now < clock;
+    clock = now;
+    return n;
+}
+
 u32 acc_world_lead_state(void)
 {
     const int zone = zone_now();
 
-    return wg_sum(zone, 0) * 64u + (u32)(zone & 63);
+    return (zone == Z_MISTRALTON ? gusts() : wg_sum(zone, 0)) * 64u + (u32)(zone & 63);
 }
 
 int acc_world_leads_out(const AccThing *t)
@@ -439,6 +608,7 @@ int acc_world_lead(const AccSearch *reach, int end, AccLead *out)
     case Z_DRIFTVEIL_TOP:   t = end == ACC_END_LEADER ? lever(reach, zone) : NULL; break;
     case Z_DRIFTVEIL:       t = end == ACC_END_OUT ? lever(reach, zone) : NULL; break;
     case Z_OPELUCID:        t = opelucid(end); break;
+    case Z_MISTRALTON:      t = end == ACC_END_LEADER ? mistralton(reach) : NULL; break;
     case Z_HUMILAU:         t = humilau(reach, end); break;
     default:                break;
     }
@@ -448,6 +618,9 @@ int acc_world_lead(const AccSearch *reach, int end, AccLead *out)
     out->to = *t;
     out->state = acc_world_lead_state();
     out->act = t->machine >= ACC_MACHINE_HOP ? ACC_ACT_PUSH : t->step_on ? ACC_ACT_STEP : t->category == ACC_C_PERSON ? ACC_ACT_TALK : ACC_ACT_PULL;
+    if (t == &g_shelter) {
+        out->act = ACC_ACT_WAIT;
+    }
     /* on the tile already: it works for who steps onto it */
     for (dir = 3; dir >= 0 && out->act == ACC_ACT_STEP && t->at.x == reach->from.x && t->at.z == reach->from.z; dir--) {
         AccStep st;
@@ -465,6 +638,11 @@ int acc_world_lead(const AccSearch *reach, int end, AccLead *out)
         }
     }
     return 1;
+}
+
+int acc_world_lead_first(void)
+{
+    return zone_now() == Z_MISTRALTON;
 }
 
 int acc_world_ride_at(void)

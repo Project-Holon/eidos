@@ -1822,6 +1822,7 @@ elevator lever, down	levier du monte-charge, descente	Fahrstuhlhebel, nach unten
 lift lever, up	levier de l'ascenseur, montée	Aufzughebel, nach oben	leva dell'ascensore, su	palanca del ascensor, subir
 lift lever, down	levier de l'ascenseur, descente	Aufzughebel, nach unten	leva dell'ascensore, giù	palanca del ascensor, bajar
 walk on, it carries you	continue d'avancer, ça te transporte	geh weiter, es trägt dich	continua a camminare, ti trasporta	sigue andando, te lleva
+now	maintenant	jetzt	adesso	ahora
 conveyor, goes up	tapis roulant, vers le haut	Förderband, führt nach oben	nastro trasportatore, va su	cinta transportadora, sube
 conveyor, goes down	tapis roulant, vers le bas	Förderband, führt nach unten	nastro trasportatore, va giù	cinta transportadora, baja
 conveyor, goes left	tapis roulant, vers la gauche	Förderband, führt nach links	nastro trasportatore, va a sinistra	cinta transportadora, va a la izquierda
@@ -1831,6 +1832,7 @@ cannon, shoots you to the way out	canon, te propulse vers la sortie	Kanone, schi
 wind	vent	Wind	vento	viento
 still	nul	still	assente	en calma
 weak	faible	schwach	debole	flojo
+shelter from the wind, wait for the gust there	abri contre le vent, attends-y la rafale	Schutz vor dem Wind, warte dort auf die Böe	riparo dal vento, aspetta lì la raffica	refugio del viento, espera allí la ráfaga
 strong, it will soon blow you back	fort, il va bientôt te repousser	stark, er weht dich bald zurück	forte, presto ti spingerà indietro	fuerte, pronto te empujará hacia atrás
 dragon statue, goes up	statue de dragon, monte	Drachenstatue, führt nach oben	statua di drago, va su	estatua de dragón, sube
 dragon statue, goes down	statue de dragon, descend	Drachenstatue, führt nach unten	statua di drago, va giù	estatua de dragón, baja

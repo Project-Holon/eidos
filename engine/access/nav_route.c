@@ -368,6 +368,8 @@ void nav_route_to(int mode, const AccThing *to)
         dowse_start(p);
     } else if (t->leader == ACC_LEADER_GONE || t->nowhere) {
         say_no_way(t->state);
+    } else if (t->leader && acc_world_lead_first() && lead_step(p)) {
+        /* on the way to the first step */
     } else if (t->leader != ACC_LEADER_FAR) {
         g_r.announced = lead_said(t->key);
         if (!to_boulder(p, t)) {
