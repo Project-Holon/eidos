@@ -12,7 +12,6 @@
 #include <stdlib.h>
 
 #include "settings.h"
-#include "update_check.h"
 #include "ui.h"
 #include "ui_styles.h"
 #include "game_mem.h"
@@ -70,15 +69,6 @@ const char *title_key_name(int kind)
     }
     (void)ui_bank_text(2, OWN_BANK(BANK_TITLE), kind < 0 ? TEXT_KEYS : text[kind], name[kind + 1], (int)sizeof name[0], 0, NULL);
     return name[kind + 1];
-}
-
-void bw_update_check_start(void)
-{
-}
-
-const char *bw_update_available(void)
-{
-    return NULL;
 }
 
 /* The title's scene behind the menu (games/bw2/ov/patch_ov162_startmenu.c): with one screen only. */

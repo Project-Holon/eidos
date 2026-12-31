@@ -1339,7 +1339,9 @@ static void question(EidosUiCtx *c, int mx, int my, int mw, int mh)
 {
     const char *ask, *help, *answer[2];
     char text[200];
-    int cur = eidos_sui_lobby_question(&ask, &help, answer), w = mw - 80 < 300 ? mw - 80 : 300, h, x, y, i;
+    static const char *const hint[6] = { "A", "Choose", "\xE2\x86\x90\xE2\x86\x92", "Move", "B", "Back" };
+    int cur = eidos_sui_lobby_question(&ask, &help, answer), w = mw - 80 < 300 ? mw - 80 : 300, h, x, y, i, styled, press = -1;
+    UiAskIn own = { 0 };
 
     if (cur < 0) {
         return;
@@ -1349,8 +1351,20 @@ static void question(EidosUiCtx *c, int mx, int my, int mw, int mh)
     x = mx + (mw - w) / 2;
     y = my + (mh - h) / 2;
     ui_fill(c, mx, my, mw, mh, UI_INK, 120);
-    ui_dialog(c, x, y, w, text, answer, 2, cur, UI_CYAN);
-    for (i = 0; i < 2; i++) {
+    own.words = text;
+    own.choice = answer;
+    own.n = 2;
+    own.cur = cur;
+    own.hint = hint;
+    own.n_hint = 3;
+    styled = ui_ask(c, &own, &press);
+    if (press >= 0) {
+        eidos_sui_request_touch(1, press);
+    }
+    if (!styled) {
+        ui_dialog(c, x, y, w, text, answer, 2, cur, UI_CYAN);
+    }
+    for (i = 0; i < 2 && !styled; i++) {
         const EidosUiRect r = ui_dialog_button(i);
         const int st = eidos_ui_hit(r);
 
