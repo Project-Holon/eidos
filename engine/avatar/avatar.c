@@ -611,7 +611,8 @@ u8 *avatar_member(const char *path, u32 m, u32 *n)
         return NULL;
     }
     if (size >= 4 && (memcmp(buf + 1, "GCN", 3) == 0 || memcmp(buf + 1, "CSN", 3) == 0 ||
-                      memcmp(buf + 1, "ECN", 3) == 0 || memcmp(buf + 1, "LCN", 3) == 0)) {
+                      memcmp(buf + 1, "ECN", 3) == 0 || memcmp(buf + 1, "LCN", 3) == 0 ||
+                      memcmp(buf, "BTX0", 4) == 0)) {
         *n = (u32)size;
         return buf;                     /* not packed */
     }
