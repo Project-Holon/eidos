@@ -226,7 +226,8 @@ Everything it can call runs here: hooks, the web, multiplayer sessions, worlds,
 Archipelago, `on_command` and `publish`. One thing is refused, by `--check-mod`
 and the loader: `rd8` to `wr32`, `read` and `write` (the game's memory by
 address), unless the file stands in `games/bw2/` or the mod is for Black 2 and
-White 2 alone. Black's addresses and structures mean something else here. A
+White 2 alone. Black's addresses and structures mean something else here. The
+addresses are Black 2's, in White 2 as well ("White 2", above). A
 hook that reads what a pointer argument points at falls under this too: check
 the structure in this game, then put the file (it can be the same one) in
 `games/bw2/`.
