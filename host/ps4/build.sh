@@ -43,7 +43,9 @@ cc() { $PS4_CC $HOSTF "${@:2}" -c "$1" -o "$OUT/host/$(echo "${1#$ROOT/}" | sed 
 rm -f "$OUT"/host/*.o
 cc "$WABT/wasm-rt-mem-impl.c" -Dmmap=ps4_mmap -Dmprotect=ps4_mprotect -Dmunmap=ps4_munmap
 cc "$ROOT/host/main.c" -Dmain=eidos_main
-for f in "$SRC/gl_imports.c" "$WABT/wasm-rt-impl.c" "$WABT/wasm-rt-exceptions-impl.c" \
+# (the numbers for the light on the battle's Pokemon, as host/CMakeLists.txt makes them)
+python3 "$ROOT/tools/sun_data.py" "$ROOT/assets/battle-sun.dat" "$OUT/sun_words.c"
+for f in "$OUT/sun_words.c" "$SRC/gl_imports.c" "$WABT/wasm-rt-impl.c" "$WABT/wasm-rt-exceptions-impl.c" \
          "$ROOT"/host/{fiber,par,net,wasi,sdl,sdl_gpu,speech}.c "$ROOT"/install/{picker,location}.c \
          "$ROOT"/sdk/{plat_save,plat_dir,crash_log,discord_ipc}.c "$ROOT/engine/platform/font.c" "$HERE"/{main,screen,vmem,malloc,usb,cxx}.c; do
     cc "$f" "-DEIDOS_PS4_VERSION=\"$(cat "$HERE/version.txt")\""

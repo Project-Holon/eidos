@@ -364,6 +364,9 @@ set(_bw2_window
 # Light and shade on the battle's sprites, and the threads that make its sheets.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/shade_sources.cmake)
 list(APPEND _bw2_window ${EIDOS_SHADE_SOURCES} ${CMAKE_CURRENT_SOURCE_DIR}/sdk/plat_crew.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/sun_data.c)
+if(CMAKE_C_FLAGS MATCHES "EIDOS_PS4")   # (tools/build_ps4.py: a console with no OpenGL)
+    list(APPEND _bw2_window ${_e}/platform/plat_sdlgpu.c ${_e}/platform/plat_sdlgpu2d.c ${_e}/platform/plat_sdlgpu3d.c)
+endif()
 if(VITA)        # (no voice there, cmake/ui_sources.cmake: the speech's hooks stay empty)
     list(FILTER _bw2_window EXCLUDE REGEX "/engine/access/|/ui/sets/access/")
     list(APPEND _bw2_window ${_e}/boot/vita.c)
