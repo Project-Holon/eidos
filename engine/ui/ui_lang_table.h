@@ -1649,7 +1649,7 @@ static const UiLangRow k_ui_lang[] = {
     { 0xD7C1EE80u, "Physical", { "Physique", "Physisch", "Fisico", "F\303\255sico" } },
     { 0xD7E8CE76u, "Remember a move", { "Se rappeler une capacit\303\251", "An eine Attacke erinnern", "Ricorda una mossa", "Recordar un movimiento" }, 1 },
     { 0xD7FBED8Du, "directions to it, and again to stop", { "le chemin pour y aller, et encore pour arr\303\252ter", "der Weg dorthin, noch einmal zum Beenden", "le indicazioni, e di nuovo per fermarle", "c\303\263mo llegar, y otra vez para parar" }, 1 },
-    { 0xD8391F33u, "Move item", { "D\303\251placer objet", "Item bewegen", "Sposta strumento", "Mover objeto" } },
+    { 0xD8391F33u, "Move item", { "D\303\251placer objets", "Items bewegen", "Sposta strumenti", "Mover objeto" } },
     { 0xD84B88D8u, "GYM BADGES", { "BADGES", "ORDEN", "MEDAGLIE", "MEDALLAS" } },
     { 0xD875CAB8u, "%d items", { "%d objets", "%d Items", "%d strumenti", "%d objetos" }, 1 },
     { 0xD8A26CB9u, "Female", { "Femelle", "Weiblich", "Femmina", "Hembra" } },
