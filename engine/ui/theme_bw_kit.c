@@ -1284,6 +1284,7 @@ int rx_dialog(EidosUiCtx *c, int x, int y, int w, const char *msg, const char *c
 {
     int lines = ui_wrap(msg, w - 24, UI_FONT_LARGE, NULL, NULL);
     int h = 14 + 15 * lines + 28, i, bx;
+    const int cw = ui_dialog_choice_w(choices, n, 58);
     RxLines d;
 
     surface_as(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 8, ROLE_DARK, 0, accent_of(accent), 250);
@@ -1297,9 +1298,10 @@ int rx_dialog(EidosUiCtx *c, int x, int y, int w, const char *msg, const char *c
     for (i = n - 1; i >= 0; i--) {
         int sel = i == cur;
 
-        bx -= 58;
-        surface(c, bx, y + h - 26 - (sel && !style() ? 1 : 0), 58, 19, UI_CUT_TL | UI_CUT_BR, 4, sel, 255);
-        rx_label(c, bx + (58 - ui_text_w(choices[i], UI_FONT_LARGE)) / 2,
+        bx -= cw;
+        ui_dialog_box(i, bx, y + h - 26 - (sel && !style() ? 1 : 0), cw, 19);
+        surface(c, bx, y + h - 26 - (sel && !style() ? 1 : 0), cw, 19, UI_CUT_TL | UI_CUT_BR, 4, sel, 255);
+        rx_label(c, bx + (cw - ui_text_w(choices[i], UI_FONT_LARGE)) / 2,
                  y + h - 26 - (sel && !style() ? 1 : 0) + ui_text_y(19, UI_FONT_LARGE), choices[i], sel, RX_TEXT,
                  UI_FONT_LARGE);
         bx -= 6;

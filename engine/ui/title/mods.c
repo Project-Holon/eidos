@@ -964,16 +964,10 @@ static int mods_ask(ModsFrame *mf)
             eidos_ui_sound(0x548);
         }
         ui_dialog(c, dx, dy, dw, q, ch, 2, g_mods_ask_cur, UI_CYAN);
-        /* the two buttons ui_dialog draws: 56 wide, right aligned */
         for (ans = 0; ans < 2; ans++) {
-            EidosUiRect br;
-            int st;
+            const EidosUiRect br = ui_dialog_button(ans);
+            const int st = eidos_ui_hit(br);
 
-            br.x = dx + dw - 10 - 62 * (2 - ans) + 6;
-            br.y = dy + dh - 24;
-            br.w = 56;
-            br.h = 18;
-            st = eidos_ui_hit(br);
             if (st & EIDOS_UI_HOVER) {
                 ui_fill(c, br.x, br.y, br.w, br.h, UI_CYAN2, 90);
             }

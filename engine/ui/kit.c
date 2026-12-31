@@ -1849,6 +1849,7 @@ int ui_def_dialog(EidosUiCtx *c, int x, int y, int w, const char *msg,
 {
     int lines = ui_wrap(msg, w - 20, UI_FONT_LARGE, NULL, NULL);
     int h = 14 + 15 * lines + 26;
+    const int cw = ui_dialog_choice_w(choices, n, 56);
     int i, bx;
     DialogLines d;
 
@@ -1862,10 +1863,11 @@ int ui_def_dialog(EidosUiCtx *c, int x, int y, int w, const char *msg,
     for (i = n - 1; i >= 0; i--) {
         int sel = i == cur;
 
-        bx -= 56;
-        ui_panel(c, bx, y + h - 24, 56, 18, CUT_DEF, 4, sel ? UI_CYAN2 : UI_BODY2,
+        bx -= cw;
+        ui_dialog_box(i, bx, y + h - 24, cw, 18);
+        ui_panel(c, bx, y + h - 24, cw, 18, CUT_DEF, 4, sel ? UI_CYAN2 : UI_BODY2,
                  sel ? accent : UI_EDGE, 255);
-        ui_text(c, bx + (56 - ui_text_w(choices[i], UI_FONT_LARGE)) / 2,
+        ui_text(c, bx + (cw - ui_text_w(choices[i], UI_FONT_LARGE)) / 2,
                 y + h - 24 + ui_text_y(18, UI_FONT_LARGE), choices[i], UI_WHITE,
                 sel ? (s32)SHADOW_SEL : (s32)UI_EDGE, UI_FONT_LARGE, 1);
         bx -= 6;

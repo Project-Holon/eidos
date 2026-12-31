@@ -115,14 +115,6 @@ static void ver_close(void)
     eidos_ui_crossfade();
 }
 
-/* The buttons ui_dialog draws in a window at (x, y): 56 wide, right aligned. */
-static EidosUiRect ver_button(int x, int y, int w, int h, int i, int n)
-{
-    const EidosUiRect r = { x + w - 10 - 62 * (n - i) + 6, y + h - 24, 56, 18 };
-
-    return r;
-}
-
 /* The window asks which game: the others by name, a line of buttons.  A game
  * whose data is not in the install yet is dark; it can be chosen too. */
 static void ver_choose(EidosUiCtx *c, const EidosUiFrame *in, int W, int H, u32 k)
@@ -145,7 +137,7 @@ static void ver_choose(EidosUiCtx *c, const EidosUiFrame *in, int W, int H, u32 
     title_backdrop(c, W, H, (int)in->frame);
     ui_dialog(c, x, y, w, msg, ch, n + 1, g_ver_cur, UI_CYAN);
     for (i = 0; i <= n; i++) {
-        const EidosUiRect r = ver_button(x, y, w, h, i, n + 1);
+        const EidosUiRect r = ui_dialog_button(i);
         const int st = eidos_ui_hit(r);
 
         if (i < n && i != g_ver_cur && eidos_boot_game_state(other[i]) == VER_MISSING) {
@@ -288,7 +280,7 @@ int title_ver_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, i
         ui_progress(c, dx + 10, dy + dh - 16, dw - 20, (state == VADD_WRITING ? 1000 : 0) + permille, 2000, UI_CYAN);
     }
     for (ans = 0; ans < nch; ans++) {
-        const EidosUiRect br = ver_button(dx, dy, dw, dh, ans, nch);
+        const EidosUiRect br = ui_dialog_button(ans);
         const int st = eidos_ui_hit(br);
 
         if (st & EIDOS_UI_HOVER) {
