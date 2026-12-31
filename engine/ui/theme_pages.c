@@ -16,6 +16,10 @@
 #include "theme.h"
 #include "theme_pages.h"
 
+#ifdef EIDOS_PS4
+int eidos_ps4_fps(void);     /* engine/platform/plat_sdlgpu.c */
+#endif
+
 /* The version of the game that runs, for a game that has two looks
  * (games/bw2): 0 or 1. */
 extern int eidos_ui_game_look(void) __attribute__((weak));
