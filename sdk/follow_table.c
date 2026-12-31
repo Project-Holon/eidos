@@ -29,10 +29,13 @@
 #define ANY_FORM  0xFFFFu
 #define NOBODY    0xFFFFu           /* a code: the species does not follow */
 
+enum { AIR_UNSAID, AIR_FLIES, AIR_WALKS };
+
 typedef struct Entry {
     u16 species, sex, form, code;
     u8  shiny;                      /* for a shiny one alone */
     u16 like;                       /* of a picture: the code it is made like */
+    u8  air;                        /* AIR_*: how the line says it moves */
     u32 mod, line;
     char *png;                      /* the picture, or NULL: a code */
 } Entry;
@@ -173,7 +176,7 @@ typedef struct Line {
     int turns;                      /* it is the `following` line */
     int on;
     u32 species, sex, form, code, like;
-    int shiny;
+    int shiny, air;
     char png[200];
 } Line;
 
@@ -199,17 +202,17 @@ static int take_apart(const char *text, Line *l, char *why, int why_size)
     if (value == NULL) {
         return fail(why, why_size, "nothing stands after the `=`");
     }
-    if ((w = strtok(NULL, " \t\r\n")) != NULL) {
-        const char *like = strtok(NULL, " \t\r\n");
-
-        if (strcmp(w, "like") != 0 || like == NULL || strtok(NULL, " \t\r\n") != NULL
-            || number(like, 0x3EFFu, &l->like) != 0 || l->like == 0) {
-            return fail(why, why_size, "after the picture: `like <object code>`");
+    while ((w = strtok(NULL, " \t\r\n")) != NULL) {
+        if (l->air == AIR_UNSAID && (strcmp(w, "flies") == 0 || strcmp(w, "walks") == 0)) {
+            l->air = w[0] == 'f' ? AIR_FLIES : AIR_WALKS;
+        } else if (strcmp(w, "like") != 0 || l->like != 0 || (w = strtok(NULL, " \t\r\n")) == NULL
+                   || number(w, 0x3EFFu, &l->like) != 0 || l->like == 0) {
+            return fail(why, why_size, "after the picture: `like <object code>`, `flies` or `walks`");
         }
     }
     w = strtok(line, " \t\r\n");
     if (w != NULL && strcmp(w, "following") == 0) {
-        if (strtok(NULL, " \t\r\n") != NULL || l->like != 0
+        if (strtok(NULL, " \t\r\n") != NULL || l->like != 0 || l->air != AIR_UNSAID
             || (strcmp(value, "on") != 0 && strcmp(value, "off") != 0)) {
             return fail(why, why_size, "`following` is `on` or `off`");
         }
@@ -239,6 +242,9 @@ static int take_apart(const char *text, Line *l, char *why, int why_size)
         }
     }
     if (strcmp(value, "none") == 0) {
+        if (l->air != AIR_UNSAID) {
+            return fail(why, why_size, "`flies` and `walks` belong to a picture or a code");
+        }
         l->code = NOBODY;
         l->form = form ? l->form : ANY_FORM;
     } else if (isdigit((unsigned char)value[0]) && strpbrk(value, "./") == NULL) {
@@ -278,6 +284,7 @@ int bw_follow_parse_line(const char *text, char *why, int why_size)
     }
     e->shiny = (u8)l.shiny;
     e->like = (u16)l.like;
+    e->air = (u8)l.air;
     if (e->png != NULL) {
         strcpy(e->png, l.png);
     }
@@ -427,6 +434,58 @@ static void check_mods(void)
         }
     }
     free(t);
+}
+
+/* ---- in the air or on its feet ---- */
+
+/* HACK, by number: read off the games' walking pictures, which no table describes.  A battle's sprite says whether it is
+ * in the air, and these walk or fly in the field otherwise than there.  A mod's picture says it on its line. */
+static const u16 k_flies[] = { 18, 144, 164, 165, 207, 227, 277, 329, 334, 343, 397, 398, 519, 520, 521, 581, 603, 604, 630, 643, 644 };
+static const u16 k_walks[] = { 70, 71, 174, 567, 587, 618 };
+
+static int listed(const u16 *k, u32 n, u32 species)
+{
+    while (n > 0) {
+        if (k[--n] == species) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int bw_follow_flies(u32 species, u32 code)
+{
+    enum { TYPE_WATER = 10, EGG_BIRD = 4 };
+    u32 size = 0, cells, i;
+    int hovers = 0, swims = 0;
+    u8 *d;
+
+    for (i = g_mods.n; i > 0; i--) {
+        const Entry *e = &g_mods.e[i - 1u];
+
+        if (e->species == species && e->code == code && e->air != AIR_UNSAID) {
+            return e->air == AIR_FLIES;
+        }
+    }
+    if (listed(k_flies, sizeof k_flies / sizeof k_flies[0], species)) {
+        return 1;
+    }
+    if (listed(k_walks, sizeof k_walks / sizeof k_walks[0], species)) {
+        return 0;
+    }
+    /* the battle sprite's cell file: a table stands after the cells, its second byte says that it is in the air */
+    if ((d = read_member(GAME_ARC_BATTLE_SPRITES, species * 20u + 8u, &size, NULL)) != NULL && size >= 4u) {
+        cells = rd16(d);
+        i = ((0x30u * cells + 0xCu) & ~3u) + 1u;
+        hovers = i < size && d[i] != 0;
+    }
+    free(d);
+    /* a fish hovers in a battle too, and is in the water here (the same rule: engine/world/sunk/rule.h) */
+    if (hovers && (d = read_member(GAME_ARC_PERSONAL, species, &size, NULL)) != NULL) {
+        swims = size > 0x17u && (d[6] == TYPE_WATER || d[7] == TYPE_WATER) && d[0x16] != EGG_BIRD && d[0x17] != EGG_BIRD;
+        free(d);
+    }
+    return hovers && !swims;
 }
 
 void bw_follow_load(void)

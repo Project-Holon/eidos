@@ -63,9 +63,11 @@ void bw_ow_sprites_ready(void);
 u32 bw_ow_sprites_builds(void);
 
 /* The drawn part of a Pokemon's walking picture in texels, for each way it faces (up, down, left, right): how far it
- * goes from the middle to each side, and from the ground to its top and to its lowest point. */
+ * goes from the middle to each side, and from the ground to its top and to its lowest point; and how far its feet, the
+ * lowest rows of it, go to each side. */
 typedef struct {
     int left[4], right[4], top[4], low[4];
+    int foot_left[4], foot_right[4];
 } BwOwSize;
 
 /* 0, or -1 for a code without such a picture. */

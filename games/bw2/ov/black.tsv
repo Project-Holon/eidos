@@ -21,6 +21,13 @@ patch_ov021_weather_task_scroll.c
 #
 # the field under the sun's shadows (sdk/field_sun.c)
 patch_ov021_fldeff_shadow.c
+#
+# the ground under the Pokemon behind the player (sdk/follow.c); its rings: ov/patch_ov036_fldeff_ripple.c, which the
+# marsh has in this game too
+patch_ov021_fldeff_splash.c
+patch_ov021_fldeff_footmark.c
+#
+# the field under the sun's shadows, continued
 patch_ov021_fieldmap_draw.c
 patch_ov021_fieldmap_draw.c	FIELDMAP_Draw3dNormal	145 places, 2B01C68A	FieldMap's members have other places (the next row); the parts and their order are the same
 patch_ov021_fieldmap_draw.c	FIELDMAP_DrawStart	+C:204B=204F	FieldMap.drawMode is at 0x13C

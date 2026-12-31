@@ -323,6 +323,16 @@ static int larger(int a, int b)
     return a > b ? a : b;
 }
 
+static int texel(const u8 *file, const Btx *b, u32 frame, u32 x, u32 y)
+{
+    const u32 in = y * b->cw + x;
+    const u8 t = file[b->texel[frame] + in / 2u];
+
+    return in % 2u == 0 ? t & 15 : t >> 4;
+}
+
+#define FOOT_ROWS 6u
+
 /* The frames of a Pokemon's picture: two from behind, two from the front, two that face left. */
 int bw_ow_sprite_size(u32 code, BwOwSize *s)
 {
@@ -338,6 +348,7 @@ int bw_ow_sprite_size(u32 code, BwOwSize *s)
     if (file != NULL && btx_parse(file, n, &b) == 0 && b.frames >= 6u) {
         for (f = 0; f < 4u; f++) {
             s->left[f] = s->right[f] = s->top[f] = 0;
+            s->foot_left[f] = s->foot_right[f] = -(int)b.cw;
             s->low[f] = (int)b.ch;
         }
         for (f = 0; f < 6u; f++) {
@@ -346,10 +357,7 @@ int bw_ow_sprite_size(u32 code, BwOwSize *s)
 
             for (y = 0; y < b.ch; y++) {
                 for (x = 0; x < b.cw; x++) {
-                    const u32 in = y * b.cw + x;
-                    const u8 t = file[b.texel[f] + in / 2u];
-
-                    if ((in % 2u == 0 ? t & 15 : t >> 4) != 0) {
+                    if (texel(file, &b, f, x, y) != 0) {
                         left = x < left ? x : left;
                         right = x + 1u > right ? x + 1u : right;
                         top = y < top ? y : top;
@@ -362,12 +370,22 @@ int bw_ow_sprite_size(u32 code, BwOwSize *s)
                 s->right[d] = larger(s->right[d], (int)right - (int)(b.cw / 2u));
                 s->top[d] = larger(s->top[d], (int)(b.ch - top));
                 s->low[d] = -larger(-s->low[d], -(int)(b.ch - low));
+                for (y = low > FOOT_ROWS ? low - FOOT_ROWS : 0; y < low; y++) {
+                    for (x = 0; x < b.cw; x++) {
+                        if (texel(file, &b, f, x, y) != 0) {
+                            s->foot_left[d] = larger(s->foot_left[d], (int)(b.cw / 2u) - (int)x);
+                            s->foot_right[d] = larger(s->foot_right[d], (int)x + 1 - (int)(b.cw / 2u));
+                        }
+                    }
+                }
             }
         }
         s->left[3] = s->right[2];       /* (to the right the left one is drawn turned over) */
         s->right[3] = s->left[2];
         s->top[3] = s->top[2];
         s->low[3] = s->low[2];
+        s->foot_left[3] = s->foot_right[2];
+        s->foot_right[3] = s->foot_left[2];
         rc = 0;
     }
     free(file);

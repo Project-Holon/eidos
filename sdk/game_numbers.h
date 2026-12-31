@@ -95,6 +95,8 @@
 #define GAME_ARC_MMDL_KINDS      "a/0/5/8"
 #define GAME_ARC_BATTLE_POCKETS  "a/2/3/2"
 #define GAME_ARC_FOLLOWERS       "a/2/1/1"     /* the Pokemon with a walking picture (sdk/follow_table.c) */
+#define GAME_ARC_BATTLE_SPRITES  "a/0/0/4"     /* 20 files a species */
+#define GAME_ARC_PERSONAL        "a/0/1/6"
 
 /* The player's figures another player is shown with, each in a look of its
  * own (engine/avatar/avatar_field.c): how many forms, their object codes by

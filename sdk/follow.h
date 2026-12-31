@@ -41,6 +41,9 @@ int  bw_follow_on(void);
  * says so: a mod's first, then the game's; the form's own, then form 0's. */
 u32  bw_follow_code(u32 species, u32 sex, u32 form, int shiny);
 
+/* 1 when the picture `code` of a species shows it in the air: no splash, ring or footprint is its. */
+int  bw_follow_flies(u32 species, u32 code);
+
 /* One line of followers.txt: 1 for a blank or comment line, 0 for a line
  * taken, -1 for a line left out (`why` says why). */
 int  bw_follow_parse_line(const char *line, char *why, int why_size);

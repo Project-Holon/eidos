@@ -196,8 +196,8 @@ the file in `games/bw2/eidos/tables/` ([mods.md](mods.md)).
 
 The other lines give a species a walking picture, or replace the one it has:
 
-    <species> [form <n>] [male|female] [shiny] = <picture.png> [like <code>]
-    <species> [form <n>] [male|female] [shiny] = <object code>
+    <species> [form <n>] [male|female] [shiny] = <picture.png> [like <code>] [flies|walks]
+    <species> [form <n>] [male|female] [shiny] = <object code> [flies|walks]
     <species> [form <n>] [male|female] [shiny] = none
 
 - The words after the species stand in any order. A line without `form` is for
@@ -205,6 +205,9 @@ The other lines give a species a walking picture, or replace the one it has:
   `shiny` for shiny Pokémon too.
 - A picture gets an object code from eidos, so two mods never clash. An object
   code is one of the game's or of the mod's `overworld.txt`, up to `0x3EFF`.
+- `flies` is for a picture in the air: the Pokémon makes no splash or ring in
+  water and leaves no footprints. `walks` is for one on its feet. Without either
+  word eidos goes by the species.
 - `none` without a `form` is for every form. A later line for the species
   brings it back.
 - For the same species, form, sex and `shiny`, the last mod's line wins.

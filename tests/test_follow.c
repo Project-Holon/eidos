@@ -46,6 +46,10 @@ int main(void)
     BW_CHECK_EQ("no value", line("501 ="), -1);
     BW_CHECK_EQ("no equals sign", line("501 0x3100"), -1);
     BW_CHECK_EQ("two values", line("501 = 1 2"), -1);
+    BW_CHECK_EQ("a picture in the air", line("643 = sprites/643.png like 0x10EF flies"), 0);
+    BW_CHECK_EQ("a code on its feet", line("16 = 0x1010 walks"), 0);
+    BW_CHECK_EQ("both", line("16 = 0x1010 walks flies"), -1);
+    BW_CHECK_EQ("none in the air", line("16 = none flies"), -1);
     BW_CHECK_EQ("like without a code", line("501 = a.png like"), -1);
     BW_CHECK_EQ("like with a code", line("501 = 0x3100 like 0x101A"), -1);
     BW_CHECK_EQ("like with none", line("501 = none like 0x101A"), -1);

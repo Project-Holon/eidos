@@ -53,7 +53,11 @@
  *   FLDMMDL_GetObjCode                   0x0216D598  thumb  ov010
  *   FLDMMDL_GetPos                       0x0216D88C  thumb  ov010
  *   FLDMMDL_InitPosition                 0x0216E014  thumb  ov010
+ *   FLDMMDL_MOVE_GetMapAttr              0x02163E34  thumb  ov010
  *   FLDMMDL_OnMoveBitMovePause           0x0216DAF8  thumb  ov010
+ *   MAP_ATTR_GetTerrainId                0x021AB0F0  thumb  ov021
+ *   FLDEFF_SPLASH_AddModel               0x021C4BE0  thumb  ov021
+ *   FIELDMAP_GetEffect                   0x02188CD0  thumb  ov021
  *   FLDMMDL_RAIL_GetNextLocation         0x0219E2F4  thumb  ov021
  *   FLDMMDL_RAIL_SetLocation             0x0219E2C0  thumb  ov021
  *   FLDMMDL_SetAcmd                      0x0216D410  thumb  ov010
@@ -71,6 +75,7 @@
 #include "types.h"
 #include "follow.h"
 #include "ow_sprites.h"
+#include "../engine/world/sunk/rule.h"
 
 #if defined(__GNUC__) || defined(__clang__)
 #define WEAK __attribute__((weak))
@@ -163,6 +168,10 @@ extern void FLDMMDL_GetPos(const struct Mmdl *mmdl, struct BwPortVecFx32 *out) W
 extern void FLDMMDL_InitPosition(struct Mmdl *mmdl, const struct BwPortVecFx32 *pos, int dir) WEAK;
 extern void FLDMMDL_OnMoveBitMovePause(struct Mmdl *mmdl) WEAK;
 extern void FLDMMDL_SetDrawOffsetOutside(struct Mmdl *mmdl, const struct BwPortVecFx32 *offset) WEAK;
+extern int  FLDMMDL_MOVE_GetMapAttr(struct Mmdl *mmdl, struct BwPortVecFx32 *pos, u32 *outAttr) WEAK;
+extern u16  MAP_ATTR_GetTerrainId(u32 attr) WEAK;
+extern void FLDEFF_SPLASH_AddModel(void *effects, struct Mmdl *mmdl) WEAK;
+extern void *FIELDMAP_GetEffect(void *fieldMap) WEAK;
 extern void FLDMMDL_RAIL_GetNextLocation(struct Mmdl *mmdl, BwPortRailPlace *out) WEAK;
 extern void FLDMMDL_RAIL_SetLocation(struct Mmdl *mmdl, BwPortRailPlace *place) WEAK;
 extern void FLDMMDL_SetAcmd(struct Mmdl *mmdl, u16 code) WEAK;
@@ -241,6 +250,11 @@ static struct {
     u32   sized;                    /* the picture whose size is known: */
     BwOwSize size;
     int   off_x, off_z;             /* how far back it is drawn now, in 1/16 of a map unit */
+    const struct Mmdl *mmdl;        /* it, while it is there */
+    int   flies;                    /* its picture shows it in the air */
+    int   wet;                      /* the place it is drawn at is the sea's edge */
+    int   splash, adds;             /* its splash is there; and is being added */
+    u32   clock, splash_clock;      /* frames, and the one the splash last moved in */
 } g;
 
 /* EIDOS_FOLLOW_LOG=1: what it does and why */
@@ -284,7 +298,7 @@ static int script_runs(void *event)
 
 /* The picture of the first Pokemon that is no egg and has not fainted, 0
  * when it has none: no other member steps in. */
-static u32 wanted(void *gd)
+static u32 wanted(void *gd, u32 *species)
 {
     void *party = GAME_DATA_GetMyParty != NULL ? GAME_DATA_GetMyParty(gd) : NULL;
     u32 n = party != NULL ? POKEPARTY_GetCount(party) : 0, i;
@@ -294,7 +308,8 @@ static u32 wanted(void *gd)
 
         if (mon != NULL && POKE_TOOL_GetPartyValue(mon, MON_IS_EGG, 0) == 0
             && POKE_TOOL_GetPartyValue(mon, MON_HP, 0) != 0) {
-            return bw_follow_code(POKE_TOOL_GetPartyValue(mon, MON_SPECIES, 0),
+            *species = POKE_TOOL_GetPartyValue(mon, MON_SPECIES, 0);
+            return bw_follow_code(*species,
                                   POKE_TOOL_GetPartyValue(mon, MON_GENDER, 0),
                                   POKE_TOOL_GetPartyValue(mon, MON_FORM, 0),
                                   POKE_TOOL_IsShiny != NULL && POKE_TOOL_IsShiny(mon) != 0);
@@ -384,14 +399,16 @@ static void show(struct MmdlSys *sys, struct Mmdl *m, int alpha)
 #define PLAYER_TALL 26
 #define CLEAR       3               /* the ground that shows between the two */
 #define COVER       5               /* what one hides of the other when they stand in a column */
-#define GAP_SPEED   16              /* 1/16 units a frame: one unit */
+#define GAP_SPEED   16              /* 1/16 units a frame: one unit, and an eighth of a long way */
 
 /* The map units between two in a column for `tall` texels to show (the camera looks down at the ground). */
 #define DEPTH(tall) ((tall) * 12 / 11)
 
 static int toward(int v, int to)
 {
-    return v < to ? (v + GAP_SPEED < to ? v + GAP_SPEED : to) : v - GAP_SPEED > to ? v - GAP_SPEED : to;
+    const int far = v < to ? to - v : v - to, step = far / 8 > GAP_SPEED ? far / 8 : GAP_SPEED;
+
+    return far <= step ? to : v < to ? v + step : v - step;
 }
 
 /* It is drawn as far back from the player as its picture asks for.  Beside the player: it ends CLEAR before the player's
@@ -438,6 +455,104 @@ static void gap(struct Mmdl *m)
     v.y = 0;
     v.z = g.off_z * 256;
     FLDMMDL_SetDrawOffsetOutside(m, &v);
+}
+
+/* ---- what it does to the ground (the patches of the field's effects ask: stubs/ov/patch_ov021_fldeff_splash.c) ---- */
+
+#define PART 14                     /* texels of its feet that one splash goes round: a person's */
+
+/* Where the splashes round its feet go, fx32 from its cell: one for each part of them, side by side.  0: none, it flies;
+ * -1: this is not the Pokemon that follows. */
+int eidos_follow_feet(const void *mmdl, int (*at)[3], int max)
+{
+    int d, wide, mid, n, i;
+
+    if (mmdl == NULL || mmdl != g.mmdl) {
+        return -1;
+    }
+    if (g.flies || !g.out) {
+        return 0;
+    }
+    d = FLDMMDL_GetDirDisp(g.mmdl) & 3;
+    wide = g.size.foot_left[d] + g.size.foot_right[d];
+    mid = g.size.foot_right[d] - g.size.foot_left[d];       /* (twice as far) */
+    if (g.size.top[d] == 0 || wide <= PART) {
+        n = 1;
+        mid = g.size.top[d] == 0 ? 0 : mid;
+    } else {
+        n = (wide + PART - 1) / PART;
+        n = n > max ? max : n;
+    }
+    for (i = 0; i < n; i++) {
+        const int along = n > 1 ? (wide - PART) * (2 * i - (n - 1)) * 2048 / (n - 1) : 0;
+
+        at[i][0] = g.off_x * 256 + mid * 2048 + along;
+        at[i][1] = 0;
+        at[i][2] = g.off_z * 256;
+    }
+    return n;
+}
+
+/* The place a ring or a splash that starts now is moved by. */
+static int g_shift[3];
+void eidos_follow_shift(const int *at)
+{
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        g_shift[i] = at != NULL ? at[i] : 0;
+    }
+}
+const int *eidos_follow_shifted(void) { return g_shift; }
+
+/* The game adds a splash by the cell one stands on: its own goes by where it is drawn.  0: do not add this one. */
+int eidos_follow_splash_add(const void *mmdl)
+{
+    return mmdl == NULL || mmdl != g.mmdl ? -1 : g.adds;
+}
+
+/* 1: its splash stays, 0: it ends (as does a second one). */
+int eidos_follow_splash_stays(const void *mmdl)
+{
+    if (mmdl == NULL || mmdl != g.mmdl) {
+        return -1;
+    }
+    if (g.wet && g.splash_clock == g.clock) {
+        return 0;
+    }
+    g.splash_clock = g.clock;
+    g.splash = g.wet;
+    return g.wet;
+}
+
+static void splash(void *fm, struct Mmdl *m)
+{
+    struct BwPortVecFx32 at;
+    u32 attr = 0;
+
+    g.clock++;
+    g.wet = 0;
+    if (FLDMMDL_MOVE_GetMapAttr == NULL || MAP_ATTR_GetTerrainId == NULL
+        || FLDEFF_SPLASH_AddModel == NULL || FIELDMAP_GetEffect == NULL || !g.out || g.flies || g.last.on_rail) {
+        return;
+    }
+    FLDMMDL_GetPos(m, &at);
+    at.x += g.off_x * 256;
+    at.z += g.off_z * 256;
+    if (FLDMMDL_MOVE_GetMapAttr(m, &at, &attr) == 1) {
+        /* (a large one is drawn over the next cell, where the sea is deep and nobody walks) */
+        const int ground = sunk_ground(MAP_ATTR_GetTerrainId(attr), 0);
+
+        g.wet = ground == SG_SHALLOW || ground == SG_DEEP;
+    }
+    if (g.wet && !g.splash) {
+        g.adds = 1;
+        g.splash = 1;
+        g.splash_clock = g.clock;
+        FLDEFF_SPLASH_AddModel(FIELDMAP_GetEffect(fm), m);
+        g.adds = 0;
+        note("splash", at.x >> 16, at.z >> 16);
+    }
 }
 
 /* Unseen, until the player takes a step on their own. */
@@ -660,15 +775,21 @@ void bw_follow_frame(void)
     m = FLDMMDL_SysSearchObjId(sys, OBJ_ID);
     opened = !g.field;
     if (opened || (ev == NULL && (g.event || g.tick++ % 16u == 0))) {
-        const u32 code = wanted(gd);
+        u32 species = 0;
+        const u32 code = wanted(gd, &species);
 
         if (code != g.code) {
+            g.flies = code != 0 && bw_follow_flies(species, code);
             note("picture", (int)code, FIELD_PLAYER_GetFormCode(fp));
         }
         g.code = code;
     }
     g.field = 1;
     g.event = ev != NULL;
+    if (m == NULL || opened || m != g.mmdl) {
+        g.splash = 0;               /* (it went with the field or the person) */
+    }
+    g.mmdl = m;
     if (m == NULL) {                /* (the map changed: the game empties its people) */
         g.out = 0;
         g.fade = 0;
@@ -697,6 +818,10 @@ void bw_follow_frame(void)
         note("made", m != NULL, (int)zone);
     } else if (FLDMMDL_GetObjCode(m) != g.code) {
         FLDMMDL_ChangeObjCode(m, g.code);
+    }
+    if (m != g.mmdl) {
+        g.splash = 0;
+        g.mmdl = m;
     }
     if (m == NULL) {
         FLDMMDL_GetPos(player, &g.pos);
@@ -732,6 +857,7 @@ void bw_follow_frame(void)
         (void)fade(sys, m);
     }
     gap(m);
+    splash(fm, m);
     FLDMMDL_GetPos(player, &g.pos);
 }
 
