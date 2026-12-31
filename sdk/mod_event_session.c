@@ -271,6 +271,7 @@ static void build_game_new(const BwEventCall *call, BwEventPayload *out)
  * the way a failed write drops it.
  */
 extern void bw_dex_ext_save(void) __attribute__((weak));       /* sdk/dex_save.c */
+extern void bw_follow_save(struct SaveControl *save) __attribute__((weak));     /* sdk/follow.c */
 extern void bw_tm_pocket_save(void *bagBlock) __attribute__((weak));   /* sdk/tm_pocket.c */
 extern void *SAVE_CONTROL_GetBlock(struct SaveControl *saveControl, u32 blockId) __attribute__((weak));
 #define SAVE_BLOCK_MY_ITEM 0x19     /* the bag (game_data.c: GAME_DATA_GetMyItem's block) */
@@ -291,6 +292,10 @@ static void build_save_begin(const BwEventCall *call, BwEventPayload *out)
     /* the dex extension (sdk/dex_save.c) is stored with the save */
     if (bw_dex_ext_save != NULL) {
         bw_dex_ext_save();
+    }
+    /* the Pokemon behind the player is no person of the save */
+    if (bw_follow_save != NULL) {
+        bw_follow_save((struct SaveControl *)save);
     }
     /* and the TM pocket goes back into the bag block, its overflow into
      * the mods' files (sdk/tm_pocket.c), before the game writes the save */

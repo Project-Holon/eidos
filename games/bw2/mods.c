@@ -20,6 +20,7 @@
 #include "mod_table.h"
 #include "mod_v6.h"
 #include "move_anims.h"
+#include "follow.h"
 #include "ow_sprites.h"
 #include "shops.h"
 #include "trainer_mons.h"
@@ -52,6 +53,7 @@ void bw2_mods_start(void)
     }
     bw_ow_sprites_apply();
     (void)avatar_field_register();      /* (after the mods' sprites, before a field opens the archives) */
+    bw_follow_load();
     (void)bw_limits_apply();
     bw2_items_reset();
     /* the tables, in the order of Black's program (engine/boot/run.c) */

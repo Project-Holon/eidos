@@ -548,6 +548,8 @@ static int boot_run_start(EidosFrameHooks *hooks, int own_thread)
      * object codes go in before a field opens the archives
      * (engine/avatar/avatar_field.c) */
     (void)avatar_field_register();
+    /* the Pokemon that follows the player, when a mod turns it on (sdk/follow.h) */
+    bw_follow_load();
     /* The content limits the mods raise, and the game's per-id tables
      * extended to match (sdk/limits.h): the mod list is final and the
      * game's data is bound, and nothing of the game has run yet. */

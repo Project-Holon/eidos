@@ -94,6 +94,11 @@
 #define GAME_ARC_MMDL_PICTURES   "a/0/4/9"
 #define GAME_ARC_MMDL_KINDS      "a/0/5/8"
 #define GAME_ARC_BATTLE_POCKETS  "a/2/3/2"
+#define GAME_ARC_FOLLOWERS       "a/2/1/1"     /* the Pokemon with a walking picture (sdk/follow_table.c) */
+/* and where Black 2 and White 2 have theirs, with the pictures of 53 more */
+#define GAME_FOLLOWERS_ELSEWHERE           "a/2/0/8"
+#define GAME_FOLLOWERS_ELSEWHERE_TABLE     "a/0/4/7"
+#define GAME_FOLLOWERS_ELSEWHERE_PICTURES  "a/0/4/8"
 
 /* The player's figures another player is shown with, each in a look of its
  * own (engine/avatar/avatar_field.c): how many forms, their object codes by

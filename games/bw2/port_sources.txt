@@ -45,6 +45,7 @@ sdk/mon_form.c
 sdk/poke_value.c
 sdk/shops.c
 sdk/wild_forms.c
+sdk/follow_table.c
 sdk/cries.c
 sdk/snd_se.c
 sdk/text_from.c
