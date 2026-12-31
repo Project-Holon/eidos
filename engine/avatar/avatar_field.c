@@ -265,6 +265,17 @@ int avatar_field_is_code(u32 code)
     return code >= PRIVATE_CODE && code < PRIVATE_CODE + FIGURES;
 }
 
+u32 avatar_field_game_code(u32 code)
+{
+    static const u16 code_of[2][GAME_AVATAR_FORMS] = GAME_AVATAR_CODES;
+    u32 k = code - PRIVATE_CODE;
+
+    if (!avatar_field_is_code(code)) {
+        return code;
+    }
+    return code_of[k / GAME_AVATAR_FORMS >= SLOTS_PER_BODY][k % GAME_AVATAR_FORMS];
+}
+
 int avatar_field_tag_look(u16 entry0, AvatarLook *out)
 {
     u32 k = (u32)entry0 - TAG_BASE;

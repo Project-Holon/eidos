@@ -2092,6 +2092,20 @@ foreach(t test_mod_surface test_mod_event test_mod_event_rows test_mod_state tes
     add_test(NAME ${t} COMMAND ${t})
 endforeach()
 
+# test_object_codes: the rows of the field's object codes, the game's, the
+# mods' and the other players' figures', once with the numbers of each game.
+foreach(t test_object_codes test_object_codes_bw2)
+    add_executable(${t} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_object_codes.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/sdk/ow_sprites.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar/avatar_field.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_fldmmdl_objcode.c)
+    target_include_directories(${t} PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar)
+    add_test(NAME ${t} COMMAND ${t})
+endforeach()
+target_compile_definitions(test_object_codes_bw2 PRIVATE
+    EIDOS_GAME_NUMBERS_H="${CMAKE_CURRENT_SOURCE_DIR}/games/bw2/game_numbers.h")
+
 # The terrains and the conditions of handler lines, through the port's own
 # dispatch and ability handlers over a double of the game's event list (its
 # functions replace the weak references of sdk/battle_terrain.c).

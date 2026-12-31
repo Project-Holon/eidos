@@ -153,6 +153,9 @@ u32 avatar_field_code(const u8 look_bytes[AVATAR_LOOK_BYTES]);
  * FIELD_PLAYER_GetFormObjCode counts them); 0 when there is no figure for it. */
 u32 avatar_field_code_slot(const u8 look_bytes[AVATAR_LOOK_BYTES], int slot);
 int avatar_field_is_code(u32 code);
+/* The game's own code a private one stands for; any other code as it is.  What
+ * asks which figure a person is (one on the water has its Pokemon) asks with this. */
+u32 avatar_field_game_code(u32 code);
 
 #ifdef __cplusplus
 }
