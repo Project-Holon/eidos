@@ -19,10 +19,14 @@ static void sign(EidosUiCtx *c, float w, float point, float cut, float tall, u32
     }
 }
 
+#define ICON_W 28.5f
+
 float pl_page_head(EidosUiCtx *c, const UiPageIn *in, int entry, const char *title)
 {
     const int light = pl_set(in->look)->light;
-    const float w = fx_text_w(c, title, UI_FONT_LARGE, 4) + 40.5f, left = (float)in->safe_l, h = 21.75f;
+    /* the icon has two thirds of a dot for each of its own, and a whole one in a small window: the words make room */
+    const float more = fmaxf((float)fx_px(c, 2) / (float)fx_sub(c) - 2.0f / 3.0f, 0.0f) * ICON_W;
+    const float w = fx_text_w(c, title, UI_FONT_LARGE, 4) + 40.5f + more, left = (float)in->safe_l, h = 21.75f;
     const u32 rgb = pl_entry_rgb(entry), dark = PL_INK;
     EidosUiRect saved;
     FxPart part;
@@ -35,7 +39,7 @@ float pl_page_head(EidosUiCtx *c, const UiPageIn *in, int entry, const char *tit
         sign(c, w, 5.25f, 6.3f, h - 0.15f, dark, dark, 255);
         sign(c, w - 1.2f, 5.1f, 6.15f, h - 1.05f, light ? 0xF8F8F2u : 0x34373Eu, light ? 0xE4E4DCu : 0x24262Bu, 255);
         pl_entry_icon(c, entry, NULL, 10.5f, 10.5f, 2, NULL, 0);
-        pl_text(c, 31.5f, 10.5f, title, pl_set(in->look)->ink, light ? -1 : (s32)PL_SHADOW, 4);
+        pl_text(c, 31.5f + more, 10.5f, title, pl_set(in->look)->ink, light ? -1 : (s32)PL_SHADOW, 4);
         fx_part_end(c, &part);
     }
     ui_pop(c, in->safe_l, 0, &saved);

@@ -203,7 +203,8 @@ int acc_world_player(AccPlayer *out)
     }
     out->dir = (int)rd16(wt_me, MM_DIR) & 3;
     out->zone = (int)ov021_FIELDMAP_GetZoneId(wm_field());
-    out->moving = out->grid && !curved ? px != out->at.x * 0x10000 + 0x8000 || pz != out->at.z * 0x10000 + 0x8000
+    /* (a scene that carries the player can let them down a hair beside the middle; no step's first frame is that short) */
+    out->moving = out->grid && !curved ? abs(px - (out->at.x * 0x10000 + 0x8000)) >= 0x800 || abs(pz - (out->at.z * 0x10000 + 0x8000)) >= 0x800
                             : moves_on_line(px, py, pz);
     form = player != NULL && ov021_FIELD_PLAYER_GetFormCode != NULL ? ov021_FIELD_PLAYER_GetFormCode(player) : 0u;
     out->how = form == 1u ? ACC_ON_BIKE : form == 2u || form == 3u ? ACC_ON_WATER : ACC_ON_FOOT;

@@ -14,6 +14,7 @@ GROUP(keyboard);
 GROUP(settings);
 GROUP(multiplayer);
 GROUP(watch);
+GROUP(studio);
 GROUP(battle);
 GROUP(field);
 GROUP(lower);
@@ -48,6 +49,7 @@ const EidosUiRecipeGroup eidos_ui_groups[] = {
     { ui_recipes_input, &ui_recipes_input_count },      /* over the screen that opened it */
     { ui_recipes_title, &ui_recipes_title_count },
     { ui_recipes_watch, &ui_recipes_watch_count },      /* a film: before the battle that plays it */
+    { ui_recipes_studio, &ui_recipes_studio_count },    /* what a film asks: before the battle that makes it */
     { ui_recipes_battle, &ui_recipes_battle_count },
     { ui_recipes_bag, &ui_recipes_bag_count },
     { ui_recipes_pc, &ui_recipes_pc_count },

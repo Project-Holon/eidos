@@ -20,7 +20,7 @@ enum {
     UI_BTL_COMMAND,             /* FIGHT, BAG, POKEMON, RUN (or BACK)          */
     UI_BTL_MOVES,               /* the four moves (or Struggle alone)          */
     UI_BTL_TARGET,              /* who is aimed at                             */
-    UI_BTL_CHOICE,              /* a question with two answers                 */
+    UI_BTL_CHOICE,              /* a question with two answers, up to four    */
     UI_BTL_POCKETS,             /* the Bag: its pockets and the last item used */
     UI_BTL_ITEMS,               /* the Bag: a page of a pocket                 */
     UI_BTL_ITEM,                /* the Bag: one item, USE or BACK              */
@@ -77,6 +77,7 @@ typedef struct UiBattleRow {
     int off;                    /* it cannot be chosen                         */
     int empty;                  /* a place with nothing in it                  */
     int fresh;                  /* the move that would be learned              */
+    u32 rgb;                    /* the colour the game gives it in this battle; 0 the theme's own */
     const UiImage *icon;
     UiSpot spot;                /* out                                         */
 } UiBattleRow;
@@ -171,6 +172,7 @@ typedef struct UiBattle {
     UiPageHints hints;
     int free_y;                 /* out: a mod's small notices at the right go under this row; 0: at the top */
     int foot_h;                 /* out: the rows the key hints' bar takes      */
+    EidosUiRect between;        /* out: the room at the top between the plates, when one stands in the left corner; w 0: it is free */
 
     /* POCKETS: every item used lately, the newest first (`last` is one of them), and how many a pocket holds */
     const char *last_label;     /* the game's word for them                    */

@@ -45,7 +45,7 @@ static Page page_at(EidosUiCtx *c, UiMovesPage *m)
     p.foot = (float)(m->in.h - pl_foot_h(&m->in));
     p.line = pl_line(1, p.foot / 2.0f);
     p.x = LINE_X - fmaxf(0.0f, 640.0f - w) + (float)m->in.safe_l;
-    p.end = w - END_W - (float)m->in.safe_r;
+    p.end = w - END_W - (float)m->in.safe_r - fmaxf(p.foot - 340.0f, 0.0f) * HE_LEAN / 2.0f;     /* a high page leans further out */
     p.cut = p.end - (float)NUMBERS * NUMBER_W;
     p.first = PL_TOP + HE_HEAD_H;
     p.under = p.foot - UNDER_H;

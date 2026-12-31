@@ -73,7 +73,7 @@ game prints and the button the keys are on, never a picture.
 | 137 | Spin Trade | online | yes | by its words, run with two games: the group, choosing the Egg, what came; of the spinning itself nothing is said |
 | 168 | Microphone test on the title menu | never: the port has Multiplayer in its place | - | - |
 | 170 | PC boxes | story | yes | yes, run |
-| 171 | Hall of Fame on the PC | after the story | yes | by its prints, run |
+| 171 | Hall of Fame on the PC | after the story | yes | the team, its date and each Pokemon with its moves (`hall_ui_now`), run in Black 2 |
 | 173 | Move relearner, tutors | play | yes | yes, run |
 | 174 | Xtransceiver calls of the story | story | yes | who speaks and the words, run |
 | 176 | Battle Competition on the title menu | online | yes | by its words; not run |

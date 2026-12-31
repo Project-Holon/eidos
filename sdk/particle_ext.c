@@ -617,6 +617,15 @@ int PARTICLE_CountSystems(void)
     return n;
 }
 
+void *bw_particle_drawn;
+
+static void draw_system(ParticleSys *sys)
+{
+    bw_particle_drawn = sys;
+    PARTICLE_DrawSystem(sys);
+    bw_particle_drawn = NULL;
+}
+
 int PARTICLE_DrawAllSystems(void)
 {
     ParticleMan *man = MANAGER();
@@ -625,13 +634,13 @@ int PARTICLE_DrawAllSystems(void)
 
     for (i = 0; i < GAME_SYSTEMS; i++) {
         if (man->systems[i] != NULL) {
-            PARTICLE_DrawSystem(man->systems[i]);
+            draw_system(man->systems[i]);
             n++;
         }
     }
     for (i = 0; i < BW_PARTICLE_MORE_SYSTEMS; i++) {
         if (s_more[i] != NULL) {
-            PARTICLE_DrawSystem(s_more[i]);
+            draw_system(s_more[i]);
             n++;
         }
     }

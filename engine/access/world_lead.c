@@ -697,6 +697,11 @@ int acc_world_lead(const AccSearch *reach, int end, AccLead *out)
     return 1;
 }
 
+int acc_world_lead_first(void)
+{
+    return 0;
+}
+
 /* The platform the cart stands at, -1 none. */
 int acc_world_ride_at(void)
 {

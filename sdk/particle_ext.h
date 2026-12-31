@@ -32,6 +32,9 @@ void *bw_particle_create(void *workBuf, u32 workSize, u32 withCamera, u32 emitte
  */
 void bw_particle_set_tint(void *sys, u16 color);
 
+/* The system that is being drawn (PARTICLE_DrawAllSystems), NULL otherwise. */
+extern void *bw_particle_drawn;
+
 #ifdef __cplusplus
 }
 #endif

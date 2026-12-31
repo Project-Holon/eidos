@@ -175,16 +175,23 @@ static void conveyors(AccThing *out, int *n, int cap)
 /* sMistraltonGrid: the cannon below the Leader's platform shoots who walks into it
  * from there out of the Gym, down to the row of the door. */
 enum { CANNON_X = 11, CANNON_Z = 8, CANNON_END = 50 };
-/* MistraltonWork (the save gets it on the way out): from the first step in the hall each one counts, at 60 the wind
- * grows and at 120 it blows the player down to the next wall or person. */
+/* MistraltonWork (the save gets it on the way out): from the first step in the hall its clock runs, thirty
+ * ticks a second; at 60 the wind grows and at 120 it blows the player down to the next wall or person. */
 #define WIND_STARTED 0x4u
 #define WIND_STEPS   0x8u
 
-static int wind(void)
+int wg_wind_steps(void)
 {
     const u8 *s = wg_saved(5) != NULL && bw_overlay_is_loaded(94) && ov036_FIELDMAP_GetCommonWork != NULL ? ov036_FIELDMAP_GetCommonWork(wm_field(), 1) : NULL;
 
-    return s == NULL || rd32(s, WIND_STARTED) == 0u ? 0 : rd16(s, WIND_STEPS) >= 60u ? 2 : 1;
+    return s == NULL || rd32(s, WIND_STARTED) == 0u ? -1 : (int)rd16(s, WIND_STEPS);
+}
+
+static int wind(void)
+{
+    const int steps = wg_wind_steps();
+
+    return steps < 0 ? 0 : steps >= 60 ? 2 : 1;
 }
 
 static void fans(AccThing *out, int *n, int cap)
@@ -323,7 +330,7 @@ static void frigate(AccThing *out, int *n, int cap)
     int i;
 
     for (i = 0; i < 4; i++) {
-        AccThing *t = put(out, n, cap, WG_FRIGATE + i, k_frigate[i].x, k_frigate[i].z, -48, "floor switch");
+        AccThing *t = put(out, n, cap, WG_FRIGATE + i, k_frigate[i].x, k_frigate[i].z, floor_at(k_frigate[i].x, k_frigate[i].z), "floor switch");
 
         if (t != NULL) {
             t->step_on = 1;
