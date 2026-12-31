@@ -1202,6 +1202,7 @@ static UiOwned *cell_image_scaled(const G2dNcgr *g, const G2dCell *cell, const G
                                   int *oy)
 {
     const int half = 128;
+    const u32 whole = g->bytes_per_tile == 64u;     /* a byte a pixel, the whole palette */
     int o, x0 = 2 * half, y0 = 2 * half, x1 = -1, y1 = -1, x, y, w, h;
     s32 pa, pd;
     u8 *big, *rgba;
@@ -1227,13 +1228,18 @@ static UiOwned *cell_image_scaled(const G2dNcgr *g, const G2dCell *cell, const G
                 }
                 px = oam->hflip ? ow - 1 - tx : tx;
                 py = oam->vflip ? oh - 1 - ty : ty;
-                t = (((u32)oam->tile_idx << shift) + (u32)(py / 8) * (oam->w / 8u) + (u32)(px / 8)) * 32u;
-                if (t + 32u > g->tile_data_size) {
+                t = ((u32)oam->tile_idx << shift) * 32u + ((u32)(py / 8) * (oam->w / 8u) + (u32)(px / 8)) * (32u << whole);
+                if (t + (32u << whole) > g->tile_data_size) {
                     continue;
                 }
-                bb = g->tile_data[t + (u32)(py & 7) * 4u + (u32)(px & 7) / 2u];
-                v = (px & 1) ? (u8)(bb >> 4) : (u8)(bb & 15);
-                ci = (u32)oam->pal * 16u + v;
+                if (whole) {
+                    v = g->tile_data[t + (u32)(py & 7) * 8u + (u32)(px & 7)];
+                    ci = v;
+                } else {
+                    bb = g->tile_data[t + (u32)(py & 7) * 4u + (u32)(px & 7) / 2u];
+                    v = (px & 1) ? (u8)(bb >> 4) : (u8)(bb & 15);
+                    ci = (u32)oam->pal * 16u + v;
+                }
                 if (v == 0 || (pal->count != 0 && ci >= pal->count) || half + cx + x < 0 || half + cx + x >= 2 * half || half + cy + y < 0
                     || half + cy + y >= 2 * half) {
                     continue;
