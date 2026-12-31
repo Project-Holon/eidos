@@ -19,9 +19,6 @@
  * table too.  It gets the function's arguments as numbers and goes inward
  * with `original` (sdk/mod_slot.h, "Hooks that take their arguments as
  * numbers").
- *
- * Not here yet (docs/archive/mod-backlog.md): the save-received handler.  The
- * import exists and says so once.
  */
 
 #include <stdio.h>
@@ -111,7 +108,10 @@ typedef struct BwWasmMod {
     u32                 frame_index;
     u32                 session_index;
     u32                 command_index;
-    int                 said_unsupported;
+    int                 said_original;  /* `original` outside a hook has been told */
+    u32                 save_index;     /* the handler of a received save ... */
+    u32                 save_base;      /* ... and the pages it is copied to */
+    u32                 save_pages;
     u32                 scratch_base;   /* the port's page: payload copies */
     u32                 scratch_size;
     u32                 scratch_used;
@@ -135,15 +135,6 @@ static void wasm_thread_ready(void)
 {
     if (!wasm_runtime_thread_env_inited()) {
         (void)wasm_runtime_init_thread_env();
-    }
-}
-
-static void say_unsupported(BwWasmMod *w, const char *what)
-{
-    if (w != NULL && !w->said_unsupported) {
-        fprintf(stderr, "eidos: mod %s: %s is not available to wasm mods yet "
-                "(docs/archive/mod-backlog.md)\n", w->label, what);
-        w->said_unsupported = 1;
     }
 }
 
@@ -400,6 +391,47 @@ static void wasm_call_with_bytes(BwWasmMod *w, u32 index, uint32_t *argv,
 
 static BwWasmMod *g_session_mod[BW_WASM_FRAME_SLOTS];
 static BwWasmMod *g_command_mod[BW_WASM_FRAME_SLOTS];
+static BwWasmMod *g_save_mod[BW_WASM_FRAME_SLOTS];
+
+/* A save another player sent: (peer, bytes, size) for the module.  A save is
+ * larger than the port's page, so the first one gets pages of its own above
+ * the module's memory, and the next ones the same. */
+static void wasm_save_run(u32 slot, u32 peer, const void *buf, u32 size)
+{
+    BwWasmMod *w = g_save_mod[slot];
+    const u32 pages = size / BW_WASM_PAGE + 1u;
+    uint32_t argv[3];
+    void *native;
+
+    if (w == NULL) {
+        return;
+    }
+    if (w->save_pages < pages) {
+        wasm_memory_inst_t mem = wasm_runtime_get_default_memory(w->inst);
+        const uint64_t have = wasm_memory_get_cur_page_count(mem);
+
+        if (have + pages > wasm_memory_get_max_page_count(mem) || !wasm_runtime_enlarge_memory(w->inst, pages)) {
+            fprintf(stderr, "eidos: mod %s: its memory cannot grow by the %u pages of a received save\n", w->label,
+                    (unsigned)pages);
+            return;
+        }
+        w->save_base = (u32)(have * BW_WASM_PAGE);
+        w->save_pages = pages;
+    }
+    native = wasm_runtime_addr_app_to_native(w->inst, w->save_base);
+    if (native == NULL) {
+        return;
+    }
+    memcpy(native, buf, size);
+    argv[0] = peer;
+    argv[1] = w->save_base;
+    argv[2] = size;
+    wasm_thread_ready();
+    if (!wasm_runtime_call_indirect(w->env, w->save_index, 3, argv)) {
+        fprintf(stderr, "eidos: mod %s: %s\n", w->label, wasm_runtime_get_exception(w->inst));
+        wasm_runtime_clear_exception(w->inst);
+    }
+}
 
 /* A session event: (peer, kind, bytes, size) for the module. */
 static void wasm_session_run(u32 slot, u32 peer, int kind, const void *buf,
@@ -435,7 +467,8 @@ static void wasm_command_run(u32 slot, const char *line)
 #define BW_WASM_SESSION(n) \
     static void wasm_session_##n(u32 peer, int kind, const void *buf, u32 size) \
     { wasm_session_run(n, peer, kind, buf, size); } \
-    static void wasm_command_##n(const char *line) { wasm_command_run(n, line); }
+    static void wasm_command_##n(const char *line) { wasm_command_run(n, line); } \
+    static void wasm_save_##n(u32 peer, const void *buf, u32 size) { wasm_save_run(n, peer, buf, size); }
 BW_WASM_SESSION(0) BW_WASM_SESSION(1) BW_WASM_SESSION(2) BW_WASM_SESSION(3)
 BW_WASM_SESSION(4) BW_WASM_SESSION(5) BW_WASM_SESSION(6) BW_WASM_SESSION(7)
 BW_WASM_SESSION(8) BW_WASM_SESSION(9) BW_WASM_SESSION(10) BW_WASM_SESSION(11)
@@ -454,6 +487,13 @@ static const BwCommandHandler g_command_fn[BW_WASM_FRAME_SLOTS] = {
     wasm_command_4, wasm_command_5, wasm_command_6, wasm_command_7,
     wasm_command_8, wasm_command_9, wasm_command_10, wasm_command_11,
     wasm_command_12, wasm_command_13, wasm_command_14, wasm_command_15
+};
+
+static const BwSaveHandler g_save_fn[BW_WASM_FRAME_SLOTS] = {
+    wasm_save_0, wasm_save_1, wasm_save_2, wasm_save_3,
+    wasm_save_4, wasm_save_5, wasm_save_6, wasm_save_7,
+    wasm_save_8, wasm_save_9, wasm_save_10, wasm_save_11,
+    wasm_save_12, wasm_save_13, wasm_save_14, wasm_save_15
 };
 
 /* A slot of `pool` for `w`: the one it holds, or a free one; -1 when the
@@ -516,13 +556,22 @@ static void wasm_bind_on_command(BwWasmMod *w, int32_t index)
     w->host->services->on_command(g_command_fn[slot]);
 }
 
-/* The handler this version does not carry over yet: a save is larger than
- * the port's page. */
-
 static void wasm_bind_on_save_received(BwWasmMod *w, int32_t index)
 {
-    (void)index;
-    say_unsupported(w, "services.on_save_received");
+    s32 slot;
+
+    if (w == NULL || w->host == NULL || w->host->services == NULL ||
+        w->host->services->on_save_received == NULL) {
+        return;
+    }
+    slot = pool_slot(g_save_mod, w);
+    if (slot < 0) {
+        fprintf(stderr, "eidos: mod %s: too many wasm mods hold a save "
+                "handler\n", w->label);
+        return;
+    }
+    w->save_index = (u32)index;
+    w->host->services->on_save_received(g_save_fn[slot]);
 }
 
 /* ------------------------------------------------------------------ */
@@ -751,8 +800,8 @@ static int64_t wc_original(wasm_exec_env_t env, void *args, int32_t nargs)
     BwModSlotFrame *f;
 
     if (w == NULL || w->hook == NULL) {
-        if (w != NULL && !w->said_unsupported) {
-            w->said_unsupported = 1;
+        if (w != NULL && !w->said_original) {
+            w->said_original = 1;
             fprintf(stderr, "eidos: mod %s: original is called outside a hook\n", w->label);
         }
         return -1;
@@ -1182,6 +1231,9 @@ void bw_mod_wasm_close(void *wasm)
         for (i = 0; i < BW_WASM_FRAME_SLOTS; i++) {
             if (g_session_mod[i] == w) {
                 g_session_mod[i] = NULL;
+            }
+            if (g_save_mod[i] == w) {
+                g_save_mod[i] = NULL;
             }
             if (g_command_mod[i] == w) {
                 g_command_mod[i] = NULL;

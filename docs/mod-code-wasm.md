@@ -2,8 +2,7 @@
 
 Status: agreed with kenon on 2026-10-21; the contract is mod API version 4
 (`sdk/api/v5`). The loader is built (`sdk/mod_wasm.c`, "The loader" below):
-a `.wasm` code mod loads and runs, hooks included. One service handler and
-the per-instance limits are still to come (docs/archive/mod-backlog.md).
+a `.wasm` code mod loads and runs, hooks included. The per-instance limits are still to come (docs/archive/mod-backlog.md).
 
 ## Summary
 
@@ -139,8 +138,11 @@ namespace, settings and tables, and the same place in the load order.
   it reloads a native library: the instance is stopped and freed, and a new
   one is made from the file.
 
-Not yet: `on_save_received` binds nothing (a save does not fit the port's
-page) and says so once in the log. The memory cap and the step budget of "Seams" item 5 are not
+**A received save** (`on_save_received`) is larger than the port's page, so the
+first one adds the pages it needs above the module's memory, and later ones use
+the same. The bytes are a copy.
+
+Not yet: the memory cap and the step budget of "Seams" item 5 are not
 enforced.
 
 **Hooks** (`sdk/mod_slot.h`, "Hooks that take their arguments as numbers").
