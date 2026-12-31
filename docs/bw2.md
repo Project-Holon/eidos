@@ -117,7 +117,7 @@ Rows that would do nothing here are left out:
 | Renderer | the second renderer (`engine/platform/plat_sdlgpu.c`) in this program's build |
 | the Multiplayer screen's own saves (`games/game<k>.sav`) and a built-in preview save in the style chooser | multiplayer (`sdk/save_games.c`) and a Black 2 save packed as `sdk/preview_save.c` has Black's |
 | the Network tab (title menu) | multiplayer (`games/bw2/nomods.c`) |
-| rules on five events and some calls of a mod's code ("The mods' events", "The mods' code", below), native mod libraries | the parts that run them; until then a mod that has one is not loaded, and the Mods tab says why (`sdk/mod_check.c`) |
+| rules on two events ("The mods' events", below), native mod libraries | the parts that run them; until then a mod that has one is not loaded, and the Mods tab says why (`sdk/mod_check.c`) |
 
 The Accessibility tab is there: menus, messages and battles are read aloud
 (`games/bw2/access.cmake`, `ui/sets/access/`). Walking is silent for now: the
@@ -169,9 +169,8 @@ one that has no counterpart). The files that fire the events are Black's with
 this game's names, addresses and structures (`tools/uibind.py`,
 `games/bw2/ui/sets/events/` and `modcore/`).
 
-Rules on four events are refused, because the part of the program that fires
-them is not in these games yet: `ap`, `battle.link`, `trade.link` and
-`world`. A mod with such a rule is not loaded (`docs/mods.md`), and
+Rules on two events are refused, because the part of the program that fires
+them is not in these games yet: `battle.link` and `trade.link`. A mod with such a rule is not loaded (`docs/mods.md`), and
 `--check-mod` names the rule.
 
 What differs:
@@ -191,15 +190,14 @@ A mod's `.wasm` runs as in Black (`docs/mod-code-wasm.md`). One file can serve
 all four games: `game_code` says which one is running. A file under
 `games/bw2/` is taken first.
 
-`--check-mod` and the loader read what a code file calls. One that calls these
-is not loaded, because the part behind them is not in these games:
-
-- `session_*`, `on_session`, `save_send`, `on_save_received`, `peer_position`,
-  `world_*`, `ap_*`, `on_command` and `publish`: multiplayer, Archipelago and
-  other programs.
-- `rd8` to `wr32`, `read` and `write` (the game's memory by address), unless
-  the file stands in `games/bw2/` or the mod is for Black 2 and White 2 alone.
-  Black's addresses mean something else here.
+Everything it can call runs here: hooks, the web, multiplayer sessions, worlds,
+Archipelago, `on_command` and `publish`. One thing is refused, by `--check-mod`
+and the loader: `rd8` to `wr32`, `read` and `write` (the game's memory by
+address), unless the file stands in `games/bw2/` or the mod is for Black 2 and
+White 2 alone. Black's addresses and structures mean something else here. A
+hook that reads what a pointer argument points at falls under this too: check
+the structure in this game, then put the file (it can be the same one) in
+`games/bw2/`.
 
 Hooks on functions (`override`, `original`) run. A mod names the function by
 Black's row of `hooks.json`, and `mod/hook_names.tsv` says where it is in Black
