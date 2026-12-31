@@ -177,7 +177,11 @@ void bmap_drop_cave_light(BmapScene *s);
 void bmap_forest_set_down(BmapScene *s);
 
 /* trees.c */
-void bmap_find_trees(BmapScene *s);
+typedef struct {
+    unsigned char seen, named, cut, dark;       /* of the picture alone: a tree's name, cut out of a card, a tree's shadow */
+    unsigned char met, green;                   /* of one call: a draw wears it, it is foliage */
+} BmapTreePic;
+void bmap_find_trees(BmapScene *s, BmapTreePic *known);
 
 int bmap_tree_picture(const BmapScene *s, const BmapDraw *d);     /* does the draw wear a tree's picture, or its shadow's? */
 
@@ -193,6 +197,7 @@ void bmap_level_begin(const BmapScene *s, const BmapPlaceSpec *sp, float k);
 /* The place x, z with the facing a, the foe as far as g_bmap_foe_dz says: 0, or what is wrong with it (FEET_).
  * most (or NULL): the most a Pokemon stands above or below the player, in map units. */
 int bmap_level_wrong(float x, float z, double a, float *most);
+int bmap_level_bad(float x, float z, double a);     /* is there any?  (the search asks this some ten thousand times) */
 
 /* sight.c: what the map hides from the battle's cameras at a place not yet taken */
 typedef struct {

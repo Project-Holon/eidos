@@ -474,7 +474,12 @@ typedef struct {
     u8 *wenc[2];                /* ... and what it is there (LEVEL_*) */
     float (*shoal)[9];          /* the shallows and the waves on the sand as they are drawn (bmap_ground_shoal) */
     unsigned nshoal;
+    int sx0, sz0, sw, sh;       /* ... and which of them lie over each tile (shoal_index); no table: all are asked */
+    unsigned *sstart, *sidx;    /* sidx from sstart[sw * sh] on: those asked for every point, nswide of them */
+    unsigned nswide;
 } Priv;
+
+void bmap_ground_shoal_free(Priv *g);
 
 /* Water over the ground: a Pokemon stands on the water, never under it.  A
  * pond's surface is a see-through sheet over a solid one well below it

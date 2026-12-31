@@ -40,17 +40,15 @@ void     bw_cond_broadcast(BwCond *c);
 BwThread *bw_thread_start(void (*fn)(void *arg), void *arg);
 /* Wait for the thread to return, then release the handle.                 */
 void      bw_thread_join(BwThread *t);
-/* A thread for long work beside the game (the battle map's builder), at a
- * low priority: the game's own threads get the processor first.  Joined as
- * any other.  bw_thread_beside: 1 when such a thread runs while the game
+/* A thread for long work beside the game (the battle map's builder), at the
+ * normal priority: a low one got no turn on a busy PC, and the game stood
+ * still when it needed what that thread had.  Joined as any other.
+ * bw_thread_beside: 1 when such a thread runs while the game
  * runs; 0 where the threads take turns and it would stop the game for as
  * long as it works (the wasm32 build with no job thread on the host): work
  * that is only done ahead is then not started.                            */
 BwThread *bw_thread_start_beside(void (*fn)(void *arg), void *arg);
 int       bw_thread_beside(void);
-/* Somebody looks at what such a thread makes: it goes to normal priority
- * until it is done.  On a busy PC a low one got two milliseconds a second. */
-void      bw_thread_beside_raise(BwThread *t);
 /* Such a thread waits here for something of the game's. */
 void      bw_beside_nap(unsigned ms);
 /* The one lock that holds between every real thread that runs the

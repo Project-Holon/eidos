@@ -679,7 +679,7 @@ void bmap_free(BmapScene *s)
         free(g->tri);
         free(g->start);
         free(g->idx);
-        free(g->shoal);
+        bmap_ground_shoal_free(g);
         free(g->walk);
         free(g->wy[0]);
         free(g->wy[1]);

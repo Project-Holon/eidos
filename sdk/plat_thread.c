@@ -99,22 +99,12 @@ BwThread *bw_thread_start(void (*fn)(void *arg), void *arg)
 
 BwThread *bw_thread_start_beside(void (*fn)(void *arg), void *arg)
 {
-    BwThread *t = bw_thread_start(fn, arg);
-
-    SetThreadPriority(t->h, THREAD_PRIORITY_BELOW_NORMAL);
-    return t;
+    return bw_thread_start(fn, arg);
 }
 
 int bw_thread_beside(void)
 {
     return 1;
-}
-
-void bw_thread_beside_raise(BwThread *t)
-{
-    if (t != NULL) {
-        SetThreadPriority(t->h, THREAD_PRIORITY_NORMAL);
-    }
 }
 
 static CRITICAL_SECTION g_shared;
@@ -143,8 +133,6 @@ void bw_shared_unlock(void)
 void bw_thread_join(BwThread *t)
 {
     if (t != NULL) {
-        /* now somebody waits for it: one started beside the game would get no turn on a busy PC */
-        SetThreadPriority(t->h, THREAD_PRIORITY_NORMAL);
         WaitForSingleObject(t->h, INFINITE);
         CloseHandle(t->h);
         free(t);
@@ -452,13 +440,6 @@ BwThread *bw_thread_start_beside(void (*fn)(void *arg), void *arg)
         return bw_thread_start(fn, arg);
     }
     return t;
-}
-
-void bw_thread_beside_raise(BwThread *t)
-{
-    if (t != NULL && t->id < 0) {
-        bw_host_job_raise();
-    }
 }
 
 void bw_shared_lock(void)
@@ -790,11 +771,6 @@ BwThread *bw_thread_start_beside(void (*fn)(void *arg), void *arg)
 int bw_thread_beside(void)
 {
     return 1;
-}
-
-void bw_thread_beside_raise(BwThread *t)
-{
-    (void)t;                            /* (it was started as any other) */
 }
 
 static pthread_mutex_t g_shared;

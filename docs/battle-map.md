@@ -121,6 +121,18 @@ the frame.
 A Pokémon on water, snow or sand stands a little under it (`sunk/`):
 [sunk-sprites.md](sunk-sprites.md).
 
+## An idea, not built: keeping a zone's map
+
+Every battle builds the map again and throws it away (`job_main`, `sdk/battle_view.c`), also when the last battle
+was in the same zone. The built map could be kept for the next one. It is small: over all zones the largest takes
+37 MB, nine in ten at most 21 MB, half about 1 MB.
+
+The catch is what is baked into it. A kept map is right only with the same zone, season, weather, field blocks,
+doors and other live objects, and the same light, which changes with the hour and the minute. The player's height and
+place also choose parts of it. Each of these would have to be compared before it is used again, and one forgotten
+gives a wrong picture that no error reports. If it is ever built: one zone at most, given back on a change of zone or
+when memory is short, and not on the Vita.
+
 ## Checking a change
 
 A change that should not change the picture is checked over every battle place

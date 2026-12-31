@@ -94,7 +94,8 @@ static int leads_to(float x, float z, float y)
     return 0;
 }
 
-int bmap_level_wrong(float x, float z, double a, float *most)
+/* (any: the first fault found is enough) */
+static int faults(float x, float z, double a, float *most, int any)
 {
     static const float ring[8][2] = { { 1.0f, 0.0f }, { -1.0f, 0.0f }, { 0.0f, 1.0f }, { 0.0f, -1.0f },
                                       { 0.7f, 0.7f }, { -0.7f, 0.7f }, { 0.7f, -0.7f }, { -0.7f, -0.7f } };
@@ -103,7 +104,7 @@ int bmap_level_wrong(float x, float z, double a, float *most)
     const int n = k_bmap_nslots[g_level.rule];
     int i, j, wrong = 0;
 
-    for (i = 0; i < n; i++) {
+    for (i = 0; i < n && !(any && wrong); i++) {
         const int own = i < n / 2;
         const float at[3] = { k_bmap_slots[g_level.rule][i][0], GROUND_Y, k_bmap_slots[g_level.rule][i][1] };
         const float foot = FOOT * FIG_CELL * PIXEL * (own ? 2.0f : 1.0f) * bmap_mon_size(at) / g_level.k;
@@ -115,7 +116,7 @@ int bmap_level_wrong(float x, float z, double a, float *most)
         }
         wrong |= off > NEAR_STEP && (off > FAR_STEP || !leads_to(mx, mz, y)) ? FEET_HEIGHT : 0;
         wrong |= bmap_water_at(s, mx, mz, y) != g_level.water ? FEET_WATER : 0;
-        for (j = 0; j < 8 && !(wrong & FEET_EDGE); j++) {
+        for (j = 0; j < 8 && !(wrong & (any ? ~0 : FEET_EDGE)); j++) {
             const float px = mx + foot * ring[j][0], pz = mz + foot * ring[j][1];
             int hit = 1;
             const float h = g_level.water ? bmap_stand_y(s, px, pz) : bmap_feet_floor(s, px, pz, y + NEAR_STEP, &hit);
@@ -126,4 +127,14 @@ int bmap_level_wrong(float x, float z, double a, float *most)
         }
     }
     return wrong;
+}
+
+int bmap_level_wrong(float x, float z, double a, float *most)
+{
+    return faults(x, z, a, most, 0);
+}
+
+int bmap_level_bad(float x, float z, double a)
+{
+    return faults(x, z, a, NULL, 1) != 0;
 }

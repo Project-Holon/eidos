@@ -84,6 +84,9 @@ struct BmapSight {
     unsigned nrun;
     unsigned *lumps;                /* by draw taken: its first in lump */
     unsigned char *pic;             /* by draw taken: a tree's picture */
+    BmapTreePic *trees;             /* by picture: what bmap_find_trees knows of it */
+    unsigned char *met;             /* by tri: a line met it at the first look */
+    unsigned *face;                 /* by face of near: its place in tri */
     BmapScene near;                 /* the faces round one place, stood in its battle */
     unsigned *from;                 /* by draw of near: the draw taken */
     unsigned cap_v;
@@ -156,11 +159,15 @@ BmapSight *bmap_sight_open(const BmapScene *s, const BmapPlaceSpec *sp, const un
     g->lump = (float (*)[4])malloc((s->nv / 3u / LUMP + s->nd + 1u) * sizeof *g->lump);
     g->lumps = (unsigned *)malloc((s->nd + 1u) * sizeof *g->lumps);
     g->from = (unsigned *)malloc((s->nd + 1u) * sizeof *g->from);
+    g->trees = (BmapTreePic *)calloc(s->nt + 1u, sizeof *g->trees);
+    g->met = (unsigned char *)calloc(s->nv / 3u + 1u, 1);
+    g->face = (unsigned *)malloc((s->nv / 3u + 1u) * sizeof *g->face);
     g->near = *s;
     g->near.d = (BmapDraw *)malloc((s->nd + 1u) * sizeof *g->near.d);
     g->near.v = NULL;
     g->near.trees = g->near.objs = NULL;
-    if (g->tri == NULL || g->ball == NULL || g->lump == NULL || g->lumps == NULL || g->run == NULL || g->pic == NULL || g->from == NULL || g->near.d == NULL) {
+    if (g->tri == NULL || g->ball == NULL || g->lump == NULL || g->lumps == NULL || g->run == NULL || g->pic == NULL || g->from == NULL || g->trees == NULL
+        || g->met == NULL || g->face == NULL || g->near.d == NULL) {
         bmap_sight_close(g);
         return NULL;
     }
@@ -220,6 +227,9 @@ void bmap_sight_close(BmapSight *g)
     free(g->run);
     free(g->pic);
     free(g->from);
+    free(g->trees);
+    free(g->met);
+    free(g->face);
     free(g);
 }
 
@@ -253,8 +263,16 @@ static int beyond(const BmapSight *g, const float b[4], float gy, int lines)
     return a[0] - a[3] > BOX_X1 || a[0] + a[3] < BOX_X0 || a[2] - a[3] > BOX_Z1 || a[2] + a[3] < BOX_Z0 || (lines && no_line(g, a));
 }
 
+/* May the face v of the draw d (the r-th taken) be left out with a tree or an object?  Such faces alone get a tag from
+ * bmap_find_trees. */
+static int may_go(const BmapSight *g, unsigned r, const BmapDraw *d, const BmapVertex *v)
+{
+    return !d->billboard && (v->obj != 0u || g->pic[r]);
+}
+
 /* The faces round the place of stand_at stood in its battle, as place.c stands the whole map.  lines: those alone that
- * the lines of sight can meet, else all the trees and objects round the battle too.  0: no memory. */
+ * the lines of sight can meet, else all the trees and objects round the battle too (outdoors those alone: the first look
+ * has settled the rest, see look).  0: no memory. */
 static int stand(BmapSight *g, int lines)
 {
     const BmapScene *s = g->s;
@@ -288,6 +306,9 @@ static int stand(BmapSight *g, int lines)
 
             float p[3][3];
 
+            if (!lines && s->outdoors && !may_go(g, r, d, &s->v[tri[t]])) {
+                continue;
+            }
             if (!d->billboard) {        /* (most faces lie elsewhere) */
                 if (t % LUMP == 0u && beyond(g, g->lump[g->lumps[r] + t / LUMP], gy, lines)) {
                     t += LUMP - 1u;
@@ -321,6 +342,7 @@ static int stand(BmapSight *g, int lines)
                 w[q].z = p[q][2];
                 w[q].a = 0;
             }
+            g->face[nv / 3u] = (unsigned)(&tri[t] - g->tri);
             nv += 3u;
         }
         if (nv > n0) {
@@ -830,7 +852,9 @@ static int no_line(const BmapSight *g, const float b[4])
 }
 
 /* Every line from every camera against every face.  first: the trees and objects are not known yet: what may be one is
- * marked 1, the rest 2. */
+ * marked 1, the rest 2.  The second look, which knows them, asks only the faces a line met at the first one: the lines are
+ * the same, and no other face can hide anything.  Outdoors what the rest hides (the 2s) stays, whatever trees go; in a
+ * room those faces are asked again, for the order of all faces counts for `back`. */
 static void look(BmapSight *g, int first, const float (*out)[4], unsigned nout)
 {
     const BmapScene *s = &g->near;
@@ -845,11 +869,17 @@ static void look(BmapSight *g, int first, const float (*out)[4], unsigned nout)
 
         for (j = d->first; j + 2u < d->first + d->count; j += 3u) {
             const BmapVertex *v = &s->v[j];
-            const int may = !d->billboard && (v->obj != 0u || g->pic[g->from[i]]);
+            const int may = may_go(g, g->from[i], d, v);
             const int tag = d->keep ? 254 : first ? (may ? 256 : 0) : v->a, mark = first && may ? 1 : 2;
             float w[3][3], a[3], b[3], n[3], lo[3], hi[3];
+            unsigned char *met = &g->met[g->face[j / 3u]];
             int outside;
 
+            if (first) {
+                *met = 0;
+            } else if (!*met) {
+                continue;
+            }
             for (q = 0; q < 3; q++) {
                 w[q][0] = v[q].x;
                 w[q][1] = v[q].y;
@@ -913,7 +943,11 @@ static void look(BmapSight *g, int first, const float (*out)[4], unsigned nout)
                 if (dot(n, n) < 1e-12f || (d->cull == 1 && plane < 0.0f) || (d->cull == 2 && plane > 0.0f)) {
                     continue;
                 }
-                if (cam->lens < mark && lo[2] < cam->eye[2] && at_lens(cam, (const float (*)[3])w, n, tag, out, nout)) {
+                /* (at_lens takes nothing farther from the eye than 1.2 LENS_NEAR) */
+                for (k = 0; k < 3 && lo[k] < cam->eye[k] + 1.2f * LENS_NEAR && hi[k] > cam->eye[k] - 1.2f * LENS_NEAR; k++) {
+                }
+                *met |= k == 3;
+                if (k == 3 && cam->lens < mark && lo[2] < cam->eye[2] && at_lens(cam, (const float (*)[3])w, n, tag, out, nout)) {
                     cam->lens = mark;
                 }
                 for (m = 0; m <= g->nmon; m++) {
@@ -962,6 +996,7 @@ static void look(BmapSight *g, int first, const float (*out)[4], unsigned nout)
                                 continue;
                             }
                         }
+                        *met = 1;
                         at = plane / (plane - behind);
                         after = (1.0f - at) * sqrtf(dot(way, way)) < IN_FRONT;
                         if (at <= 0.0f || (after ? !on || at >= cam->back[m][q] : cam->hid[m][q] >= mark)) {
@@ -1103,15 +1138,19 @@ int bmap_sight_at(BmapSight *g, float x, float z, double a, int (*worth)(const B
     if (!stand(g, 0)) {
         return 0;
     }
-    bmap_find_trees(&g->near);
+    bmap_find_trees(&g->near, g->trees);
     nout = bmap_place_trees(&g->near, out, OUT_MAX);
     for (c = 0; c < g->ncam; c++) {
-        memset(g->cam[c].hid, 0, sizeof g->cam[c].hid);
+        for (i = 0; i < (MONS + 1) * POINTS; i++) {
+            unsigned char *hid = &g->cam[c].hid[i / POINTS][i % POINTS];
+
+            *hid = g->s->outdoors && *hid == 2 ? 2 : 0;
+        }
         for (i = 0; i < MONS * POINTS; i++) {
             g->cam[c].back[i / POINTS][i % POINTS] = 1e30f;
         }
         memset(g->cam[c].dark, 0, sizeof g->cam[c].dark);
-        g->cam[c].lens = 0;
+        g->cam[c].lens = g->s->outdoors && g->cam[c].lens == 2 ? 2 : 0;
     }
     look(g, 0, (const float (*)[4])out, nout);
     add_up(g, 2, seen);

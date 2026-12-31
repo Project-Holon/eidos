@@ -503,7 +503,7 @@ static void trees_and_grass(BmapScene *s, const unsigned char *grass, unsigned n
 
     /* the trees first, among the map's own triangles: the grass that grows next is no tree, and its hundreds of
      * thousands of corners made this step several times as long */
-    bmap_find_trees(s);
+    bmap_find_trees(s, NULL);
     tag_kept_ground(s);
     t1 = clock();
     if (grass != NULL) {

@@ -177,8 +177,9 @@ static void start(void)
 /*
  * The job thread (sdk/plat_thread.h, bw_thread_start_beside): one long task
  * at a time beside the game: the battle map's builder.  A thread of its
- * own, not one of the pool's, so the compositors keep every worker; and at
- * a low priority, so with few cores the frame's own work comes first.  It
+ * own, not one of the pool's, so the compositors keep every worker.  It has
+ * the normal priority: a low one gets no turn on a busy PC, and the game
+ * stands still when it waits for the thread or for a lock it holds.  It
  * runs the module's code as a pool worker does, on an instance of its own.
  */
 static Worker g_jw;
@@ -187,10 +188,9 @@ static SDL_Mutex *g_jm;
 static SDL_Condition *g_jc;
 static u32 g_job_fn, g_job_ctx;
 static int g_job_state;             /* 0 none, 1 given or running, 2 done     */
-static int g_job_waited;            /* the game stands still until it is done, or somebody looks at what it makes */
 
-/* The low priority is for beside the game.  Once the game waits for the job it goes to normal: on a busy PC a low thread
- * got no turn, and the battle stood still until the watchdog ended the program.  SDL sets only the priority of the thread
+/* A thread on a task of the low priority goes to normal once the game waits for it: on a busy PC a low thread gets no
+ * turn, and the game stood still until the watchdog ended the program.  SDL sets only the priority of the thread
  * that asks, so the raise is for Windows, where the low one was seen to starve. */
 static void thread_raise(SDL_Thread *t)
 {
@@ -204,11 +204,6 @@ static void thread_raise(SDL_Thread *t)
 #else
     (void)t;
 #endif
-}
-
-static void job_raise(void)
-{
-    thread_raise(g_jw.thread);
 }
 
 static int SDLCALL job_main(void *arg)
@@ -230,11 +225,6 @@ static int SDLCALL job_main(void *arg)
         }
         fn = g_job_fn;
         ctx = g_job_ctx;
-#if !defined(__SWITCH__)            /* (its SDL3-on-SDL2 layer has no such call: host/switch/sdl3_on_sdl2.c) */
-        if (!g_job_waited) {
-            SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
-        }
-#endif
         SDL_UnlockMutex(g_jm);
         g_mod->par_task(&w->inst, fn, ctx, 0);
         SDL_LockMutex(g_jm);
@@ -277,20 +267,6 @@ u32 w2c_eidos_job_start(struct w2c_eidos *e, u32 fn, u32 ctx)
     return ok;
 }
 
-void w2c_eidos_job_raise(struct w2c_eidos *e)
-{
-    (void)e;
-    if (g_job_on != 1) {
-        return;
-    }
-    SDL_LockMutex(g_jm);
-    if (g_job_state == 1 && !g_job_waited) {
-        g_job_waited = 1;
-        job_raise();
-    }
-    SDL_UnlockMutex(g_jm);
-}
-
 void w2c_eidos_job_join(struct w2c_eidos *e)
 {
     (void)e;
@@ -298,14 +274,9 @@ void w2c_eidos_job_join(struct w2c_eidos *e)
         return;
     }
     SDL_LockMutex(g_jm);
-    if (g_job_state == 1) {
-        g_job_waited = 1;
-        job_raise();
-    }
     while (g_job_state == 1) {
         SDL_WaitCondition(g_jc, g_jm);
     }
-    g_job_waited = 0;
     g_job_state = 0;
     SDL_UnlockMutex(g_jm);
 }
@@ -350,7 +321,7 @@ static int SDLCALL hand_main(void *arg)
         }
         fn = h->fn;
         ctx = h->ctx;
-#if !defined(__SWITCH__)            /* (as job_main) */
+#if !defined(__SWITCH__)            /* (its SDL3-on-SDL2 layer has no such call: host/switch/sdl3_on_sdl2.c) */
         if (soon != h->soon) {
             soon = h->soon;
             SDL_SetCurrentThreadPriority(soon ? SDL_THREAD_PRIORITY_NORMAL : SDL_THREAD_PRIORITY_LOW);
@@ -648,7 +619,7 @@ void host_par_leave(void)
     g_jc = NULL;
     g_jm = NULL;
     g_job_on = -1;
-    g_job_state = g_job_waited = 0;
+    g_job_state = 0;
     SDL_DestroyCondition(g_cc);
     SDL_DestroyMutex(g_cm);
     g_cc = NULL;
