@@ -92,6 +92,7 @@
 #define GAME_ARC_MMDL_PICTURES   "a/0/4/8"
 #define GAME_ARC_MMDL_KINDS      "a/0/5/7"
 #define GAME_ARC_BATTLE_POCKETS  "a/2/2/8"
+#define GAME_ARC_FOLLOWERS       "a/2/0/8"     /* the Pokemon with a walking picture (sdk/follow_table.c) */
 
 /* The player's figures (gFieldPlayerFormTable, ov036): Nate's nine codes from
  * 0xE7 on, Rosa's from 0xF0, and the one of each of the table's ten columns:

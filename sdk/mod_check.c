@@ -17,6 +17,7 @@
  */
 
 #include "mod_check.h"
+#include "follow.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -95,6 +96,7 @@ static const struct { const char *name; int by; int bw2; } k_tables[] = {
     { "ability_handlers.txt", BY_NOTHING, 1 },
     { "balls.txt", BY_ITEM, 1 },
     { "cries.txt", BY_SPECIES, 1 },
+    { "followers.txt", BY_SPECIES, 1 },
     { "gimmick_items.txt", BY_ITEM, 1 },
     { "icon_palette.txt", BY_SPECIES, 1 },
     { "item_handlers.txt", BY_ITEM, 1 },
@@ -850,6 +852,23 @@ static void check_table_rows(BwModCheck *c, const char *root_file, const char *o
     }
 }
 
+/* The lines of followers.txt eidos leaves out. */
+static void check_followers(BwModCheck *c, const char *root, const char *file, const char *shown)
+{
+    FILE *f = fopen(file, "rb");
+    char line[512], why[200];
+    long n;
+
+    for (n = 1; f != NULL && fgets(line, sizeof line, f) != NULL; n++) {
+        if (bw_follow_check_line(line, root, why, sizeof why) < 0) {
+            SAY(add_line(c, BW_MOD_CHECK_UNREADABLE, 0, 0, shown, n, 1), "Line %ld is left out: %s.", n, why);
+        }
+    }
+    if (f != NULL) {
+        fclose(f);
+    }
+}
+
 /* The table files of the folder the game reads (`prefix` in the mod). */
 static void check_tables(BwModCheck *c, const char *root, const char *prefix, int bw2, int from_root_too)
 {
@@ -879,6 +898,9 @@ static void check_tables(BwModCheck *c, const char *root, const char *prefix, in
             continue;
         }
         add_read(c, shown, 1);
+        if (strcmp(names.at[i], "followers.txt") == 0) {
+            check_followers(c, root, file, shown);
+        }
         if (from_root_too && k_tables[t].by != BY_NOTHING
             && snprintf(other, sizeof other, "%s/" TABLES_DIR "/%s", root, names.at[i]) < (int)sizeof other) {
             check_table_rows(c, other, file, shown, k_tables[t].by);

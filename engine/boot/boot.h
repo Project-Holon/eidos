@@ -91,6 +91,7 @@
 #include "mod_catalog.h"
 #include "mod_menu.h"
 #include "avatar.h"
+#include "follow.h"
 #include "ow_sprites.h"
 #include "mod_net.h"
 #include "save.h"
