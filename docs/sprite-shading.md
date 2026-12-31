@@ -1,8 +1,8 @@
 # Light and shade on the battle's sprites
 
-In a battle on the real map outdoors, the PokÃ©mon and the trainers are lit from
+In a battle on the real map outdoors, the Pokémon and the trainers are lit from
 the side the sun or the moon stands on, the same side their shadows fall away
-from. A flame or a lamp a PokÃ©mon carries lights up the PokÃ©mon itself, by the
+from. A flame or a lamp a Pokémon carries lights up the Pokémon itself, by the
 setting Display > Glow.
 
 The sprites stay the game's own. The shading only says which colours of a
@@ -17,9 +17,9 @@ sdk/battle_view.c        says when a battle begins and hands over its light
 engine/g3d/hw3d.c        asks for each 256 x 128 picture it decodes
 ```
 
-## The PokÃ©mon: numbers for any place of the sun
+## The Pokémon: numbers for any place of the sun
 
-`assets/battle-sun.dat` has a record for each side of the PokÃ©mon from 494 to
+`assets/battle-sun.dat` has a record for each side of the Pokémon from 494 to
 649, their other forms and the drawings Black 2 and White 2 changed. A record
 says for each dot of the parts sheet which way it faces and which places of the
 sprite's own palette it takes in the light, between and in the shade. There are
@@ -33,7 +33,7 @@ by the sum of its files, and `reader.c` draws it. On top come the hour's colour
 
 - A sprite whose files have no record (a mod's drawing) keeps the game's own
   drawing. Other colours over the same drawing are fine.
-- The recipe of a PokÃ©mon in `recipes.txt` is only used for its flame or lamp.
+- The recipe of a Pokémon in `recipes.txt` is only used for its flame or lamp.
   One without them has nothing to prepare or to store.
 - One sprite (626 from behind) has other numbers in some poses, found by the key
   of the pose.
@@ -46,7 +46,7 @@ dots at 24 places of the sun is the same on every machine.
 
 ### A flame as a second light
 
-A PokÃ©mon with a flame or a lamp stands in two lights: the moon's (or the sun's)
+A Pokémon with a flame or a lamp stands in two lights: the moon's (or the sun's)
 from its direction, and the flame's from the flame's own place. `glow.c` cuts a
 flame into small pieces, each a source of its own. A dot has the more of a piece's
 light the nearer it is, the more it faces it (`sun_facing` in `sun_shade.c`, the
@@ -58,15 +58,15 @@ in bright colours too. Beside the flame the moon counts less, or white by an ora
 fire would be pink. The darker the hour, the more of it is seen; by day
 there is none. The setting is Display > Glow.
 
-The next parts tell how the trainers are made, and the older rule for a PokÃ©mon.
+The next parts tell how the trainers are made, and the older rule for a Pokémon.
 Of its recipes only the places of the flames are used.
 
 ## Making a sheet
 
-There is a recipe for 538 sheets: the PokÃ©mon of Unova (494 and up) from the
+There is a recipe for 538 sheets: the Pokémon of Unova (494 and up) from the
 front and from behind, 81 of them once more for Black 2, those that Black 2 has
 added, and the trainers of a/0/7/2 and a/0/7/3. A recipe is
-text (`recipes.txt`, `people.txt`). A PokÃ©mon's says which colours belong
+text (`recipes.txt`, `people.txt`). A Pokémon's says which colours belong
 together as light and shade, and which places are kept as they are drawn. A
 trainer's says which parts the figure has and how they are rounded. Neither holds
 anything of the picture. The picture comes from the player's
@@ -79,7 +79,7 @@ of the light: four heights (30, 42, 55 and 70 degrees) and sixteen turns.
 The maths is done by our own functions (`num.c`), so that every build makes the
 same bytes.
 
-## The rule for a PokÃ©mon
+## The rule for a Pokémon
 
 `soft.c` has one rule for all of them (engine 7 in the recipes). It works on the
 resting picture:
@@ -134,7 +134,7 @@ for each recipe: over the sprite's files and over its palette (`shade_fits`).
 - The files are the recipe's own: all of the recipe counts.
 - Other files: the sprite keeps the game's own drawing, and the log says so once.
 
-The other forms of a PokÃ©mon (block 650 of a/0/0/4 and up) have other numbers in
+The other forms of a Pokémon (block 650 of a/0/0/4 and up) have other numbers in
 Black 2 than in Black. There the sums alone say which recipe is theirs.
 
 A sprite can have a recipe for each game. The second one is a second line for the
@@ -155,7 +155,7 @@ so a game that is closed half way leaves nothing broken.
   beside them. The screen stays at most three seconds longer for them. It never
   opens because of the sheets.
 - While the player walks, one thread of low priority goes on: the player's own
-  trainer and party first, then the wild PokÃ©mon of the zone, then the rest. It
+  trainer and party first, then the wild Pokémon of the zone, then the rest. It
   stops when a battle starts and waits while a map is made. Phones and the
   Switch leave the rest out, to spare the battery.
 - When an encounter starts, the battle's sheets that are missing are made while
@@ -169,7 +169,7 @@ in view.
 
 ## While a sprite moves
 
-The shade of a PokÃ©mon is told at rest and stays with its body in every pose, so
+The shade of a Pokémon is told at rest and stays with its body in every pose, so
 nothing flickers and there is nothing to make (`shade_is_still`).
 
 The rest of this section is for the trainers. The light stays where it is and the
@@ -247,11 +247,13 @@ something changed since: the picture, the light's strength, the flame.
   as they are stored, before Glow.
 - Setting Display > Light colour: Full colour takes it as it is, Half colour its
   square root.
+- A Pokemon takes the hour's colour in the light for all its tones: its shade is in
+  `battle-sun.dat` already. A trainer's shade takes the hour's colour in the shade.
 - The hour is the one the battle began with. The light table changes in steps
   and is read once, so nothing changes in a running battle.
 - A picture is drawn again when the pose looks different from the last one.
 - Glow (Off, Gentle, Stronger: 0, 1 and 1.8, Stronger is the default) adds the
-  light of a PokÃ©mon's flame ("A flame as a second light" above), by how much of
+  light of a Pokémon's flame ("A flame as a second light" above), by how much of
   the flame the picture shows and how dark it is.
 
 A sprite in the game's mosaic (a new form, Transform) is shaded in the mosaic
@@ -262,7 +264,7 @@ too: `mosaic.c` follows the game's own walk over the picture.
 - Indoors, in caves, with Shadows on Original or with the original backdrop.
 - On the Vita and the PS4, with the Native renderer and with the software one:
   they do not draw the shadows of the sun on the real map.
-- On PokÃ©mon before number 494, which have no recipe.
+- On Pokémon before number 494, which have no recipe.
 - On a mod's sheet of more than one page ([battle-sheets.md](battle-sheets.md)).
 
 ## Tests

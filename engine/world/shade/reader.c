@@ -65,13 +65,6 @@ unsigned shade_flame_level(const ShadeSheet *s, u32 flame)
 #define STEPS  12.0f            /* of the flame's light */
 #define BRIGHT 2.4f             /* beside a full flame in the dark, setting 1 */
 
-/* A dot between light and shade has the middle of the two hour colours.  One with the same colour at every sun (a line, an
- * eye) has the light's. */
-static float hour_at(const ShadeLight *l, int tone, int c)
-{
-    return tone == SUN_SHADE ? l->hour[1][c] : tone == SUN_BETWEEN ? (l->hour[0][c] + l->hour[1][c]) / 2.0f : l->hour[0][c];
-}
-
 /* The flame's light comes on top of the moon's: both fall on the dot's own colour, each in its own.  The sum keeps its hue:
  * the nearer it comes to the brightest a colour can be, the less each further light adds, so the fall of the light over the
  * body is seen in bright colours too.  In steps, as a sprite is drawn.  own: the dot in full light, amount: what it has of
@@ -145,8 +138,9 @@ static void sun_paint(const ShadeSheet *s, const ShadeLight *l, const u8 *texels
                 tone = s->sun_tone[pen];
             }
         }
+        /* (the hour's colour in the light for every tone: the shade is in the numbers already, the hour's own would darken it twice) */
         for (c = 0; c < 3; c++) {
-            rgb[c] = itself ? (float)v[c] : fminf(255.0f, floorf((float)v[c] * hour_at(l, tone, c) + 0.5f));
+            rgb[c] = itself ? (float)v[c] : fminf(255.0f, floorf((float)v[c] * l->hour[0][c] + 0.5f));
         }
         if (flame > 0.0f && s->glow[i] != 0u && !itself) {
             fire = add_flame(s->hue, tone == SUN_FIXED ? v : col[sun_as(pen, SUN_LIT)], (float)s->glow[i] / 255.0f * flame, rgb);
