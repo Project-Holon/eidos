@@ -227,7 +227,7 @@ static void small_head(const Side *d, const UiPartyPlace *p)
         ac_ink(d->c, &ac_paper, ac_edge(&d->s, 80.0f) + 16.0f, 72.0f, t, UI_FONT_LARGE, 3);
     }
     if (p->mon.icon != NULL) {
-        fx_image(d->c, d->right - 50.0f, 66.0f, p->mon.icon, 5, 255, 0, 0);
+        fx_image(d->c, d->right - 50.0f, d->m->act.n > 6 ? 36.0f : 66.0f, p->mon.icon, 5, 255, 0, 0);
     }
 }
 
@@ -461,7 +461,7 @@ static void draw_side(const Side *d)
             side_head(d, p);
         }
         if (m->act.n > 4) {
-            side_menu(d, 96.0f, 300.0f, 34.0f);
+            side_menu(d, m->act.n > 6 ? 110.0f : 96.0f, 300.0f, 34.0f);     /* (seven and eight: under the level) */
         } else {
             side_menu(d, m->item.id != 0 ? 96.0f : 200.0f, 217.0f + (float)(m->act.n - 1) * 33.0f, 33.0f);
         }
