@@ -428,7 +428,7 @@ static const char *console_name(void)
 static void show_welcome(Wiz *z)
 {
     z->screen = EIDOS_WIZARD_WELCOME;
-    snprintf(z->heading, sizeof(z->heading), "Pokemon %s required", bw_family.wanted);
+    snprintf(z->heading, sizeof(z->heading), "Pokemon %s required", bw_games_wanted());
     if (console_name() != NULL) {
         const char *dir = getenv("EIDOS_ROM_FOLDER");
 
@@ -619,7 +619,7 @@ static void choose(Wiz *z)
     int rc;
 
     path[0] = '\0';
-    snprintf(title, sizeof(title), "Choose your Pokemon %s ROM", bw_family.wanted);
+    snprintf(title, sizeof(title), "Choose your Pokemon %s ROM", bw_games_wanted());
     if (z->cfg->pick != NULL) {
         rc = z->cfg->pick(z->cfg->user, path, sizeof(path));
     } else {

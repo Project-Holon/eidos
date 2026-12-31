@@ -26,6 +26,7 @@
 
 #include "menus/menus.h"
 #include "textbox.h"
+#include "addrs.h"
 
 extern u16 bw_io_read16(u32 addr) MN_WEAK;
 extern int g2d_hw_main_graphics_dsmem(const u8 *rgba3d, u8 *out) MN_WEAK;
@@ -52,11 +53,7 @@ extern void g2d_hw_hide_main_bgs(u32 mask) MN_WEAK;
 #define ROLL_TOP 200            /* rows of the upper screen's text, 192 of them shown */
 
 /* The ground the roll's text stands on: black in Black 2, white in White 2. */
-#ifdef EIDOS_BW2_WHITE2
-#define ROLL_GROUND UI_RAW(0xFFFFFFu)
-#else
-#define ROLL_GROUND UI_RAW(0x000000u)
-#endif
+#define ROLL_GROUND (BW2_WHITE2 ? UI_RAW(0xFFFFFFu) : UI_RAW(0x000000u))
 
 int ending_own(int ov)
 {

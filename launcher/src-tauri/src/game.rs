@@ -86,16 +86,8 @@ impl Game {
         &[('O', "en"), ('F', "fr"), ('D', "de"), ('I', "it"), ('S', "es")]
     }
 
-    /// The program that plays it, the best name first (without `.exe`).
-    pub fn programs(self) -> &'static [&'static str] {
-        match self {
-            Game::Black | Game::White => &["eidos", "eidos.AppImage", "eidos_boot"],
-            Game::Black2 => &["eidos_black2", "eidos_bw2"],
-            Game::White2 => &["eidos_white2"],
-        }
-    }
-
-    /// Black 2 or White 2: another save layout, another program.
+    /// Black 2 or White 2: another save layout, and eidos plays them from
+    /// 0.3.1 on (versions.rs).
     pub fn sequel(self) -> bool {
         matches!(self, Game::Black2 | Game::White2)
     }

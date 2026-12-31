@@ -24,6 +24,7 @@
 #include "title/light_page.h"
 #include "../../own_text.h"
 #include "signs.h"
+#include "addrs.h"
 
 extern int g_title_style_open;          /* engine/ui/title/style.c: the chooser is up */
 
@@ -61,11 +62,7 @@ int title_keys_read(const void *menu, int kind[3])
 
 const char *title_key_name(int kind)
 {
-#ifdef EIDOS_BW2_WHITE2
-    static const u8 text[] = { 20, 21, 23, 25, 26 };
-#else
-    static const u8 text[] = { 20, 21, 22, 25, 26 };
-#endif
+    const u8 text[] = { 20, 21, BW2_WHITE2 ? 23 : 22, 25, 26 };
     static char name[6][48];
 
     if (kind < -1 || kind > UI_TITLE_KEY_CHAMBER_2) {
@@ -236,17 +233,11 @@ int eidos_title_way(TitleWay *w)
     return g_way.at != WAY_NONE;
 }
 
-#ifdef EIDOS_BW2_WHITE2
-#define SCENE_X 4
-#define SCENE_Y (-6)
-#define CHOOSER_X 130
-#define CHOOSER_X_UPRIGHT 2
-#else
-#define SCENE_X (-10)
-#define SCENE_Y (-22)
-#define CHOOSER_X 32
-#define CHOOSER_X_UPRIGHT (-6)
-#endif
+/* (White 2's Kyurem stands in another place than Black 2's) */
+#define SCENE_X (BW2_WHITE2 ? 4 : -10)
+#define SCENE_Y (BW2_WHITE2 ? -6 : -22)
+#define CHOOSER_X (BW2_WHITE2 ? 130 : 32)
+#define CHOOSER_X_UPRIGHT (BW2_WHITE2 ? 2 : -6)
 #define CHOOSER_Y (-30)
 
 /* Where the scene stands beside its place on the title, in dots: Kyurem between the card and the rows, and what the
@@ -292,11 +283,7 @@ void eidos_title_scene_menu(float *x, float *y)
 /* themes/logo.h */
 int bw2_title_head_left(void)
 {
-#ifdef EIDOS_BW2_WHITE2
-    return 114;
-#else
-    return 0;
-#endif
+    return BW2_WHITE2 ? 114 : 0;
 }
 
 static float at_x, at_y;        /* where it is; it glides to a new place while the page stands */
@@ -326,18 +313,14 @@ void bw2_title_scene_shift(float *x, float *y)
     *y = at_y;
 }
 
-#ifdef EIDOS_BW2_WHITE2
-#define SHADE "Light"           /* each game's Horos and Helix have the shade of its name */
-#else
-#define SHADE "Dark"
-#endif
-
-/* This game's own styles on the chooser (engine/ui/title/style.c), first there. */
-static const UiStyleSign k_own[] = {
-    { .style = EIDOS_UI_STYLE_ACHROMA, .line = "Black and white", .draw = bw2_sign_achroma },
-    { .style = EIDOS_UI_STYLE_HOROS, .line = SHADE ", pointed", .draw = bw2_sign_horos },
-    { .style = EIDOS_UI_STYLE_HELIX, .line = SHADE ", slanted", .draw = bw2_sign_helix },
-};
+/* This game's own styles on the chooser (engine/ui/title/style.c), first there.  Each game's Horos and Helix have
+ * the shade of its name: Black 2, White 2. */
+#define OWN_STYLES(shade) { \
+    { .style = EIDOS_UI_STYLE_ACHROMA, .line = "Black and white", .draw = bw2_sign_achroma }, \
+    { .style = EIDOS_UI_STYLE_HOROS, .line = shade ", pointed", .draw = bw2_sign_horos }, \
+    { .style = EIDOS_UI_STYLE_HELIX, .line = shade ", slanted", .draw = bw2_sign_helix }, \
+}
+static const UiStyleSign k_own[2][3] = { OWN_STYLES("Dark"), OWN_STYLES("Light") };
 
 /* What the pages on its cards show (engine/ui/title/style_cards.h): the start of the story, on Route 19. */
 static const UiStyleSample k_sample = {
@@ -355,17 +338,21 @@ static const UiStyleSample k_sample = {
     .zone = 437, .px = 936.0f, .pz = 11160.0f, .facing = 90,
     .season = 0, .hour = 12, .minute = 30,
     .player = "Nate",
-#ifdef EIDOS_BW2_WHITE2
-    .head_x = 0.56f, .head_y = 0.10f,                   /* Kyurem's */
-#else
-    .head_x = 0.70f, .head_y = 0.24f,
-#endif
+    .head_x = 0.70f, .head_y = 0.24f,                   /* Kyurem's; White 2's: eidos_ui_game_style_sample */
     .place = world_card_draw,
 };
 
 const UiStyleSample *eidos_ui_game_style_sample(void)
 {
-    return &k_sample;
+    static UiStyleSample white2;
+
+    if (!BW2_WHITE2) {
+        return &k_sample;
+    }
+    white2 = k_sample;
+    white2.head_x = 0.56f;
+    white2.head_y = 0.10f;
+    return &white2;
 }
 
 /* The page after it, the shadow style (engine/ui/title/light_page.h): the beach of Undella Town. */
@@ -386,6 +373,6 @@ const UiLightSample *eidos_ui_game_light_sample(void)
 
 const UiStyleSign *eidos_ui_game_style_signs(int *n)
 {
-    *n = (int)(sizeof k_own / sizeof k_own[0]);
-    return k_own;
+    *n = (int)(sizeof k_own[0] / sizeof k_own[0][0]);
+    return k_own[BW2_WHITE2];
 }

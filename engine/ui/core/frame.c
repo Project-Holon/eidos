@@ -89,6 +89,7 @@ extern void g2d_hw_hide_main_bgs(u32 mask) __attribute__((weak));
 extern void g2d_hw_stand_in_main_bgs(u32 mask) __attribute__((weak));
 extern void bw_ui_text_set_own(int on) __attribute__((weak));
 extern void eidos_ui_field_weather_release(void) __attribute__((weak));     /* engine/ui/field/weather.c */
+extern int boot_menu_coming(void) __attribute__((weak));                    /* engine/boot/pairs.c */
 
 void eidos_ui_set_enabled(int on)
 {
@@ -902,8 +903,10 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
             /* the game faded its screen to white (the flash before a
              * battle): the whole window takes it, not a DS-sized box of it
              * (a fade to black keeps the held picture: an app opening
-             * over the world does not take the game's fades) */
-            if (screen_white(view->world_screen & 1)) {
+             * over the world does not take the game's fades).  A run that
+             * begins at the title menu has its screens still off, which is
+             * white too: the picture held is the game's before */
+            if (screen_white(view->world_screen & 1) && !(boot_menu_coming != NULL && boot_menu_coming())) {
                 ui_fill(&g_ui_ctx, 0, 0, g_ui_canvas.w, g_ui_canvas.h, 0xFFFFFFu, 255);
                 g_ui_fade_left = 0;        /* nothing to blend from: it is all white */
             }

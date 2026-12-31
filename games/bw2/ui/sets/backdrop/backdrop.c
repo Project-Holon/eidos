@@ -10,6 +10,7 @@
 #include "battle_shade.h"
 #include "mcss_pages.h"
 #include "move_anims.h"
+#include "addrs.h"
 
 /* The gyms' devices as the files have them (engine/world/bmap_gimmick.c): by
  * Black's zones.  The field's own objects are noted as it draws them, so a
@@ -74,11 +75,11 @@ void eidos_field_area_swaps(BmapFieldMatrix *m)
             }
         }
     }
-#ifdef EIDOS_BW2_WHITE2
-    m->swap[m->nswap].zone = 157u;
-    m->swap[m->nswap].from = 0xFFFFu;
-    m->swap[m->nswap++].to = 250u;
-#endif
+    if (BW2_WHITE2) {
+        m->swap[m->nswap].zone = 157u;
+        m->swap[m->nswap].from = 0xFFFFu;
+        m->swap[m->nswap++].to = 250u;
+    }
 }
 
 /* N's close-up (sdk/closeup.c, map/closeup.c) and the sea of clouds under

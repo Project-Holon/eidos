@@ -144,9 +144,10 @@ void w2c_env_SDL_DestroyGPUDevice(struct w2c_env *e, u32 dev)
     host_handle_drop(dev);
 }
 
+static u32 g_driver_name;       /* the answer's block in the module's memory */
+
 u32 w2c_env_SDL_GetGPUDeviceDriver(struct w2c_env *e, u32 dev)
 {
-    static u32 at;
     const char *s = SDL_GetGPUDeviceDriver((SDL_GPUDevice *)H(dev));
     size_t n;
 
@@ -155,14 +156,14 @@ u32 w2c_env_SDL_GetGPUDeviceDriver(struct w2c_env *e, u32 dev)
         return 0;
     }
     n = strlen(s) + 1;
-    if (at == 0) {
-        at = host_malloc(64);
+    if (g_driver_name == 0) {
+        g_driver_name = host_malloc(64);
     }
-    if (at == 0 || n > 64) {
+    if (g_driver_name == 0 || n > 64) {
         return 0;
     }
-    memcpy(host_ptr(at, (u32)n), s, n);
-    return at;
+    memcpy(host_ptr(g_driver_name, (u32)n), s, n);
+    return g_driver_name;
 }
 
 u32 w2c_env_SDL_GetGPUShaderFormats(struct w2c_env *e, u32 dev)
@@ -397,6 +398,14 @@ static struct {
     u32 block;          /* the module's block, made on the first map  */
     int cycle;
 } g_tb[TB_MAX];
+
+/* The module ends and another one comes (host/main.c): the blocks went with
+ * its memory. */
+void host_sdl_gpu_leave(void)
+{
+    memset(g_tb, 0, sizeof g_tb);
+    g_driver_name = 0;
+}
 
 static int tb_find(u32 h)
 {

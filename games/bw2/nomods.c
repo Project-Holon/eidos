@@ -50,6 +50,7 @@ void bw_mod_net_set_relay(const char *host, u16 port) { (void)host; (void)port; 
 /* mod_title.h */
 int bw_mod_title_in_settings(void) { return 0; }
 void bw_mod_title_request_autostart(void) { }
+void bw_mod_title_request_join(const char *code) { (void)code; }
 const char *bw_mod_title_take_join(void) { return ""; }
 int bw_mod_title_take_multiplayer(void) { return 0; }
 
@@ -68,6 +69,7 @@ int bw_mp_game_restore(const char *name, char *why, u32 size) { (void)name; (voi
 int bw_mp_game_select(const char *name) { (void)name; return -1; }
 int bw_mp_is_host(void) { return 0; }
 void bw_mp_leave_saving(void) { }
+void bw_mp_leave(void) { }
 char bw_mp_local_game(void) { return 'B'; }
 void bw_mp_look_changed(void) { }
 int bw_mp_player_at(u32 index, BwMpPlayer *out) { (void)index; (void)out; return -1; }

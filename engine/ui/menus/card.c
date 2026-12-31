@@ -429,8 +429,16 @@ static void card_back(const CardInfo *ci)
 
 const char *card_label(u32 idx, const char *fallback)
 {
+    /* (the German and the Spanish cartridges have a colon after some of them, not after all: none here) */
+    static char kept[40][64];
     const char *t = ui_game_text(2, 0xBB, idx);
+    const size_t n = strlen(t);
 
+    if (n > 1u && t[n - 1u] == ':' && idx < 40u && n < sizeof kept[0]) {
+        memcpy(kept[idx], t, n - 1u);
+        kept[idx][n - 1u] = '\0';
+        return kept[idx];
+    }
     return t[0] != '\0' ? t : ui_tr(fallback);
 }
 
@@ -504,12 +512,10 @@ int card_back_rows(const CardInfo *ci, BackRow *rows)
     rows[n].label = card_label(6, "TIME");
     card_time(ci, rows[n++].value, (int)sizeof rows[0].value);
     rows[n].label = card_label(7, "ADVENTURE STARTED");
-    snprintf(rows[n++].value, sizeof rows[0].value, "%u/%u/%u", rd8(p, 0x30), rd8(p, 0x31),
-             2000u + rd8(p, 0x2F));
+    ui_date(rows[n++].value, sizeof rows[0].value, 2000u + rd8(p, 0x2F), rd8(p, 0x30), rd8(p, 0x31), 0);
     rows[n].label = card_label(8, "HALL OF FAME DEBUT");
     if (rd8(p, 0x33) != 0u) {
-        snprintf(rows[n++].value, sizeof rows[0].value, "%u/%u/%u", rd8(p, 0x33), rd8(p, 0x34),
-                 2000u + rd8(p, 0x32));
+        ui_date(rows[n++].value, sizeof rows[0].value, 2000u + rd8(p, 0x32), rd8(p, 0x33), rd8(p, 0x34), 0);
     } else {
         snprintf(rows[n++].value, sizeof rows[0].value, "---");
     }

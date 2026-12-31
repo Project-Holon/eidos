@@ -296,7 +296,7 @@ int bw_foot(const EidosUiCtx *c, const UiPageIn *in)
 void bw_hints(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 accent)
 {
     const char *pairs[2 * UI_PAGE_HINTS];
-    int i, bar, x = 6 + ui_safe_left(c), top;
+    int i, bar, x = 6 + ui_safe_left(c), top, gap;
 
     (void)accent;
     for (i = 0; i < h->n; i++) {
@@ -306,12 +306,13 @@ void bw_hints(EidosUiCtx *c, const UiPageIn *in, UiPageHints *h, u32 accent)
     ui_hints(c, bw_foot(c, in), in->w, pairs, h->n, NULL);
     top = ui_bottom_bar(c, bw_foot(c, in), 17, &bar);
     /* (the places the bar gives its keys: rx_hints) */
+    gap = ui_hints_gap(pairs, h->n, in->w - x - 2);
     for (i = 0; i < h->n; i++) {
         const int key = ui_keycap_w(h->hint[i].key), kw = key < 13 ? 13 : key;
         const int aw = ui_text_w(h->hint[i].what, UI_FONT_SMALL);
 
         h->hint[i].spot = bw_spot(x - 2, top, kw + 4 + aw + 4, bar);
-        x += kw + 4 + aw + 10;
+        x += kw + 4 + aw + gap;
     }
     if (h->right != NULL && h->right[0] != '\0') {
         const int w = ui_text_w(h->right, UI_FONT_SMALL), rx = in->w - in->safe_r - 8 - w;

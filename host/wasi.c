@@ -98,7 +98,7 @@ void host_say(const char *fmt, ...)
 }
 static char **g_environ;
 
-static wasm_rt_memory_t *mem(void) { return w2c_game_memory(&g_game); }
+static wasm_rt_memory_t *mem(void) { return &g_game.w2c_memory; }
 
 static int span_ok(u32 addr, u64 len)
 {
@@ -565,6 +565,9 @@ void w2c_wasi__snapshot__preview1_proc_exit(struct w2c_wasi__snapshot__preview1 
 {
     fflush(stdout);
     fflush(stderr);
+    if (g_host_moving) {
+        host_leave();           /* the other module's game comes next (host/main.c) */
+    }
     /* The module may exit from any fiber: leave the program here. */
     exit((int)code);
     (void)w;
@@ -1386,4 +1389,17 @@ void host_wasi_init(void)
 #else
     g_fd[3].path = strdup("/");
 #endif
+}
+
+/* The module ends and another one comes (host/main.c): its files are closed
+ * and its folders forgotten; the three streams and the root stay. */
+void host_wasi_leave(void)
+{
+    u32 i;
+
+    for (i = 4; i < FDS_MAX; i++) {
+        if (g_fd[i].used) {
+            (void)w2c_wasi__snapshot__preview1_fd_close(&g_wasi, i);
+        }
+    }
 }

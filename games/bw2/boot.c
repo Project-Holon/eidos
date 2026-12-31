@@ -47,6 +47,7 @@
 #include "start.h"
 #include "overlay_image.h"
 #include "plat_crash.h"
+#include "plat_save.h"
 #include "plat_thread.h"
 #include "port.h"
 #include "save.h"
@@ -62,6 +63,12 @@
 #include "live.h"
 #include "readlog.h"
 #include "window.h"
+
+/* engine/boot/ (boot.h has the shared program's whole state) */
+int boot_launcher_arg(int argc, char **argv, int *i, int apply);
+int boot_given_game(int *menu);
+int eidos_settings_parse_arg(int argc, char **argv, int *i);   /* engine/platform/settings.h */
+extern int g_boot_profile_given;
 
 /* engine/ui/core/script.c: a test's own steps (ui.h) */
 int eidos_ui_script_shot(char *name, int cap);
@@ -452,9 +459,10 @@ static void start_state(void)
 
 static void on_halt(void *user);
 
-static void reset_now(void)
+void boot_run_restart(void)
 {
     g_reset_asked = 0;
+    bw_slots_apply();               /* (the save in force: another game's after the VERSION flag) */
     printf("eidos_bw2: the game resets the console at frame %llu\n",
            (unsigned long long)eidos_frame_count(&g_run.loop));
     fflush(stdout);
@@ -488,9 +496,10 @@ static void on_halt(void *user)
         finish(0);
     }
     if (g_reset_asked) {
-        reset_now();
+        boot_run_restart();
         return;
     }
+    bw2_start_frame(n);             /* (may start the run again, or end it for the other module) */
     if (g_run.window == 1) {
         /* here, and not in main: a window belongs to the thread that made it */
         g_run.opening = 1;
@@ -620,7 +629,7 @@ static int read_script(const char *path, char *script, size_t size)
 
 /* The saves folder in order, and the save in force as the chip's file, before the game reads it (as in
  * engine/boot/run.c; sdk/save_tidy.h, sdk/save_slots.h). */
-static void saves_ready(void)
+static void saves_ready(int test)
 {
     char note[1200];
 
@@ -629,14 +638,14 @@ static void saves_ready(void)
         fprintf(stderr, "eidos_bw2: %s\n", note);
     }
     bw_slots_apply();
-    bw_saves_set_offered(1);        /* no launcher moves saves for this game: the title's SAVES window does */
+    bw_saves_set_offered(test || bw2_start_standalone());   /* without a launcher the title's SAVES window moves saves */
 }
 
 int main(int argc, char **argv)
 {
     static char script[1 << 16];
-    static char data_dir[BW_SETUP_PATH_MAX], saves[BW_SETUP_PATH_MAX];
-    const char *save_dir = NULL, *profile = NULL, *read_log = NULL;
+    static char data_dir[BW_SETUP_PATH_MAX];
+    const char *save_dir = NULL, *read_log = NULL;
     BwSetupRequest setup;
     int player = 1;             /* started as a player starts it: with none of a test's options */
     unsigned watchdog = 30;
@@ -664,32 +673,49 @@ int main(int argc, char **argv)
     g_run.limit = 600;
     g_run.shot_dir = ".";
     g_run.wincfg.outlines = -1;
+    for (i = 1; i + 1 < argc; i++) {
+        save_dir = strcmp(argv[i], "--save-dir") == 0 ? argv[i + 1] : save_dir;
+    }
+    if (!bw2_start_args(argc, argv, save_dir != NULL, &status)) {
+        return status;
+    }
+    g_run.wincfg.argc = argc;
+    g_run.wincfg.argv = argv;
     for (i = 1; i < argc; i++) {
-        const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : NULL;
-        const int taken = bw_setup_parse_arg(&setup, argc, argv, &i);   /* --rom, --data-root and the like */
+        const char *a = argv[i], *v;
+        /* --rom, --data-root and the like; the launcher's; the settings' (--layout, --speech, --resolution) */
+        int taken = bw_setup_parse_arg(&setup, argc, argv, &i);
 
+        if (taken == 0) {
+            taken = boot_launcher_arg(argc, argv, &i, 0);
+        }
+        if (taken == 0) {
+            taken = eidos_settings_parse_arg(argc, argv, &i);
+        }
         if (taken > 0) {
             continue;
         }
+        if (strcmp(a, "--window") == 0 && (i + 1 == argc || argv[i + 1][0] == '-')) {
+            g_run.window = 1;       /* (alone, as Black's) */
+            g_run.limit = ~0ull;
+            player = 0;
+            continue;
+        }
+        v = i + 1 < argc ? argv[i + 1] : NULL;
         if (taken < 0 || v == NULL) {
+            if (boot_given_game(NULL) != 0) {
+                continue;           /* (a word for the module the program began with) */
+            }
             return usage();
         }
         i++;
-        if (strcmp(a, "--profile-dir") == 0) {
-            profile = v;
-            continue;
-        }
         if (strcmp(a, "--mod") == 0) {
-            bw2_mods_only(v);
-            continue;
-        }
-        if (strcmp(a, "--speech") == 0) {       /* (the launcher's switch) */
-            g_run.wincfg.speech = v;
+            g_boot_only_mod = v;
             continue;
         }
         player = 0;
         if (strcmp(a, "--save-dir") == 0) {
-            save_dir = v;
+            ;                       /* (read above) */
         } else if (strcmp(a, "--frames") == 0) {
             g_run.limit = strtoull(v, NULL, 10);
         } else if (strcmp(a, "--watchdog") == 0) {
@@ -727,8 +753,6 @@ int main(int argc, char **argv)
         } else if (strcmp(a, "--live") == 0) {
             g_run.live = bw2_live_open(v, g_run.shot_dir) == 0;     /* live.c; after --shot-dir */
             g_run.limit = ~0ull;
-        } else if (strcmp(a, "--layout") == 0) {
-            g_run.wincfg.layout = v;
         } else if (strcmp(a, "--outlines") == 0) {
             g_run.wincfg.outlines = atoi(v);
         } else if (strcmp(a, "--scale") == 0) {
@@ -742,8 +766,10 @@ int main(int argc, char **argv)
                 return 2;
             }
             wav_header();
-        } else if (strcmp(a, "--shot-dir") == 0) {
+        } else if (strcmp(a, "--shot-dir") == 0 || strcmp(a, "--screenshot-dir") == 0) {
             g_run.shot_dir = v;
+        } else if (boot_given_game(NULL) != 0) {
+            i--;                    /* (a word for the module the program began with) */
         } else {
             return usage();
         }
@@ -752,21 +778,19 @@ int main(int argc, char **argv)
         g_run.window = 1;
         g_run.limit = ~0ull;
     }
-    if (!player && save_dir == NULL && profile == NULL) {
+    if (!player && save_dir == NULL && !g_boot_profile_given && getenv("EIDOS_USER_DIR") == NULL) {
         fprintf(stderr, "eidos_bw2: a test needs --save-dir: it does not touch the player's saves\n");
         return usage();
     }
     if (!bw2_start_data(&setup, g_run.window, data_dir, sizeof data_dir, &status)) {
         return status;
     }
-    if (save_dir == NULL) {
-        if (bw2_start_profile(profile, saves, sizeof saves) != 0) {
-            fprintf(stderr, "eidos_bw2: the folder for the saves could not be made\n");
-            return 1;
-        }
-        save_dir = saves;
+    if (save_dir != NULL) {
+        bw_set_save_dir(save_dir);  /* (else the profile's: engine/boot/profile.c) */
+    } else if (bw_plat_mkdirs(bw_save_dir()) != 0) {
+        fprintf(stderr, "eidos_bw2: the folder for the saves could not be made\n");
+        return 1;
     }
-    bw_set_save_dir(save_dir);
     bw_set_data_root(data_dir);
     bw_plat_crash_install();
     bw_plat_crash_code_resolver(resolve_code);
@@ -802,7 +826,7 @@ int main(int argc, char **argv)
     eidos_frame_init(&g_run.loop, &g_run.hooks, NULL, NULL);
     eidos_frame_set_current(&g_run.loop);
     bw_mod_restart_set_handler(reset_asked);
-    saves_ready();
+    saves_ready(save_dir != NULL);
     bw2_mods_start();
     bw_os_set_halt_hook(on_halt, NULL);
     NitroMain();

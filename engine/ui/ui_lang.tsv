@@ -21,7 +21,7 @@ SHOOTER	SHOOTER	SHOOTER	SHOOTER	SHOOTER
 LAUNCHER	SHOOTER	WERFER	LANCERE	LANZADOR
 BACK	RETOUR	ZURÜCK	INDIETRO	ATRÁS
 BADGES	BADGES	ORDEN	MEDAGLIE	MEDALLAS
-BAG	SAC	BEUTEL	BORSA	MOCHILA
+BAG	SAC	BEUTEL	BORSA	BOLSA
 BATTLE COMPETITION	COMPÉTITIONS	WETTBEWERB	GARE	COMPETICIÓN
 BATTLE ITEMS	OBJETS COMBAT	KAMPFITEMS	STRUMENTI LOTTA	OBJETOS BATALLA
 BATTLE POINTS	POINTS COMBAT	KAMPFPUNKTE	PUNTI LOTTA	PUNTOS BATALLA
@@ -306,7 +306,7 @@ DRESS UP	COSTUME	KOSTÜM	COSTUME	DISFRAZ
 %d Ribbons	%d Rubans	%d Bänder	%d Fiocchi	%d Cintas
 %s nature.	%s de nature.	WESEN: %s	Natura %s.	Naturaleza %s.
 From	De	Von	Da	De
-In Bag	Dans le Sac	Im Beutel	Nella Borsa	En la Mochila
+In Bag	Dans le Sac	Im Beutel	Nella Borsa	En la Bolsa
 Item, pocket	Objet, poche	Item, Tasche	Strumento, tasca	Objeto, bolsillo
 Met at Lv. %u.	Rencontré au N. %u.	Auf Lv. %u getroffen.	Incontrato al Lv. %u.	Encontrado con Nv. %u.
 Money	Argent	Geld	Soldi	Dinero
@@ -328,13 +328,13 @@ MOVE TUTOR	MAÎTRE DES CAPACITÉS	ATTACKEN-LEHRER	INSEGNAMOSSE	TUTOR DE MOVIMIEN
 Gym Badges	Badges	Orden	Medaglie	Medallas
 Time	Temps	Zeit	Tempo	Tiempo
 Pokédex	Pokédex	Pokédex	Pokédex	Pokédex
-Last saved: %u/%u/20%02u  %02u:%02u	Dernière sauvegarde : %u/%u/20%02u  %02u:%02u	Zuletzt gesichert: %u/%u/20%02u  %02u:%02u	Ultimo salvataggio: %u/%u/20%02u  %02u:%02u	Último guardado: %u/%u/20%02u  %02u:%02u
+Last saved: %u/%u/20%02u  %02u:%02u	Dernière sauvegarde : %u/%u/20%02u  %02u:%02u	Zuletzt gesichert: %u.%u.20%02u  %02u:%02u	Ultimo salvataggio: %u/%u/20%02u  %02u:%02u	Último guardado: %u-%u-20%02u  %02u:%02u
 Page, Pokémon	Page, Pokémon	Seite, Pokémon	Pagina, Pokémon	Página, Pokémon
 %d Badge	%d Badge	%d Orden	%d medaglia	%d medalla
 %d Badges	%d Badges	%d Orden	%d medaglie	%d medallas
 Badge	Badge	Orden	Medaglia	Medalla
 No signature yet	Pas encore de signature	Noch keine Unterschrift	Ancora nessuna firma	Aún sin firma
-IN BAG	SAC	BEUTEL	BORSA	MOCHILA
+IN BAG	SAC	BEUTEL	BORSA	BOLSA
 PRICE	PRIX	PREIS	PREZZO	PRECIO
 GOODS	ARTICLES	ARTIKEL	ARTICOLI	ARTÍCULOS
 Money after	Argent après	Geld danach	Soldi dopo	Dinero después
@@ -557,7 +557,9 @@ In a game	En partie	Im Spiel	In partita	En partida
 Player	Joueur	Spieler	Giocatore	Jugador
 Name	Nom	Name	Nome	Nombre
 BLACK	NOIR	SCHWARZ	NERO	NEGRO
+BLACK 2	NOIR 2	SCHWARZ 2	NERO 2	NEGRO 2
 WHITE	BLANC	WEISS	BIANCO	BLANCO
+WHITE 2	BLANC 2	WEISS 2	BIANCO 2	BLANCO 2
 Joined	Rejoint	Beigetreten	Unito	Unido
 Multiworld	Multimonde	Multiwelt	Multimondo	Multimundo
 Solo	Solo	Solo	Singolo	Individual
@@ -578,6 +580,9 @@ Hilda	Ludvina	Lotta	Anita	Liza
 Hilbert	Ludwig	Warren	Alcide	Lucho
 Black Version	Version Noire	Schwarze Edition	Versione Nera	Edición Negra
 White Version	Version Blanche	Weiße Edition	Versione Bianca	Edición Blanca
+Black Version 2	Version Noire 2	Schwarze Edition 2	Versione Nera 2	Edición Negra 2
+White Version 2	Version Blanche 2	Weiße Edition 2	Versione Bianca 2	Edición Blanca 2
+Choose a game.	Choisissez un jeu.	Wähle ein Spiel.	Scegli un gioco.	Elige un juego.
 Starting Pokémon %s.	Lancement de Pokémon %s.	Pokémon %s wird gestartet.	Avvio di Pokémon %s.	Iniciando Pokémon %s.
 Restart run?	Redémarrer le jeu?	Spiel neu starten?	Riavviare il gioco?	¿Reiniciar el juego?
 Leave this co-op game?	Quitter la partie coop?	Koop-Spiel verlassen?	Uscire dalla partita coop?	¿Salir de la partida coop?
@@ -992,7 +997,7 @@ Select a Survey	Choisir une enquête	Umfrage wählen	Scegli un sondaggio	Elige u
 Chat	Tchat	Chat	Chat	Chatear
 Struggle	Lutte	Verzweifler	Scontro	Combate
 Use %s on which?	Utiliser %s sur qui?	%s gegen wen einsetzen?	Usare %s su chi?	¿Contra quién usar %s?
-Last saved %u/%u/20%02u  %02u:%02u	Sauvegarde: %u/%u/20%02u  %02u:%02u	Gespeichert: %u/%u/20%02u  %02u:%02u	Salvato: %u/%u/20%02u  %02u:%02u	Guardado: %u/%u/20%02u  %02u:%02u
+Last saved %u/%u/20%02u  %02u:%02u	Sauvegarde: %u/%u/20%02u  %02u:%02u	Gespeichert: %u.%u.20%02u  %02u:%02u	Salvato: %u/%u/20%02u  %02u:%02u	Guardado: %u-%u-20%02u  %02u:%02u
 Do what with %s?	Que faire avec %s?	Was soll mit %s geschehen?	Cosa fare con %s?	¿Qué hacer con %s?
 Met at %s, Lv. %u.	Provenance: %s, N. %u.	%s, erhalten mit Lv. %u.	Origine: %s, Lv. %u.	Origen: %s, Nv. %u.
 Pokémon	Pokémon	Pokémon	Pokémon	Pokémon
@@ -1029,7 +1034,7 @@ A mod stopped this.	Un mod a empêché cette action.	Eine Mod hat das verhindert
 %s will hold %s.	%s tiendra: %s.	%s trägt dann: %s.	%s terrà: %s.	%s llevará: %s.
 %s will swap with %s.	%s échangera sa place avec %s.	%s tauscht den Platz mit %s.	%s scambierà posto con %s.	%s cambiará de sitio con %s.
 %s goes there.	%s ira là.	%s kommt dorthin.	%s andrà lì.	%s irá ahí.
-In bag ×%d	Dans le sac ×%d	Im Beutel ×%d	Nella borsa ×%d	En la mochila ×%d
+In bag ×%d	Dans le sac ×%d	Im Beutel ×%d	Nella borsa ×%d	En la bolsa ×%d
 OWN	PRIS	GEFANGEN	PRESI	ATRAPADOS
 Acc.	Préc.	Gen.	Prec.	Prec.
 Lv	N.	Lv.	Lv.	Nv.
@@ -1086,7 +1091,7 @@ You can change this later in Settings, under Display.	Modifiable plus tard dans 
 %s, %d of %d found	%s, %d sur %d trouvés	%s, %d von %d gefunden	%s, %d di %d trovati	%s, %d de %d encontrados
 %s, in reach	%s, accessible	%s, erreichbar	%s, raggiungibile	%s, al alcance
 %s, not in reach yet	%s, pas encore accessible	%s, noch nicht erreichbar	%s, non ancora raggiungibile	%s, aún no al alcance
-Bag	Sac	Beutel	Borsa	Mochila
+Bag	Sac	Beutel	Borsa	Bolsa
 Next Pokémon	Pokémon suivant	Nächstes Pokémon	Pokémon successivo	Pokémon siguiente
 On land	Sur la terre ferme	An Land	Sulla terraferma	En tierra
 Symbols	Symboles	Symbole	Simboli	Símbolos
@@ -1125,7 +1130,7 @@ BATTLE BOX	BOÎTE DE COMBAT	KAMPFBOX	BOX LOTTA	CAJA DE COMBATE
 %d feet %d inches	%d pieds %d pouces	%d Fuß %d Zoll	%d piedi %d pollici	%d pies %d pulgadas
 %d foot %d inches	%d pied %d pouces	%d Fuß %d Zoll	%d piede %d pollici	%d pie %d pulgadas
 %d free of %d	%d libres sur %d	%d frei von %d	%d liberi su %d	%d libres de %d
-%d in the Bag	%d dans le Sac	%d im Beutel	%d nella Borsa	%d en la Mochila
+%d in the Bag	%d dans le Sac	%d im Beutel	%d nella Borsa	%d en la Bolsa
 %d item	%d objet	%d Item	%d strumento	%d objeto
 %d items	%d objets	%d Items	%d strumenti	%d objetos
 %d mails	%d lettres	%d Briefe	%d messaggi	%d cartas

@@ -17,8 +17,6 @@ What each platform makes (names are fixed; the launcher downloads by them):
            LICENSE-MIT, LEGAL.md, GAMESPY-LICENSE.txt, README.txt.  The files sit at
            the top of the zip.
            With --prism: prism.dll and its licences (licenses/).
-           With --sequel-dir (each platform): eidos_black2 and eidos_white2,
-           the programs of Black 2 and White 2 (tools/build64.py --game).
   macos    eidos-standalone-<version>-macos.zip
            eidos (the build's eidos_boot), libSDL3 beside it with the load
            path rewritten to @executable_path, LICENSE, LICENSE-MIT, LEGAL.md,
@@ -78,10 +76,6 @@ DENY_NAMES = ("arm9_dec.bin", "arm9.bin", "arm7.bin", "y9.bin", "banner.bin",
 # What each package may hold, besides the executable and the libraries.
 DOCS = ("LICENSE", "LICENSE-MIT", "LEGAL.md", "GAMESPY-LICENSE.txt")
 
-# The programs of Black 2 and White 2 (tools/build64.py --game), by the names
-# the launcher looks for (launcher/src-tauri/src/game.rs).
-SEQUELS = (("eidos_black2", "Pokemon Black 2"), ("eidos_white2", "Pokemon White 2"))
-
 README_TXT = """eidos %(version)s
 
 eidos is an unofficial fan project. It is not affiliated with or endorsed by
@@ -93,7 +87,7 @@ To play:
   1. Unzip this folder anywhere.
   2. Run %(run)s.
   3. Pick your own Pokemon Black ROM once. It is checked and extracted.
-%(sequels)s
+
 Saves, settings and the extracted data live in your user folder
 (%(userdir)s), never next to the program.
 
@@ -210,33 +204,14 @@ def features(version):
     return json.dumps(doc, indent=1) + "\n"
 
 
-def sequels(args, suffix=""):
-    """(program's name without `suffix`, its game, its file) of each sequel in --sequel-dir."""
-    out = []
-    for d in args.sequel_dir:
-        got = [(n, game, os.path.join(d, n + suffix)) for n, game in SEQUELS
-               if os.path.isfile(os.path.join(d, n + suffix))]
-        if not got:
-            raise Refused("--sequel-dir %s: no eidos_black2 or eidos_white2 in it" % d)
-        out += got
-    if len({n for n, _, _ in out}) != len(out):
-        raise Refused("--sequel-dir: the same program twice")
-    return sorted(out)
-
-
-def sequels_text(found, suffix=""):
-    """README_TXT's lines for them: nothing without any."""
-    return "".join("     For %s, run %s%s and pick that game's ROM.\n" % (game, n, suffix) for n, game, _ in found)
-
-
-def common(pkg, version, run, userdir, scratch, extra_note="", more=""):
+def common(pkg, version, run, userdir, scratch, extra_note=""):
     for d in DOCS:
         pkg.add(d, os.path.join(ROOT, d))
     pkg.add("recomplauncher.json", os.path.join(ROOT, "recomplauncher.json"))
     pkg.add_text("handler_params.json", handler_params(version), scratch=scratch)
     pkg.add_text("features.json", features(version), scratch=scratch)
     pkg.add_text("README.txt", README_TXT % {
-        "version": version, "run": run, "userdir": userdir, "sequels": more} + extra_note,
+        "version": version, "run": run, "userdir": userdir} + extra_note,
         scratch=scratch)
 
 
@@ -264,9 +239,6 @@ def package_windows(args, scratch):
     pkg.add("eidos.exe", find_exe(args.build_dir, [TARGET + ".exe", "eidos.exe"]), 0o755)
     sdl = find_lib(args.build_dir, ["SDL3.dll"],
                    [os.path.dirname(a) for a in args.lib])
-    more = sequels(args, ".exe")
-    for name, _, src in more:
-        pkg.add(name + ".exe", src, 0o755)
     for extra in args.lib:
         if os.path.isfile(extra):
             pkg.add(os.path.basename(extra), extra)
@@ -280,8 +252,7 @@ def package_windows(args, scratch):
         pkg.add("prism.dll", lib)
         for at, src in texts:
             pkg.add(at, src)
-    common(pkg, args.version, "eidos.exe", "%APPDATA%\\eidos", scratch,
-           more=sequels_text(more, ".exe"))
+    common(pkg, args.version, "eidos.exe", "%APPDATA%\\eidos", scratch)
     out = os.path.join(args.out, "eidos-standalone-%s-windows.zip" % args.version)
     pkg.write_zip(out)
     return out
@@ -298,11 +269,6 @@ def package_macos(args, scratch):
     exe_copy = os.path.join(work, "eidos")
     shutil.copy2(exe, exe_copy)
     pkg.items = [("eidos", exe_copy, 0o755)]
-    more = sequels(args)
-    for name, _, src in more:
-        shutil.copy2(src, os.path.join(work, name))
-        pkg.add(name, os.path.join(work, name), 0o755)
-    programs = [src for _, src, _ in pkg.items]
     libs = [a for a in args.lib if os.path.isfile(a)]
     if not libs:
         found = find_lib(args.build_dir, ["libSDL3.0.dylib", "libSDL3.dylib"], [])
@@ -314,24 +280,23 @@ def package_macos(args, scratch):
         if sys.platform == "darwin":
             subprocess.check_call(["install_name_tool", "-id",
                                    "@executable_path/" + os.path.basename(lib), dst])
-            for program in programs:
-                deps = subprocess.check_output(["otool", "-L", program], text=True)
-                for line in deps.splitlines()[1:]:
-                    dep = line.strip().split(" ")[0]
-                    if os.path.basename(dep) == os.path.basename(lib) and \
-                            not dep.startswith("@executable_path"):
-                        subprocess.check_call(["install_name_tool", "-change", dep,
-                                               "@executable_path/" + os.path.basename(lib),
-                                               program])
+            deps = subprocess.check_output(["otool", "-L", exe_copy], text=True)
+            for line in deps.splitlines()[1:]:
+                dep = line.strip().split(" ")[0]
+                if os.path.basename(dep) == os.path.basename(lib) and \
+                        not dep.startswith("@executable_path"):
+                    subprocess.check_call(["install_name_tool", "-change", dep,
+                                           "@executable_path/" + os.path.basename(lib),
+                                           exe_copy])
         pkg.add(os.path.basename(lib), dst, 0o755)
     if sys.platform == "darwin":
         # An unsigned file still has to carry an ad-hoc signature on Apple
         # silicon, and install_name_tool invalidated the old one.
         for _, src, _ in pkg.items:
-            if src in programs or src.endswith(".dylib"):
+            if os.path.basename(src) == "eidos" or src.endswith(".dylib"):
                 subprocess.call(["codesign", "--force", "--sign", "-", src])
     common(pkg, args.version, "eidos", "~/Library/Application Support/eidos",
-           scratch, MAC_NOTE, sequels_text(more))
+           scratch, MAC_NOTE)
     out = os.path.join(args.out, "eidos-standalone-%s-macos.zip" % args.version)
     pkg.write_zip(out)
     return out
@@ -351,18 +316,7 @@ APPRUN = """#!/bin/sh
 # the system's tools must not load the libraries of the AppImage that started this one
 HERE="$(unset LD_LIBRARY_PATH; dirname "$(readlink -f "$0")")"
 export LD_LIBRARY_PATH="$HERE/usr/lib:$LD_LIBRARY_PATH"
-# Black 2 and White 2 have programs of their own in here: the one the image is
-# started as, by a link with that name beside it (the launcher makes them)
-case "$(basename "${ARGV0:-eidos}")" in
-    eidos_black2*) PROGRAM=eidos_black2 ;;
-    eidos_white2*) PROGRAM=eidos_white2 ;;
-    *) PROGRAM=eidos ;;
-esac
-if [ ! -x "$HERE/usr/bin/$PROGRAM" ]; then
-    echo "This eidos has no $PROGRAM in it." >&2
-    exit 1
-fi
-exec "$HERE/usr/bin/$PROGRAM" "$@"
+exec "$HERE/usr/bin/eidos" "$@"
 """
 
 
@@ -377,10 +331,6 @@ def package_linux(args, scratch):
         os.makedirs(os.path.join(appdir, sub))
     shutil.copy2(exe, os.path.join(appdir, "usr/bin/eidos"))
     os.chmod(os.path.join(appdir, "usr/bin/eidos"), 0o755)
-    for name, _, src in sequels(args):
-        check_source(src)
-        shutil.copy2(src, os.path.join(appdir, "usr/bin", name))
-        os.chmod(os.path.join(appdir, "usr/bin", name), 0o755)
     icon = os.path.join(ROOT, "assets", "icon-256.png")     # tools/mkicon.py
     check_name("eidos.png")
     shutil.copy2(icon, os.path.join(appdir, "eidos.png"))
@@ -517,9 +467,6 @@ def main(argv):
     ap.add_argument("--linuxdeploy", help="path to linuxdeploy (linux)")
     ap.add_argument("--prism", help="the speech library's folder, from "
                     "tools/fetch_prism.py (windows, linux)")
-    ap.add_argument("--sequel-dir", action="append", default=[],
-                    help="a folder with eidos_black2 or eidos_white2 "
-                         "(tools/build64.py --game's host/; repeat)")
     ap.add_argument("--self-test", action="store_true")
     args = ap.parse_args(argv)
     if args.self_test:

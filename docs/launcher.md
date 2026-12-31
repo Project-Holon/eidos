@@ -58,12 +58,11 @@ ROM and are kept in the eidos folder:
 
 ## The games
 
-`game.rs` and `src/lib/games.ts` hold the same table of the four games. Black
-and White share the program `eidos`. Black 2 and White 2 have programs of
-their own in the same version folder, `eidos_black2` and `eidos_white2`; a
-version without them says it does not include the game. They keep their game
-data in a folder of their own (`<data folder>/extract-<game code>`) and
-have no invite links or mods list yet.
+`game.rs` and `src/lib/games.ts` hold the same table of the four games. One
+program, `eidos`, plays them all from version 0.3.1 on; an older version says
+it does not play Black 2 or White 2 (`versions.rs`, `plays`). Those two keep
+their game data in a folder of their own (`<data folder>/extract-<game code>`)
+and have no invite links or mods list yet.
 
 ## Save editor
 
@@ -148,15 +147,9 @@ link, Classic adds nothing. A version supports Remaster when it is at least
 `ONE_SCREEN_MIN_VERSION` in `launcher/src/lib/backend.ts` (0.1.6), or is a
 Local build.
 
-Black 2 and White 2 are started with
-
-```
---profile-dir <profile folder> --data-root <data folder> --layout one|vertical --window on
-```
-
-and `--rom <file>` only while the data folder holds no game data, because the
-program checks a ROM it is given from end to end, seconds at each start
-(`launch.rs`, `sequel_args`).
+Black 2 and White 2 are started in the same way. `--rom <file>` goes along only
+while the data folder holds no game data, because the program checks a ROM it is
+given from end to end, seconds at each start (`launch.rs`, `rom_args`).
 
 `eidos-launcher --play "<profile>"` starts a profile without showing the
 launcher. Create shortcut puts that on the desktop (`shortcut.rs`). When the

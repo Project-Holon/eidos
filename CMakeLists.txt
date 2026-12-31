@@ -1779,12 +1779,19 @@ add_library(eidos_install STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/install/sha1.c
     ${CMAKE_CURRENT_SOURCE_DIR}/install/blz.c
     ${CMAKE_CURRENT_SOURCE_DIR}/install/ndsrom.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/install/family.c    # the pair of games: their codes, names and known dumps
+    ${CMAKE_CURRENT_SOURCE_DIR}/install/family.c    # the four games: their codes, names and known dumps
     ${CMAKE_CURRENT_SOURCE_DIR}/install/fsutil.c
 )
 target_include_directories(eidos_install PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/install
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk)
+# A program with both game modules in it (host/, tools/build64.py) plays the
+# four games; a program of one module says no to the other pair's ROM.
+option(EIDOS_ALL_GAMES "the module goes into a program with the other pair's module beside it" OFF)
+if(EIDOS_ALL_GAMES)
+    set_property(SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/install/family.c APPEND PROPERTY
+        COMPILE_DEFINITIONS EIDOS_ALL_GAMES=1)
+endif()
 add_executable(eidos_extract ${CMAKE_CURRENT_SOURCE_DIR}/install/extract_main.c)
 target_link_libraries(eidos_extract PRIVATE eidos_install)
 if(WIN32)
@@ -3283,6 +3290,7 @@ if(EIDOS_BOOT)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/hold.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/launcher.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/main.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/pairs.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/profile.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/user_dir.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/refresh.c

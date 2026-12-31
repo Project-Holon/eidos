@@ -57,6 +57,9 @@ int ui_utf8_put(char *out, int at, int cap, u32 c)
     return at;
 }
 
+#define TAG_MONTH   0x0180u     /* a month's name (WORDSET_SetSlotMonth); a slot may hold its number */
+#define MONTHS_BANK 278         /* the months' names */
+
 /* The word a tag stands for, or NULL.  The kinds 0x01xx are words, 0x02xx
  * numbers; their first argument is the word set's slot (WORDSET_CopyTaggedText). */
 static const char *tag_word(const UiTextTags *t, u32 kind, u32 argc, u32 arg0)
@@ -65,6 +68,14 @@ static const char *tag_word(const UiTextTags *t, u32 kind, u32 argc, u32 arg0)
 
     if (t == NULL) {
         return NULL;
+    }
+    if (kind == TAG_MONTH && argc >= 1u && arg0 < (u32)t->nslots && t->slots[arg0] != NULL) {
+        /* (French, German and Italian dates have the month by name) */
+        const int month = atoi(t->slots[arg0]);
+
+        if (month >= 1 && month <= 12) {
+            return ui_game_line(2, MONTHS_BANK, (u32)month - 1u);
+        }
     }
     if ((group == 0x0100u || group == 0x0200u) && argc >= 1u && arg0 < (u32)t->nslots && t->slots[arg0] != NULL) {
         return t->slots[arg0];

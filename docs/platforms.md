@@ -35,7 +35,7 @@ three consoles, [building.md](building.md) the toolchains,
   for a save. Where there is no file dialog (consoles) the game uses named
   folders.
 - **No launcher.** Phones and consoles start the game with `--standalone`, so
-  the title menu has the mod manager, the saves and the other version
+  the title menu has the mod manager, the saves and the other games
   ([distribution.md](distribution.md#a-standalone-game)).
 - **Phones and consoles show one screen.** The two-screen layouts are a
   desktop's.

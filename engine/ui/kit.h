@@ -453,6 +453,9 @@ void ui_header(EidosUiCtx *c, int x, int y, int w, const char *title,
                const char *sub, const char *right, u32 accent);
 /* The key hints bar along the bottom; each pair is (key, action); returns
  * the bar's height. Each hint is also a hit region that presses its key. */
+/* The room between two hints of a bar with `room` for all of them: 10, less in
+ * a narrow window, so that the last word is whole. */
+int  ui_hints_gap(const char *const *pairs, int n, int room);
 int  ui_hints(EidosUiCtx *c, int y, int w, const char *const *pairs, int n,
               const u32 *keys);
 
@@ -578,6 +581,13 @@ void ui_key(EidosUiCtx *c, int x, int y, int w, const char *label, int selected,
 /* Question box: text, then the choices at the bottom right; returns the height. */
 int  ui_dialog(EidosUiCtx *c, int x, int y, int w, const char *msg,
                const char *const *choices, int n, int cur, u32 accent);
+/* The box of a choice as the last question box drew it, for the pointer. */
+#define UI_DIALOG_CHOICES 6
+EidosUiRect ui_dialog_button(int i);
+/* For the styles' question boxes: a choice's box, and how wide the choices
+ * are (`w`, or more when a word would touch the edge). */
+void ui_dialog_box(int i, int x, int y, int w, int h);
+int  ui_dialog_choice_w(const char *const *choices, int n, int w);
 void ui_progress(EidosUiCtx *c, int x, int y, int w, int num, int den, u32 accent);
 void ui_spinner(EidosUiCtx *c, int x, int y, int frame, u32 accent);
 void ui_page_dots(EidosUiCtx *c, int x, int y, int n, int cur, u32 accent);
