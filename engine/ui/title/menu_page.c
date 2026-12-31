@@ -161,10 +161,12 @@ static void read_card(UiTitleCard *d, const TitleMenuNow *now)
     d->badges = badges;
     d->n_badge = ui_clamp(s->badges, 0, UI_TITLE_BADGES);
     if (s->saved[0] != 0) {
-        snprintf(saved, sizeof saved, ui_trf("Last saved: %u/%u/20%02u  %02u:%02u"), (unsigned)s->saved[0],
-                 (unsigned)s->saved[1], (unsigned)s->saved[2], (unsigned)s->saved[3], (unsigned)s->saved[4]);
-        snprintf(date, sizeof date, "%u/%u/20%02u  %02u:%02u", (unsigned)s->saved[0], (unsigned)s->saved[1],
-                 (unsigned)s->saved[2], (unsigned)s->saved[3], (unsigned)s->saved[4]);
+        snprintf(saved, sizeof saved, ui_trf("Last saved: %u/%u/20%02u  %02u:%02u"), 
+                 ui_date_first((unsigned)s->saved[0], (unsigned)s->saved[1]),
+                 ui_date_second((unsigned)s->saved[0], (unsigned)s->saved[1]), (unsigned)s->saved[2], (unsigned)s->saved[3], (unsigned)s->saved[4]);
+        ui_date(date, sizeof date, 2000u + (unsigned)s->saved[2], (unsigned)s->saved[0], (unsigned)s->saved[1], 0);
+        snprintf(date + strlen(date), sizeof date - strlen(date), "  %02u:%02u", (unsigned)s->saved[3],
+                 (unsigned)s->saved[4]);
         d->saved = saved;
         d->date = date;
     }
