@@ -235,6 +235,20 @@ static void say_state(const char *what)
            (unsigned long)GFL_HEAP_GetTotalFreeSizeChecked(4));
 }
 
+int bw2_debug_reached(char what, unsigned number)
+{
+    void *gs = game_system(), *fm;
+
+    if (what != 'z') {
+        return bw_overlay_is_loaded(number) ? what == 'o' : what == 'g';
+    }
+    if (gs == NULL || !bw_overlay_is_loaded(OV_EVENTS) || !bw_overlay_is_loaded(OV_FIELD)) {
+        return 0;
+    }
+    fm = GAMESYSTEM_GetFieldMap(gs);
+    return fm != NULL && ov036_FIELDMAP_GetZoneId(fm) == number;
+}
+
 static void refuse(const char *what)
 {
     printf("live: %s: the field is not quiet\n", what);
