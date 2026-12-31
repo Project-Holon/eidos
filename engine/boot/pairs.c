@@ -85,7 +85,7 @@ int boot_game_of_start(int argc, char **argv, int follow_last)
 {
     BwSetupRequest pre;
     BwSetupResolved r;
-    char code[5], note_env[BW_SETUP_PATH_MAX];
+    char code[5], note_env[BW_SETUP_PATH_MAX], found[BW_SETUP_PATH_MAX];
     int i, menu = 0;
     const int given = boot_given_game(&menu);
 
@@ -107,8 +107,17 @@ int boot_game_of_start(int argc, char **argv, int follow_last)
     if (pre.rom != NULL && bw_rom_peek_code(pre.rom, code) == 0) {
         return bw_setup_game_of_code(code);
     }
-    if (bw_setup_resolve(&pre, &r) == 0) {
-        return bw_setup_game_of(r.extract_dir, NULL);
+    if (bw_setup_resolve(&pre, &r) != 0) {
+        return BW_GAME_UNKNOWN;
     }
-    return BW_GAME_UNKNOWN;
+    if (follow_last && r.state != BW_ROOT_OK && (r.source == BW_SOURCE_CONFIG || r.source == BW_SOURCE_DEFAULT)) {
+        /* no word of the game played last, and no data where this pair's
+         * would be: the first game whose data is there */
+        for (i = BW_GAME_BLACK; i < BW_GAMES; i++) {
+            if (bw_game_played(i) && bw_setup_find_game((BwGame)i, found, sizeof found) == 0) {
+                return i;
+            }
+        }
+    }
+    return bw_setup_game_of(r.extract_dir, NULL);
 }

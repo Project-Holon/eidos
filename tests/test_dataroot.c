@@ -37,6 +37,7 @@
 #include <string.h>
 
 #include "port_test.h"
+#include "family.h"
 #include "setup.h"
 
 static char g_work[512];
@@ -223,8 +224,12 @@ static int test_split_and_check(void)
     BW_REQUIRE("black 2", fake_extract(a, 2, BW_BLACK_SHA1, 1) == 0);
     path_of(p, sizeof(p), a, "header.bin");
     write_text(p, "POKEMON B2..IREO");
-    BW_CHECK_EQ("check: another game, named explicitly", bw_setup_check(a, 1, why, sizeof(why)), BW_ROOT_OTHER_IMAGE);
-    BW_CHECK_EQ("the message names its code", strstr(why, "IREO") != NULL, 1);
+    if (bw_game_played(BW_GAME_BLACK2)) {       /* (a program with the four games, EIDOS_ALL_GAMES) */
+        BW_CHECK_EQ("check: Black 2, named explicitly", bw_setup_check(a, 1, why, sizeof(why)), BW_ROOT_OK);
+    } else {
+        BW_CHECK_EQ("check: another game, named explicitly", bw_setup_check(a, 1, why, sizeof(why)), BW_ROOT_OTHER_IMAGE);
+        BW_CHECK_EQ("the message names its code", strstr(why, "IREO") != NULL, 1);
+    }
     write_text(p, "POKEMON W...IRAO");
     BW_CHECK_EQ("check: White, named explicitly", bw_setup_check(a, 1, why, sizeof(why)), BW_ROOT_OK);
 

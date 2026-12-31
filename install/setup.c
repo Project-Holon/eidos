@@ -525,6 +525,23 @@ int bw_setup_place_for(const char *gamecode, char *out, size_t n)
     }
 }
 
+/* The game played last is one for the whole install, so it stands in the
+ * first pair's config file, whichever pair it is of. */
+static int note_played(const char *dir)
+{
+    const BwFamily *f = bw_family_of(BW_GAME_BLACK);
+    BwSetupConfig c;
+
+    if (config_load(f, &c) < 0) {
+        memset(&c, 0, sizeof(c));
+    }
+    if (strcmp(c.played, dir) == 0) {
+        return 0;
+    }
+    (void)copy(c.played, sizeof(c.played), dir);
+    return config_save(f, &c);
+}
+
 int bw_setup_set_current(const char *extract_dir)
 {
     const BwFamily *f;
@@ -546,11 +563,11 @@ int bw_setup_set_current(const char *extract_dir)
     }
     if (strcmp(c.played, dir) == 0
         && (game == BW_GAME_UNKNOWN || strcmp(c.game_root[bw_game_second(game)], dir) == 0)) {
-        return 0;       /* nothing to write */
+        return note_played(dir);        /* nothing to write in the pair's own */
     }
     (void)copy(c.played, sizeof(c.played), dir);
     config_note(&c, game, dir, NULL, NULL);
-    return config_save(f, &c);
+    return config_save(f, &c) == 0 ? note_played(dir) : -1;
 }
 
 int bw_setup_remember_game(const char *extract_dir, const char *rom)
@@ -598,7 +615,7 @@ int bw_setup_remember_game(const char *extract_dir, const char *rom)
     if (file[0] != '\0' && def[0] != '\0' && strcmp(def, dir) == 0) {
         (void)copy(c.rom, sizeof(c.rom), file);
     }
-    return config_save(f, &c);
+    return config_save(f, &c) == 0 ? note_played(dir) : -1;
 }
 
 /* ------------------------------------------------------------------ */
@@ -811,6 +828,13 @@ int bw_setup_resolve(const BwSetupRequest *req, BwSetupResolved *out)
         memset(&c, 0, sizeof(c));
     }
     (void)copy(out->rom, sizeof(out->rom), c.rom);
+    if (req != NULL && req->follow_last && bw_family_here != bw_family_of(BW_GAME_BLACK)) {
+        BwSetupConfig first;            /* (note_played) */
+
+        if (config_load(bw_family_of(BW_GAME_BLACK), &first) >= 0 && bw_game_played(bw_setup_game_of(first.played, NULL))) {
+            (void)copy(c.played, sizeof(c.played), first.played);
+        }
+    }
 
     if (req != NULL && req->data_root != NULL && req->data_root[0] != '\0') {
         path = req->data_root;
@@ -843,7 +867,7 @@ int bw_setup_resolve(const BwSetupRequest *req, BwSetupResolved *out)
         }
         path = def;
     } else if (req != NULL && req->follow_last && c.played[0] != '\0'
-               && bw_setup_game_of(c.played, NULL) != BW_GAME_UNKNOWN) {
+               && bw_game_played(bw_setup_game_of(c.played, NULL))) {
         /* a standalone game: the game played last, in whatever state its
          * folder is (the check below words it) */
         (void)copy(def, sizeof(def), c.played);

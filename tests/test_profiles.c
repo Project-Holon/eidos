@@ -34,6 +34,7 @@
 #include <string.h>
 
 #include "port_test.h"
+#include "family.h"
 #include "profiles.h"
 #include "setup.h"
 
@@ -249,6 +250,22 @@ static int test_games(void)
                                                bw_setup_set_current(p)), 0);
     BW_CHECK_EQ("is not followed", bw_setup_resolve(&r, &out) == 0 && out.source == BW_SOURCE_CONFIG, 1);
     BW_CHECK_EQ("White again", bw_setup_set_current(white), 0);
+    /* Black 2 played last: the word is in the one file that every start reads.  This test's program plays Black and
+     * White alone and does not follow it; the program with the four games does (engine/boot/pairs.c) */
+    path_of(p, sizeof(p), g_work, "bw2");
+    (void)bw_mkdirs_utf8(p);
+    path_of(p, sizeof(p), g_work, "bw2" BW_SETUP_SEP "extract-IREO");
+    BW_CHECK_EQ("Black 2", fake_game(p, "IREO", "e51e6dfb8678a3d19dcd2a10691b96a569ca0abb", version), 0);
+    BW_CHECK_EQ("Black 2 becomes the game played last", bw_setup_set_current(p), 0);
+    BW_CHECK_EQ("load", bw_setup_config_load(&c), 0);
+    BW_CHECK_EQ("the folder played last is Black 2's", ends_with(c.played, "extract-IREO"), 1);
+    BW_CHECK_EQ("White's folder stays", ends_with(c.game_root[1], "extract-IRAO"), 1);
+    BW_CHECK_EQ("Black 2 is found", bw_setup_find_game(BW_GAME_BLACK2, p, sizeof(p)) == 0 && ends_with(p, "extract-IREO"), 1);
+    BW_CHECK_EQ("a program without Black 2 does not follow it",
+                bw_setup_resolve(&r, &out) == 0 && out.source == (bw_game_played(BW_GAME_BLACK2) ? BW_SOURCE_LAST : BW_SOURCE_CONFIG), 1);
+    BW_CHECK_EQ("White once more", bw_setup_set_current(white), 0);
+    BW_CHECK_EQ("load", bw_setup_config_load(&c), 0);
+    BW_CHECK_EQ("is the game played last", ends_with(c.played, "extract-IRAO"), 1);
 
     /* the options */
     memset(&r, 0, sizeof(r));

@@ -105,7 +105,8 @@ typedef struct BwSetupConfig {
     char data_root[BW_SETUP_PATH_MAX];  /* the extraction folder, "" unset */
     char rom[BW_SETUP_PATH_MAX];        /* the ROM it came from, "" unset */
     /* An install that holds both games (below, "The two games"): the
-     * folder played last ("played="), the folder each game was last played
+     * folder played last ("played=", for the whole install in the file of
+     * Black and White), the folder each game was last played
      * from ("game.black=", "game.white="), and the ROM of each cartridge
      * ("rom.IRAO=").  A version of eidos from before them keeps its two
      * lines and drops these, which only costs their memory.  `data_root`
