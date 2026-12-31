@@ -1977,10 +1977,17 @@ typedef struct WebConn {
     u16    port;
 } WebConn;
 
-/* The connection in use, and the ones kept. */
+/* The connections kept for a next request, under tls_lock.  The one in use is
+ * the caller's: the stream's `user` points at its `void *` (net_https.c gives
+ * each request one, because several run at once); NULL is g_web. */
 #define WEB_KEPT_MAX 3
-static WebConn *g_web;
+static void *g_web;
 static WebConn *g_web_kept[WEB_KEPT_MAX];
+
+static void **web_slot(void *user)
+{
+    return user != NULL ? (void **)user : &g_web;
+}
 
 /* How long a handshake with a web server may take. */
 #define WEB_HANDSHAKE_MS 15000u
@@ -2001,62 +2008,79 @@ static void web_end(WebConn *w)
 
 static void web_close(void *user, int keep)
 {
-    WebConn *w = g_web;
+    void **slot = web_slot(user);
+    WebConn *w = (WebConn *)*slot;
     int i;
 
-    (void)user;
-    g_web = NULL;
+    *slot = NULL;
     if (w == NULL) {
         return;
     }
     if (keep) {
-        for (i = 0; i < WEB_KEPT_MAX; i++) {
-            if (g_web_kept[i] == NULL) {
-                g_web_kept[i] = w;
-                return;
+        WebConn *oldest = NULL;
+
+        tls_lock();
+        for (i = 0; i < WEB_KEPT_MAX && g_web_kept[i] != NULL; i++) {
+        }
+        if (i == WEB_KEPT_MAX) {        /* no room: the oldest goes */
+            oldest = g_web_kept[0];
+            for (i = 1; i < WEB_KEPT_MAX; i++) {
+                g_web_kept[i - 1] = g_web_kept[i];
             }
+            i = WEB_KEPT_MAX - 1;
         }
-        /* no room: the oldest goes */
-        web_end(g_web_kept[0]);
-        for (i = 1; i < WEB_KEPT_MAX; i++) {
-            g_web_kept[i - 1] = g_web_kept[i];
-        }
-        g_web_kept[WEB_KEPT_MAX - 1] = w;
-        return;
+        g_web_kept[i] = w;
+        tls_unlock();
+        w = oldest;
     }
     web_end(w);
 }
 
-static void web_idle(void *user)
+/* A kept connection to the server, out of the list, or NULL. */
+static WebConn *web_kept(const char *host, u16 port)
 {
+    WebConn *w = NULL;
     int i;
 
+    tls_lock();
+    for (i = 0; i < WEB_KEPT_MAX && w == NULL; i++) {
+        if (g_web_kept[i] != NULL
+            && (host == NULL || (g_web_kept[i]->port == port && strcmp(g_web_kept[i]->host, host) == 0))) {
+            w = g_web_kept[i];
+            for (; i + 1 < WEB_KEPT_MAX; i++) {
+                g_web_kept[i] = g_web_kept[i + 1];
+            }
+            g_web_kept[WEB_KEPT_MAX - 1] = NULL;
+        }
+    }
+    tls_unlock();
+    return w;
+}
+
+static void web_idle(void *user)
+{
+    WebConn *w;
+
     web_close(user, 0);
-    for (i = 0; i < WEB_KEPT_MAX; i++) {
-        web_end(g_web_kept[i]);
-        g_web_kept[i] = NULL;
+    while ((w = web_kept(NULL, 0)) != NULL) {
+        web_end(w);
     }
 }
 
 static int web_open(void *user, const char *host, u16 port, int fresh, char *err, size_t err_size)
 {
     WebConn *w;
-    int refused = 0, i, tries;
+    int refused = 0, tries;
 
     net_log("opening %s:%u", host, port);
     web_close(user, 0);
-    for (i = 0; i < WEB_KEPT_MAX; i++) {
-        w = g_web_kept[i];
-        if (w != NULL && w->port == port && strcmp(w->host, host) == 0) {
-            g_web_kept[i] = NULL;
-            if (fresh) {
-                web_end(w);             /* (the caller found it closed) */
-                continue;
-            }
-            g_web = w;
+    while ((w = web_kept(host, port)) != NULL) {
+        if (!fresh) {
+            *web_slot(user) = w;
             w->turn = bw_clock_ns();
             return 1;
         }
+        web_end(w);                     /* (the caller found it closed) */
     }
     if (strlen(host) >= sizeof(w->host)) {
         snprintf(err, err_size, "the address is too long");
@@ -2085,7 +2109,7 @@ static int web_open(void *user, const char *host, u16 port, int fresh, char *err
         free(w);
         return -1;
     }
-    g_web = w;
+    *web_slot(user) = w;
     if (tls_open(&w->tls, &w->s, host, bw_tls_web_roots_pem, "a download's TLS",
                  WEB_HANDSHAKE_MS, &refused) != 0) {
         snprintf(err, err_size, refused ? "the certificate of %.150s is refused"
@@ -2099,16 +2123,16 @@ static int web_open(void *user, const char *host, u16 port, int fresh, char *err
 
 static int web_send(void *user, const void *buf, u32 size)
 {
-    (void)user;
-    return g_web != NULL ? tls_send_all(&g_web->tls, buf, size) : -1;
+    WebConn *w = (WebConn *)*web_slot(user);
+
+    return w != NULL ? tls_send_all(&w->tls, buf, size) : -1;
 }
 
 static int web_recv(void *user, void *buf, u32 size, int timeout_ms)
 {
-    WebConn *w = g_web;
+    WebConn *w = (WebConn *)*web_slot(user);
     unsigned long long until = bw_clock_ns() + (unsigned long long)timeout_ms * 1000000ull;
 
-    (void)user;
     if (w == NULL) {
         return -1;
     }
