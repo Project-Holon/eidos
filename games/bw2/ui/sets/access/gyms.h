@@ -19,6 +19,7 @@ typedef struct At { s16 x, z, h; } At;
 
 const u8 *wg_saved(int id);
 int wg_flag(u32 id);
+int wg_wind_steps(void);         /* counted so far, 0 to 119; -1 not counted yet: Mistralton */
 int wg_statue(int *tier, int *column, At *middle);
 
 #define WG_PADS      11
