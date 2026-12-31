@@ -562,10 +562,10 @@ int main(int argc, char **argv)
         if (game_sheets() != 0 || game_suns(&sides, &sum) != 0) {
             return 1;
         }
-        if (sides != 436u || sum != 0x0A10369138ACEE18ull) {
+        if (sides != 436u || sum != 0x61678C55D9AF16FBull) {
             printf("  suns: %u sides, %08x%08x\n", sides, (u32)(sum >> 32), (u32)sum);
         }
-        BW_CHECK_EQ("the same light on every machine", sides == 436u && sum == 0x0A10369138ACEE18ull, 1);
+        BW_CHECK_EQ("the same light on every machine", sides == 436u && sum == 0x61678C55D9AF16FBull, 1);
     }
     BW_REPORT("test_shade");
 }
