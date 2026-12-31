@@ -967,7 +967,6 @@ static const struct { const char *import, *what; } k_no_import[] = {
     { "world_join", "multiplayer worlds" }, { "world_checks", "multiplayer worlds" },
     { "world_leave", "multiplayer worlds" }, { "world_read", "multiplayer worlds" },
     { "ap_link", "Archipelago" }, { "ap_send", "Archipelago" }, { "ap_read", "Archipelago" },
-    { "web_request", "web requests" }, { "web_read", "web requests" },
     { "on_command", "commands from other programs" }, { "publish", "messages to other programs" },
 };
 /* the game's memory by the DS's addresses, which are not the same in the two pairs */
@@ -1098,7 +1097,6 @@ static const struct { const char *event, *waits; } k_no_event[] = {
     { "ap", "Archipelago" },
     { "battle.link", "link battles" },
     { "trade.link", "link trades" },
-    { "web", "a mod's web requests" },
     { "world", "world sessions" },
 };
 

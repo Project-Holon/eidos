@@ -169,8 +169,8 @@ one that has no counterpart). The files that fire the events are Black's with
 this game's names, addresses and structures (`tools/uibind.py`,
 `games/bw2/ui/sets/events/` and `modcore/`).
 
-Rules on five events are refused, because the part of the program that fires
-them is not in these games yet: `ap`, `battle.link`, `trade.link`, `web` and
+Rules on four events are refused, because the part of the program that fires
+them is not in these games yet: `ap`, `battle.link`, `trade.link` and
 `world`. A mod with such a rule is not loaded (`docs/mods.md`), and
 `--check-mod` names the rule.
 
@@ -197,8 +197,8 @@ is not loaded, because the part behind them is not in these games:
 - `override` and `original`: hooks on functions, which are given by Black's
   addresses.
 - `session_*`, `on_session`, `save_send`, `on_save_received`, `peer_position`,
-  `world_*`, `ap_*`, `web_*`, `on_command` and `publish`: multiplayer,
-  Archipelago and the network.
+  `world_*`, `ap_*`, `on_command` and `publish`: multiplayer, Archipelago and
+  other programs.
 - `rd8` to `wr32`, `read` and `write` (the game's memory by address), unless
   the file stands in `games/bw2/` or the mod is for Black 2 and White 2 alone.
   Black's addresses mean something else here.
@@ -359,7 +359,7 @@ Parts that give a fixed answer instead of doing the work:
 | `games/bw2/cartridge_check.c` | the cartridge check, above |
 | `games/bw2/ov/ov165_sealed_init.c`, `ov337_sealed_init.c` | opening the library's encrypted code: nothing to open |
 | `games/bw2/window_off.c` | the native renderer: off |
-| `games/bw2/nomods.c` | what the mods' events ask and this program does not have yet: co-op sessions, link trades and battles, web requests, a mod's code, and the repairs of old faults in Black's saves |
+| `games/bw2/nomods.c` | what the mods' events ask and this program does not have yet: co-op sessions, link trades and battles, and the repairs of old faults in Black's saves |
 | `bw_starter_caption` in `games/bw2/ui/recipes.c` | the line of a first Pokemon is the game's own: it does not name a type that a mod changed |
 | `games/bw2/ui/unbound.c` | the interface's parts that are not bound: the look of other players |
 | `games/bw2/port.c`, wireless | the game is told that wireless is off, so the C-Gear stays off; `EIDOS_DEBUG_WIRELESS=1` says on, to see its pages |

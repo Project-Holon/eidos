@@ -325,7 +325,8 @@ set(_bw2_settings
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/port_reset.c
     ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_vm_control.c      # the script machines, with a mod's commands
     # what a mod's code reaches that reads nothing of the game
-    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_world.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_wasm.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/md5.c)
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_world.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_wasm.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/md5.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_web.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/net_https.c)
 
 file(GLOB _bw2_set_sources CONFIGURE_DEPENDS ${_bw2}/ui/sets/*/*.c)
 # the game's own interface styles

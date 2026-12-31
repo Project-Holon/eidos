@@ -14,7 +14,6 @@
 #include "mod_title.h"
 #include "egg_repair.h"
 #include "link.h"
-#include "mod_web.h"
 #include "stat_repair.h"
 #include "mod_v6.h"
 #include "mp.h"
@@ -85,7 +84,7 @@ extern const unsigned int bw_preview_save_z_size, bw_preview_save_size, bw_previ
 const unsigned char bw_preview_save_z[1] = { 0 };
 const unsigned int bw_preview_save_z_size = 0, bw_preview_save_size = 0, bw_preview_save_crc = 0;
 
-/* mod_net.h, mod_web.h: no connection.  A call that opens or sends one fails;
+/* mod_net.h: no connection.  A call that opens or sends one fails;
  * only a mod's own code calls them (sdk/mod_v6.c, sdk/mod_v7.c, sdk/mod_world.c). */
 const char *bw_mod_net_name(void) { return ""; }
 void bw_mod_net_on_command(BwCommandHandler fn) { (void)fn; }
@@ -106,12 +105,6 @@ int bw_mod_net_world_send(char type, const void *payload, u32 size)
 }
 int bw_mod_net_world_running(void) { return 0; }
 void bw_mod_net_world_close(void) { }
-int bw_mod_web_request(const char *url, const void *body, u32 body_size, const char *content_type, u32 *ticket)
-{
-    (void)url; (void)body; (void)body_size; (void)content_type; (void)ticket;
-    return -1;
-}
-int bw_mod_web_read(void *out, u32 size) { (void)out; (void)size; return -1; }
 
 /* mp.h, link.h: no shared game (a player in another one's game would have no
  * SAVE row) and no linked player. */
