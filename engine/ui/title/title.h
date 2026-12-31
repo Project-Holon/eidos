@@ -179,6 +179,7 @@ static inline int mods_on(void)
 }
 
 extern int  eidos_boot_game(void) TT_WEAK;
+extern int  eidos_boot_came_over(void) TT_WEAK;      /* this module began because the player changed the game */
 
 extern int  eidos_boot_game_state(int game) TT_WEAK;
 
