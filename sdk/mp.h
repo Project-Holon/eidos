@@ -133,6 +133,7 @@ enum {
     BW_MP_BLOCK_NO_ANSWER,
     BW_MP_BLOCK_VERSION,
     BW_MP_BLOCK_SAVE_GAME,
+    BW_MP_BLOCK_OTHER_PAIR,     /* a Black or White player in a Black 2 or White 2 game, or the other way */
     BW_MP_BLOCK_MODS,
     BW_MP_BLOCK_NOT_HOST            /* only the host starts, from the lobby or a pause */
 };
@@ -209,6 +210,12 @@ void bw_mp_hold_wait(void);
 void bw_mp_set_local(char game, const char *mods);
 /* This game's own game: 'B' or 'W' ('B' until the port said). */
 char bw_mp_local_game(void);
+/* The games by their letters: B Black, W White, E Black 2, D White 2 (the
+ * cartridges' own letters for the second pair).  A name for the player, "" for
+ * another letter; and whether two of them play one story together: a pair's
+ * two versions do, the two pairs have other maps and other saves. */
+const char *bw_mp_game_name(char game);
+int bw_mp_games_together(char a, char b);
 
 /* The network's port handler (sdk/mod_net.h); bw_mp_host and bw_mp_join
  * install it.  Exposed for the tests. */

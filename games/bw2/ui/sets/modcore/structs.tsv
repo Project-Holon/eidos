@@ -45,3 +45,9 @@ sdk/mod_v6.c	PortNameInArgs	ov012/namein_args.h	NameInArgs	first: kind species t
 sdk/mod_v6.c	ScriptJob	own	the port's
 sdk/mod_v6.c	ScriptRunWork	own	the port's
 sdk/mod_v7.c	BwV7Date	own	the port's
+sdk/mp.c	BwMpPos	own	the port's
+sdk/mp.c	BwMpRecv	own	the port's
+sdk/mp.c	BwMpSend	own	the port's
+sdk/mp.c	BwMpShared	own	the port's
+sdk/mp.c	GameList	own	the port's
+sdk/mp.c	BwMpVec	own	a place, three fixed-point numbers, as both games write it

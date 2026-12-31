@@ -1168,7 +1168,7 @@ static void lobby(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
         checks[0].what = "Everyone is here";          checks[0].ok = here == n;
         checks[1].what = "Same eidos version";        checks[1].ok = same_ver == n;
         checks[2].what = "Multiplayer mods match";    checks[2].ok = mods_ok == n;
-        checks[3].what = "Same game per save";          checks[3].ok = !host || bw_mp_start_blocker_kind() != BW_MP_BLOCK_SAVE_GAME;
+        checks[3].what = "Same game per save";          checks[3].ok = !host || (bw_mp_start_blocker_kind() != BW_MP_BLOCK_SAVE_GAME && bw_mp_start_blocker_kind() != BW_MP_BLOCK_OTHER_PAIR);
 
         ui_panel(c, ax, py, cw3, ph, UI_CUT_TL | UI_CUT_BR, 6, UI_BODY2, UI_EDGE, 240);
         label(c, ax + 8, py + 6, ui_tr("START CHECKLIST"));

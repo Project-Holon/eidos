@@ -28,10 +28,6 @@ const char *bw_mod_catalog_about_at(u32 index) { (void)index; return ""; }
 unsigned long long bw_mod_catalog_size_at(u32 index) { (void)index; return 0; }
 
 /* multiplayer (sdk/mp.c; the rest is in games/bw2/nomods.c) */
-const char *bw_mp_code(void) { return ""; }
-int bw_mp_relay_restarted(void) { return 0; }
-int bw_mp_start_blocker_kind(void) { return 0; }
-const char *bw_mp_wait_text(void) { return ""; }
 int eidos_ui_mp_focus(int *act, int *arg, int *pos, int *count, int *trainer)
 {
     (void)act; (void)arg; (void)pos; (void)count; (void)trainer;

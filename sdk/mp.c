@@ -12,7 +12,7 @@
  *   host -> all      start
  *   host -> all      pause
  *
- * <game> is B or W (- before the player said), <mods> is "ns=n;ns=n" or "-".
+ * <game> is B, W, E or D (mp.h; - before the player said), <mods> is "ns=n;ns=n" or "-".
  * <look> is the trainer's look (engine/avatar): body, hair, accent,
  * trousers and skin as five two-digit hex numbers ("0006090408").
  *
@@ -64,7 +64,7 @@ extern const char *ui_trf(const char *fmt) __attribute__((weak, format_arg(1)));
  * without the engine; the game's own Hilbert then). */
 extern void avatar_look_bytes(u8 out[5]) __attribute__((weak));
 
-/* sdk/langmap.c: the running cartridge's code, "IRB?" Black, "IRA?" White
+/* sdk/langmap.c: the running cartridge's code, "IRB?" Black, "IRA?" White, "IRE?" Black 2, "IRD?" White 2
  * (weak: the tests link without it). */
 extern const char *bw_lang_gamecode(void) __attribute__((weak));
 
@@ -348,7 +348,31 @@ static char local_game(void)
     if (g_mp.game != 0) {
         return g_mp.game;               /* (a test's) */
     }
-    return bw_lang_gamecode != NULL && strncmp(bw_lang_gamecode(), "IRA", 3) == 0 ? 'W' : 'B';
+    if (bw_lang_gamecode == NULL || strncmp(bw_lang_gamecode(), "IR", 2) != 0) {
+        return 'B';
+    }
+    switch (bw_lang_gamecode()[2]) {
+    case 'A': return 'W';
+    case 'E': return 'E';
+    case 'D': return 'D';
+    default: return 'B';
+    }
+}
+
+const char *bw_mp_game_name(char game)
+{
+    switch (game) {
+    case 'B': return TRF("Black");
+    case 'W': return TRF("White");
+    case 'E': return TRF("Black 2");
+    case 'D': return TRF("White 2");
+    default: return "";
+    }
+}
+
+int bw_mp_games_together(char a, char b)
+{
+    return (a == 'E' || a == 'D') == (b == 'E' || b == 'D');
 }
 
 /* Whether `mods` names the same multiplayer mods with the same numbers as
@@ -1863,6 +1887,13 @@ static int host_ready(void)
             g_blocker_kind = BW_MP_BLOCK_VERSION;
             return 0;
         }
+        if (!bw_mp_games_together(p->game, local_game())) {
+            /* Black and White are one story, Black 2 and White 2 another */
+            snprintf(g_mp.blocker, sizeof(g_mp.blocker), TRF("%s plays %s, this game is %s"), p->name,
+                     bw_mp_game_name(p->game), bw_mp_game_name(local_game()));
+            g_blocker_kind = BW_MP_BLOCK_OTHER_PAIR;
+            return 0;
+        }
         if (p->fp[0] != '\0') {
             /* a save belongs to one game: Black or White */
             char name[48], gpath[512];
@@ -1879,10 +1910,10 @@ static int host_ready(void)
                 }
                 fclose(f);
             }
-            if ((c == 'B' || c == 'W') && c != p->game) {
+            if (bw_mp_game_name((char)c)[0] != '\0' && c != p->game) {
                 snprintf(g_mp.blocker, sizeof(g_mp.blocker),
                          TRF("%s's save is %s"), p->name,
-                         c == 'W' ? TRF("White") : TRF("Black"));
+                         bw_mp_game_name((char)c));
                 g_blocker_kind = BW_MP_BLOCK_SAVE_GAME;
                 return 0;
             }
@@ -2074,7 +2105,7 @@ static void host_on_message(u32 peer, const char *msg, u32 size)
                 (void)look_parse(lt, p->look);
             }
         }
-        p->game = (game[0] == 'W') ? 'W' : 'B';
+        p->game = bw_mp_game_name(game[0])[0] != '\0' ? game[0] : 'B';
         if (strcmp(mods, "-") == 0) {
             mods[0] = '\0';
         }
@@ -2087,6 +2118,15 @@ static void host_on_message(u32 peer, const char *msg, u32 size)
             strcmp(p->version, EIDOS_VERSION) != 0) {
             fprintf(stderr, "eidos: multiplayer: %s runs eidos %s, this game "
                     "%s; removed\n", p->name, p->version, EIDOS_VERSION);
+            (void)g_net->remove(peer);
+            memset(p, 0, sizeof(*p));
+            host_broadcast_roster();
+            return;
+        }
+        if ((g_mp.state == BW_MP_PLAYING || g_mp.state == BW_MP_GRACE) &&
+            !bw_mp_games_together(p->game, local_game())) {
+            fprintf(stderr, "eidos: multiplayer: %s plays %s, this game is %s; removed\n", p->name,
+                    bw_mp_game_name(p->game), bw_mp_game_name(local_game()));
             (void)g_net->remove(peer);
             memset(p, 0, sizeof(*p));
             host_broadcast_roster();
