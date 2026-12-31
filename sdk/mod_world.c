@@ -33,6 +33,7 @@
 #include "plat_thread.h"
 #include "mod_avatar.h"
 #include "mod_context.h"
+#include "mp.h"
 
 /* sdk/save_games.c (weak: the world tests link without it) */
 extern void bw_games_world_code(const char *code) __attribute__((weak));
@@ -682,10 +683,11 @@ int bw_mod_ap_send(const char *json, u32 size)
  * does not say which hero another player plays.
  */
 #define PEERS_MAX     16
-#define AVATAR_SPRITE 1u
+extern int FIELD_PLAYER_GetObjCodeOfFormCode(int sex, int form) __attribute__((weak));
+#define AVATAR_SPRITE (FIELD_PLAYER_GetObjCodeOfFormCode != NULL ? (u32)FIELD_PLAYER_GetObjCodeOfFormCode(0, 0) : 1u)
 
 /* engine/avatar/avatar.h (weak: the tests link without the engine) */
-extern u32 avatar_field_code(const u8 look_bytes[5]) __attribute__((weak));
+extern u32 avatar_field_code(const u8 look_bytes[AVATAR_LOOK_BYTES]) __attribute__((weak));
 #define TILE_FRAMES   8u
 
 typedef struct WorldPeer {
@@ -716,7 +718,7 @@ static void peer_show(u32 n)
     if (w->avatar == 0) {
         /* a world's players send no look: the game's own colours, not
          * this player's (a private code with no look) */
-        static const u8 plain[5] = { 0, 0, 0, 0, 0 };
+        static const u8 plain[AVATAR_LOOK_BYTES] = { 0 };
 
         w->avatar = bw_mod_avatar_create(avatar_field_code != NULL ? avatar_field_code(plain) : AVATAR_SPRITE,
                                          (s16)w->x, (s16)w->z, (u8)w->dir);

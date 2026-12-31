@@ -638,7 +638,7 @@ static void lobby(EidosUiCtx *c, const EidosUiFrame *in)
     m->check[0].ok = here == m->n;
     m->check[1].ok = same == m->n;
     m->check[2].ok = match == m->n;
-    m->check[3].ok = !m->host || bw_mp_start_blocker_kind() != BW_MP_BLOCK_SAVE_GAME;
+    m->check[3].ok = !m->host || (bw_mp_start_blocker_kind() != BW_MP_BLOCK_SAVE_GAME && bw_mp_start_blocker_kind() != BW_MP_BLOCK_OTHER_PAIR);
     m->rules_label = m->host ? ui_tr("RULES") : ui_tr("HOST RULES");
     m->no_rules = ui_tr("No multiplayer mods. Default rules apply.");
     /* the mods' rules, or else the mods' names: the rows from `first` on that the page has room for */

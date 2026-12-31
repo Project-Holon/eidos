@@ -15,10 +15,10 @@
 /* engine/avatar/avatar.h and engine/platform/settings.h, spelled out (weak:
  * the tests link the library without the engine).  The look's first byte
  * is the body: 0 Hilbert, 1 Hilda. */
-extern void avatar_look_bytes(u8 out[5]) __attribute__((weak));
+extern void avatar_look_bytes(u8 out[AVATAR_LOOK_BYTES]) __attribute__((weak));
 extern int avatar_own_look_shown(void) __attribute__((weak));
 extern int eidos_ui_active(void) __attribute__((weak));
-extern void avatar_card_owner(int own, const u8 look_bytes[5]) __attribute__((weak));
+extern void avatar_card_owner(int own, const u8 look_bytes[AVATAR_LOOK_BYTES]) __attribute__((weak));
 
 static int g_skips;
 
@@ -130,7 +130,7 @@ void bw_mp_trainer_intro_end(void)
 
 int bw_mp_trainer_sex(void)
 {
-    u8 look[5];
+    u8 look[AVATAR_LOOK_BYTES];
 
     if (avatar_look_bytes == NULL) {
         return 0;

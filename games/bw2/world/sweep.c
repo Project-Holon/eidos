@@ -76,8 +76,9 @@ static unsigned char g_rule[MAX_SPOTS];         /* each row's rule, read on the 
 static int g_try;                               /* a tried place: the picture and the boxes with room to spare */
 static int g_glow;                               /* BMAP_SPOT_GLOW: see-through things cover */
 static int g_out;                                /* BMAP_SPOT_OUT: the send-out camera */
-static float g_z[W * H];
-static unsigned char g_rgb[W * H * 3], g_hit[W * H];
+#define RGB_SIZE (W * H * 3)
+static float *g_z;                              /* the picture's depth, colours and what was drawn: on the heap, */
+static unsigned char *g_rgb, *g_hit;            /* the 32-bit program has little room (cmake/check_image.cmake) */
 
 /* The part of a Pokemon's box (its middle at the foot x, y, z) a surface stands before, in percent; its outline drawn. */
 static float covered(const StillCam *c, float x, float y, float z, float wide, float tall, const unsigned char col[3])
@@ -211,10 +212,10 @@ static void one(const BmapSpot *r, unsigned i, FILE *out, FILE *pic)
     bmap_set_rider(r->px, r->pz, 0.0f, 0);
     bmap_set_weather(-1);
     rc = bmap_build(base, r->zone, r->px, r->pz, (int)g_sweep.season, (int)g_sweep.hour, 0);
-    memset(g_rgb, 0, sizeof g_rgb);
+    memset(g_rgb, 0, RGB_SIZE);
     if (rc != 0) {
         fprintf(out, "\t%d\n", rc);
-        fwrite(g_rgb, 1, sizeof g_rgb, pic);
+        fwrite(g_rgb, 1, RGB_SIZE, pic);
         free(base);
         free(s);
         return;
@@ -264,7 +265,7 @@ static void one(const BmapSpot *r, unsigned i, FILE *out, FILE *pic)
             (double)sqrtf(dx * dx + dz * dz), (double)turn, rule, (double)s->foe_dz,
             (double)s->place_x, (double)s->place_z, (double)fmodf(s->place_a * 57.29578f + 720.0f, 360.0f),
             (double)open[0], (double)open[1]);
-    fwrite(g_rgb, 1, sizeof g_rgb, pic);
+    fwrite(g_rgb, 1, RGB_SIZE, pic);
     bmap_free(s);
     bmap_free(base);
     free(s);
@@ -281,7 +282,10 @@ static void sweep_main(void *arg)
     snprintf(name, sizeof name, "%s.rgb", g_sweep.file);
     out = fopen(g_sweep.file, g_sweep.first > 0 ? "a" : "w");
     pic = fopen(name, g_sweep.first > 0 ? "ab" : "wb");
-    if (out != NULL && pic != NULL) {
+    g_z = g_z != NULL ? g_z : (float *)calloc(W * H, sizeof *g_z);
+    g_rgb = g_rgb != NULL ? g_rgb : (unsigned char *)calloc(1, RGB_SIZE);
+    g_hit = g_hit != NULL ? g_hit : (unsigned char *)calloc(1, W * H);
+    if (out != NULL && pic != NULL && g_z != NULL && g_rgb != NULL && g_hit != NULL) {
         const char *list = getenv("BMAP_SPOT_TRY");
         FILE *in = list != NULL ? fopen(list, "r") : NULL;
         char l[120];

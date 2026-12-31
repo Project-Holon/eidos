@@ -147,12 +147,6 @@ int bw_mod_title_settings_on(void)
     return one_screen();
 }
 
-/* No network in this program yet: the title's settings have no tab for it. */
-int eidos_game_lacks_network(void)
-{
-    return 1;
-}
-
 /* The settings whose work is not in this program yet (docs/bw2.md): the second renderer. */
 int eidos_game_lacks_option(int id)
 {
