@@ -12,7 +12,7 @@
  *   per side, sorted: u64 files sum, u32 colours sum, u32 place, u32 size
  *   unpacked, u32 size packed (raw deflate), u32 dots the reader holds
  * A record unpacked:
- *   u8 rows, u8 furs, u8 sets, 0
+ *   u8 rows, u8 furs, u8 sets, u8 table
  *   per row, 32 bytes: three pens of 8 (a, b, w, k, three signed d, 0), two
  *     i16 limits in 1/10000, u8 fur (0: none), u8 fixed, 0, 0
  *   per fur, six i32 in 1/10000: width, depth, middle x y, radii x y
@@ -22,6 +22,11 @@
  *   the numbers of the dots that are not fixed
  *   per set (dots that have other numbers in some poses): u32 poses, u32 dots,
  *     u64 per pose key, places among the coloured dots, rows likewise, numbers
+ *   with table 1, last: u32 suns, per sun three i16 (the direction to it, not
+ *     tilted, x 32767), per coloured dot two bits for each sun, lowest first
+ *     (0 light, 1 between, 2 shade), whole bytes a dot.  Such a side takes the
+ *     tones of the nearest sun of its table, its
+ *     directions only serve sun_facing.
  * Numbers lie in planes: the high bytes of all, then the next bytes, each plane
  * as differences.  Plain dots: direction, folded octahedron, 2 x 14 bits, and
  * offset 16 bits over -4..1.  Fur dots: x and y in 1/256 dot, offset 24 bits.

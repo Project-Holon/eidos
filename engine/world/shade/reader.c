@@ -123,7 +123,7 @@ static void sun_paint(const ShadeSheet *s, const ShadeLight *l, const u8 *texels
     memset(have, 0, sizeof have);
     for (i = 0; i < SHADE_TEXELS; i++) {
         const u32 slot = texels[i >> 1] >> ((i & 1u) * 4u) & 15u;
-        const int pen = s->sun[i], itself = s->glow[i] == 255u;
+        const int pen = s->sun[i], itself = s->glow[i] == 255u && l->glow > 0.0f;
         const u8 *v = own[slot];
         int tone = SUN_FIXED;
         float rgb[3], fire = itself ? 1.0f : 0.0f;
@@ -140,8 +140,10 @@ static void sun_paint(const ShadeSheet *s, const ShadeLight *l, const u8 *texels
                     sun_colour(&s->sun_pen[first + c], (const uint8_t (*)[3])own, col[first + c]);
                 }
             }
-            v = col[pen];
-            tone = s->sun_tone[pen];
+            if (!itself) {              /* (what glows has the drawing's own colour, with Glow off it is shaded as all else) */
+                v = col[pen];
+                tone = s->sun_tone[pen];
+            }
         }
         for (c = 0; c < 3; c++) {
             rgb[c] = itself ? (float)v[c] : fminf(255.0f, floorf((float)v[c] * hour_at(l, tone, c) + 0.5f));

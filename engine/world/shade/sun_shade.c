@@ -15,6 +15,7 @@
 #define ROW   32u
 #define FUR   24u
 #define ROWS  85u
+#define SUNS  4096u
 
 /* The battle's camera looks down by 12.476 degrees. */
 static const double k_tilt_c = 0.9763865834804926, k_tilt_s = 0.2160306450466949;
@@ -46,6 +47,8 @@ struct SunSide {
     uint16_t *place;
     uint8_t *row, *row0;
     Dot *dot, *dot0;
+    uint32_t suns, step;      /* a side with a table: how many suns, bytes of a dot */
+    const uint8_t *sun, *table;
 };
 
 typedef struct In {
@@ -239,15 +242,30 @@ static int row_of(const uint8_t *const list[16], const uint8_t *texels, uint32_t
     return l == NULL || rank > l[0] ? -1 : rank == 0 ? 0 : l[rank] + 1;
 }
 
+/* The table of a record that has one.  It stays in the unpacked record. */
+static int tones(SunSide *s, In *in)
+{
+    const uint8_t *p = take(in, 4);
+
+    if (p == NULL || (s->suns = rd32(p)) == 0 || s->suns > SUNS) {
+        return SUN_BAD;
+    }
+    s->step = (s->suns + 3u) / 4u;
+    s->sun = take(in, s->suns * 6u);
+    s->table = take(in, s->n * s->step);
+    return in->bad ? SUN_BAD : SUN_OK;
+}
+
 /* Reads a record. */
 static int load(SunSide *s, In *in, Mem *m, const uint8_t *texels, uint32_t *v)
 {
     const uint8_t *p = take(in, 4), *r, *list[16];
-    uint32_t i, j, sets, n = 0;
+    uint32_t i, j, sets, table, n = 0;
 
-    if (p == NULL || p[0] > ROWS) {
+    if (p == NULL || p[0] > ROWS || p[3] > 1) {
         return SUN_BAD;
     }
+    table = p[3];
     s->rows = p[0];
     s->furs = p[1];
     s->sets = sets = p[2];
@@ -375,6 +393,9 @@ static int load(SunSide *s, In *in, Mem *m, const uint8_t *texels, uint32_t *v)
         }
         numbers(in, s, t->dots, t->row, t->dot, v);
     }
+    if (!in->bad && table && tones(s, in) != SUN_OK) {
+        return SUN_BAD;
+    }
     return in->bad || in->at != in->n ? SUN_BAD : SUN_OK;
 }
 
@@ -493,6 +514,24 @@ static double tuft(const Fur *f, const Dot *d, const double l[3], double u0, dou
     return a * l[0] + b * l[1] + sqrt(1.0 - a * a - b * b) * l[2];
 }
 
+/* The table's sun nearest to d. */
+static uint32_t nearest(const SunSide *s, const double d[3])
+{
+    double most = 0.0;
+    uint32_t i, at = 0;
+
+    for (i = 0; i < s->suns; i++) {
+        const uint8_t *p = s->sun + i * 6u;
+        const double v = rd16s(p) * d[0] + rd16s(p + 2) * d[1] + rd16s(p + 4) * d[2];
+
+        if (i == 0 || v > most) {
+            most = v;
+            at = i;
+        }
+    }
+    return at;
+}
+
 void sun_light(const SunSide *s, const double d[3], uint8_t pen[SUN_TEXELS])
 {
     const double len = sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
@@ -513,6 +552,19 @@ void sun_light(const SunSide *s, const double d[3], uint8_t pen[SUN_TEXELS])
         u1 = -l[1] / flat;
     }
     memset(pen, SUN_NONE, SUN_TEXELS);
+    if (s->suns != 0) {
+        const uint32_t sun = nearest(s, d);
+        const uint8_t *t = s->table + (sun >> 2);
+
+        for (i = 0; i < s->n; i++) {
+            const uint32_t row = s->row[i], tone = t[i * s->step] >> (sun & 3u) * 2u & 3u;
+
+            if (row != 0) {
+                pen[s->place[i]] = (uint8_t)((row - 1u) * 3u + (s->fixed[row - 1u] ? 0u : tone > 2u ? 2u : tone));
+            }
+        }
+        return;
+    }
     for (i = 0; i < s->n; i++) {
         const uint32_t row = s->row[i];
         const Dot *q = &s->dot[i];
