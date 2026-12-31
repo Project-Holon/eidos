@@ -21,6 +21,10 @@ cmake_minimum_required(VERSION 3.16)
 project(eidos_host C)
 
 set(EIDOS_WASM_MODULE "" CACHE FILEPATH "the stage one module (eidos_boot.wasm)")
+# The program's other module (host/main.c, "The modules"): Black 2 and
+# White 2, in the same program.  Without it the program plays Black and
+# White, or whatever the one module is.
+set(EIDOS_WASM_MODULE_BW2 "" CACHE FILEPATH "Black 2 and White 2's stage one module (eidos_bw2.wasm), empty for none")
 set(WABT_ROOT "" CACHE PATH "wabt's source tree (its wasm2c/ runtime)")
 set(WASM2C "" CACHE FILEPATH "wasm2c")
 set(WASM_OPT "" CACHE FILEPATH "binaryen's wasm-opt")
@@ -31,10 +35,6 @@ set(SDL3_PREFIX "" CACHE PATH "SDL3: a prefix with include/SDL3 and the library"
 set(EIDOS_HOST_SDL_SOURCE "" CACHE PATH "SDL3's source tree, built with the program (Android, iOS)")
 set(EIDOS_HOST_PARTS 32 CACHE STRING "how many C files wasm2c writes")
 set(EIDOS_HOST_WRAPS 24 CACHE STRING "how many C files its table wrappers go to")
-# (Black 2 and White 2 have programs of their own beside Black's in one
-# release, which the launcher knows by name.  Not on phones, where eidos is
-# one app.)
-set(EIDOS_HOST_PROGRAM "eidos" CACHE STRING "the program's file name: eidos, eidos_black2 or eidos_white2")
 option(EIDOS_HOST_WINDOWED "Windows: a windowed program with no console (a release)" OFF)
 # Consoles (the Switch, the Vita): no room for wasm2c's 8 GiB of guard pages
 # and no fault signals, so every access is checked and the memory is a heap
@@ -43,7 +43,11 @@ option(EIDOS_HOST_WINDOWED "Windows: a windowed program with no console (a relea
 option(EIDOS_HOST_BOUNDS_CHECKS "explicit bounds checks and a fixed memory budget (consoles)" OFF)
 set(EIDOS_HOST_MEMORY_MB 512 CACHE STRING "the module's memory budget with EIDOS_HOST_BOUNDS_CHECKS (MiB)")
 
-foreach(_v EIDOS_WASM_MODULE WASM2C WASM_OPT)
+set(_need EIDOS_WASM_MODULE WASM2C WASM_OPT)
+if(EIDOS_WASM_MODULE_BW2)
+    list(APPEND _need EIDOS_WASM_MODULE_BW2)
+endif()
+foreach(_v ${_need})
     if(NOT EXISTS "${${_v}}")
         message(FATAL_ERROR "${_v}: nothing at '${${_v}}'")
     endif()
@@ -83,41 +87,61 @@ if(EIDOS_HOST_FPCAST)
 else()
     set(_eidos_fpcast)
 endif()
-add_custom_command(
-    OUTPUT ${CMAKE_BINARY_DIR}/game.opt.wasm
-    COMMAND ${WASM_OPT} ${EIDOS_WASM_MODULE} ${_eidos_fpcast} ${EIDOS_HOST_OPT} -g
-            -o ${CMAKE_BINARY_DIR}/game.opt.wasm
-    DEPENDS ${EIDOS_WASM_MODULE}
-    COMMENT "wasm-opt --fpcast-emu ${EIDOS_HOST_OPT}")
+# Then wasm2c, its one patch (tools/wasm2c_patch.py: a call to a DS code
+# address), and the table's wrappers in files of their own
+# (tools/wasm2c_split.py).  Each module's names start with its own (game,
+# bw2), and host/module.c gives the host its functions.
+set(_parts)                             # every module's C, and the host's part for it
+set(_mods)                              # every module, optimised
+function(eidos_host_module name wasm)
+    set(_mod "${CMAKE_BINARY_DIR}/${name}.opt.wasm")
+    add_custom_command(
+        OUTPUT ${_mod}
+        COMMAND ${WASM_OPT} ${wasm} ${_eidos_fpcast} ${EIDOS_HOST_OPT} -g -o ${_mod}
+        DEPENDS ${wasm}
+        COMMENT "wasm-opt --fpcast-emu ${EIDOS_HOST_OPT} (${name})")
+    set(_own)
+    math(EXPR _last "${EIDOS_HOST_PARTS} - 1")
+    foreach(_i RANGE 0 ${_last})
+        list(APPEND _own ${CMAKE_BINARY_DIR}/${name}_${_i}.c)
+    endforeach()
+    math(EXPR _last "${EIDOS_HOST_WRAPS} - 1")
+    foreach(_i RANGE 0 ${_last})
+        list(APPEND _own ${CMAKE_BINARY_DIR}/${name}_w${_i}.c)
+    endforeach()
+    add_custom_command(
+        OUTPUT ${_own} ${CMAKE_BINARY_DIR}/${name}.h ${CMAKE_BINARY_DIR}/${name}-impl.h
+        COMMAND ${WASM2C} ${_mod} -n ${name} --num-outputs=${EIDOS_HOST_PARTS}
+                -o ${CMAKE_BINARY_DIR}/${name}.c
+        COMMAND ${Python3_EXECUTABLE} ${_root}/tools/wasm2c_patch.py
+                ${CMAKE_BINARY_DIR}/${name}-impl.h
+        COMMAND ${Python3_EXECUTABLE} ${_root}/tools/wasm2c_split.py
+                ${CMAKE_BINARY_DIR} ${EIDOS_HOST_WRAPS} ${name}
+        DEPENDS ${_mod} ${_root}/tools/wasm2c_patch.py ${_root}/tools/wasm2c_split.py
+        COMMENT "wasm2c (${name})")
+    # host/module.c once for this module: a copy, for a source file has one
+    # set of definitions in a target
+    configure_file(${CMAKE_CURRENT_SOURCE_DIR}/module.c ${CMAKE_BINARY_DIR}/module_${name}.c COPYONLY)
+    set_source_files_properties(${CMAKE_BINARY_DIR}/module_${name}.c PROPERTIES
+        COMPILE_DEFINITIONS "HOST_MODULE=${name};HOST_MODULE_HEADER=\"${name}.h\""
+        OBJECT_DEPENDS ${CMAKE_BINARY_DIR}/${name}.h)
+    set(_parts ${_parts} ${_own} ${CMAKE_BINARY_DIR}/module_${name}.c PARENT_SCOPE)
+    set(_mods ${_mods} ${_mod} PARENT_SCOPE)
+endfunction()
+eidos_host_module(game ${EIDOS_WASM_MODULE})
+set(_also)
+if(EIDOS_WASM_MODULE_BW2)
+    eidos_host_module(bw2 ${EIDOS_WASM_MODULE_BW2})
+    set(_also --also ${CMAKE_BINARY_DIR}/bw2.opt.wasm)
+endif()
 set(_mod "${CMAKE_BINARY_DIR}/game.opt.wasm")
-set(_parts)
-math(EXPR _last "${EIDOS_HOST_PARTS} - 1")
-foreach(_i RANGE 0 ${_last})
-    list(APPEND _parts ${CMAKE_BINARY_DIR}/game_${_i}.c)
-endforeach()
-math(EXPR _last "${EIDOS_HOST_WRAPS} - 1")
-foreach(_i RANGE 0 ${_last})
-    list(APPEND _parts ${CMAKE_BINARY_DIR}/game_w${_i}.c)
-endforeach()
-# Then its one patch (tools/wasm2c_patch.py: a call to a DS code address), and
-# the table's wrappers in files of their own (tools/wasm2c_split.py).
-add_custom_command(
-    OUTPUT ${_parts} ${CMAKE_BINARY_DIR}/game.h ${CMAKE_BINARY_DIR}/game-impl.h
-    COMMAND ${WASM2C} ${_mod} -n game --num-outputs=${EIDOS_HOST_PARTS}
-            -o ${CMAKE_BINARY_DIR}/game.c
-    COMMAND ${Python3_EXECUTABLE} ${_root}/tools/wasm2c_patch.py
-            ${CMAKE_BINARY_DIR}/game-impl.h
-    COMMAND ${Python3_EXECUTABLE} ${_root}/tools/wasm2c_split.py
-            ${CMAKE_BINARY_DIR} ${EIDOS_HOST_WRAPS}
-    DEPENDS ${_mod} ${_root}/tools/wasm2c_patch.py ${_root}/tools/wasm2c_split.py
-    COMMENT "wasm2c")
 
-# The OpenGL imports, from the module's own list of them.
+# The OpenGL imports, from the modules' own lists of them.
 add_custom_command(
     OUTPUT ${CMAKE_BINARY_DIR}/gl_names.txt
     COMMAND ${Python3_EXECUTABLE} ${_root}/tools/wasm_imports.py ${_mod} env gl
-            -o ${CMAKE_BINARY_DIR}/gl_names.txt
-    DEPENDS ${_mod} ${_root}/tools/wasm_imports.py)
+            ${_also} -o ${CMAKE_BINARY_DIR}/gl_names.txt
+    DEPENDS ${_mods} ${_root}/tools/wasm_imports.py)
 add_custom_command(
     OUTPUT ${CMAKE_BINARY_DIR}/gl_imports.c
     COMMAND ${Python3_EXECUTABLE} ${_root}/tools/wasm_gl_imports.py
@@ -183,7 +207,6 @@ elseif(IOS)
         XCODE_ATTRIBUTE_COMBINE_HIDPI_IMAGES NO)
 else()
     add_executable(eidos ${_host_sources})
-    set_target_properties(eidos PROPERTIES OUTPUT_NAME ${EIDOS_HOST_PROGRAM})
 endif()
 target_include_directories(eidos PRIVATE
     ${CMAKE_BINARY_DIR}
@@ -192,6 +215,9 @@ target_include_directories(eidos PRIVATE
     ${_root}/sdk
     ${WABT_ROOT}/wasm2c
     ${_sdl_include})
+if(EIDOS_WASM_MODULE_BW2)
+    target_compile_definitions(eidos PRIVATE HOST_TWO_MODULES=1)
+endif()
 if(ANDROID OR IOS)
     target_compile_definitions(eidos PRIVATE HOST_GLES=1)
 endif()

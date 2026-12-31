@@ -2673,8 +2673,10 @@ int eidos_platform_init(EidosPlatform **out, const EidosPlatformConfig *cfg)
     }
 
     /* A hidden window is a test run: it stays silent (EIDOS_NO_AUDIO does
-     * the same for a visible one). */
-    if (cfg->audio && getenv("EIDOS_WINDOW_HIDDEN") == NULL
+     * the same for a visible one), but for SDL's driver that writes the sound
+     * into a file (SDL_AUDIO_DRIVER=disk). */
+    if (cfg->audio && (getenv("EIDOS_WINDOW_HIDDEN") == NULL
+                       || (getenv("SDL_AUDIO_DRIVER") != NULL && strcmp(getenv("SDL_AUDIO_DRIVER"), "disk") == 0))
         && getenv("EIDOS_NO_AUDIO") == NULL) {
         p->audio_push = cfg->audio_push;
         VITA_STEP("game window: sound");

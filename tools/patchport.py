@@ -369,14 +369,11 @@ def main():
 
     if not args.list or not args.out_dir:
         raise SystemExit("--list and --out-dir")
-    white2 = os.environ.get("EIDOS_BW2_VERSION") == "white2"
     allowed, order, swaps = collections.defaultdict(dict), [], collections.defaultdict(list)
     left = []
     for row in uibind.rows(args.list, 1):
         if row[0] == "=":
-            # (Black 2's place|White 2's)
-            places = row[2].split("|")
-            region, addr = places[white2 and len(places) > 1].split(":")
+            region, addr = row[2].split(":")
             if (region, int(addr, 16)) not in p.o.game.at.get(row[1], ()):
                 raise SystemExit("%s: %s is not at %s" % (args.list, row[1], row[2]))
             p.o.game.at[row[1]] = {(region, int(addr, 16))}
@@ -389,8 +386,7 @@ def main():
             if row[1] in ("~", "~~"):
                 swaps[row[0]].append([row[1]] + re.sub(r"\\\\n|\\n", lambda m: "\n" if len(m.group()) == 2 else "\\n", row[2]).split(" => "))
             else:
-                what = row[2].split("|")
-                allowed[row[0]][row[1]] = what[white2 and len(what) > 1]
+                allowed[row[0]][row[1]] = row[2]
                 if row[2] == "-":
                     left.append("%s: %s left out: %s" % (row[0], row[1], row[3]))
     os.makedirs(args.out_dir, exist_ok=True)

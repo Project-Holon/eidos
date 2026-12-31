@@ -262,6 +262,39 @@ void ui_key(EidosUiCtx *c, int x, int y, int w, const char *label, int selected,
     (g_active->key != NULL ? g_active->key : ui_def_key)(c, x, y, w, label, selected, accent);
 }
 
+static EidosUiRect g_dialog_box[UI_DIALOG_CHOICES];
+
+EidosUiRect ui_dialog_button(int i)
+{
+    static const EidosUiRect none;
+
+    return i >= 0 && i < UI_DIALOG_CHOICES ? g_dialog_box[i] : none;
+}
+
+void ui_dialog_box(int i, int x, int y, int w, int h)
+{
+    if (i >= 0 && i < UI_DIALOG_CHOICES) {
+        g_dialog_box[i].x = x;
+        g_dialog_box[i].y = y;
+        g_dialog_box[i].w = w;
+        g_dialog_box[i].h = h;
+    }
+}
+
+int ui_dialog_choice_w(const char *const *choices, int n, int w)
+{
+    int i;
+
+    for (i = 0; i < n; i++) {
+        const int word = ui_text_w(choices[i], UI_FONT_LARGE);
+
+        if (word > w - 5) {
+            w = word + 10;
+        }
+    }
+    return w;
+}
+
 int ui_dialog(EidosUiCtx *c, int x, int y, int w, const char *msg, const char *const *choices, int n, int cur, u32 accent)
 {
     ACC_HOOK(acc_drawn_dialog, msg, choices, n, cur);

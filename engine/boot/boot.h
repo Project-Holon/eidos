@@ -376,7 +376,8 @@ int boot_write_screens_png(const char *path, const u8 *top, const u8 *bottom);
 void boot_capture_step(BootRun *run);
 void boot_screenshot(BootRun *run, u64 n);
 void boot_scripted_step(BootRun *run);
-void boot_net_test_step(BootRun *run);       /* scripted_net.c */
+void boot_net_test_step(BootRun *run);
+int boot_net_test_held(void);       /* scripted_net.c */
 void boot_report_context(void);
 void boot_finish(int status, const char *why);
 void boot_vblank(void *user);
@@ -453,9 +454,19 @@ void boot_profile_use(int game);
 void boot_crash_folder(int settled);
 int boot_user_dir(char *out, size_t n);        /* user_dir.c */
 void boot_profile_first(int argc, char **argv);
+/* pairs.c */
+int boot_given_game(int *menu);
+int boot_hand_over(int game, int menu);
+int eidos_boot_came_over(void);
+int boot_menu_coming(void);
+void boot_menu_dark(void);
+int boot_game_of_start(int argc, char **argv, int follow_last);
+/* eidos_boot_game_state's answers (the title's engine/ui/title/title.h has the same) */
+enum { BOOT_GAME_NONE, BOOT_GAME_THERE, BOOT_GAME_MISSING, BOOT_GAME_NOW };
 void boot_game_note(int game);
 void boot_game_switch_now(void);
 void boot_game_add_step(void);
+void boot_game_test_step(u64 frame);
 
 /* test_saves.c */
 void boot_preview_setup(void);

@@ -443,6 +443,7 @@ static int player_code(u32 code)
 /* engine/avatar/avatar.h: the private codes of the other players' looks
  * (weak: the tests link without the engine) */
 extern int avatar_field_is_code(u32 code) __attribute__((weak));
+extern u32 avatar_field_game_code(u32 code) __attribute__((weak));
 /* The codes those looks had up to 0.2.13, before mods were given 0x3000 to
  * 0x3EFF (sdk/ow_sprites.h): a save made then can still hold them. */
 #define BW_MOD_AVATAR_OLD_CODE_FIRST   0x3000u
@@ -757,6 +758,16 @@ static void update_animation(BwModAvatar *a, struct Mmdl *mmdl, int moved)
     a->acmd_dir = a->dir;
 }
 
+/* 1 for the player's figure on the water, in the game's own colours or in a look's. */
+static int surfs(u32 code)
+{
+    if (avatar_field_game_code != NULL) {
+        code = avatar_field_game_code(code);
+    }
+    return code == FIELD_PLAYER_GetFormObjCode(0, BW_MOD_AVATAR_FORM_SURF) ||
+           code == FIELD_PLAYER_GetFormObjCode(1, BW_MOD_AVATAR_FORM_SURF);
+}
+
 /* What a new figure still needs: the ground's effects, and on the water the
  * Pokemon that carries it. */
 static void settle(BwModAvatar *a, struct Mmdl *mmdl)
@@ -769,8 +780,7 @@ static void settle(BwModAvatar *a, struct Mmdl *mmdl)
         FLDMMDL_OnMoveBitMoveStart(mmdl);
     }
     if (a->ride == NULL && FLDEFF_NAMIPOKE_StartUnder != NULL && FIELD_PLAYER_GetFormObjCode != NULL &&
-        (a->sprite == FIELD_PLAYER_GetFormObjCode(0, BW_MOD_AVATAR_FORM_SURF) ||
-         a->sprite == FIELD_PLAYER_GetFormObjCode(1, BW_MOD_AVATAR_FORM_SURF))) {
+        surfs(a->sprite)) {
         a->ride = FLDEFF_NAMIPOKE_StartUnder(mmdl);
     }
 }

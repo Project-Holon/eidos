@@ -24,7 +24,7 @@
 
 #define ROW         0x1Cu
 #define ROW_LIMIT   2341u           /* rows the field can reach: its record offset is a u16 */
-#define AVATAR_ROWS 16u             /* the other players' figures' rows, added after these */
+#define AVATAR_ROWS (16u * GAME_AVATAR_FORMS)             /* the other players' figures' rows, added after these */
 #define MOD_CODES   (BW_OW_MOD_CODE_LAST - BW_OW_MOD_CODE_FIRST + 1u)
 #define MAX_FRAMES  64u
 
@@ -62,14 +62,14 @@ u32 bw_ow_mod_row(u32 code)
 /* The game's own rows: FLDMMDL_ObjCodeToTableIndex's three ranges, or -1. */
 static int game_row(u32 code)
 {
-    if (code < 0xDFu) {
+    if (code < GAME_OBJCODE_END_0) {
         return (int)code;
     }
-    if (code >= 0x1000u && code < 0x1236u) {
-        return (int)(code - 0xF21u);
+    if (code >= 0x1000u && code < GAME_OBJCODE_END_1000) {
+        return (int)(code - 0x1000u + GAME_OBJCODE_END_0);
     }
-    if (code >= 0x2000u && code < 0x200Au) {
-        return (int)(code - 0x1CEBu);
+    if (code >= 0x2000u && code < GAME_OBJCODE_END_2000) {
+        return (int)(code - 0x2000u + (GAME_OBJCODE_END_1000 - 0x1000u) + GAME_OBJCODE_END_0);
     }
     return -1;
 }

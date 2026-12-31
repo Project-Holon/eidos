@@ -286,11 +286,12 @@ int         eidos_settings_net_control_port(void);
 void        eidos_settings_net_set_control_port(int port);
 const char *eidos_settings_net_name(void);
 void        eidos_settings_net_set_name(const char *name);
+#define AVATAR_SETTINGS 6            /* (avatar.h's AVATAR_LOOK_BYTES) */
 /* The player's look ([avatar], engine/avatar/avatar.h): body (0 Hilbert,
- * 1 Hilda), then the hair, accent, trousers and skin choices (0: the
+ * 1 Hilda), then the hair, accent, trousers, skin and visor choices (0: the
  * game's own). */
-void        eidos_settings_avatar(int out[5]);
-void        eidos_settings_avatar_set(const int v[5]);
+void        eidos_settings_avatar(int out[AVATAR_SETTINGS]);
+void        eidos_settings_avatar_set(const int v[AVATAR_SETTINGS]);
 /* The relay sessions use: the player's own, else the build's public relay
  * (EIDOS_DEFAULT_RELAY); "" when there is neither. */
 const char *eidos_settings_net_relay_in_use(void);
@@ -452,11 +453,11 @@ u32  eidos_settings_host_buttons(void);
  * different file, for tests and for a launcher; NULL restores the default. */
 const char *eidos_settings_path(void);
 void eidos_settings_set_path(const char *path);
-/* A second file that every save of the settings also writes, so two places
- * keep the same settings: a standalone game's two game profiles (Pokemon
- * Black's and Pokemon White's, engine/boot/), whose player has one set
- * of settings whichever version is played.  Its folder is not made here.
- * NULL: none. */
+/* One more file that every save of the settings also writes, so all of them
+ * keep the same settings: a standalone game's game profiles (Pokemon Black's,
+ * White's, Black 2's and White 2's, engine/boot/), whose player has one set of
+ * settings whichever game is played.  Its folder is not made here.  NULL: none
+ * from here on. */
 void eidos_settings_share_with(const char *path);
 
 /* Defaults, then the file.  0 loaded, 1 no file (defaults), -1 unreadable

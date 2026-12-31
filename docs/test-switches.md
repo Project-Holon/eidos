@@ -81,7 +81,10 @@ game. The code is in `engine/ui/core/` unless noted.
 | `EIDOS_DEBUG_MOVE="F:walk:down:N,F:face:up,F:tile:X:Z,F:a"` | Steps for the player. A direction is a word (up, down, left, right) or its letter (U, D, L, R). F is the input frame the step waits for; 0 starts it at once. The log gives each step's tile and facing, and "blocked" when the player did not get there. |
 | `EIDOS_DEBUG_TRADE=N` | Plays one Union Room trade with the game's own keys: offers the party's first Pokemon, says it is done, answers every question yes, takes the partner's offer N (1 to 3) and presses A on each message. It stops once the trade is over. Code: `engine/ui/menus/link_trade.c`. |
 | `EIDOS_MP_TEST_NO_UPLOAD=1` | A joiner's saves never go to the host (they stay in its `session.sav` with the `session.unsent` note): a game closed after a trade's save and before its upload. Code: `sdk/mp.c`. |
-| `EIDOS_MP_TEST_LEAVE_AT=<frame>` | The Multiplayer screen's Leave at that frame, as if the player pressed it: in a game in play the game saves first, then goes back to the title. Code: `engine/boot/scripted.c`. |
+| `EIDOS_MP_TEST_LEAVE_AT=<frame>` | The Multiplayer screen's Leave at that frame, as if the player pressed it: in a game in play the game saves first, then goes back to the title. Code: `engine/boot/scripted_net.c`. |
+| `EIDOS_MP_TEST_AGAIN_AT=<frame>` | With `EIDOS_MP_TEST`: hosts or joins once more from that frame on, when no session runs (after `EIDOS_MP_TEST_LEAVE_AT`). Code: `engine/boot/scripted_net.c`. |
+| `EIDOS_MP_TEST_START_HELD=1` | A host whose game is held presses START two seconds after everyone is back. Code: `engine/boot/scripted_net.c`. |
+| `EIDOS_MP_TEST_LOBBY=1` | With `EIDOS_MP_TEST=host:`: the host does not press Start, so the lobby can be looked at. Code: `engine/boot/scripted_net.c`. |
 | `EIDOS_MP_TEST_HOST_DROPS=1` | The host takes no joiner's save and never says `savekept`: a host cut off before a joiner's save arrives. A joiner's link trade then waits its full limit after the save. Code: `sdk/mp.c`. |
 | `EIDOS_DEBUG_BATTLE_SCENE=N` | Sets the game's own Battle Scene option before a debug battle (0: the move animations play; 1: off), whatever the save has. The value before is logged. |
 | `EIDOS_DEBUG_DEX_STATE=0\|1\|2` | The Pokedex screens draw every species as not seen (0), seen (1: its facts as question marks) or caught (2), whatever the save has. Display only (`engine/ui/recipe_dex.c`). |
@@ -272,6 +275,7 @@ both games, and start each test from those saves.
 | `EIDOS_USER_DIR=<folder>` | The user folder a standalone game uses: `profiles/Black`, `profiles/White` and a plain start's old `saves/` and `mods/` are looked for there, not in the player's own folder. With `EIDOS_HOME` (the game data and `config.txt`) a test touches nothing of the player's. |
 | `EIDOS_NO_BUILT_DATA=1` | A development build leaves out the data root compiled into it, as a release build has none: the install's own folders are used. |
 | `EIDOS_GAME_SWITCH_AT=<frame>[,<frame>...]` | The other version of the game at those frames (the frame count starts again at each switch). |
+| `EIDOS_GAME_SWITCH_LOOP=<frames>:<game>,<game>,...` | After that many frames of a run, the game after this one in the list, round and round: 1 Black, 2 White, 3 Black 2, 4 White 2. Each one's data has to be in the install. |
 | `EIDOS_DISCORD_TEST_ENDPOINT=NAME` | The player's status goes to the pipe `NAME` (on Linux and macOS the socket of that name in the runtime folder) and never to Discord, with or without an application id. A name with `discord-ipc` or a slash in it is not taken. Code: `sdk/discord_ipc.c`. |
 | `EIDOS_DEBUG_UPDATE=<x.y.z>` | Stands for the update check's answer: the title menu shows that version as out, and nothing is asked. |
 | `EIDOS_GAME_ADD_ROM=<file>` | The file the title menu's add-a-version window takes, with no file dialog. |

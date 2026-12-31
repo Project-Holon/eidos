@@ -39,24 +39,7 @@ static void restart_step(BootRun *run)
 {
     u32 flags = 0;
 
-    {
-        /* test switch EIDOS_GAME_SWITCH_AT=FRAME[,FRAME...]: the other
-         * version of the game at those frames of the run
-         * (docs/test-switches.md) */
-        static const char *at;
-        static int read;
-
-        if (!read) {
-            read = 1;
-            at = getenv("EIDOS_GAME_SWITCH_AT");
-        }
-        if (at != NULL && *at != '\0'
-            && eidos_frame_count(&run->loop) >= (u64)strtoull(at, NULL, 10)) {
-            at = strchr(at, ',');
-            at = at != NULL ? at + 1 : NULL;
-            g_boot_game_switch_pending = 1;
-        }
-    }
+    boot_game_test_step((u64)eidos_frame_count(&run->loop));
     boot_game_add_step();
     if (g_boot_game_switch_pending) {
         g_boot_game_switch_pending = 0;
@@ -171,6 +154,9 @@ static void debug_crash_step(BootRun *run)
  * between two ticks use it too, refresh.c). */
 void boot_present(BootRun *run)
 {
+    if (boot_menu_coming()) {
+        return;
+    }
     run->skipped = 0;
     run->ff_shown_ns = eidos_platform_now_ns(run->plat);
     if (run->hi_n != 0u) {

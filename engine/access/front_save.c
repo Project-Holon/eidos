@@ -91,8 +91,9 @@ static void report_parts(AccLine *l, const void *work, const char *place)
         && SYSTEM_DATA_GetPlayTime != NULL && PLAYTIME_GetStampYear != NULL
         && SAVE_CONTROL_WouldOverwriteSave(sc) == 0 && SAVE_CONTROL_HasFlashSave(sc) == 1
         && (t = SYSTEM_DATA_GetPlayTime(sc)) != NULL) {
-        acc_part(l, ui_trf("Last saved %u/%u/20%02u  %02u:%02u"), (unsigned)PLAYTIME_GetStampMonth(t),
-                 (unsigned)PLAYTIME_GetStampDay(t), (unsigned)PLAYTIME_GetStampYear(t),
+        acc_part(l, ui_trf("Last saved %u/%u/20%02u  %02u:%02u"), 
+                 ui_date_first(PLAYTIME_GetStampMonth(t), PLAYTIME_GetStampDay(t)),
+                 ui_date_second(PLAYTIME_GetStampMonth(t), PLAYTIME_GetStampDay(t)), (unsigned)PLAYTIME_GetStampYear(t),
                  (unsigned)PLAYTIME_GetStampHour(t), (unsigned)PLAYTIME_GetStampMinute(t));
     }
 }

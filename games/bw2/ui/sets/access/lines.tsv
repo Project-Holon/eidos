@@ -42,7 +42,6 @@ engine/access/apps_rare.c	const u8 *w = (const u8 *)ui_game_app(174), *who;	cons
 engine/access/apps_rare.c	if (w == NULL || m->page != 0 || rdp(w, TVT_WINDOW) != m->win || w[TVT_WHO] > 3 || (who = (const u8 *)rdp(w, TVT_CHARAS + 4u * w[TVT_WHO])) == NULL	if (who == NULL || m->page != 0	the same
 engine/access/season.c	return s >= 0 ? ui_game_line(2, 0, 30u + (u32)s) : "";	return s >= 0 ? ui_game_line(2, 234, 190u + (u32)s) : "";	the seasons of the Pokedex pages: the bank 0 of this game has them elsewhere
 engine/access/front_title.c	acc_part(&l, "Pok\xC3\xA9mon %s", ui_tr(tt_white() ? "White Version" : "Black Version"));	acc_part(&l, "Pok\xC3\xA9mon %s 2", ui_tr(tt_white() ? "White Version" : "Black Version"));	the name of this game
-engine/access/port_title.c	acc_sayf(ACC_NOW, "Pok\xC3\xA9mon %s", ui_tr(now == VER_WHITE ? "White Version" : "Black Version"));	acc_sayf(ACC_NOW, "Pok\xC3\xA9mon %s 2", ui_tr(now == VER_WHITE ? "White Version" : "Black Version"));	the name of this game
 engine/access/apps_rare.c	#define ROLL_BANK  177	#define ROLL_BANK  (369 | 0x4000)    /* OWN_BANK */	the roll holds this game's own numbers
 engine/access/apps_map.c	#define BANK_MAP    185         /* 0 "Fly to where?", the descriptions       */	#define BANK_MAP    (0x179 | 0x4000)    /* OWN_BANK: the numbers come from this game's own table */	as the page (sets/map)
 engine/access/apps_rare.c	#define HELP_BANK  21	#define HELP_BANK  (24 | 0x4000)     /* OWN_BANK */	gCgHelp: CG_HELP_MSG_ARCHIVE

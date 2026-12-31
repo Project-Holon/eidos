@@ -1307,6 +1307,7 @@ if(EIDOS_SDL_FOUND)
         # the player's look: Hilbert or Hilda in their own colours
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar/avatar.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar/avatar_color.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar/avatar_black.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar/avatar_mask.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar/avatar_field.c
     )
@@ -1738,12 +1739,19 @@ add_library(eidos_install STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/install/sha1.c
     ${CMAKE_CURRENT_SOURCE_DIR}/install/blz.c
     ${CMAKE_CURRENT_SOURCE_DIR}/install/ndsrom.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/install/family.c    # the pair of games: their codes, names and known dumps
+    ${CMAKE_CURRENT_SOURCE_DIR}/install/family.c    # the four games: their codes, names and known dumps
     ${CMAKE_CURRENT_SOURCE_DIR}/install/fsutil.c
 )
 target_include_directories(eidos_install PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/install
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk)
+# A program with both game modules in it (host/, tools/build64.py) plays the
+# four games; a program of one module says no to the other pair's ROM.
+option(EIDOS_ALL_GAMES "the module goes into a program with the other pair's module beside it" OFF)
+if(EIDOS_ALL_GAMES)
+    set_property(SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/install/family.c APPEND PROPERTY
+        COMPILE_DEFINITIONS EIDOS_ALL_GAMES=1)
+endif()
 add_executable(eidos_extract ${CMAKE_CURRENT_SOURCE_DIR}/install/extract_main.c)
 target_link_libraries(eidos_extract PRIVATE eidos_install)
 if(WIN32)
@@ -2090,6 +2098,20 @@ foreach(t test_mod_surface test_mod_event test_mod_event_rows test_mod_state tes
     target_link_libraries(${t} PRIVATE eidos)
     add_test(NAME ${t} COMMAND ${t})
 endforeach()
+
+# test_object_codes: the rows of the field's object codes, the game's, the
+# mods' and the other players' figures', once with the numbers of each game.
+foreach(t test_object_codes test_object_codes_bw2)
+    add_executable(${t} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_object_codes.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/sdk/ow_sprites.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar/avatar_field.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_fldmmdl_objcode.c)
+    target_include_directories(${t} PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar)
+    add_test(NAME ${t} COMMAND ${t})
+endforeach()
+target_compile_definitions(test_object_codes_bw2 PRIVATE
+    EIDOS_GAME_NUMBERS_H="${CMAKE_CURRENT_SOURCE_DIR}/games/bw2/game_numbers.h")
 
 # The terrains and the conditions of handler lines, through the port's own
 # dispatch and ability handlers over a double of the game's event list (its
@@ -3257,6 +3279,7 @@ if(EIDOS_BOOT)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/hold.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/launcher.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/main.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/pairs.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/profile.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/user_dir.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/refresh.c

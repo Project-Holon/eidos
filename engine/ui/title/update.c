@@ -126,9 +126,8 @@ int title_upd_screen(EidosUiCtx *c, const EidosUiFrame *in, int W, int H, int re
         g_upd_cur = nch - 1;
     }
     ui_dialog(c, dx, dy, dw, msg, ch, nch, g_upd_cur, UI_CYAN);
-    /* the buttons ui_dialog draws: 56 wide, right aligned */
     for (i = 0; i < nch; i++) {
-        const EidosUiRect br = { dx + dw - 10 - 62 * (nch - i) + 6, dy + dh - 24, 56, 18 };
+        const EidosUiRect br = ui_dialog_button(i);
         const int st = eidos_ui_hit(br);
 
         if (st & EIDOS_UI_HOVER) {

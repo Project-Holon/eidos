@@ -43,6 +43,9 @@ void eidos_shade_prepare_begin(void);
 int eidos_shade_prepare_frame(int over);
 void eidos_shade_prepare_end(void);
 
+/* What is being made ahead stops at its next step, unfinished: the program is about to wait for its threads. */
+void eidos_shade_stop(void);
+
 /* Test switch EIDOS_SHADE_SLOW=N: the machine is N times slower for work beside the game that began at `since`
  * (bw_clock_ns). */
 void eidos_shade_slow(unsigned long long since);

@@ -213,7 +213,8 @@ static int last_save(void *gd, const char *words, char *buf, int max)
 
             if (pt != NULL) {
                 snprintf(buf, (size_t)max, words,
-                         PLAYTIME_GetStampMonth(pt), PLAYTIME_GetStampDay(pt),
+                         ui_date_first(PLAYTIME_GetStampMonth(pt), PLAYTIME_GetStampDay(pt)),
+                         ui_date_second(PLAYTIME_GetStampMonth(pt), PLAYTIME_GetStampDay(pt)),
                          PLAYTIME_GetStampYear(pt), PLAYTIME_GetStampHour(pt),
                          PLAYTIME_GetStampMinute(pt));
                 return 1;
@@ -284,8 +285,10 @@ static void save_page(EidosUiCtx *c, const EidosUiFrame *in, const SaveInfo *s)
     clock[0] = date[0] = '\0';
     if (tm != NULL) {
         snprintf(clock, sizeof clock, "%02d:%02d", tm->tm_hour, tm->tm_min);
-        snprintf(date, sizeof date, "%02d/%02d/%04d  %02d:%02d", tm->tm_mon + 1, tm->tm_mday, tm->tm_year + 1900,
-                 tm->tm_hour, tm->tm_min);
+        char day[16];
+
+        ui_date(day, sizeof day, (unsigned)tm->tm_year + 1900u, (unsigned)tm->tm_mon + 1u, (unsigned)tm->tm_mday, 1);
+        snprintf(date, sizeof date, "%s  %02d:%02d", day, tm->tm_hour, tm->tm_min);
         m.top.colon = (tm->tm_sec & 1) == 0;
     }
     m.date = date;
@@ -478,8 +481,10 @@ static void save_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     now = time(NULL);
     tm = bw_localtime((long long)now, &tmb) == 0 ? &tmb : NULL;
     if (tm != NULL) {
-        snprintf(buf, sizeof buf, "%02d/%02d/%04d  %02d:%02d", tm->tm_mon + 1, tm->tm_mday,
-                 tm->tm_year + 1900, tm->tm_hour, tm->tm_min);
+        char day[16];
+
+        ui_date(day, sizeof day, (unsigned)tm->tm_year + 1900u, (unsigned)tm->tm_mon + 1u, (unsigned)tm->tm_mday, 1);
+        snprintf(buf, sizeof buf, "%s  %02d:%02d", day, tm->tm_hour, tm->tm_min);
         menu_box_text(c, x, y, w, 15, buf, UI_LIGHT, UI_EDGE, UI_FONT_SMALL, 2, 0);
     }
     y += 16;

@@ -179,26 +179,46 @@ static inline int mods_on(void)
 }
 
 extern int  eidos_boot_game(void) TT_WEAK;
+extern int  eidos_boot_came_over(void) TT_WEAK;      /* this module began because the player changed the game */
 
-extern int  eidos_boot_other_game(void) TT_WEAK;
+extern int  eidos_boot_game_state(int game) TT_WEAK;
 
-extern int  eidos_boot_game_switch(void) TT_WEAK;
+extern int  eidos_boot_game_switch(int game) TT_WEAK;
 
-extern int  eidos_boot_game_add(void) TT_WEAK;
+extern int  eidos_boot_game_add(int game) TT_WEAK;
 
 extern int  eidos_boot_game_add_state(int *permille, const char **text) TT_WEAK;
 
 extern void eidos_boot_game_add_cancel(void) TT_WEAK;
 
-#define VER_WHITE 2             /* install.h's BW_GAME_WHITE (1 is Black) */
+/* install.h's BW_GAME_*, and engine/boot/boot.h's answers of eidos_boot_game_state */
+enum { VER_BLACK = 1, VER_WHITE, VER_BLACK2, VER_WHITE2, VER_GAMES };
+enum { VER_NONE, VER_THERE, VER_MISSING, VER_NOW };
 
 #define VER_FLAG_W 86
 
+/* The other games this run offers, in their order; how many. */
+static inline int ver_others(int game[VER_GAMES])
+{
+    int g, n = 0;
+
+    for (g = VER_BLACK; g < VER_GAMES; g++) {
+        const int state = eidos_boot_game_state(g);
+
+        if (state == VER_THERE || state == VER_MISSING) {
+            game[n++] = g;
+        }
+    }
+    return n;
+}
+
 static inline int ver_on(void)
 {
-    return eidos_boot_other_game != NULL && eidos_boot_game != NULL && eidos_boot_game_switch != NULL
+    int game[VER_GAMES];
+
+    return eidos_boot_game_state != NULL && eidos_boot_game != NULL && eidos_boot_game_switch != NULL
            && eidos_boot_game_add != NULL && eidos_boot_game_add_state != NULL
-           && eidos_boot_game_add_cancel != NULL && eidos_boot_other_game() != 0;
+           && eidos_boot_game_add_cancel != NULL && ver_others(game) != 0;
 }
 
 /* The flag's box: at the menu's top, in the middle, or at the window's
@@ -372,6 +392,7 @@ int title_upd_screen(EidosUiCtx *c, const EidosUiFrame *in, int W, int H, int re
 /* version.c */
 EidosUiRect title_ver_flag(EidosUiCtx *c, int W, int H, int hot);
 void title_ver_press(void);
+const char *title_ver_name(int game);      /* "BLACK 2", for the flag */
 int title_ver_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, int W, int H, int ready);
 
 /* saves.c */

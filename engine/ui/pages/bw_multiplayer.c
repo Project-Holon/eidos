@@ -230,7 +230,7 @@ void harmonia_look(EidosUiCtx *c, UiLookPage *m)
     if (m->walker != NULL) {
         ui_image(c, left + 108, 178 + up, m->walker, 2);
     }
-    for (i = 0; i < UI_LOOK_ROWS; i++) {
+    for (i = 0; i < m->n_row; i++) {
         UiLookRow *r = &m->row[i];
         const int y = 8 + step * i, ty = y + (r->n > 0 ? 6 : 14);
 
@@ -251,7 +251,7 @@ void harmonia_look(EidosUiCtx *c, UiLookPage *m)
             r->shades[j] = bw_spot(x + 11 + 20 * j, y + 20, 20, 19);
         }
     }
-    h_button(c, x, 8 + step * UI_LOOK_ROWS + 2, w, 26, m->done, m->cur == UI_LOOK_DONE, 1, NULL, &m->done_spot);
+    h_button(c, x, 8 + step * m->n_row + 2, w, 26, m->done, m->cur == UI_LOOK_DONE, 1, NULL, &m->done_spot);
     harmonia_say(c, left + 4, 262 + up, 178, 50, m->notice[0] != '\0' ? m->notice : m->others);
     m->panel = bw_spot(0, 0, m->in.w, foot);
     ui_theme_pages()->hints(c, &m->in, &m->hints, 0);
@@ -370,7 +370,7 @@ void plasma_look(EidosUiCtx *c, UiLookPage *m)
     if (m->walker != NULL) {
         ui_image(c, right - 194, high - 70, m->walker, 2);
     }
-    for (i = 0; i < UI_LOOK_ROWS; i++) {
+    for (i = 0; i < m->n_row; i++) {
         UiLookRow *r = &m->row[i];
         const int y = 30 + step * i, end = p_end(gold, up, y, 33), lit = i == m->cur, ty = y + ui_text_y(33, UI_FONT_LARGE);
         const u32 ink = lit ? RX_INK : PALE;
@@ -396,7 +396,7 @@ void plasma_look(EidosUiCtx *c, UiLookPage *m)
     plasma_band(c, 0, high, m->in.w, 89, 255);
     bw_text_in(c, left + 14, high + 8, right - left - 28, m->notice[0] != '\0' ? m->notice : m->others, 0xC8C8D0u, SHADE, 0);
     bw_text_in(c, left + 14, high + 46, 200, m->me, 0xFFFFFFu, SHADE, 0);
-    if (m->cur >= UI_LOOK_HAIR && m->cur <= UI_LOOK_SKIN) {
+    if (m->cur >= UI_LOOK_COLOURS && m->cur < m->n_row) {
         bw_text_in(c, left + 230, high + 46, 180, m->row[m->cur].value, RX_ACCENT, SHADE, 0);
     }
     upper(t, sizeof t, m->done);

@@ -30,17 +30,14 @@
 #include <stddef.h>
 #include <stdio.h>
 
+#include "avatar.h"
+
 extern void bw_set_mod_root(const char *path);    /* sdk/vfs.c */
 extern void bw_text_from_apply(void);           /* sdk/text_from.c */
 extern void bw_mod_timer_start(void);           /* sdk/mod_timer.c */
 
 /* mods.h */
-static const char *g_only;
-
-void bw2_mods_only(const char *path)
-{
-    g_only = path;
-}
+const char *g_boot_only_mod;    /* (engine/boot/main.c's name: profile.c asks for it) */
 
 void bw2_mods_start(void)
 {
@@ -48,12 +45,13 @@ void bw2_mods_start(void)
 
     bw_mod_loader_stop_all();
     bw_mod_timer_start();
-    if (g_only != NULL) {
-        bw_set_mod_root(g_only);
+    if (g_boot_only_mod != NULL) {
+        bw_set_mod_root(g_boot_only_mod);
     } else {
         bw_mod_menu_start();
     }
     bw_ow_sprites_apply();
+    (void)avatar_field_register();      /* (after the mods' sprites, before a field opens the archives) */
     (void)bw_limits_apply();
     bw2_items_reset();
     /* the tables, in the order of Black's program (engine/boot/run.c) */

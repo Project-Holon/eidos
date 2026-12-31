@@ -297,8 +297,8 @@ typedef struct Model {
     int speech_chosen;               /* speech too: in the file only when the
                                         player turned it on or off         */
     char controller[EIDOS_CONTROLLERS][600];            /* controllers set up by ear */
-    int avatar[5];                   /* [avatar]: body (0 Hilbert, 1 Hilda), hair,
-                                        accent, pants, skin (0: the game's own) */
+    int avatar[AVATAR_SETTINGS];                   /* [avatar]: body (0 the hero, 1 the heroine), hair,
+                                        accent, pants, skin, visor (0: the game's own) */
 } Model;
 
 static Model g_cur, g_saved;
@@ -306,7 +306,7 @@ static int g_ovr[EIDOS_OPT_COUNT];       /* set from the command line         */
 static int g_ovr_val[EIDOS_OPT_COUNT];
 static EidosPlatform *g_plat;
 static char g_path[PATH_MAX_LEN + 16];
-static char g_shared[PATH_MAX_LEN + 16];    /* a second file kept the same, "" none */
+static char g_shared[3][PATH_MAX_LEN + 16]; /* other files kept the same, "" none */
 static int g_have_path;
 static int g_inited;
 static int g_size_pending;   /* a window resize not yet in the file */
@@ -867,13 +867,13 @@ void eidos_settings_panel_revert(void)
 }
 
 /* The player's look: 5 numbers (body, hair, accent, pants, skin). */
-void eidos_settings_avatar(int out[5])
+void eidos_settings_avatar(int out[AVATAR_SETTINGS])
 {
     ensure_init();
     memcpy(out, g_cur.avatar, sizeof g_cur.avatar);
 }
 
-void eidos_settings_avatar_set(const int v[5])
+void eidos_settings_avatar_set(const int v[AVATAR_SETTINGS])
 {
     ensure_init();
     memcpy(g_cur.avatar, v, sizeof g_cur.avatar);
@@ -2219,9 +2219,17 @@ void eidos_settings_set_path(const char *path)
 
 void eidos_settings_share_with(const char *path)
 {
-    g_shared[0] = '\0';
-    if (path != NULL && snprintf(g_shared, sizeof(g_shared), "%s", path) >= (int)sizeof(g_shared)) {
-        g_shared[0] = '\0';
+    size_t i;
+
+    for (i = 0; i < sizeof g_shared / sizeof g_shared[0]; i++) {
+        if (path == NULL) {
+            g_shared[i][0] = '\0';
+        } else if (g_shared[i][0] == '\0') {
+            if (snprintf(g_shared[i], sizeof g_shared[i], "%s", path) >= (int)sizeof g_shared[i]) {
+                g_shared[i][0] = '\0';
+            }
+            return;
+        }
     }
 }
 
@@ -2569,14 +2577,14 @@ static void parse_file(FILE *fp, Model *m)
             continue;
         }
         if (strcmp(section, "avatar") == 0) {
-            /* The player's look (engine/avatar): body and the four parts'
+            /* The player's look (engine/avatar): body and the parts'
              * choices, as numbers; a value out of range keeps the game's. */
-            static const char *const k[5] = { "body", "hair", "accent", "pants", "skin" };
+            static const char *const k[AVATAR_SETTINGS] = { "body", "hair", "accent", "pants", "skin", "visor" };
             int i;
 
-            for (i = 0; i < 5 && strcmp(key, k[i]) != 0; i++) {
+            for (i = 0; i < AVATAR_SETTINGS && strcmp(key, k[i]) != 0; i++) {
             }
-            if (i == 5) {
+            if (i == AVATAR_SETTINGS) {
                 fprintf(stderr, "eidos: settings.ini:%d: unknown key '%s' in [avatar], ignored\n", lineno, key);
             } else {
                 long n = strtol(val, NULL, 10);
@@ -2814,6 +2822,9 @@ static int write_file(FILE *fp, const Model *m)
     fprintf(fp, "\n[avatar]\n");
     fprintf(fp, "body = %d\nhair = %d\naccent = %d\npants = %d\nskin = %d\n", m->avatar[0], m->avatar[1],
             m->avatar[2], m->avatar[3], m->avatar[4]);
+    if (m->avatar[5] != 0) {
+        fprintf(fp, "visor = %d\n", m->avatar[5]);     /* (Black 2 and White 2) */
+    }
     return ferror(fp) ? -1 : 0;
 }
 
@@ -2857,16 +2868,16 @@ int eidos_settings_load(void)
     return 0;
 }
 
-/* The second file that keeps the same settings (eidos_settings_share_with),
+/* One of the other files that keep the same settings (eidos_settings_share_with),
  * written after the settings' own.  Its folder is never made here, and a
  * write that fails says nothing: the settings' own file is the one that
  * counts, and the other is brought in step at the next save. */
-static void save_shared(const Model *out)
+static void save_shared(const Model *out, const char *shared)
 {
-    char tmp[sizeof(g_shared) + 8];
+    char tmp[sizeof(g_shared[0]) + 8];
     FILE *fp;
 
-    if (g_shared[0] == '\0' || snprintf(tmp, sizeof(tmp), "%s.tmp", g_shared) >= (int)sizeof(tmp)) {
+    if (shared[0] == '\0' || snprintf(tmp, sizeof(tmp), "%s.tmp", shared) >= (int)sizeof(tmp)) {
         return;
     }
     fp = bw_fopen_utf8(tmp, "wb");
@@ -2879,7 +2890,7 @@ static void save_shared(const Model *out)
         return;
     }
     fclose(fp);
-    if (eidos_replace_file(tmp, g_shared) != 0) {
+    if (eidos_replace_file(tmp, shared) != 0) {
         remove(tmp);
     }
 }
@@ -2929,7 +2940,9 @@ static int save_model(const Model *out)
         fprintf(stderr, "eidos: cannot replace %s\n", path);
         return -1;
     }
-    save_shared(out);
+    save_shared(out, g_shared[0]);
+    save_shared(out, g_shared[1]);
+    save_shared(out, g_shared[2]);
     return 0;
 }
 
