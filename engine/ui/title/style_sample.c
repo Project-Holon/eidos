@@ -40,21 +40,21 @@ const UiStyleSample ui_style_sample = {
     .blurred = blurred,
 };
 
-/* The page after it, the shadow style: the beach of Undella Town, where a shadow falls on plain light sand; then battles on
- * paving and roads, for a Pokemon sinks into sand; ones with a flame where it is dark at night. */
+/* The page after it, the shadow style: the beach of Undella Town, where a shadow falls on plain light sand; then battles in
+ * four parts of Unova, and ones with a flame at night. */
 const UiLightSample ui_light_sample = {
     .zone = 316, .px = 11736.0f, .pz = 4952.0f, .other_x = 11784.0f, .other_z = 4952.0f,
     .fight = {
-        { .zone = 62, .x = 6936.0f, .z = 7560.0f, .facing = 0, .sun = 17.0f, .own = 571, .foe = 612 },      /* Nimbasa City: Zoroark, Haxorus */
-        { .zone = 16, .x = 10312.0f, .z = 9352.0f, .facing = 0, .sun = 9.0f, .own = 530, .foe = 534 },      /* Nacrene City: Excadrill, Conkeldurr */
-        { .zone = 96, .x = 2712.0f, .z = 6648.0f, .facing = 90, .sun = 15.0f, .own = 553, .foe = 628 },     /* Driftveil City: Krookodile, Braviary */
-        { .zone = 348, .x = 5624.0f, .z = 2792.0f, .facing = 0, .sun = 10.0f, .own = 500, .foe = 497 },     /* Route 9: Emboar, Serperior */
+        { .zone = 235, .x = 5032.0f, .z = 12200.0f, .facing = 270, .sun = 16.0f, .own = 503, .foe = 497 },  /* Liberty Garden: Samurott, Serperior */
+        { .zone = 374, .x = 11992.0f, .z = 5448.0f, .facing = 90, .sun = 10.0f, .own = 571, .foe = 612 },   /* Route 14: Zoroark, Haxorus */
+        { .zone = 154, .x = 9544.0f, .z = 9624.0f, .facing = 270, .sun = 15.0f, .own = 553, .foe = 628 },   /* Pinwheel Forest: Krookodile, Braviary */
+        { .zone = 368, .x = 9864.0f, .z = 2824.0f, .facing = 0, .sun = 9.0f, .own = 500, .foe = 530 },      /* Route 12: Emboar, Excadrill */
     },
     .lamp = {
-        { .zone = 317, .x = 12168.0f, .z = 11576.0f, .facing = 0, .foe = 607 },                             /* Route 18: Litwick */
-        { .zone = 345, .x = 3656.0f, .z = 2920.0f, .facing = 0, .foe = 500 },                               /* Route 8: Emboar */
-        { .zone = 317, .x = 12168.0f, .z = 11576.0f, .facing = 0, .foe = 555 },                             /* Route 18: Darmanitan */
-        { .zone = 348, .x = 5624.0f, .z = 2792.0f, .facing = 0, .foe = 609 },                               /* Route 9: Chandelure */
+        { .zone = 235, .x = 5032.0f, .z = 12200.0f, .facing = 270, .foe = 607 },                            /* Liberty Garden: Litwick */
+        { .zone = 374, .x = 11992.0f, .z = 5448.0f, .facing = 90, .foe = 500 },                             /* Route 14: Emboar */
+        { .zone = 158, .x = 1160.0f, .z = 1096.0f, .facing = 180, .foe = 555 },                             /* Desert Resort: Darmanitan */
+        { .zone = 206, .x = 616.0f, .z = 632.0f, .facing = 180, .foe = 623 },                               /* Dragonspiral Tower: Golurk */
     },
     .facing = 0, .other_dir = 2,
     .season = 0, .girl = 0,
