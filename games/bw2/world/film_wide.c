@@ -41,6 +41,10 @@ enum {
     HOW_HAZE,       /* as wide: its picture turns round each time it comes again below, and it lies over the clouds */
     HOW_ENDS,       /* a bent beam: it goes straight on beyond its first end (s) and its last (t), as many of its last steps */
     HOW_BOLTS,      /* the same, and its picture goes on with it */
+    HOW_FIRM,       /* a see-through piece that hides what lies behind it and comes after it: the DS sorts such pieces by their
+                       lower ends on the screen, so beside the DS's picture some would lie over it and some under it */
+    HOW_UNDER,      /* the second card of each of its strips of two gets the polygon number s: the DS does not draw it where a
+                       see-through piece of that number is there already */
     HOW_NONE,       /* it does not show: another piece covers its place too */
     HOW_MORE        /* one or two parts of our own are added */
 };
@@ -54,7 +58,9 @@ typedef struct {
 
 typedef struct { s16 x, y, z, s, t; u16 colour; } Corner;       /* s and t in 1/16 texels */
 
-/* Rows of corners.  `normal`: the light on them, 0: they have colours.  `turned`: seen from the other side. */
+/* Rows of corners.  `normal`: the light on them, 0: they have colours.  `turned`: 1 seen from the other
+ * side, 2 (APART) with a polygon number of its own, so see-through pieces of its shape's number under it stay visible. */
+#define APART 2
 typedef struct Part {
     u8 across, rows, turned;
     u32 normal;
@@ -62,6 +68,8 @@ typedef struct Part {
 } Part;
 
 #include "film_parts.inc"
+
+#define OWN_POLYGON 40u         /* a polygon number no scene uses */
 
 typedef struct {
     u16 demo, member;
@@ -78,7 +86,10 @@ typedef struct {
 #define BOLTS(shape, first, last) { shape, HOW_BOLTS, first, last, { NULL, NULL } }
 #define ENDS(shape, first, last) { shape, HOW_ENDS, first, last, { NULL, NULL } }
 #define HAZE(shape, s, t) { shape, HOW_HAZE, s, t, { NULL, NULL } }
+#define FIRM(shape) { shape, HOW_FIRM, 1, 1, { NULL, NULL } }
+#define UNDER(shape, number) { shape, HOW_UNDER, number, 1, { NULL, NULL } }
 #define NONE(shape) { shape, HOW_NONE, 1, 1, { NULL, NULL } }
+#define ONLY(shape, part) { shape, HOW_NONE, 1, 1, { &part, NULL } }
 #define MIRROR(shape, s) { shape, HOW_MIRROR, s, 1, { NULL, NULL } }
 #define MORE(shape, part) { shape, HOW_MORE, 1, 1, { &part, NULL } }
 #define MORE_3(shape, part, other, third) { shape, HOW_MORE, 1, 1, { &part, &other, &third } }
@@ -288,7 +299,7 @@ static void reach(Plane *q, const Piece *p, const int *period)
                 const double can = go < 0.0 ? 32700.0 + q->at[j] - side : 32700.0 - q->at[j] - side;
 
                 if (fabs(go) * q->by[i][k] > can) {
-                    q->by[i][k] = fmax(1.0, can / fabs(go));
+                    q->by[i][k] = fmax(fmin(want, 1.0), can / fabs(go));
                 }
             }
         }
@@ -296,10 +307,16 @@ static void reach(Plane *q, const Piece *p, const int *period)
 }
 
 /* A part of our own as a display list, strips of four-cornered pieces from its first corners outwards. */
-static u32 part_list(const Part *part, u8 *out)
+static u32 part_list(const Part *part, u32 attr, u8 *out)
 {
     u32 n = 0;
     int a, r, k;
+
+    if ((part->turned & APART) != 0) {
+        wr32(out, 0x29u);
+        wr32(out + 4u, (attr & ~0x3F000000u) | OWN_POLYGON << 24);
+        n = 8u;
+    }
 
     for (a = 0; a + 1 < part->across; a++) {
         wr32(out + n, 0x40u);
@@ -307,7 +324,7 @@ static u32 part_list(const Part *part, u8 *out)
         n += 8u;
         for (r = 0; r < part->rows; r++) {
             for (k = 0; k < 2; k++) {
-                const Corner *c = &part->corner[r * part->across + a + (part->turned ? 1 - k : k)];
+                const Corner *c = &part->corner[r * part->across + a + ((part->turned & 1) != 0 ? 1 - k : k)];
 
                 wr32(out + n, part->normal != 0u ? 0x232221u : 0x232220u);
                 wr32(out + n + 4u, part->normal != 0u ? part->normal : c->colour);
@@ -320,7 +337,79 @@ static u32 part_list(const Part *part, u8 *out)
         wr32(out + n, 0x41u);
         n += 4u;
     }
+    if ((part->turned & APART) != 0) {
+        wr32(out + n, 0x29u);
+        wr32(out + n + 4u, attr);
+        n += 8u;
+    }
     return n;
+}
+
+/* HOW_UNDER: the display list again, its strips of two cards as two single ones. */
+static u32 under(const u8 *dl, u32 size, u32 attr, u32 number, u8 *out)
+{
+    struct { u32 colour, uv; int p[3]; } v[6] = { 0 };
+    u32 at = 0, made = 0, colour = 0, uv = 0, i, k;
+    int p[3] = { 0, 0, 0 }, corner = 0, strip = 0, half;
+
+    while (at + 4u <= size) {
+        const u32 c4 = rd32(dl + at);
+
+        at += 4u;
+        for (i = 0; i < 4u; i++) {
+            const u32 c = c4 >> (8u * i) & 0xFFu;
+            const int w = words(c);
+
+            if (w < 0 || at + 4u * (u32)w > size) {
+                return 0;
+            }
+            if (c == 0x40u) {
+                strip = rd32(dl + at) == 3u;
+                corner = 0;
+            } else if (c == 0x20u) {
+                colour = rd32(dl + at);
+            } else if (c == 0x22u) {
+                uv = rd32(dl + at);
+            } else if (is_vertex(c)) {
+                vertex(c, dl + at, p);
+                if (strip && corner < 6) {
+                    v[corner].colour = colour;
+                    v[corner].uv = uv;
+                    memcpy(v[corner].p, p, sizeof p);
+                }
+                corner++;
+            }
+            if (!strip && c != 0u) {            /* (as it is, a command a word) */
+                wr32(out + made, c);
+                memcpy(out + made + 4u, dl + at, 4u * (u32)w);
+                made += 4u + 4u * (u32)w;
+            } else if (strip && corner == 6) {
+                for (half = 0; half < 2; half++) {
+                    wr32(out + made, 0x4029u);
+                    wr32(out + made + 4u, half == 0 ? attr : (attr & ~0x3F000000u) | number << 24);
+                    wr32(out + made + 8u, 3u);
+                    made += 12u;
+                    for (k = 0; k < 4u; k++, made += 20u) {
+                        const int *q = v[2 * half + (int)k].p;
+
+                        wr32(out + made, 0x232220u);
+                        wr32(out + made + 4u, v[2 * half + (int)k].colour);
+                        wr32(out + made + 8u, v[2 * half + (int)k].uv);
+                        wr32(out + made + 12u, ((u32)q[0] & 0xFFFFu) | (u32)q[1] << 16);
+                        wr32(out + made + 16u, (u32)q[2] & 0xFFFFu);
+                    }
+                    wr32(out + made, 0x41u);
+                    made += 4u;
+                }
+                wr32(out + made, 0x29u);
+                wr32(out + made + 4u, attr);
+                made += 8u;
+                corner++;
+            }
+            at += 4u * (u32)w;
+        }
+    }
+    return made;
 }
 
 /* The display list again with the corners further out: into `out` (room for twice its size), its size. */
@@ -727,7 +816,6 @@ static u32 periods(const u8 *mdl, u32 shape, int *period)
     return 0;
 }
 
-#define OWN_POLYGON 40u         /* a polygon number no scene uses */
 #define ROOM 0x8000u           /* for the grids and the parts of our own */
 
 /* The model file with the film's pieces made wider: a new buffer, or NULL. */
@@ -760,13 +848,14 @@ static u8 *film_model(const Film *f, const u8 *file, u32 size, u32 *made)
         const u8 *dict = file + shp, *e = dict + rd16(dict + 6);
         const u32 rec = shp + rd32(e + 4u + p->shape * rd16(e)), dl = rec + rd32(file + rec + 8), n = rd32(file + rec + 12);
         int period[2], k, bad = 0, cards = p->how == HOW_CARDS || p->how == HOW_GRID;
-        u32 w = 0, tex;
+        u32 w = 0, tex, attr;
         Plane q[MOST_CARDS];
 
         if (p->shape >= dict[1] || dl + n > size) {
             continue;
         }
         tex = periods(file + mdl, p->shape, period);
+        attr = tex != 0u ? rd32(file + mdl + tex - 8u) : 0u;    /* its material's polygon word */
         if (p->how == HOW_MIRROR) {
             period[0] *= 2;                                     /* it comes again after its mirrored picture */
             cards = 1;
@@ -797,15 +886,21 @@ static u8 *film_model(const Film *f, const u8 *file, u32 size, u32 *made)
                 q[k].half[0] = mid - low;
             }
         }
+        if (p->how == HOW_FIRM && tex != 0u) {
+            wr32(b + mdl + tex - 8u, attr | 1u << 11);          /* its polygons write their depth */
+            continue;
+        }
         if (bad) {
             w = 0;
         } else if (p->how == HOW_MORE) {
             memcpy(add + more, file + dl, n);
             for (w = n, k = 0; k < 3 && p->more[k] != NULL; k++) {
-                w += part_list(p->more[k], add + more + w);
+                w += part_list(p->more[k], attr, add + more + w);
             }
         } else if (p->how == HOW_LONG || p->how == HOW_FAR) {
             w = lengthen(file + dl, n, p, add + more);
+        } else if (p->how == HOW_UNDER) {
+            w = under(file + dl, n, attr, (u32)p->s, add + more);
         } else if (p->how == HOW_NONE) {
             w = 4u;                                             /* commands that do nothing: `add` holds zeros */
         } else if (p->how == HOW_ENDS || p->how == HOW_BOLTS) {
@@ -824,7 +919,7 @@ static u8 *film_model(const Film *f, const u8 *file, u32 size, u32 *made)
             }
         }
         for (k = 0; k < 2 && w != 0u && p->how != HOW_MORE; k++) {
-            w += p->more[k] != NULL ? part_list(p->more[k], add + more + w) : 0u;
+            w += p->more[k] != NULL ? part_list(p->more[k], attr, add + more + w) : 0u;
         }
         if (w == 0u) {
             fprintf(stderr, "film: model %u, shape %u stays as it is\n", f->member, p->shape);
