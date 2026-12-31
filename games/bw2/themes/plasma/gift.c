@@ -11,9 +11,23 @@
 
 #define PINK 0xD84878u
 
+#define SAY_H 56.0f
+
 static int speaks(const UiSay *s)
 {
     return s->said.text != NULL || s->words[0] != '\0' || s->ask.n > 0;
+}
+
+/* The page over the bar with what is said, which lies across its foot. */
+static PlAside begin(EidosUiCtx *c, int leans, const UiPageIn *in, float share, const UiSay *s)
+{
+    PlAside p = pl_aside_at(c, leans, in, share);
+
+    if (speaks(s)) {
+        p.foot -= SAY_H;
+        p.note -= SAY_H;
+    }
+    return p;
 }
 
 /* The card's thing and title on the field; what is known of it as the words under it. */
@@ -32,14 +46,14 @@ static void draw_card(const PlAside *p, const UiGiftCard *g, const char *over, c
 static void say_over(const PlAside *p, const PlTalkShape *shape, UiSay *s, UiPageHints *hints)
 {
     if (speaks(s)) {
-        pl_say_over(p->c, shape, p->in, s, 0.0f, PINK);
+        pl_say_over(p->c, shape, p->in, s, SAY_H, PINK);
         pl_hints(p->c, p->in, hints, p->s->accent);
     }
 }
 
 void pl_gift(EidosUiCtx *c, const PlTalkShape *shape, int leans, UiGiftPage *m)
 {
-    const PlAside p = pl_aside_at(c, leans, &m->in, 0.44f);
+    const PlAside p = begin(c, leans, &m->in, 0.44f, &m->say);
     const int came = m->gift.there;
     float y = p.top;
     int i;
@@ -85,7 +99,7 @@ void pl_gift(EidosUiCtx *c, const PlTalkShape *shape, int leans, UiGiftPage *m)
 
 void pl_album(EidosUiCtx *c, const PlTalkShape *shape, int leans, UiAlbumPage *m)
 {
-    const PlAside p = pl_aside_at(c, leans, &m->in, 0.42f);
+    const PlAside p = begin(c, leans, &m->in, 0.42f, &m->say);
     const float h = (p.foot - p.top) / 4.0f;
     const UiGiftCard none = { 0 }, *g = m->cur >= 0 && m->cur < UI_ALBUM_CARDS ? &m->card[m->cur] : &none;
     int i;

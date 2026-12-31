@@ -7,6 +7,7 @@
 #include "cgear_page.h"
 
 extern u32   ZONEDATA_GetPlaceNameId(u32 id) WEAK;
+extern u32   ZONEDATA_IsUnionRoom(u32 id) WEAK;
 extern void *GAMESYSTEM_GetGameData(const void *gs) WEAK;
 extern void *GAME_DATA_GetMiscSave(void *gd) WEAK;
 extern u32   MISC_GetMoney(void *misc) WEAK;
@@ -707,7 +708,11 @@ static void bar_read(const FieldNow *f, const EidosUiFrame *in, BarNow *b)
 
     memset(b, 0, sizeof *b);
     if (ZONEDATA_GetPlaceNameId != NULL) {
-        msg_text(0x59, ZONEDATA_GetPlaceNameId(zone), b->place, (int)sizeof(b->place));
+        if (ZONEDATA_GetPlaceNameId(zone) != 0u) {
+            msg_text(0x59, ZONEDATA_GetPlaceNameId(zone), b->place, (int)sizeof(b->place));
+        } else if (ZONEDATA_IsUnionRoom != NULL && ZONEDATA_IsUnionRoom(zone) == 1u) {
+            snprintf(b->place, sizeof b->place, "%s", ui_tr("Union Room"));     /* (its name in the game is a line of dashes) */
+        }
         if (getenv("EIDOS_UI_FIELD_DEBUG") != NULL && (in->frame % 100) == 0) {
             fprintf(stderr, "eidos: ui field: zone %u place id %u '%s'\n", zone,
                     ZONEDATA_GetPlaceNameId(zone), b->place);
