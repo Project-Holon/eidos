@@ -49,7 +49,7 @@ static void draw_words(const PlAside *p, const UiUnovaPage *m)
     for (i = 0; m->n > 0 && i < m->n_fact; i++) {
         const float y = y0 + 46.0f + (m->info[0] != '\0' ? (float)(n * step) + 12.0f : 0.0f) + (float)i * 20.0f;
 
-        pl_text(p->c, left, y, m->fact[i].label, p->s->ink, pl_row_shadow(p->s, 0), pl_text_fit(p->c, m->fact[i].label, end - left - 56.0f, 4));
+        pl_text(p->c, left, y, m->fact[i].label, p->s->ink, pl_row_shadow(p->s, 0), pl_text_fit(p->c, m->fact[i].label, end - left - 38.0f, 4));
         pl_text_right(p->c, end, y, m->fact[i].value, p->s->accent, pl_row_shadow(p->s, 0), 4);
     }
     for (i = 0; i < n; i++) {
