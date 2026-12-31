@@ -233,12 +233,13 @@ the structure in this game, then put the file (it can be the same one) in
 
 Hooks on functions (`override`, `original`) run. A mod names the function by
 Black's row of `hooks.json`, and `mod/hook_names.tsv` says where it is in Black
-2 and in White 2: 288 of the 309. `tools/hooknames.py` writes that table from
-the three source trees, `sdk/mod_hook_names.c` reads it in the program, and
-`tools/declport.py` stops the build when the table and the tree disagree. The
-other 21 are refused, each with its reason in the log and its name in the Mods
-tab: 13 do not exist here, and 8 take other arguments. What a pointer argument
-points at can have another layout than in Black, as with any memory.
+2's layout, which White 2 has here too: 288 of the 309. `tools/hooknames.py`
+writes that table from Black's and Black 2's source trees,
+`sdk/mod_hook_names.c` reads it in the program, and `tools/declport.py` stops
+the build when the table and the tree disagree. The other 21 are refused, each
+with its reason in the log and its name in the Mods tab: 13 do not exist here,
+and 8 take other arguments. What a pointer argument points at can have another
+layout than in Black, as with any memory.
 
 A native library (`.dll`, `.so`) is refused too.
 

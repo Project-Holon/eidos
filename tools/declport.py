@@ -14,10 +14,9 @@ mod/hook_names.tsv (tools/hooknames.py), the table the program itself reads;
 a row that has none there is left out, and a hook on it is refused with the
 table's reason.  A table that says another place than this tree is an error.
 
-    declport.py --black-root DIR --root DIR --tables DIR --without FILE --game GAME --out FILE
+    declport.py --black-root DIR --root DIR --tables DIR --without FILE --out FILE
 
 --without holds one row a line: NAME (Black's), tab, the reason.
---game is black2 or white2: the column of the table.
 
 Standard library only.
 """
@@ -35,7 +34,7 @@ import uibind  # noqa: E402
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    for name in ("--black-root", "--root", "--tables", "--without", "--game", "--out"):
+    for name in ("--black-root", "--root", "--tables", "--without", "--out"):
         ap.add_argument(name, required=True)
     args = ap.parse_args()
     black, other = uibind.Game(args.black_root), uibind.Game(args.root)
@@ -50,8 +49,7 @@ def main():
         for region, addr in places:
             by_here.setdefault((region, addr & ~1), set()).add(name)
     out, errors, used, hooks = [], [], set(), 0
-    column = {"black2": 4, "white2": 5}[args.game]
-    table = {(r[0], int(r[1], 16)): r[column] for r in uibind.rows(os.path.join(uibind.PORT, "mod", "hook_names.tsv"), 6)}
+    table = {(r[0], int(r[1], 16)): r[4] for r in uibind.rows(os.path.join(uibind.PORT, "mod", "hook_names.tsv"), 5)}
     for line in uibind.read(os.path.join(uibind.PORT, "mod", "declared_set.txt")).split("\n"):
         c = [x.strip() for x in line.split("#", 1)[0].split("\t")]
         if len(c) < 3 or not c[0].startswith("0x"):

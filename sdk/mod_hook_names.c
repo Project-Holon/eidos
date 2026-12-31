@@ -6,25 +6,15 @@
 
 #include <stddef.h>
 
-typedef struct HookPlace {
-    unsigned int region, addr;
-    const char  *why;       /* not NULL: no hook there, for this reason */
-} HookPlace;
-
 static const struct {
     unsigned int region, addr;
     const char  *name;
-    const char  *sig;       /* its arguments (mod_slot.h, BwModSlotWords): tools/declport.py compares them */
-    HookPlace    game[2];   /* Black 2, White 2 */
+    const char  *sig;       /* its result and arguments (mod_slot.h, BwModSlotWords) */
+    unsigned int its_region, its_addr;      /* in Black 2's layout, which White 2 has too */
+    const char  *why;       /* not NULL: no hook there, for this reason */
 } k_names[] = {
 #include "mod_hook_names.inc"
 };
-
-#if defined(EIDOS_BW2_WHITE2)
-#define THIS_GAME 1
-#else
-#define THIS_GAME 0
-#endif
 
 int bw_mod_hook_place(unsigned int *region, unsigned int *addr, const char **name, const char **why)
 {
@@ -34,15 +24,13 @@ int bw_mod_hook_place(unsigned int *region, unsigned int *addr, const char **nam
     *why = NULL;
     for (i = 0; i < sizeof k_names / sizeof k_names[0]; i++) {
         if (k_names[i].region == *region && k_names[i].addr == *addr) {
-            const HookPlace *p = &k_names[i].game[THIS_GAME];
-
             *name = k_names[i].name;
-            *why = p->why;
-            if (p->why != NULL) {
+            *why = k_names[i].why;
+            if (*why != NULL) {
                 return -1;
             }
-            *region = p->region;
-            *addr = p->addr;
+            *region = k_names[i].its_region;
+            *addr = k_names[i].its_addr;
             return 0;
         }
     }

@@ -84,7 +84,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_S
     ${_bw2}/declared_without.tsv)
 execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/declport.py
         --black-root ${EIDOS_BLACK_ROOT} --root ${ALETHEIA_ROOT} --tables ${_bw2}/ui
-        --without ${_bw2}/declared_without.tsv --game ${EIDOS_BW2_VERSION} --out ${CMAKE_BINARY_DIR}/declared_set.txt
+        --without ${_bw2}/declared_without.tsv --out ${CMAKE_BINARY_DIR}/declared_set.txt
     RESULT_VARIABLE _rc)
 if(NOT _rc EQUAL 0)
     message(FATAL_ERROR "tools/declport.py failed (${_rc})")
