@@ -214,8 +214,8 @@ static void flame(void)
     g_s.glow_most = 100;
     g_s.hue[0] = 1.0f;                  /* a red one */
     g_s.hue[1] = 0.3f;
-    g_s.lamp[1] = 255;
-    g_s.lamp[2] = 128;
+    g_s.glow[1] = 254;
+    g_s.glow[2] = 128;
     g_s.glow[3] = 255;
     l.on = 1;
     l.dark = 0.4f;
@@ -473,8 +473,8 @@ static int game_sheets(void)
     static const struct { ShadeWho who; u64 pens; u32 glow_most, glow; } k[] = {
         { { 0, 0, 0, 495 }, 0x6DECC597BEEDF2EEull, 0, 0 },              /* Snivy, both sides */
         { { 0, 1, 0, 495 }, 0xBF42B0153F77A849ull, 0, 0 },
-        { { 0, 0, 0, 607 }, 0, 143, 0x7B1A8EDAu },                             /* Litwick: a flame */
-        { { 0, 1, 0, 607 }, 0, 128, 0x8B2A67EFu },
+        { { 0, 0, 0, 607 }, 0, 143, 0x57BBF995u },                             /* Litwick: a flame */
+        { { 0, 1, 0, 607 }, 0, 128, 0xCD11AF30u },
         { { 1, 0, 0, 4 }, 0x4DBB88ED2E8C3065ull, 0, 0 },                /* a trainer */
     };
     const ShadeWho old = { 0, 0, 0, 25 };
@@ -504,7 +504,7 @@ static int game_sheets(void)
             }
         }
         for (j = 0; j < SHADE_TEXELS && k[i].glow_most != 0u; j++) {
-            g = (g ^ (u32)(g_s.glow[j] | g_s.way[j] << 8)) * PRIME;
+            g = (g ^ g_s.glow[j]) * PRIME;
         }
         if (k[i].glow_most == 0u && h != k[i].pens) {
             printf("  sheet %u: %08x%08x\n", i, (u32)(h >> 32), (u32)h);
@@ -555,6 +555,7 @@ int main(int argc, char **argv)
     poses();
     if (argc > 1) {
         BW_TEST_SETUP(argc, argv);
+        shade_sun_source(sun_bytes);
         u32 sides;
         u64 sum;
 

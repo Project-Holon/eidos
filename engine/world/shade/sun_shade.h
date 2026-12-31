@@ -79,9 +79,9 @@ void sun_pose(SunSide *s, uint64_t key);
  * No allocation, no state but s. */
 void sun_light(const SunSide *s, const double d[3], uint8_t pen[SUN_TEXELS]);
 
-/* A second light near by, a flame's: amount: how much of it gets to each place of the sheet (0 none, 255 the flame), way:
- * from where, 256 to the full turn, 0 from the right, 64 from above.  light: what each dot has of it as it faces it. */
-void sun_lamp(const SunSide *s, const uint8_t *amount, const uint8_t *way, uint8_t light[SUN_TEXELS]);
+/* Which way each place of the sheet faces: x right, y up, z towards us, of length 1.  A dot with one colour at every sun
+ * has no direction of its own: towards us. */
+void sun_facing(const SunSide *s, float face[SUN_TEXELS][3]);
 
 /* The pens, three to a row: light, between, shade. */
 int sun_pens(const SunSide *s, const SunPen **pens);

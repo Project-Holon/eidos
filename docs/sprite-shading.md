@@ -47,13 +47,15 @@ dots at 24 places of the sun is the same on every machine.
 ### A flame as a second light
 
 A Pokémon with a flame or a lamp stands in two lights: the moon's (or the sun's)
-from its direction, and the flame's from the flame's own place. `glow.c` works
-out how much of the flame's light gets to each dot, and from which way: less with
-the distance, and less where the body stands between them. `sun_lamp` in
-`sun_shade.c` puts that together with the way the dot faces. `reader.c` adds both
-lights on the dot's own colour, each in its own colour, so fur beside a fire turns
-orange and stays blue on the far side. Where the sum is brighter than a colour can
-be, the mixture keeps its hue. The darker the hour, the more of it is seen; by day
+from its direction, and the flame's from the flame's own place. `glow.c` cuts a
+flame into small pieces, each a source of its own. A dot has the more of a piece's
+light the nearer it is, the more it faces it (`sun_facing` in `sun_shade.c`, the
+directions the sun's light uses) and the less stands between them. `reader.c` adds
+both lights on the dot's own colour, each in its own colour, so fur beside a fire
+turns orange and stays blue on the far side. The sum keeps its hue, and the brighter
+it gets the less each further light adds, so the light's fall over the body is seen
+in bright colours too. Beside the flame the moon counts less, or white by an orange
+fire would be pink. The darker the hour, the more of it is seen; by day
 there is none. The setting is Display > Glow.
 
 The next parts tell how the trainers are made, and the older rule for a Pokémon.

@@ -49,6 +49,6 @@ const UiLightSample ui_light_sample = {
     .facing = 0, .other_dir = 2,
     .season = 0, .girl = 0,
     .from = 7.0f, .to = 18.0f, .tall = 0.40f,
-    .own = 571, .foe = 612, .lamp = 555,                /* Zoroark, Haxorus; Darmanitan */
+    .own = 571, .foe = 612, .lamp = 607,                /* Zoroark, Haxorus; Litwick */
     .run = world_light_run, .drop = world_light_free,
 };

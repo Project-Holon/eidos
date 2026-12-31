@@ -1,15 +1,17 @@
 /*
  * engine/world/shade/glow.c -- a flame of the sprite as a second light: for each texel of the sheet how much of the
- * flame's light gets to its place, and from which way.  It falls off from the flame, and what lies between them holds it
- * back.  How the texel faces it is not in it (sun_shade.c, sun_lamp): that is the same body the sun's light falls on.
- * One value for the whole animation, the mean over its pictures.
+ * flame's light it has.  Every small piece of a flame is a source of its own, in its own place: its light falls off with
+ * the distance, what lies between holds it back, and the texel has the more of it the more it faces that piece.  How a
+ * texel faces is that of the sun's light (sun_shade.c, sun_facing).  One value for the whole animation, the mean over its
+ * pictures.
  */
 #include "figure.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
-#define PI_ 3.14159265358979323846
-#define ROUNDS 6  /* how far the light evens out within the drawn lines */
+#define ROUNDS 2  /* how far the light evens out within the drawn lines */
+#define ABOVE 7.  /* the flame stands so many texels nearer to us than the body: what is right beside it is lit from the front */
+#define WRAP .3   /* a flame is no point: so far its light comes round */
 #define GRAIN 5   /* flame texels within a square of this size are one source */
 #define THICK 13. /* so many texels of other parts between a flame and a texel hold all of its light back */
 #define BULGE .22 /* ... and a texel of a part that goes over into the texel's own counts as this much */
@@ -76,26 +78,25 @@ typedef struct {
     int w, h, *q;
 } Seen;
 
-/* the light can fall on it */
+/* the light can fall on it: all but the flame and the drawn lines, eyes and teeth too */
 static int takes(const Maps *M, int t)
 {
-    return t >= 0 && M->role[t] != GLOW && !(M->role[t] >= LINE && M->role[t] <= KEEP);
+    return t >= 0 && M->role[t] != GLOW && M->role[t] != LINE;
 }
 
-/* pal: the 16 colours, 0 to 1.  out: for each texel 255 the flame itself, else how much of its light gets there (0 to 254);
-   way: from where, 256 to the full turn, 0 from the right, 64 from above.  hue: its colour, the largest part 1.  Gives the
+/* pal: the 16 colours, 0 to 1.  face: which way each texel faces.  out: for each texel 255 the flame itself, else
+   how much of its light it has (0 to 254).  hue: its colour, the largest part 1.  Gives the
    number of flame texels in the picture with the most of them, 0 when the sprite has no flame to speak of. */
-int shade_maps_glow(Maps *M, const Pic *pic, int npic, const double (*pal)[3], u8 *out, u8 *way, double *hue)
+int shade_maps_glow(Maps *M, const Pic *pic, int npic, const double (*pal)[3], const float (*face)[3], u8 *out, double *hue)
 {
     int i, j, k, p, d, most = 0, nuse = 0, step, big = FW * FH, used = 0,
                        *use = (int *)shade_arena_get(&M->a, sizeof(int) * (size_t)(npic + 1)), *cnt;
     Seen *look;
     Pic rest;
     u8 *ok, *met;
-    float *L, *f, *sum, *wx, *wy, (*src)[3];
+    float *L, *f, *sum, (*src)[3];
     double wt[16], lin[16][3];
     memset(out, 0, NTEX);
-    memset(way, 0, NTEX);
     memset(hue, 0, sizeof(double) * 3);
     for (p = 0; p < npic; p++) {
         int n = 0;
@@ -129,8 +130,6 @@ int shade_maps_glow(Maps *M, const Pic *pic, int npic, const double (*pal)[3], u
     }
     sum = (float *)shade_arena_get(&M->a, sizeof(float) * NTEX);
     cnt = (int *)shade_arena_get(&M->a, sizeof(int) * NTEX);
-    wx = (float *)shade_arena_get(&M->a, sizeof(float) * NTEX);
-    wy = (float *)shade_arena_get(&M->a, sizeof(float) * NTEX);
     met = (u8 *)shade_arena_get(&M->a, NTEX);
     look = (Seen *)shade_arena_get(&M->a, sizeof(Seen) * (size_t)(nuse + 1));
     memset(sum, 0, sizeof(float) * NTEX);
@@ -220,23 +219,19 @@ int shade_maps_glow(Maps *M, const Pic *pic, int npic, const double (*pal)[3], u
         }
         size = .33 * shade_pow(all / 150 > 1 ? all / 150 : 1, .75);
         for (i = 0; i < n; i++) {
-            double e = 0, vx = 0, vy = 0, near_;
+            double e = 0;
+            const float *to = face[q[i] < 0 ? 0 : q[i]];
             if (ok[i] != 1) {
                 continue;
             }
             for (j = 0; j < ns; j++) {
-                const double dx = src[j][0] - i % w, dy = src[j][1] - i / w, r = dx * dx + dy * dy + 4,
-                             v = src[j][2] / r * passes(M, q, w, i, src[j]);
-                e += v;
-                vx += v * dx / sqrt(r);
-                vy -= v * dy / sqrt(r);
+                const double dx = src[j][0] - i % w, dy = src[j][1] - i / w, r = dx * dx + dy * dy + ABOVE * ABOVE,
+                             falls = (to[0] * dx - to[1] * dy + to[2] * ABOVE) / sqrt(r) + WRAP;
+                if (falls > 0) {
+                    e += src[j][2] / (r - ABOVE * ABOVE + 9) * falls / (1 + WRAP) * passes(M, q, w, i, src[j]);
+                }
             }
-            near_ = e / (e + size);
-            L[i] = (float)near_;
-            if (lit >= 20) {
-                wx[q[i]] += (float)vx;
-                wy[q[i]] += (float)vy;
-            }
+            L[i] = (float)(e / (e + size));
         }
         even(L, ok, w, h, f);
         for (i = 0; i < n; i++) {
@@ -254,7 +249,7 @@ int shade_maps_glow(Maps *M, const Pic *pic, int npic, const double (*pal)[3], u
         for (step = 1; step;) {
             step = 0;
             for (i = w; i < w * (look[k].h - 1); i++) {
-                int near_ = 0, by = -1;
+                int near_ = 0;
                 float s = 0;
                 f[i] = -1;
                 for (d = 0; d < 4 && takes(M, q[i]) && !cnt[q[i]]; d++) {
@@ -262,13 +257,10 @@ int shade_maps_glow(Maps *M, const Pic *pic, int npic, const double (*pal)[3], u
                     if (takes(M, u) && cnt[u]) {
                         s += sum[u];
                         near_++;
-                        by = u;
                     }
                 }
                 if (near_) {
                     f[i] = s / (float)near_;
-                    wx[q[i]] = wx[by];
-                    wy[q[i]] = wy[by];
                 }
             }
             for (i = w; i < w * (look[k].h - 1); i++) {
@@ -284,10 +276,8 @@ int shade_maps_glow(Maps *M, const Pic *pic, int npic, const double (*pal)[3], u
         if (M->role[i] == GLOW) {
             out[i] = M->side->atlas[i] ? 255 : 0;
         } else if (takes(M, i)) {
-            const int turn = (int)(shade_atan2(wy[i], wx[i]) / (2 * PI_) * 256 + 256.5);
             const double v = sum[i] * 254 + .5;
             out[i] = (u8)(v > 254 ? 254 : v);
-            way[i] = (u8)(turn & 255);
         }
     }
     {

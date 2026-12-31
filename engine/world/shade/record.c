@@ -217,7 +217,7 @@ int shade_record(const ShadeDraft *d, u8 **rec, u32 *n)
     for (i = 0; i < SHADE_TEXELS; i++) {
         on += d->texels[i] != 0u;
     }
-    room = MASK + 256u * 4u + on + (on + 7u) / 8u + on * dirs + 2u * on;
+    room = MASK + 256u * 4u + on + (on + 7u) / 8u + on * dirs + on;
     body = (u8 *)calloc(1, room);
     if (body == NULL) {
         goto out;
@@ -283,12 +283,9 @@ int shade_record(const ShadeDraft *d, u8 **rec, u32 *n)
     if (d->glow != NULL) {
         for (i = 0; i < SHADE_TEXELS; i++) {
             if (d->texels[i] != 0u) {
-                many[0] = d->glow[i];
-                many[on] = d->way != NULL ? d->way[i] : 0u;
-                many++;
+                *many++ = d->glow[i];
             }
         }
-        many += on;
     }
     size = (size_t)(many - body);
     out = (u8 *)malloc(HEAD + pack_room(size));
@@ -359,7 +356,7 @@ int shade_open(const u8 *rec, u32 n, int dir, ShadeSheet *out)
     if ((dirs != 1u && dirs != SHADE_DIRS) || (dirs == 1u && have != dir && have != SHADE_ANY_DIR) || pens > 256u || on > SHADE_TEXELS || changed > on) {
         return -1;
     }
-    need = MASK + pens * 4u + on + (on + 7u) / 8u + changed * dirs + (glow != 0u ? 2u * on : 0u);
+    need = MASK + pens * 4u + on + (on + 7u) / 8u + changed * dirs + (glow != 0u ? on : 0u);
     if (size != need || (body = (u8 *)malloc(size + 1u)) == NULL) {
         return -1;
     }
@@ -403,7 +400,6 @@ int shade_open(const u8 *rec, u32 n, int dir, ShadeSheet *out)
             out->at[i] = bits[j >> 3] >> (j & 7u) & 1u ? *many++ : first[j];
             if (glow != 0u) {
                 out->glow[i] = near_[j];
-                out->way[i] = near_[on + j];
             }
             j++;
         }

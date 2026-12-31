@@ -531,38 +531,39 @@ void sun_light(const SunSide *s, const double d[3], uint8_t pen[SUN_TEXELS])
     }
 }
 
-void sun_lamp(const SunSide *s, const uint8_t *amount, const uint8_t *way, uint8_t light[SUN_TEXELS])
+void sun_facing(const SunSide *s, float face[SUN_TEXELS][3])
 {
-    static const double k_wrap = 0.25, k_front = 0.45, k_flat = 0.8930285549745877; /* sqrt(1 - .45 * .45) */
     uint32_t i;
 
-    memset(light, 0, SUN_TEXELS);
+    memset(face, 0, SUN_TEXELS * sizeof face[0]);
+    for (i = 0; i < SUN_TEXELS; i++) {
+        face[i][2] = 1.0f;
+    }
     for (i = 0; i < s->n; i++) {
-        const uint32_t row = s->row[i], at = s->place[i];
+        const uint32_t row = s->row[i];
         const Dot *q = &s->dot[i];
-        double l[3], v, a, b;
+        float *to = face[s->place[i]];
 
-        if (amount[at] == 0 || amount[at] == 255) {
+        if (row == 0 || s->fixed[row - 1]) {
             continue;
         }
-        /* a point on the unit circle for the 256 ways, with no sine: along the four sides of a square, made round */
-        a = (way[at] & 63) / 64.0;
-        b = 1.0 - a;
-        v = sqrt(a * a + b * b);
-        a = a / v * k_flat;
-        b = b / v * k_flat;
-        l[0] = way[at] < 64 ? b : way[at] < 128 ? -a : way[at] < 192 ? -b : a;
-        l[1] = way[at] < 64 ? a : way[at] < 128 ? b : way[at] < 192 ? -a : -b;
-        l[2] = k_front;
-        if (row == 0 || s->fixed[row - 1]) {
-            v = k_front + 0.25;     /* (it has no direction of its own: as a dot that looks at us) */
-        } else if (s->fur[row - 1]) {
-            v = tuft(&s->f[s->fur[row - 1] - 1], q, l, l[0] / k_flat, -l[1] / k_flat);
+        if (s->fur[row - 1]) {          /* the ball below the tufts */
+            const Fur *f = &s->f[s->fur[row - 1] - 1];
+            double a = q->x / f->rx, b = -q->y / f->ry, r = sqrt(a * a + b * b);
+
+            r = .985 / (r > 1e-9 ? r : 1e-9);
+            if (r < 1.0) {
+                a *= r;
+                b *= r;
+            }
+            to[0] = (float)a;
+            to[1] = (float)b;
+            to[2] = (float)sqrt(1.0 - a * a - b * b);
         } else {
-            v = q->x * l[0] + q->y * l[1] + q->z * l[2];
+            to[0] = (float)q->x;
+            to[1] = (float)q->y;
+            to[2] = (float)q->z;
         }
-        v = (v + k_wrap) / (1.0 + k_wrap) * amount[at];
-        light[at] = (uint8_t)(v > 0 ? v + 0.5 : 0);
     }
 }
 

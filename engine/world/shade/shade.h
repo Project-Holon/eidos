@@ -49,14 +49,12 @@ typedef struct ShadeSheet {
     u8 at[SHADE_TEXELS];        /* each texel's pen */
     u32 glow_most;              /* texels of its flames and lamps in the picture with the most of them; 0: it has none */
     float hue[3];               /* ... their colour, the largest part 1 */
-    u8 glow[SHADE_TEXELS];      /* ... how much of its light gets to each texel, 255: the flame itself */
-    u8 way[SHADE_TEXELS];       /* ... and from where, 256 to the full turn: 0 from the right, 64 from above */
+    u8 glow[SHADE_TEXELS];      /* ... how much of its light each texel has, 255: the flame itself */
     /* A Pokemon's (sun_sheet.h): each texel's pen, SUN_NONE where there is none.  The pens above say of it only which
      * texels shine themselves. */
     const SunPen *sun_pen;      /* NULL: a trainer, the pens above are its light and shade */
     u8 sun_tone[SUN_NONE];      /* of each pen */
     u8 sun[SHADE_TEXELS];
-    u8 lamp[SHADE_TEXELS];      /* the flame's light on each texel as it faces it, 0 to 255 */
 } ShadeSheet;
 
 /* What the reader and the builder know a sheet by: its 16384 bytes as the DS's video memory holds them. */

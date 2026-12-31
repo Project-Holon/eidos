@@ -16,6 +16,7 @@
 #include "record.h"
 #include "soft.h"
 #define SHADE_RECIPES
+#include "sun_sheet.h"
 #include "shade_recipes.inc"
 
 #define PI 3.14159265358979323846
@@ -392,7 +393,9 @@ int shade_make_flame(const ShadeWho *who, const ShadeFiles *files, const volatil
     ShadeDraft d;
     Made o;
     People *q;
-    u8 *half, *way, *glow;
+    ShadeSun *sun = NULL;
+    float (*face)[3];
+    u8 *half, *glow;
 
     *rec = NULL;
     if (r == NULL || plain || pens == NULL) {
@@ -407,10 +410,17 @@ int shade_make_flame(const ShadeWho *who, const ShadeFiles *files, const volatil
     q->faced = 1;
     shade_people_pictures(q, o.sheet, &o.a);
     glow = (u8 *)shade_arena_get(&o.a, NTEX);
-    way = (u8 *)shade_arena_get(&o.a, NTEX);
+    face = (float(*)[3])shade_arena_get(&o.a, sizeof(float[3]) * NTEX);
     half = (u8 *)shade_arena_get(&o.a, SHADE_TEXELS / 2u);
     shade_side_colours(files, pal, &o.a);
-    d.glow_most = (u32)shade_maps_glow(o.m, q->pic, q->npic, (const double (*)[3])pal, glow, way, hue);
+    packed(o.side->atlas, half);
+    sun = shade_sun_new(files, half);
+    if (sun == NULL) {
+        rc = SHADE_CHANGED;
+        goto out;
+    }
+    shade_sun_facing(sun, face);
+    d.glow_most = (u32)shade_maps_glow(o.m, q->pic, q->npic, (const double (*)[3])pal, (const float (*)[3])face, glow, hue);
     if (stop != NULL && *stop) {
         rc = SHADE_STOPPED;
         goto out;
@@ -418,7 +428,6 @@ int shade_make_flame(const ShadeWho *who, const ShadeFiles *files, const volatil
     for (k = 0; k < 3; k++) {
         d.hue[k] = (float)hue[k];
     }
-    packed(o.side->atlas, half);
     d.files_sum = shade_files_sum(files);
     d.key = shade_key(half);
     d.dir = SHADE_ANY_DIR;
@@ -426,9 +435,9 @@ int shade_make_flame(const ShadeWho *who, const ShadeFiles *files, const volatil
     d.texels = o.side->atlas;
     d.pens = pens;                  /* (all alike: its light and shade are not from here) */
     d.glow = glow;
-    d.way = way;
     rc = shade_record(&d, rec, n) == 0 ? 0 : SHADE_NO_MEMORY;
 out:
+    shade_sun_free(sun);
     shade_end(&o);
     free(pens);
     return rc;

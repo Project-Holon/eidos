@@ -1232,7 +1232,6 @@ static const ShadeSheet *match(Sheet *s, const u8 *texel, u64 key, u32 level, u6
         g_mosaic->sheet.at[i] = o->at[g_mosaic->from[i]];
         g_mosaic->sheet.glow[i] = o->glow[g_mosaic->from[i]];
         g_mosaic->sheet.sun[i] = o->sun[g_mosaic->from[i]];
-        g_mosaic->sheet.lamp[i] = o->lamp[g_mosaic->from[i]];
     }
     return &g_mosaic->sheet;
 }

@@ -11,7 +11,7 @@ typedef struct ShadeDraft {
     const u16 *pens;            /* dirs x SHADE_TEXELS, as shade_maps_light gives them */
     u32 glow_most;
     float hue[3];
-    const u8 *glow, *way;       /* NULL: none */
+    const u8 *glow;             /* NULL: none */
 } ShadeDraft;
 
 /* *rec (free it) and its size; 0, or -1 with no memory. */

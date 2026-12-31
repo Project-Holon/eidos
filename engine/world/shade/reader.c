@@ -60,7 +60,9 @@ unsigned shade_flame_level(const ShadeSheet *s, u32 flame)
 
 /* ---- a Pokemon, by the numbers for any place of the sun (sun_sheet.h) ---- */
 
-#define STEPS  8.0f             /* of the flame's light */
+#define FADES  0.6f
+#define SHEEN  28.0f            /* even black fur throws some light back, of 255 */
+#define STEPS  12.0f            /* of the flame's light */
 #define BRIGHT 1.7f             /* beside a full flame in the dark, setting 1 */
 
 /* A dot between light and shade has the middle of the two hour colours.  One with the same colour at every sun (a line, an
@@ -70,22 +72,36 @@ static float hour_at(const ShadeLight *l, int tone, int c)
     return tone == SUN_SHADE ? l->hour[1][c] : tone == SUN_BETWEEN ? (l->hour[0][c] + l->hour[1][c]) / 2.0f : l->hour[0][c];
 }
 
-/* The flame's light comes on top of the moon's: both fall on the dot's own colour, each in its own, and where they are
- * brighter together than a colour can be the mixture keeps its hue.  In steps, as a sprite is drawn.  own: the dot in full
- * light, amount: what it has of the flame's light, 0 to 1. */
+/* The flame's light comes on top of the moon's: both fall on the dot's own colour, each in its own.  The sum keeps its hue:
+ * the nearer it comes to the brightest a colour can be, the less each further light adds, so the fall of the light over the
+ * body is seen in bright colours too.  In steps, as a sprite is drawn.  own: the dot in full light, amount: what it has of
+ * the flame's light, 0 to 1; rgb: in the moon's alone, and the result. */
 static void add_flame(const float hue[3], const u8 *own, float amount, float rgb[3])
 {
-    const float grey = 0.45f * fminf(hue[0], fminf(hue[1], hue[2]));
-    float most = 255.0f;
+    static const float k_seen[3] = { 0.30f, 0.59f, 0.11f };
+    const float grey = 0.75f * fminf(hue[0], fminf(hue[1], hue[2])), moon = fmaxf(rgb[0], fmaxf(rgb[1], rgb[2])) / 255.0f;
+    float most = 0.0f, was = 0.0f, is = 0.0f, to;
     int c;
 
-    amount = floorf(amount * STEPS + 0.5f) / STEPS;
+    amount = floorf(amount * sqrtf(amount) * STEPS + 0.5f) / STEPS;
+    if (amount <= 0.0f) {
+        return;
+    }
     for (c = 0; c < 3; c++) {
-        rgb[c] += amount * (hue[c] - grey) / (1.0f - grey) * ((float)own[c] + 20.0f);
+        was += k_seen[c] * rgb[c] / 255.0f;
+        /* (beside a fire the moon's light is hardly seen: else white by an orange fire would be pink) */
+        rgb[c] = (rgb[c] * (1.0f - FADES * fminf(amount, 1.0f)) + amount * (hue[c] - grey) / (1.0f - grey) * ((float)own[c] + SHEEN)) / 255.0f;
         most = fmaxf(most, rgb[c]);
     }
-    for (c = 0; c < 3; c++) {           /* (a third of it goes over the top: beside the flame is brighter, never darker) */
-        rgb[c] = 0.65f * rgb[c] * 255.0f / most + 0.35f * fminf(255.0f, rgb[c]);
+    to = most > moon ? moon + (1.0f - moon) * (1.0f - expf(-(most - moon) / (1.45f - moon))) : moon;
+    for (c = 0; c < 3; c++) {
+        rgb[c] *= to / most;
+        is += k_seen[c] * rgb[c];
+    }
+    /* (a deep colour on white wax may look darker than the moon's light: not by much) */
+    to = is < 0.88f * was ? (0.88f * was - is) / (1.0f - is) : 0.0f;
+    for (c = 0; c < 3; c++) {
+        rgb[c] = 255.0f * (rgb[c] + (1.0f - rgb[c]) * to);
     }
 }
 
@@ -126,8 +142,8 @@ static void sun_paint(const ShadeSheet *s, const ShadeLight *l, const u8 *texels
         for (c = 0; c < 3; c++) {
             rgb[c] = itself ? (float)v[c] : fminf(255.0f, floorf((float)v[c] * hour_at(l, tone, c) + 0.5f));
         }
-        if (flame > 0.0f && s->lamp[i] != 0u && !itself) {
-            add_flame(s->hue, tone == SUN_FIXED ? v : col[sun_as(pen, SUN_LIT)], (float)s->lamp[i] / 255.0f * flame, rgb);
+        if (flame > 0.0f && s->glow[i] != 0u && !itself) {
+            add_flame(s->hue, tone == SUN_FIXED ? v : col[sun_as(pen, SUN_LIT)], (float)s->glow[i] / 255.0f * flame, rgb);
         }
         for (c = 0; c < 3; c++) {
             rgba[4u * i + (u32)c] = (u8)(rgb[c] + 0.5f);
