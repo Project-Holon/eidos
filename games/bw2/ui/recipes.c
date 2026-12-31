@@ -15,6 +15,7 @@ GROUP(settings);
 GROUP(multiplayer);
 GROUP(watch);
 GROUP(studio);
+GROUP(films);
 GROUP(battle);
 GROUP(field);
 GROUP(lower);
@@ -34,11 +35,12 @@ extern const EidosUiRecipe menu_recipe_catch, menu_recipe_options, menu_recipe_s
                            menu_recipe_mail, menu_recipe_hall, menu_recipe_diploma, menu_recipe_wireless, menu_recipe_online, menu_recipe_manual,
                            menu_recipe_ending, menu_recipe_trade, menu_recipe_egg, menu_recipe_demo3d;
 extern const EidosUiRecipe tournament_recipe;            /* tournament.c */
+extern const EidosUiRecipe picture_recipe, wins_recipe, video_recipe;      /* sets/menus/pictures.c, wins.c, video.c */
 extern const EidosUiRecipe habitat_recipe;               /* sets/dex/habitat.c */
 extern const EidosUiRecipe medals_recipe, rally_recipe;  /* sets/menus/medals.c, rally.c */
 static const EidosUiRecipe *const k_menus[] = { &rally_recipe, &menu_recipe_catch, &menu_recipe_options, &menu_recipe_save, &menu_recipe_townmap,
                                                  &menu_recipe_card, &menu_recipe_relearn, &habitat_recipe,
-                                                 &medals_recipe, &tournament_recipe, &menu_recipe_cghelp, &menu_recipe_mail, &menu_recipe_hall, &menu_recipe_diploma,
+                                                 &medals_recipe, &tournament_recipe, &picture_recipe, &wins_recipe, &video_recipe, &menu_recipe_cghelp, &menu_recipe_mail, &menu_recipe_hall, &menu_recipe_diploma,
                                                  &menu_recipe_wireless, &menu_recipe_online, &menu_recipe_manual,
                                                  &menu_recipe_ending, &menu_recipe_trade, &menu_recipe_egg, &menu_recipe_demo3d };
 static const u32 k_menu_count = sizeof k_menus / sizeof k_menus[0];
@@ -52,6 +54,7 @@ const EidosUiRecipeGroup eidos_ui_groups[] = {
     { ui_recipes_mystery, &ui_recipes_mystery_count },
     { ui_recipes_watch, &ui_recipes_watch_count },      /* a film: before the battle that plays it */
     { ui_recipes_studio, &ui_recipes_studio_count },    /* what a film asks: before the battle that makes it */
+    { ui_recipes_films, &ui_recipes_films_count },      /* the lists of films */
     { ui_recipes_battle, &ui_recipes_battle_count },
     { ui_recipes_bag, &ui_recipes_bag_count },
     { ui_recipes_pc, &ui_recipes_pc_count },

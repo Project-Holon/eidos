@@ -4,16 +4,21 @@
                 HAZE(4, 4, 4), NONE(7) } },
     { 7, 199, { WIDE_MORE(14, 4, k_open_sea), WIDE(15, 4, 1), WIDE(16, 4, 1), WIDE(17, 4, 1), WIDE(18, 4, 1), HAZE(0, 4, 4), NONE(3) } },
     /* the Plasma Frigate rises (by day, in the evening, at night): the light over the sea, the sea from above and its
-     * glitter, the flat clouds under the ship */
-    { 13, 416, { LONG_MORE(3, 4, k_light_upper, k_light_lower), WIDE(20, 3, 3), GRID(24, 8, 8), GRID(25, 5, 5), WIDE(26, 3, 3), WIDE(34, 4, 1), WIDE(35, 4, 1), WIDE(36, 4, 1), MORE_2(37, k_band_left_low, k_band_right_low),
+     * glitter, the flat clouds under the ship (without the last dots of their picture along their two long sides: it
+     * begins again there, as a thin line) */
+#define HEM 0.98f
+    { 13, 416, { LONG_MORE(3, 4, k_light_upper, k_light_lower), WIDE(20, 3, 3), GRID(24, 8, 8), GRID(25, 5, 5), WIDE(26, 3, 3), MORE_2(34, k_sheet_front_left, k_sheet_front_right), MORE_3(35, k_sheet_back_left, k_sheet_back_right, k_ring), 
+                 WIDE(36, 4, HEM), MORE_2(37, k_band_left_low, k_band_right_low),
                  MORE_2(38, k_band_left_high, k_band_right_high),
-                 WIDE(39, 4, 1), WIDE(40, 4, 1), WIDE(41, 4, 1), WIDE(42, 4, 1), WIDE(43, 4, 1), WIDE(44, 4, 1) } },
-#define LATE WIDE(19, 3, 3), WIDE(23, 3, 3), GRID(24, 8, 8), GRID(25, 5, 5), WIDE(33, 4, 1), WIDE(34, 4, 1), WIDE(35, 4, 1), MORE_2(36, k_band_left_low, k_band_right_low), \
+                 WIDE(39, 4, HEM), WIDE(40, 4, HEM), WIDE(41, 4, HEM), WIDE(42, 4, HEM), WIDE(43, 4, HEM), WIDE(44, 4, 1) } },
+#define LATE WIDE(19, 3, 3), WIDE(23, 3, 3), GRID(24, 8, 8), GRID(25, 5, 5), MORE_2(33, k_sheet_front_left, k_sheet_front_right), MORE_3(34, k_sheet_back_left, k_sheet_back_right, k_ring), WIDE(35, 4, HEM), \
+             MORE_2(36, k_band_left_low, k_band_right_low), \
              MORE_2(37, k_band_left_high, k_band_right_high), \
-             WIDE(38, 4, 1), WIDE(39, 4, 1), WIDE(40, 4, 1), WIDE(41, 4, 1), WIDE(42, 4, 1), WIDE(43, 4, 1)
-    { 13, 425, { LONG(3, 4), LATE } },
-    { 13, 434, { MORE(3, k_night_light), LATE } },
+             WIDE(38, 4, HEM), WIDE(39, 4, HEM), WIDE(40, 4, HEM), WIDE(41, 4, HEM), WIDE(42, 4, HEM), WIDE(43, 4, 1)
+    { 13, 425, { LONG_MORE(3, 4, k_dusk_upper, k_dusk_lower), LATE } },
+    { 13, 434, { ONLY(3, k_night_light), LATE } },
 #undef LATE
+#undef HEM
     /* Kyurem's cave (Black 2's scene, White 2's): the ceiling over the flying dragon, the beams, the light under them */
     { 17, 24, { MORE(0, k_ceiling) } },
     { 17, 162, { FAR_END(30, 5), MORE(0, k_beam_hit_end), MORE(7, k_beam_chase_end),
@@ -30,9 +35,11 @@
     /* Kyurem lands (the smoke at both sides), and draws the other dragon in: the pale card before the camera, the dust at its feet */
     { 16, 128, { MIRROR(41, -2), MIRROR(42, -2) } },
     { 18, 137, { WIDE(21, 8, 1), MIRROR(28, 5), MIRROR(29, 5) } },
-    /* the lightning out of the light goes on to the picture's edge */
-    { 18, 166, { BOLTS(0, 1, 0), BOLTS(1, 1, 0) } },
-    { 19, 169, { BOLTS(0, 1, 0), BOLTS(1, 1, 0), BOLTS(2, 1, 0) } },
+    /* the lightning out of the light goes on to the picture's edge; the light itself lies over the one on the floor behind it */
+    { 18, 166, { BOLTS(0, 1, 0), BOLTS(1, 1, 0), FIRM(4) } },
+    { 19, 169, { BOLTS(0, 1, 0), BOLTS(1, 1, 0), BOLTS(2, 1, 0), FIRM(5), UNDER(4, 8) } },
+    { 21, 178, { FIRM(5) } },
+    { 22, 178, { FIRM(5) } },
     { 21, 152, { WIDE(21, 8, 1), MIRROR(28, 5), MIRROR(29, 5) } },
     /* the changed Kyurem: the dark card over the floor before it steps out, the smoke at its feet */
     { 19, 142, { WIDE(0, 8, 1), WIDE(1, 4, 1), GRID(14, 4, 1) } },

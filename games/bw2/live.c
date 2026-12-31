@@ -190,6 +190,7 @@ static int start_step(void)
 int bw2_live_step(void (*idle)(void))
 {
     g_shot[0] = '\0';
+    bw2_debug_frame();
     if (g_walking) {
         g_walking = bw2_live_walk();
         if (g_walking) {

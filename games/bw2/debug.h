@@ -6,6 +6,7 @@
 int bw2_debug_line(const char *line);
 /* Before a frame's input: 1 while a `quiet` step still waits. */
 int bw2_debug_waiting(void);
+void bw2_debug_frame(void);             /* once a frame of a scripted run */
 /* EIDOS_DEBUG_PARTY, EIDOS_DEBUG_WARP and EIDOS_DEBUG_BATTLE, each once the
  * field is quiet (docs/test-switches.md). */
 void bw2_debug_env(void);
