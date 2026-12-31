@@ -1062,6 +1062,10 @@ void ac_battle(EidosUiCtx *c, UiBattle *m)
     Page p = { 0 };
     int i;
 
+    if (m->state == UI_BTL_STORY) {
+        ac_story(c, m);
+        return;
+    }
     p.c = c;
     p.m = m;
     p.paper = light ? &ac_paper_menu[AC_LOOK_WHITE2] : &k_paper_dark;

@@ -332,6 +332,8 @@ int  ac_band_down(const UiPageIn *in);
 /* ---- battle.c: every state of a battle ---- */
 
 void ac_battle(EidosUiCtx *c, UiBattle *m);
+/* A film that is being made (story.c). */
+void ac_story(EidosUiCtx *c, UiBattle *m);
 
 /* ---- the game's small pictures, by name (../pictures.tsv); NULL: not there ---- */
 const UiImage *ac_picture(const char *name);

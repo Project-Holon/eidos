@@ -29,6 +29,7 @@ enum {
     UI_BTL_SUMMARY,             /* one of the party: its figures               */
     UI_BTL_MON_MOVES,           /* one of the party: its moves                 */
     UI_BTL_FORGET,              /* one of the party: a move to forget, then that move: FORGET or BACK */
+    UI_BTL_STORY,               /* a film that is being made: what it is about, its script, who is in it */
     UI_BTL_STATES
 };
 
@@ -92,6 +93,16 @@ typedef struct UiBattleInfo {
     const UiImage *icon;        /* an item's                                   */
     int count;                  /* how many, UI_NO_VALUE: none                 */
 } UiBattleInfo;
+
+enum { UI_STORY_ABOUT, UI_STORY_SCRIPT, UI_STORY_CAST };
+#define UI_STORY_ROWS 5         /* scenes on a page of the script              */
+
+/* A piece of STORY's words: what it is, and up to two lines of the game's. */
+typedef struct UiBattlePart {
+    const char *label;
+    const char *text;
+    int now;                    /* the scene that is being made                */
+} UiBattlePart;
 
 /* The one button for a Mega Evolution, a Z-Move, ... */
 typedef struct UiBattleGimmick {
@@ -186,6 +197,19 @@ typedef struct UiBattle {
     const char *mon_ability_text; /* what it does, on one line                   */
     int to_next;                /* the points to the next level, 0 at the last level */
     int to_next_part;           /* how much of this level is done, 0 to 1000   */
+
+    /* STORY, a page of its own: `title` is its heading, `row` the pages it opens, page and pages, prev and next the
+     * turning of this one.  `mon` has who stands on it: the star, with UI_STORY_CAST a costar (and `type`, `cast`) */
+    int story;                  /* UI_STORY_*                                  */
+    const char *part_title, *film;      /* the word for a title, and the film's */
+    int n_part;
+    UiBattlePart part[UI_STORY_ROWS];   /* ABOUT: plot, mission; SCRIPT: scenes; CAST: Ability, item */
+    const UiImage *mark;        /* SCRIPT: the game's tick at the scene that is being made, NULL while it does not show */
+    float mark_x, mark_y;       /* its corner from the beginning of that scene's name and its middle row, in the DS's dots */
+    int prev_off, next_off;     /* there is none before, after                 */
+    UiBattleRow cast[4];        /* its moves: words, type, empty               */
+    const char *clock;          /* as UiPageTop's                              */
+    int clock_colon;
 } UiBattle;
 
 #endif /* EIDOS_UI_THEME_BATTLE_H */
