@@ -511,11 +511,15 @@ int bw_profile_prepare(const char *user_dir, BwGame game, const BwProfileOld *ol
             say(note, note_len, "The saves in %s were copied to %s.", old->saves, saves);
         }
     }
-    /* a profile with no settings yet starts with those of its pair's other game */
-    if (bw_profile_dir(user_dir, bw_game_partner(game), other, sizeof(other)) == 0) {
+    /* a profile with no settings yet starts with those of another game: its
+     * pair's first (each pair has a line of its own for its interface style) */
+    for (int i = 0; i < BW_GAMES; i++) {
+        const int from_game = i == 0 ? (int)bw_game_partner(game) : i;
         char from[BW_PROFILE_PATH_MAX];
 
-        if (join(from, sizeof(from), other, "settings.ini") == 0) {
+        if (from_game != (int)game && bw_path_kind_utf8(settings) == BW_PATH_NONE
+            && bw_profile_dir(user_dir, (BwGame)from_game, other, sizeof(other)) == 0
+            && join(from, sizeof(from), other, "settings.ini") == 0) {
             (void)copy_one(from, settings);
         }
     }

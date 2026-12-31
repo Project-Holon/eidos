@@ -130,16 +130,18 @@ void boot_profile_use(int game)
     snprintf(path, sizeof path, "%s/settings.ini", dir);
     boot_setenv("EIDOS_SETTINGS", path);
     eidos_settings_set_path(path);
-    /* One set of settings for the pair of games, whichever is played: each
-     * save of them also writes the other one's profile, when that profile is
-     * there (a profile made later starts with a copy of these:
-     * install/profiles.c).  The other pair has interface styles of its own,
-     * and so its own settings. */
+    /* One set of settings for the player, whichever game is played: each save
+     * of them also writes the other games' profiles, those that are there (a
+     * profile made later starts with a copy: install/profiles.c).  The two
+     * pairs have interface styles of their own, and the file a line for each
+     * (EIDOS_UI_STYLE_KEY). */
     eidos_settings_share_with(NULL);
-    if (bw_profile_dir(user, bw_game_partner(game), dir, sizeof dir) == 0
-        && bw_path_kind_utf8(dir) == BW_PATH_DIR) {
-        snprintf(path, sizeof path, "%s/settings.ini", dir);
-        eidos_settings_share_with(path);
+    for (int other = BW_GAME_BLACK; other < BW_GAMES; other++) {
+        if (other != game && bw_game_played(other) && bw_profile_dir(user, (BwGame)other, dir, sizeof dir) == 0
+            && bw_path_kind_utf8(dir) == BW_PATH_DIR) {
+            snprintf(path, sizeof path, "%s/settings.ini", dir);
+            eidos_settings_share_with(path);
+        }
     }
     g_boot_profile_game = game;
     boot_crash_folder(1);
