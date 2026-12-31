@@ -81,6 +81,7 @@ static int g_games_top, g_games_vis = 1, g_games_n;
 /* The Mode and World views' lists: how far they are scrolled (pixels). */
 static int g_list_px;
 
+static int g_b_held;                    /* B was answered here: what comes next sees it only after it was let go */
 static int g_trainer;                   /* the trainer panel is open: the player's name and look */
 static int g_paged;                     /* a theme's page is drawn: its lists stand where the theme put them */
 
@@ -122,6 +123,7 @@ static void do_act(int act, int arg)
         eidos_ui_sound(0x54C);
     } else if (act == TR_DONE) {
         g_trainer = 0;
+        g_b_held = 1;
         eidos_ui_sound(0x551);
     } else if (act == TR_LEAVE) {
         eidos_ui_press(BW_KEY_B, 2);
@@ -233,6 +235,38 @@ void mp_games_are(int n)
     g_games_n = n;
 }
 
+/* On a page whose rows lean, the parts of two rows stand over each other only in part.  The next one is the nearest
+ * whose side faces the chosen one; without one, only a part that lies wholly further on counts.  -1: there is none. */
+static int next_facing(int dx, int dy)
+{
+    const EidosUiRect f = g_t[g_focus].r;
+    int i, best = -1, best_away = 0, best_side = 0;
+
+    for (i = 0; i < g_nt; i++) {
+        const EidosUiRect r = g_t[i].r;
+        const int side = dy != 0 ? ui_min(f.x + f.w, r.x + r.w) - ui_max(f.x, r.x) : ui_min(f.y + f.h, r.y + r.h) - ui_max(f.y, r.y);
+        const int away = dy > 0 ? r.y - f.y : dy < 0 ? f.y - r.y : dx > 0 ? r.x - f.x : f.x - r.x;
+        const int least = dy != 0 ? f.h / 2 : f.w / 2;
+
+        if (i == g_focus || !g_t[i].on || away < least || side <= 2) {
+            continue;
+        }
+        if (best < 0 || away < best_away - 2 || (away <= best_away + 2 && side > best_side)) {
+            best = i;
+            best_away = away;
+            best_side = side;
+        }
+    }
+    return best;
+}
+
+static int lies_beyond(const EidosUiRect *r, int dx, int dy)
+{
+    const EidosUiRect f = g_t[g_focus].r;
+
+    return dx > 0 ? r->x >= f.x + f.w : dx < 0 ? r->x + r->w <= f.x : dy > 0 ? r->y >= f.y + f.h : r->y + r->h <= f.y;
+}
+
 /* The focus goes to the next target in a direction. */
 static void move_focus(int dx, int dy)
 {
@@ -245,9 +279,10 @@ static void move_focus(int dx, int dy)
     }
     for (i = 0; i < g_nt; i++) {
         at[i] = g_t[i].r;
-        on[i] = g_t[i].on;
+        on[i] = g_t[i].on && (!g_paged || lies_beyond(&g_t[i].r, dx, dy));
     }
-    to = ui_key_nearest(at, on, g_nt, g_focus, dx, dy, 2, 0);
+    to = g_paged ? next_facing(dx, dy) : -1;
+    to = to >= 0 ? to : ui_key_nearest(at, on, g_nt, g_focus, dx, dy, 2, 0);
     if (to >= 0) {
         g_focus = to;
     }
@@ -1364,6 +1399,10 @@ static void mp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     view->zoom = 1.0f;
     view->blur = 1;
     view->hide_2d = 1;
+    if (g_b_held) {
+        g_b_held = (bw_input_raw_buttons() & BW_KEY_B) != 0u;
+        eidos_ui_take_keys(BW_KEY_B);
+    }
     g_ask = eidos_sui_lobby_question(&ask, &help, answer) >= 0;
     if (key != g_last_view) {
         g_nt = 0;
@@ -1383,6 +1422,17 @@ static void mp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             eidos_ui_take_keys(BW_KEY_B);
             if (eidos_ui_keys_pressed() & BW_KEY_B) {
                 do_act(TR_DONE, 0);
+            }
+        }
+        if (g_ask) {
+            return;                     /* the keys are the model's */
+        }
+        if (waits) {
+            /* B asks to leave, as the Leave button does */
+            eidos_ui_take_keys(BW_KEY_B);
+            if (eidos_ui_keys_pressed() & BW_KEY_B) {
+                do_act(EIDOS_SUI_MP_ACT_LEAVE, 0);
+                g_b_held = 1;           /* the question must not take this press for its answer */
             }
         }
         keys_step();
@@ -1407,6 +1457,7 @@ static void mp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             eidos_ui_take_keys(BW_KEY_B);
             if (eidos_ui_keys_pressed() & BW_KEY_B) {
                 do_act(EIDOS_SUI_MP_ACT_LEAVE, 0);
+                g_b_held = 1;           /* the question must not take this press for its answer */
             }
         }
         lobby(c, mx + 10, my + 32, mw - 20, mh - 40, in->frame);

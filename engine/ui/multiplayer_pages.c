@@ -640,6 +640,13 @@ static void lobby(EidosUiCtx *c, const EidosUiFrame *in)
     int here = 0, same = 0, match = 0, i, rule_at[UI_LOBBY_RULES], rows = eidos_sui_mp_rows(), place = -1, named;
     const int want = mp_goes_to_row(), count = ui_min((int)bw_mp_player_count(), UI_LOBBY_PLAYERS);
 
+    const int waits = bw_mp_state() == BW_MP_LOBBY;     /* the game has not begun: B leads back to the hub */
+    const char *ask, *help, *answer[2];
+    static char asked[320];
+    static int chosen = -1;
+    static u32 since;
+    int to;
+
     m->host = bw_mp_is_host() != 0;
     page_in(c, in, &m->in, &m->top, game != NULL && game[0] != '\0' ? game : ui_tr("CO-OP ADVENTURE"),
             m->host ? ui_tr("Hosting") : ui_tr("Co-op Adventure"));
@@ -726,11 +733,16 @@ static void lobby(EidosUiCtx *c, const EidosUiFrame *in)
     m->copy.off = 0;
     m->copy.lit = mp_at(EIDOS_SUI_MP_ACT_COPY, -1);
     m->start.label = ui_tr("Start");
-    m->start.shown = m->host;
+    m->start.shown = m->host && waits;
     m->start.off = block != NULL && block[0] != '\0';
     m->start.lit = mp_at(EIDOS_SUI_MP_ACT_START, -1);
     memset(&m->copy.spot, 0, sizeof m->copy.spot);
     memset(&m->start.spot, 0, sizeof m->start.spot);
+    m->leave.label = ui_tr("Leave");
+    m->leave.shown = 1;
+    m->leave.off = 0;
+    m->leave.lit = mp_at(EIDOS_SUI_MP_ACT_LEAVE, -1);
+    memset(&m->leave.spot, 0, sizeof m->leave.spot);
     if (!m->host) {
         snprintf(words, sizeof words, ui_trf("Waiting for %s to start."), host_name);
     } else {
@@ -740,11 +752,38 @@ static void lobby(EidosUiCtx *c, const EidosUiFrame *in)
     m->words = words;
     m->words_wrong = m->host && m->start.off;
     m->notice = notice();
-    hints_of(&m->hints, ui_tr("Close"));
-    m->say.words = "";          /* nothing is asked yet */
-    m->say.said.text = NULL;
-    m->say.ask.n = 0;
+    hints_of(&m->hints, waits ? ui_tr("Leave") : ui_tr("Close"));
+    /* the model's question: it moves the choice and takes the keys itself */
+    memset(&m->say, 0, sizeof m->say);
+    m->say.words = "";
+    to = eidos_sui_lobby_question(&ask, &help, answer);
+    if (to != chosen) {
+        chosen = to;
+        since = in->frame;
+    }
+    if (to >= 0) {
+        snprintf(asked, sizeof asked, "%s\n%s", ask, help);
+        m->say.words = asked;
+        m->say.ask.n = m->say.ask.total = 2;
+        m->say.ask.cur = to;
+        m->say.ask.cur_age = in->frame - since;
+        m->say.ask.press_age = UI_NEVER;
+        m->say.ask.label[0] = answer[0];
+        m->say.ask.label[1] = answer[1];
+        m->say.ask.longest = "";
+    }
     ui_theme_pages()->lobby(c, m);
+    if (to >= 0) {
+        for (i = 0; i < 2; i++) {
+            if (ui_spot_hit(&m->say.ask.spot[i]) & EIDOS_UI_CLICK) {
+                eidos_sui_request_touch(1, i);
+            }
+        }
+        if (eidos_ui_right_click()) {
+            eidos_sui_request_touch(1, 1);
+        }
+        return;
+    }
     (void)ui_page_hints_input(&m->hints);
     for (i = 0; !named && i < m->n_rule; i++) {
         mp_spot(&m->rule[i].spot, MP_ROW + rule_at[i], EIDOS_SUI_MP_ROW_VALUE, m->host);
@@ -755,6 +794,7 @@ static void lobby(EidosUiCtx *c, const EidosUiFrame *in)
     if (m->start.shown) {
         mp_spot(&m->start.spot, EIDOS_SUI_MP_ACT_START, 0, !m->start.off);
     }
+    mp_spot(&m->leave.spot, EIDOS_SUI_MP_ACT_LEAVE, 0, 1);
 }
 
 int mp_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, int in_game, int shown, int trainer)

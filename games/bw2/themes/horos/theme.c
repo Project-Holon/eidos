@@ -128,6 +128,16 @@ static void lobby(EidosUiCtx *c, UiLobbyPage *m)
     pl_lobby(c, &ho_talk_shape, 0, m);
 }
 
+static void gift(EidosUiCtx *c, UiGiftPage *m)
+{
+    pl_gift(c, &ho_talk_shape, 0, m);
+}
+
+static void album(EidosUiCtx *c, UiAlbumPage *m)
+{
+    pl_album(c, &ho_talk_shape, 0, m);
+}
+
 const UiThemePages ui_pages_horos = {
     .hints = pl_hints,
     .field_bar = pl_field_bar,
@@ -162,6 +172,8 @@ const UiThemePages ui_pages_horos = {
     .play_options = play_options,
     .joining = joining,
     .lobby = lobby,
+    .gift = gift,
+    .album = album,
     .dex = dex,
     .name = name_entry,
     .townmap = townmap,

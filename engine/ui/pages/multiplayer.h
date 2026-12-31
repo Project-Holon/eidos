@@ -204,6 +204,7 @@ typedef struct UiLobbyPage {
     const char *code_label, *code;          /* "JOIN CODE", "K7M2QD"           */
     UiPageButton copy;          /* not shown on a console                      */
     UiPageButton start;         /* only the host's; `off`: it has to wait      */
+    UiPageButton leave;         /* the game asks first                         */
     const char *words;          /* "Everyone gets their save from you.", "Waiting for Cheren", for a guest "Waiting for Nate to start." */
     int words_wrong;            /* the start waits for something               */
     UiSay say;                  /* a question over the lobby; empty while there is none */

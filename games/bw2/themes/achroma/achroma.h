@@ -318,6 +318,8 @@ void ac_play_list(EidosUiCtx *c, UiPlayListPage *m);
 void ac_play_options(EidosUiCtx *c, UiPlayOptionsPage *m);
 void ac_joining(EidosUiCtx *c, UiJoiningPage *m);
 void ac_lobby(EidosUiCtx *c, UiLobbyPage *m);
+void ac_gift(EidosUiCtx *c, UiGiftPage *m);                    /* gift.c */
+void ac_album(EidosUiCtx *c, UiAlbumPage *m);
 
 /* ---- menu.c ---- */
 

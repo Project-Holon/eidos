@@ -12,7 +12,7 @@
 static void mp_test_step(BootRun *run)
 {
     static int mp_test_done, mp_test_started;
-    static BootSwitch mp_test, mp_test_at;
+    static BootSwitch mp_test, mp_test_at, stay;
     const char *t = boot_switch(&mp_test, "EIDOS_MP_TEST");
     u64 n = eidos_frame_count(&run->loop);
 
@@ -45,7 +45,8 @@ static void mp_test_step(BootRun *run)
             mp_test_done = 1;
         }
     }
-    if (t != NULL && mp_test_done && !mp_test_started && bw_mp_is_host() &&
+    /* EIDOS_MP_TEST_LOBBY=1: nobody presses Start, the lobby stays */
+    if (t != NULL && mp_test_done && !mp_test_started && boot_switch(&stay, "EIDOS_MP_TEST_LOBBY") == NULL && bw_mp_is_host() &&
         bw_mp_state() == BW_MP_LOBBY && bw_mp_start_blocker()[0] == '\0') {
         mp_test_started = 1;
         printf("eidos_boot: multiplayer test: the host starts\n");
@@ -130,6 +131,16 @@ static void link_test_step(BootRun *run)
         fflush(stdout);
         link_log_at = n + 60u;
     }
+}
+
+/* EIDOS_MP_TEST_START_HELD=1: a held host presses START when everyone is back (two seconds later). */
+int boot_net_test_held(void)
+{
+    static int ready;
+    static BootSwitch held;
+
+    ready = boot_switch(&held, "EIDOS_MP_TEST_START_HELD") != NULL && bw_mp_is_host() && bw_mp_start_blocker()[0] == '\0' ? ready + 1 : 0;
+    return ready == 120;
 }
 
 void boot_net_test_step(BootRun *run)

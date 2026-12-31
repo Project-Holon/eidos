@@ -74,4 +74,6 @@ const UiThemePages ui_pages_achroma = {
     .play_options = ac_play_options,
     .joining = ac_joining,
     .lobby = ac_lobby,
+    .gift = ac_gift,
+    .album = ac_album,
 };
