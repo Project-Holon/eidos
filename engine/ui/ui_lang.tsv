@@ -430,6 +430,8 @@ Hair	Cheveux	Haare	Capelli	Pelo
 Outfit	Tenue	Outfit	Abiti	Atuendo
 Trousers	Pantalon	Hose	Pantaloni	Pantalones
 Skin	Peau	Haut	Pelle	Piel
+Visor and shoes	Visière et chaussures	Visier und Schuhe	Visiera e scarpe	Visera y zapatos
+%s plays %s, this game is %s	%s joue à %s, ce jeu est %s	%s spielt %s, dieses Spiel ist %s	%s gioca a %s, questo gioco è %s	%s juega a %s, este juego es %s
 HOW OTHERS SEE YOU	COMMENT LES AUTRES VOUS VOIENT	SO SEHEN DICH ANDERE	COME TI VEDONO GLI ALTRI	CÓMO TE VEN LOS DEMÁS
 No name yet	Pas encore de nom	Noch kein Name	Ancora nessun nome	Aún sin nombre
 YOUR MULTIPLAYER GAMES, NEWEST FIRST	VOS PARTIES MULTIJOUEUR, LES PLUS RÉCENTES D'ABORD	DEINE MEHRSPIELER-SPIELE, NEUESTE ZUERST	LE TUE PARTITE MULTIGIOCATORE, DALLA PIÙ RECENTE	TUS PARTIDAS MULTIJUGADOR, LAS MÁS RECIENTES PRIMERO
@@ -1829,6 +1831,25 @@ elevator lever, up	levier du monte-charge, montée	Fahrstuhlhebel, nach oben	lev
 elevator lever, down	levier du monte-charge, descente	Fahrstuhlhebel, nach unten	leva del montacarichi, giù	palanca del montacargas, bajar
 lift lever, up	levier de l'ascenseur, montée	Aufzughebel, nach oben	leva dell'ascensore, su	palanca del ascensor, subir
 lift lever, down	levier de l'ascenseur, descente	Aufzughebel, nach unten	leva dell'ascensore, giù	palanca del ascensor, bajar
+walk on, it carries you	continue d'avancer, ça te transporte	geh weiter, es trägt dich	continua a camminare, ti trasporta	sigue andando, te lleva
+conveyor, goes up	tapis roulant, vers le haut	Förderband, führt nach oben	nastro trasportatore, va su	cinta transportadora, sube
+conveyor, goes down	tapis roulant, vers le bas	Förderband, führt nach unten	nastro trasportatore, va giù	cinta transportadora, baja
+conveyor, goes left	tapis roulant, vers la gauche	Förderband, führt nach links	nastro trasportatore, va a sinistra	cinta transportadora, va a la izquierda
+conveyor, goes right	tapis roulant, vers la droite	Förderband, führt nach rechts	nastro trasportatore, va a destra	cinta transportadora, va a la derecha
+lift, up for a look and down again	élévateur, monte pour voir la salle puis redescend	Aufzug, fährt hoch zum Umsehen und wieder herunter	ascensore, sale per dare un'occhiata e riscende	elevador, sube para echar un vistazo y vuelve a bajar
+cannon, shoots you to the way out	canon, te propulse vers la sortie	Kanone, schießt dich zum Ausgang	cannone, ti lancia verso l'uscita	cañón, te lanza hacia la salida
+wind	vent	Wind	vento	viento
+still	nul	still	assente	en calma
+weak	faible	schwach	debole	flojo
+strong, it will soon blow you back	fort, il va bientôt te repousser	stark, er weht dich bald zurück	forte, presto ti spingerà indietro	fuerte, pronto te empujará hacia atrás
+dragon statue, goes up	statue de dragon, monte	Drachenstatue, führt nach oben	statua di drago, va su	estatua de dragón, sube
+dragon statue, goes down	statue de dragon, descend	Drachenstatue, führt nach unten	statua di drago, va giù	estatua de dragón, baja
+dragon statue, goes left	statue de dragon, va à gauche	Drachenstatue, führt nach links	statua di drago, va a sinistra	estatua de dragón, va a la izquierda
+dragon statue, goes right	statue de dragon, va à droite	Drachenstatue, führt nach rechts	statua di drago, va a destra	estatua de dragón, va a la derecha
+lily pad, goes up	nénuphar, vers le haut	Seerose, treibt nach oben	ninfea, va su	nenúfar, va hacia arriba
+lily pad, goes down	nénuphar, vers le bas	Seerose, treibt nach unten	ninfea, va giù	nenúfar, va hacia abajo
+lily pad, goes left	nénuphar, vers la gauche	Seerose, treibt nach links	ninfea, va a sinistra	nenúfar, va hacia la izquierda
+lily pad, goes right	nénuphar, vers la droite	Seerose, treibt nach rechts	ninfea, va a destra	nenúfar, va hacia la derecha
 cocoon, goes up	cocon, monte	Kokon, führt nach oben	bozzolo, va su	capullo, sube
 cocoon, goes down	cocon, descend	Kokon, führt nach unten	bozzolo, va giù	capullo, baja
 cocoon, to the Leader	cocon, vers le Champion	Kokon, führt zum Arenaleiter	bozzolo, porta al Capopalestra	capullo, lleva al Líder

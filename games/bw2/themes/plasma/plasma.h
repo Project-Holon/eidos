@@ -381,6 +381,18 @@ void pl_dress(EidosUiCtx *c, int leans, UiGear2Page *m);
 void pl_help(EidosUiCtx *c, int leans, UiHelpPage *m);
 /* The battle, its Bag and its party (battle.c). */
 void pl_battle(EidosUiCtx *c, int leans, UiBattle *m);
+/* The title's Multiplayer screen (together.c). */
+void pl_together(EidosUiCtx *c, int leans, UiTogetherPage *m);
+void pl_look(EidosUiCtx *c, int leans, UiLookPage *m);
+void pl_play_list(EidosUiCtx *c, int leans, UiPlayListPage *m);
+void pl_play_options(EidosUiCtx *c, int leans, UiPlayOptionsPage *m);
+void pl_joining(EidosUiCtx *c, int leans, UiJoiningPage *m);
+void pl_lobby(EidosUiCtx *c, const PlTalkShape *shape, int leans, UiLobbyPage *m);
+/* A trade between two players (trade.c). */
+void pl_trade(EidosUiCtx *c, const PlTalkShape *shape, int leans, UiTradePage *m);
+/* Mystery Gift and its Card Album (gift.c). */
+void pl_gift(EidosUiCtx *c, const PlTalkShape *shape, int leans, UiGiftPage *m);
+void pl_album(EidosUiCtx *c, const PlTalkShape *shape, int leans, UiAlbumPage *m);
 /* The Habitat List (habitat.c). */
 void pl_habitat(EidosUiCtx *c, int leans, UiHabitatPage *m);
 /* The Pokedex (dex.c); `shape`: the nickname question's answers. */

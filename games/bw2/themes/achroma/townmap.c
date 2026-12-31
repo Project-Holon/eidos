@@ -8,6 +8,7 @@
  * touched; then it goes on slowly, as long as it has to.
  */
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "achroma.h"
@@ -34,13 +35,16 @@ typedef struct Page {
  * `again`: the page has just opened, the map may be another one at the same place. */
 const UiImage *ac_sea_map(const UiImage *map, int again)
 {
-    static u8 dots[SEA_WIDE * UI_TOWNMAP_H * 4];
+    static u8 *dots;            /* on the heap: the 32-bit program has little room (cmake/check_image.cmake) */
     static UiImage wide;
     static const u8 *made_of;
     const u8 (*from)[3] = k_sea;
     int x, y;
 
     if (map == NULL || map->rgba == NULL || map->w != SEA_X || map->h != UI_TOWNMAP_H) {
+        return map;
+    }
+    if (dots == NULL && (dots = (u8 *)malloc(SEA_WIDE * UI_TOWNMAP_H * 4)) == NULL) {
         return map;
     }
     if (again || made_of != map->rgba) {

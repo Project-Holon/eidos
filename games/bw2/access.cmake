@@ -5,7 +5,7 @@
 # Its pages are bound to this game like the interface's (ui/sets/access), but
 # they belong to the program and not to the window's library: the hooks of
 # engine/access/hooks.h are weak, and a weak name brings no file out of a
-# library.  The spoken map is not bound yet (ui/sets/access/no_map.c).
+# library.  What this game says in its own way is in ui/sets/access/*.c.
 #
 # Included after the targets eidos_window and eidos_bw2.
 #
@@ -24,6 +24,11 @@ target_compile_definitions(eidos_bw2_access PRIVATE ACC_HOOKS_HERE=1
     $<TARGET_PROPERTY:eidos_window,COMPILE_DEFINITIONS>)
 target_compile_options(eidos_bw2_access PRIVATE -O2)
 target_sources(eidos_bw2 PRIVATE $<TARGET_OBJECTS:eidos_bw2_access>)
+# its test tour (docs/test-switches.md), as in cmake/ui_sources.cmake
+option(EIDOS_ACCESS_TESTS "Build the test tools of the speech and navigation (engine/access/test)" OFF)
+if(EIDOS_ACCESS_TESTS)
+    target_sources(eidos_bw2_access PRIVATE ${_e}/access/test/nav_tour.c ${_bw2}/access_tests.c)
+endif()
 
 # What the speech hears of the game (engine/access/heard.c), as in
 # CMakeLists.txt, with this game's overlays.  The text streams' three wraps are

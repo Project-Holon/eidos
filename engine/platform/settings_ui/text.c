@@ -672,7 +672,7 @@ void eidos_sui_row_text(int row, char *label, int nl, char *value, int nv)
         put(label, nl, p.name[0] != '\0' ? p.name : ui_tr(STR_SESSION_PEER));
         snprintf(buf, sizeof buf, "#%u %s%s", (unsigned int)p.peer,
                  !p.connected ? ui_tr(STR_MP_MISSING) :
-                 p.game == 'W' ? ui_tr("White") : p.game == 'B' ? ui_tr("Black") : "...",
+                 bw_mp_game_name(p.game)[0] != '\0' ? bw_mp_game_name(p.game) : "...",
                  p.connected && p.game != 0 && !p.mods_ok ? ui_tr(STR_MP_MODS) : "");
         put(value, nv, buf);
         break;

@@ -845,6 +845,12 @@ void acc_world_step(const AccTile *from, int dir, int how, AccStep *out)
     if (wg_ramp((int)ov021_FIELDMAP_GetZoneId(wm_field()), from->x, from->z, dir) && onto_the_line(from, y, dir, out)) {
         return;
     }
+    /* a machine that carries whoever steps into it, always to the same place */
+    if (how == ACC_ON_FOOT && wg_carry((int)ov021_FIELDMAP_GetZoneId(wm_field()), from, dir, &out->to)) {
+        out->kind = ACC_STEP_PUSH;
+        out->cost = 6;
+        return;
+    }
     /* A soft wall gives way while the player pushes on: two tiles further. */
     if (how == ACC_ON_FOOT && wg_push_through((int)ov021_FIELDMAP_GetZoneId(wm_field()), x, z, dir)) {
         out->kind = ACC_STEP_PUSH;

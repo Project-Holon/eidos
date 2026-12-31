@@ -376,6 +376,8 @@ int boot_write_screens_png(const char *path, const u8 *top, const u8 *bottom);
 void boot_capture_step(BootRun *run);
 void boot_screenshot(BootRun *run, u64 n);
 void boot_scripted_step(BootRun *run);
+void boot_net_test_step(BootRun *run);
+int boot_net_test_held(void);       /* scripted_net.c */
 void boot_report_context(void);
 void boot_finish(int status, const char *why);
 void boot_vblank(void *user);

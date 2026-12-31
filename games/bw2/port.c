@@ -35,10 +35,12 @@ void bw_game_globals_register(void)
 /* ---- the port's answers to the game -------------------------------------- */
 
 /* arm9/app_env.c asks the console whether its wireless is on.  The port has
- * none (stubs/game_app_env.c gives Black the same answer, and says what the
- * game does without it).  EIDOS_DEBUG_WIRELESS=1 answers yes, to see the
+ * none but the one a Link session or a multiplayer game brings (sdk/link.h;
+ * stubs/game_app_env.c gives Black the same answer, and says what the game
+ * does without it).  EIDOS_DEBUG_WIRELESS=1 answers yes, to see the
  * question of the C-Gear's power (a test switch: there is still no radio). */
 int APP_ENV_IsWirelessAvailable(void);
+extern int bw_link_wireless_on(void);
 
 int APP_ENV_IsWirelessAvailable(void)
 {
@@ -48,7 +50,7 @@ int APP_ENV_IsWirelessAvailable(void)
         fprintf(stderr, "eidos: EIDOS_DEBUG_WIRELESS: the game is told that wireless is on\n");
         return 1;
     }
-    return 0;
+    return bw_link_wireless_on();
 }
 
 /* arm9/crt0.c is left out whole (the port starts the game itself); this empty

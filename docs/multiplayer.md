@@ -88,6 +88,13 @@ game asks as usual.
   redrawn art: their masks are the front's where the art is the same and
   the front's rules with the card's own hand-made cuts elsewhere
   (engine/avatar/avatar_mask.c).
+- In Black 2 and White 2 the player is Nate or Rosa, and a look has a fifth
+  choice, the visor and the shoes (Outfit is Nate's jacket and Rosa's
+  sleeves).  Which dot of a picture belongs to which part stands in lists we
+  made by hand, frame by frame: every field form, the battle's backs and
+  fronts (games/bw2/avatar/).  A list holds part numbers only and is found by
+  a check number over the picture's dots, so a picture it was not made for
+  keeps the game's colours.
 
 ## The lobby and the start (built)
 

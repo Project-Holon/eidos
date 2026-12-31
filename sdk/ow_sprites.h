@@ -29,6 +29,7 @@
 #ifndef BW_PORT_OW_SPRITES_H
 #define BW_PORT_OW_SPRITES_H
 
+#include "game_numbers.h"
 #include "types.h"
 
 #ifdef __cplusplus
@@ -40,7 +41,7 @@ extern "C" {
  * variable.  0x3F00 and up are the port's own (the other players). */
 #define BW_OW_MOD_CODE_FIRST 0x3000u
 #define BW_OW_MOD_CODE_LAST  0x3EFFu
-#define BW_OW_GAME_ROWS      799u
+#define BW_OW_GAME_ROWS      (GAME_OBJCODE_END_0 + (GAME_OBJCODE_END_1000 - 0x1000u) + (GAME_OBJCODE_END_2000 - 0x2000u))
 
 /* Make the two archives again from the game's and the mods' (the run's
  * start).  EIDOS_OW_EXPORT=DIR also writes each code's sprite as a PNG. */

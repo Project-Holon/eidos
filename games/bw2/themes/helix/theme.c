@@ -103,6 +103,51 @@ static void settings(EidosUiCtx *c, UiSettingsPage *m)
     pl_settings(c, 1, m);
 }
 
+static void together(EidosUiCtx *c, UiTogetherPage *m)
+{
+    pl_together(c, 1, m);
+}
+
+static void look(EidosUiCtx *c, UiLookPage *m)
+{
+    pl_look(c, 1, m);
+}
+
+static void play_list(EidosUiCtx *c, UiPlayListPage *m)
+{
+    pl_play_list(c, 1, m);
+}
+
+static void play_options(EidosUiCtx *c, UiPlayOptionsPage *m)
+{
+    pl_play_options(c, 1, m);
+}
+
+static void joining(EidosUiCtx *c, UiJoiningPage *m)
+{
+    pl_joining(c, 1, m);
+}
+
+static void lobby(EidosUiCtx *c, UiLobbyPage *m)
+{
+    pl_lobby(c, &he_talk_shape, 1, m);
+}
+
+static void gift(EidosUiCtx *c, UiGiftPage *m)
+{
+    pl_gift(c, &he_talk_shape, 1, m);
+}
+
+static void album(EidosUiCtx *c, UiAlbumPage *m)
+{
+    pl_album(c, &he_talk_shape, 1, m);
+}
+
+static void trade(EidosUiCtx *c, UiTradePage *m)
+{
+    pl_trade(c, &he_talk_shape, 1, m);
+}
+
 const UiThemePages ui_pages_helix = {
     .hints = pl_hints,
     .field_bar = pl_field_bar,
@@ -133,6 +178,15 @@ const UiThemePages ui_pages_helix = {
     .pc = pc,
     .card = card,
     .habitat = habitat,
+    .together = together,
+    .look = look,
+    .play_list = play_list,
+    .play_options = play_options,
+    .joining = joining,
+    .lobby = lobby,
+    .gift = gift,
+    .album = album,
+    .trade = trade,
     .dex = dex,
     .name = name_entry,
     .townmap = townmap,

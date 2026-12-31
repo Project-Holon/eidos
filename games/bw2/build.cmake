@@ -181,6 +181,16 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")   # (there: bw2_wasm_layout, at the en
 endif()
 set(_bw2_native_layout ${_bw2_native})
 
+# (the relay: sdk/mod_net.c, with TLS where Mbed TLS is)
+set(EIDOS_NET_SOURCE ${_bw2_port}/sdk/mod_net.c)
+set(_bw2_python ${Python3_EXECUTABLE})      # (Mbed TLS looks for the program alone, without this file's settings)
+list(GET Python3_EXECUTABLE -1 Python3_EXECUTABLE)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/mbedtls.cmake)
+set(Python3_EXECUTABLE ${_bw2_python})
+if(WIN32)
+    target_link_libraries(eidos PUBLIC ws2_32)
+endif()
+
 set(BW_BUILD_SOURCE_LIST ${CMAKE_BINARY_DIR}/eidos_sources.txt)
 file(GENERATE OUTPUT ${BW_BUILD_SOURCE_LIST}
      CONTENT "$<JOIN:$<TARGET_PROPERTY:eidos,SOURCES>,\n>\n")
@@ -321,10 +331,14 @@ file(GLOB _bw2_set_sources CONFIGURE_DEPENDS ${_bw2}/ui/sets/*/*.c)
 file(GLOB _bw2_themes CONFIGURE_DEPENDS ${_bw2}/themes/*.c ${_bw2}/themes/*/*.c)
 set(_bw2_window
     ${_bw2_set_sources} ${_bw2_themes}
+    ${_bw2}/online.c ${_e}/boot/hold.c ${_e}/boot/scripted_net.c
     ${_bw2}/window.c ${_bw2}/window_off.c ${_bw2}/nomods.c ${_bw2}/mods.c ${_bw2}/norate.c ${_bw2}/settings_proc.c
     ${_bw2}/world/sweep.c ${_bw2}/world/remade.c ${_bw2}/world/flight_wide.c ${_bw2}/world/film_wide.c
     ${_bw2}/world/battle_views.c
     ${_bw2_ui_sources} ${_bw2}/ui/recipes.c ${_bw2}/ui/cgear.c ${_bw2}/ui/tournament.c ${_bw2}/ui/unbound.c
+    # the player's look: Nate or Rosa in their own colours
+    ${_e}/avatar/avatar.c ${_e}/avatar/avatar_color.c ${_e}/avatar/avatar_field.c
+    ${_bw2}/avatar/sets.c ${_bw2}/avatar/masks.c ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_fldmmdl_objcode.c
     ${_bw2}/ui/text_places.c ${_e}/ui/keyboard_parts.c ${_bw2_settings}
     ${_e}/boot/render.c ${_e}/boot/capture.c ${_e}/boot/refresh.c ${_e}/boot/speed.c
     ${_e}/platform/platform.c ${_e}/platform/plat_embed.c ${_e}/platform/geometry.c
@@ -480,7 +494,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/sdl3.cmake)
 if(NOT EIDOS_SDL_FOUND)
     message(FATAL_ERROR "EIDOS_GAME=bw2 needs SDL3 (tools/fetch_sdl.py)")
 endif()
-set_property(SOURCE ${_bw2}/nomods.c APPEND PROPERTY COMPILE_DEFINITIONS "EIDOS_VERSION=\"${EIDOS_VERSION_STRING}\"")
+set_property(SOURCE ${_bw2_ui}/sdk/mp.c APPEND PROPERTY COMPILE_DEFINITIONS "EIDOS_VERSION=\"${EIDOS_VERSION_STRING}\"")
 add_library(eidos_window STATIC ${_bw2_window})
 add_dependencies(eidos_window eidos_bw2_ui)
 target_include_directories(eidos_window PRIVATE
@@ -526,6 +540,7 @@ target_link_options(eidos_bw2 PRIVATE
     "-Wl,-u,${_u}eidos_ui_game_themes"
     "-Wl,-u,${_u}bw2_roamer_set"
     "-Wl,--wrap=G3D_SYSTEM_DrawObject"              # the battle on the real map (sdk/battle_view.c)
+    "-Wl,--wrap=G3D_SYSTEM_TransVramTextureAndCut"
     "-Wl,--wrap=G3D_SYSTEM_DrawObjectCulling"
     "-Wl,--wrap=G3D_CAMERA_Reset"
     "-Wl,--wrap=MCSS_Draw"
@@ -577,6 +592,7 @@ if(_port_stubs)
 endif()
 if(WIN32)
     target_link_options(eidos_bw2 PRIVATE "-Wl,--disable-dynamicbase"
+        "-Wl,--disable-reloc-section"       # (never moved, so its table of moves is only size)
         "-Wl,-Map,${CMAKE_BINARY_DIR}/eidos_bw2.map")
     add_custom_command(TARGET eidos_bw2 POST_BUILD
         COMMAND ${CMAKE_COMMAND} -DOBJDUMP=${CMAKE_OBJDUMP} -DEXE=$<TARGET_FILE:eidos_bw2>

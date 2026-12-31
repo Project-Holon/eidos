@@ -61,6 +61,7 @@
 #include "addrs.h"
 #include "debug.h"
 #include "live.h"
+#include "online.h"
 #include "readlog.h"
 #include "window.h"
 
@@ -147,7 +148,7 @@ static unsigned long long progress(void)
 {
     static unsigned last, still, from, opening;
     static int after = -1;
-    unsigned seen = g_run.seen + (opening += g_run.opening != 0), req = bw_arm7_fs_requests();
+    unsigned seen = g_run.seen + (opening += g_run.opening != 0 || bw2_online_held()), req = bw_arm7_fs_requests();
 
     if (after < 0) {
         const char *v = getenv("EIDOS_BW2_STALL");
@@ -462,7 +463,6 @@ static void on_halt(void *user);
 void boot_run_restart(void)
 {
     g_reset_asked = 0;
-    bw_slots_apply();               /* (the save in force: another game's after the VERSION flag) */
     printf("eidos_bw2: the game resets the console at frame %llu\n",
            (unsigned long long)eidos_frame_count(&g_run.loop));
     fflush(stdout);
@@ -471,6 +471,7 @@ void boot_run_restart(void)
     bw_overlay_sdk_init();          /* no overlay is loaded any more */
     bw_input_restart();
     start_state();
+    bw2_online_start();             /* (and the save in force: another game's after the VERSION flag) */
     bw2_mods_start();
     bw_os_set_halt_hook(on_halt, NULL);
     /* This thread stays the one that runs the frames, so the game starts on
@@ -509,6 +510,9 @@ static void on_halt(void *user)
         }
         g_run.opening = 0;
         g_run.window = 2;
+    }
+    if (bw2_online_frame(&g_run.loop)) {
+        return;                 /* the game was started again */
     }
     if (g_run.live && !bw2_live_step(still_here)) {
         finish(0);
@@ -827,6 +831,7 @@ int main(int argc, char **argv)
     eidos_frame_set_current(&g_run.loop);
     bw_mod_restart_set_handler(reset_asked);
     saves_ready(save_dir != NULL);
+    bw2_online_start();
     bw2_mods_start();
     bw_os_set_halt_hook(on_halt, NULL);
     NitroMain();

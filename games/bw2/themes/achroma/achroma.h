@@ -316,6 +316,15 @@ void ac_online(EidosUiCtx *c, UiOnlinePage *m);
 void ac_hall(EidosUiCtx *c, UiHallPage *m);
 void ac_mail(EidosUiCtx *c, UiMailPage *m);
 void ac_diploma(EidosUiCtx *c, UiDiplomaPage *m);
+void ac_together(EidosUiCtx *c, UiTogetherPage *m);            /* together.c */
+void ac_look(EidosUiCtx *c, UiLookPage *m);
+void ac_play_list(EidosUiCtx *c, UiPlayListPage *m);
+void ac_play_options(EidosUiCtx *c, UiPlayOptionsPage *m);
+void ac_joining(EidosUiCtx *c, UiJoiningPage *m);
+void ac_lobby(EidosUiCtx *c, UiLobbyPage *m);
+void ac_gift(EidosUiCtx *c, UiGiftPage *m);                    /* gift.c */
+void ac_album(EidosUiCtx *c, UiAlbumPage *m);
+void ac_trade(EidosUiCtx *c, UiTradePage *m);                  /* trade.c */
 
 /* ---- menu.c ---- */
 

@@ -552,7 +552,9 @@ static void part_stretch(AccLine *l, int i)
         return;
     }
     if (s->kind == ACC_STEP_PUSH) {
-        acc_part(l, "%s, %s", dir, ui_tr("hold on to push through the wall"));
+        /* a soft wall lets the player out right behind it, a machine takes them further */
+        acc_part(l, "%s, %s", dir, ui_tr(abs(s->to.x - s->from.x) + abs(s->to.z - s->from.z) + abs(s->to.h - s->from.h) <= 2
+                                         ? "hold on to push through the wall" : "walk on, it carries you"));
         return;
     }
     if (s->kind == ACC_STEP_SLIDE) {

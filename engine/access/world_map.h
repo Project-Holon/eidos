@@ -164,6 +164,7 @@ int  wg_exit_hidden(int zone, int index);
 const char *wg_exit_state(int zone, int to_zone);   /* NULL: nothing to see */
 const char *wg_sign_state(int zone, unsigned script);   /* the same */
 int  wg_push_through(int zone, int x, int z, int dir);
+int  wg_carry(int zone, const AccTile *from, int dir, AccTile *to);    /* a step into a machine that carries the player: where to */
 int  wg_switch(int zone, int x, int z);             /* a floor switch, which works for whoever steps onto it */
 int  wg_ramp(int zone, int x, int z, int dir);     /* a turning ramp starts here, that way */
 

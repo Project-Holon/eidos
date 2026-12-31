@@ -1,6 +1,7 @@
 # Black's overlay patches (stubs/ov) that are right in this game too
 # (tools/patchport.py, which compares the functions' machine code).
 # PATCH, or PATCH FUNCTION WHAT REASON (tab-separated).
+=	gNetSaveMainProc	ov197:021B50A8	the screen of overlay 190, as Mystery Gift (197) names it
 =	FX_SinCosTable_	arm9:020946BC	the start of the table (sin 0, cos 0); the other row is inside it
 #
 # the map, its people and its camera on wide screens
@@ -325,3 +326,23 @@ patch_ov180_hall_of_fame_scene.c	~	GFL_USE_PlaySeDefaultVolume(0x79E) => GFL_USE
 patch_ov180_hall_of_fame_sprites.c
 patch_ov180_hall_of_fame_sprites.c	HALL_OF_FAME_CreateTrainerSceneObjects	+78:20D8=20D5	the archive has another number (the next row)
 patch_ov180_hall_of_fame_sprites.c	~	ARC_TOOL_CreateHandle(216, 0x808d) => ARC_TOOL_CreateHandle(213, 0x808d)	the same
+#
+# playing together: trades and battles over the radio, Mystery Gift from the relay
+patch_ov119_pokemontrade_nego.c
+patch_ov119_pokemontrade_save.c
+patch_ov119_POKETRADE_3D_EmitCubeVertex.c
+patch_ov121_mystery.c
+patch_ov121_mystery.c	MYSTERY_TaskNetExit	pool:0xA68=0xA6A pool:d_021DFB80/g_021DFB80=STA_ACT_LIGHT_SetActorFlagB/d_x21DFB80 pool:ov114_id/ov114_id=ov190_id/ov190_id	the line number of the allocation, its file name and the overlay of the Wi-Fi screen (the next rows)
+patch_ov121_mystery.c	~	 *   d_021DFB80 0x021DFB80 data ov121 a1\n =>  *   (the file name stands below)\n	the file name is written out here
+patch_ov121_mystery.c	~	extern const char d_021DFB80[]; => static const char sFile[] = "mystery.c";	the same
+patch_ov121_mystery.c	~	d_021DFB80, 2664 => sFile, 2666	the same
+patch_ov121_mystery.c	~	 *   ov115_id 0x00000073 data a1\n =>  *   (and the number of the Wi-Fi screen, overlay 190)\n	the overlay of the Wi-Fi connection and save screen
+patch_ov121_mystery.c	~	extern char ov115_id[]; => enum { WIFI_SCREEN = 190 };	the same
+patch_ov121_mystery.c	~	(unsigned int)(size_t)ov115_id => WIFI_SCREEN	the same
+patch_ov121_mystery_net.c
+#
+# a multiplayer game's intro without the questions the player's name and avatar answer; the scenes are laid out as Black's
+# up to the older boy's name, which stays (the other half: ov/patch_ov162_newgame_intro.c)
+patch_ov204_intro_cmd.c
+patch_ov204_intro_cmd.c	~	SCENARIO_AFTER_QUESTION 11u => SCENARIO_AFTER_QUESTION 14u	this game has 14 scenes, not 11
+patch_ov204_intro_cmd.c	~	SCENARIO_AFTER_NAME     12u => SCENARIO_AFTER_NAME     15u	the same

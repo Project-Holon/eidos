@@ -19,8 +19,10 @@
 #include "pc_page.h"
 #include "menus/menus.h"
 #include "multiplayer_pages.h"
+#include "game_numbers.h"
 
 extern const char *eidos_settings_net_name(void);
+extern const char *bw_mod_net_shown_name(const char *typed);
 extern const char *eidos_settings_session_join_code(void);
 extern int eidos_settings_has_clipboard(void);
 
@@ -68,9 +70,9 @@ static const char *notice(void)
 
 static const char *my_name(int *named)
 {
-    const char *name = eidos_settings_net_name();
+    const char *name = bw_mod_net_shown_name(eidos_settings_net_name());
 
-    *named = name != NULL && name[0] != '\0' && strcmp(name, "Player") != 0;
+    *named = name != NULL;
     return *named ? name : ui_tr("Choose a name");
 }
 
@@ -78,7 +80,7 @@ static const char *my_name(int *named)
 static const UiImage *my_figure(void)
 {
     AvatarLook look;
-    u8 bytes[5];
+    u8 bytes[AVATAR_LOOK_BYTES];
 
     avatar_look(&look);
     avatar_look_bytes(bytes);
@@ -232,25 +234,59 @@ static void together(EidosUiCtx *c, const EidosUiFrame *in)
 
 /* ---- the player's look ---- */
 
+int mp_look_parts(int part[5])
+{
+    static const u8 order[AVATAR_PARTS] = { AVATAR_PART_HAIR, AVATAR_PART_ACCENT, AVATAR_PART_VISOR, AVATAR_PART_PANTS, AVATAR_PART_SKIN };
+    int i, n = 0;
+
+    for (i = 0; i < AVATAR_PARTS; i++) {
+        if (avatar_choice_count(order[i]) > 0) {
+            part[n++] = order[i] + 1;
+        }
+    }
+    return n;
+}
+
+const char *mp_look_label(int part)
+{
+    static const char *const label[1 + AVATAR_PARTS] = { "Trainer", "Hair", "Outfit", "Trousers", "Skin", "Visor and shoes" };
+
+    return ui_tr(label[part]);
+}
+
+u8 *mp_look_choice(AvatarLook *l, int part)
+{
+    u8 *const at[1 + AVATAR_PARTS] = { &l->body, &l->hair, &l->accent, &l->pants, &l->skin, &l->visor };
+
+    return at[part];
+}
+
+const char *mp_hero_name(int body)
+{
+    static const char *const name[2] = GAME_HERO_NAMES;
+
+    return ui_tr(name[body != 0]);
+}
+
 static void shade_choose(int part, int id)
 {
     AvatarLook l;
 
     avatar_look(&l);
-    *(part == 0 ? &l.hair : part == 1 ? &l.accent : part == 2 ? &l.pants : &l.skin) = (u8)id;
+    *mp_look_choice(&l, part) = (u8)id;
     avatar_set_look(&l);
     eidos_ui_sound(0x548);
 }
 
 static void look(EidosUiCtx *c, const EidosUiFrame *in)
 {
-    static const char *const label[AVATAR_PARTS] = { "Hair", "Outfit", "Trousers", "Skin" };
     static UiLookPage page;
     static char version[40];
     static int was = -1;
     static u32 since;
     UiLookPage *m = &page;
     AvatarLook l;
+    int part[UI_LOOK_ROWS] = { -1, 0 };         /* a row's part, as TR_BODY counts them; -1: the name */
     int i, j, hint, clicked = 0;
 
     avatar_look(&l);
@@ -260,29 +296,29 @@ static void look(EidosUiCtx *c, const EidosUiFrame *in)
     m->me = my_name(&m->named);
     m->figure = my_figure();
     m->walker = my_walker(in->frame);
+    m->n_row = UI_LOOK_COLOURS + mp_look_parts(part + UI_LOOK_COLOURS);
     m->cur = mp_at(TR_NAME, -1) ? UI_LOOK_NAME : mp_at(TR_DONE, -1) ? UI_LOOK_DONE : -1;
-    for (i = 0; i < UI_LOOK_ROWS; i++) {
+    for (i = 0; i < m->n_row; i++) {
         UiLookRow *r = &m->row[i];
-        const int part = i - UI_LOOK_HAIR;
 
         r->n = r->chosen = 0;
-        r->label = ui_tr(i == UI_LOOK_NAME ? "Name" : i == UI_LOOK_BODY ? "Trainer" : label[part]);
+        r->label = i == UI_LOOK_NAME ? ui_tr("Name") : mp_look_label(part[i]);
         if (i == UI_LOOK_NAME) {
             r->value = m->me;
             continue;
         }
-        if (mp_at(TR_BODY + i - UI_LOOK_BODY, -1)) {
+        if (mp_at(TR_BODY + part[i], -1)) {
             m->cur = i;
         }
         if (i == UI_LOOK_BODY) {
-            r->value = ui_tr(l.body ? "Hilda" : "Hilbert");
+            r->value = mp_hero_name(l.body);
             continue;
         }
-        r->chosen = part == 0 ? l.hair : part == 1 ? l.accent : part == 2 ? l.pants : l.skin;
-        r->value = ui_tr(avatar_choice_name(part, r->chosen));
-        r->n = ui_min(avatar_choice_count(part), UI_LOOK_SHADES);
+        r->chosen = *mp_look_choice(&l, part[i]);
+        r->value = ui_tr(avatar_choice_name(part[i] - 1, r->chosen));
+        r->n = ui_min(avatar_choice_count(part[i] - 1), UI_LOOK_SHADES);
         for (j = 0; j < r->n; j++) {
-            r->shade[j] = avatar_choice_rgb(l.body, part, j);
+            r->shade[j] = avatar_choice_rgb(l.body, part[i] - 1, j);
         }
     }
     if (m->cur != was) {
@@ -300,22 +336,22 @@ static void look(EidosUiCtx *c, const EidosUiFrame *in)
     } else {
         (void)ui_page_hints_input(&m->hints);
     }
-    for (i = UI_LOOK_HAIR; i <= UI_LOOK_SKIN; i++) {
+    for (i = UI_LOOK_COLOURS; i < m->n_row; i++) {
         for (j = 0; j < m->row[i].n; j++) {
             if (ui_spot_hit(&m->row[i].shades[j]) & EIDOS_UI_CLICK) {
-                shade_choose(i - UI_LOOK_HAIR, j);
+                shade_choose(part[i], j);
                 clicked = i;
             }
         }
     }
-    for (i = 0; i < UI_LOOK_ROWS; i++) {
+    for (i = 0; i < m->n_row; i++) {
         /* (a colour that was touched is chosen, the row does not step on as well) */
         if (i != clicked || i == 0) {
-            mp_spot(&m->row[i].spot, i == UI_LOOK_NAME ? TR_NAME : TR_BODY + i - UI_LOOK_BODY, 0, 1);
+            mp_spot(&m->row[i].spot, i == UI_LOOK_NAME ? TR_NAME : TR_BODY + part[i], 0, 1);
         } else {
             UiSpot still = m->row[i].spot;
 
-            mp_spot_still(&still, TR_BODY + i - UI_LOOK_BODY, 0);
+            mp_spot_still(&still, TR_BODY + part[i], 0);
         }
     }
     mp_spot(&m->done_spot, TR_DONE, 0, 1);
@@ -605,6 +641,13 @@ static void lobby(EidosUiCtx *c, const EidosUiFrame *in)
     int here = 0, same = 0, match = 0, i, rule_at[UI_LOBBY_RULES], rows = eidos_sui_mp_rows(), place = -1, named;
     const int want = mp_goes_to_row(), count = ui_min((int)bw_mp_player_count(), UI_LOBBY_PLAYERS);
 
+    const int waits = bw_mp_state() == BW_MP_LOBBY;     /* the game has not begun: B leads back to the hub */
+    const char *ask, *help, *answer[2];
+    static char asked[320];
+    static int chosen = -1;
+    static u32 since;
+    int to;
+
     m->host = bw_mp_is_host() != 0;
     page_in(c, in, &m->in, &m->top, game != NULL && game[0] != '\0' ? game : ui_tr("CO-OP ADVENTURE"),
             m->host ? ui_tr("Hosting") : ui_tr("Co-op Adventure"));
@@ -638,7 +681,7 @@ static void lobby(EidosUiCtx *c, const EidosUiFrame *in)
     m->check[0].ok = here == m->n;
     m->check[1].ok = same == m->n;
     m->check[2].ok = match == m->n;
-    m->check[3].ok = !m->host || bw_mp_start_blocker_kind() != BW_MP_BLOCK_SAVE_GAME;
+    m->check[3].ok = !m->host || (bw_mp_start_blocker_kind() != BW_MP_BLOCK_SAVE_GAME && bw_mp_start_blocker_kind() != BW_MP_BLOCK_OTHER_PAIR);
     m->rules_label = m->host ? ui_tr("RULES") : ui_tr("HOST RULES");
     m->no_rules = ui_tr("No multiplayer mods. Default rules apply.");
     /* the mods' rules, or else the mods' names: the rows from `first` on that the page has room for */
@@ -691,11 +734,16 @@ static void lobby(EidosUiCtx *c, const EidosUiFrame *in)
     m->copy.off = 0;
     m->copy.lit = mp_at(EIDOS_SUI_MP_ACT_COPY, -1);
     m->start.label = ui_tr("Start");
-    m->start.shown = m->host;
+    m->start.shown = m->host && waits;
     m->start.off = block != NULL && block[0] != '\0';
     m->start.lit = mp_at(EIDOS_SUI_MP_ACT_START, -1);
     memset(&m->copy.spot, 0, sizeof m->copy.spot);
     memset(&m->start.spot, 0, sizeof m->start.spot);
+    m->leave.label = ui_tr("Leave");
+    m->leave.shown = 1;
+    m->leave.off = 0;
+    m->leave.lit = mp_at(EIDOS_SUI_MP_ACT_LEAVE, -1);
+    memset(&m->leave.spot, 0, sizeof m->leave.spot);
     if (!m->host) {
         snprintf(words, sizeof words, ui_trf("Waiting for %s to start."), host_name);
     } else {
@@ -705,11 +753,43 @@ static void lobby(EidosUiCtx *c, const EidosUiFrame *in)
     m->words = words;
     m->words_wrong = m->host && m->start.off;
     m->notice = notice();
-    hints_of(&m->hints, ui_tr("Close"));
-    m->say.words = "";          /* nothing is asked yet */
-    m->say.said.text = NULL;
-    m->say.ask.n = 0;
+    /* the model's question: it moves the choice and takes the keys itself */
+    memset(&m->say, 0, sizeof m->say);
+    m->say.words = "";
+    to = eidos_sui_lobby_question(&ask, &help, answer);
+    if (to != chosen) {
+        chosen = to;
+        since = in->frame;
+    }
+    if (to >= 0) {
+        snprintf(asked, sizeof asked, "%s\n%s", ask, help);
+        m->say.words = asked;
+        m->say.ask.n = m->say.ask.total = 2;
+        m->say.ask.cur = to;
+        m->say.ask.cur_age = in->frame - since;
+        m->say.ask.press_age = UI_NEVER;
+        m->say.ask.label[0] = answer[0];
+        m->say.ask.label[1] = answer[1];
+        m->say.ask.longest = "";
+        /* a page may set the two answers over each other, the model only knows LEFT and RIGHT */
+        eidos_ui_take_keys(BW_KEY_UP | BW_KEY_DOWN);
+        if (eidos_ui_keys_pressed() & (to != 0 ? BW_KEY_UP : BW_KEY_DOWN)) {
+            eidos_ui_press(to != 0 ? BW_KEY_LEFT : BW_KEY_RIGHT, 2);
+        }
+    }
+    hints_of(&m->hints, to >= 0 ? answer[1] : waits ? ui_tr("Leave") : ui_tr("Close"));
     ui_theme_pages()->lobby(c, m);
+    if (to >= 0) {
+        for (i = 0; i < 2; i++) {
+            if (ui_spot_hit(&m->say.ask.spot[i]) & EIDOS_UI_CLICK) {
+                eidos_sui_request_touch(1, i);
+            }
+        }
+        if (eidos_ui_right_click()) {
+            eidos_sui_request_touch(1, 1);
+        }
+        return;
+    }
     (void)ui_page_hints_input(&m->hints);
     for (i = 0; !named && i < m->n_rule; i++) {
         mp_spot(&m->rule[i].spot, MP_ROW + rule_at[i], EIDOS_SUI_MP_ROW_VALUE, m->host);
@@ -720,6 +800,7 @@ static void lobby(EidosUiCtx *c, const EidosUiFrame *in)
     if (m->start.shown) {
         mp_spot(&m->start.spot, EIDOS_SUI_MP_ACT_START, 0, !m->start.off);
     }
+    mp_spot(&m->leave.spot, EIDOS_SUI_MP_ACT_LEAVE, 0, 1);
 }
 
 int mp_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, int in_game, int shown, int trainer)

@@ -8,7 +8,6 @@
 
 #include "field/field.h"
 
-#include "avatar.h"
 #include "egg_repair.h"
 #include "game_addr.h"
 
@@ -93,7 +92,6 @@ int ui_version_bank(int black2, int white2)
 /* ---- the field's lower screens: the sheet shows the game's own ----------- */
 
 int field_dowsing_card(EidosUiCtx *c, const EidosUiFrame *in, const u8 *work) { (void)c; (void)in; (void)work; return 0; }
-int field_union_card(EidosUiCtx *c, const EidosUiFrame *in, const FieldNow *f) { (void)c; (void)in; (void)f; return 0; }
 int field_entralink_card(EidosUiCtx *c, const EidosUiFrame *in, const u8 *work) { (void)c; (void)in; (void)work; return 0; }
 
 /* ---- parts of pages that are not here ------------------------------------ */
@@ -106,12 +104,3 @@ int bw_zero_egg_read(const u8 *record, BwZeroEgg *out) { (void)record; (void)out
 int bw_egg_repair_fits(const void *record, u16 *species, int cap) { (void)record; (void)species; (void)cap; return 0; }
 int bw_egg_repair_as(void *record, int party, u16 species) { (void)record; (void)party; (void)species; return 0; }
 
-/* ---- the player's own colours: Black's pictures (engine/avatar/) --------- */
-
-void avatar_look_now(AvatarLook *out) { memset(out, 0, sizeof *out); }
-u32 avatar_version(void) { return 0; }
-int avatar_recolor(const u8 *idx, int w, int h, const u16 *pal, int c0_clear, const AvatarLook *look, u8 *rgba)
-{
-    (void)idx; (void)w; (void)h; (void)pal; (void)c0_clear; (void)look; (void)rgba;
-    return 0;
-}

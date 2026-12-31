@@ -15,6 +15,7 @@
 #include "acc_port.h"
 #include "../avatar/avatar.h"
 #include "../platform/port_keyboard.h"
+#include "mod_net.h"
 #include "mp.h"
 #include "settings.h"
 #include "settings_ui.h"
@@ -29,12 +30,7 @@ extern int bw_mod_title_in_settings(void);
 extern u32 bw_port_session_self_peer(void);
 
 /* recipe_multiplayer.c's own targets, after EIDOS_SUI_MP_ACT_* */
-#define TR_OPEN 900
-#define TR_NAME 901
-#define TR_BODY 902
-#define TR_DONE 907
-#define TR_LEAVE 908
-#define MP_ROW  1000
+#include "multiplayer_pages.h"
 
 #define VIEW_LOBBY   100
 #define VIEW_TRAINER 200
@@ -57,9 +53,9 @@ static int in_session(void)
 
 static const char *own_name(void)
 {
-    const char *name = eidos_settings_net_name();
+    const char *name = bw_mod_net_shown_name(eidos_settings_net_name());
 
-    return name != NULL && name[0] != '\0' && strcmp(name, "Player") != 0 ? name : ui_tr("Choose a name");
+    return name != NULL ? name : ui_tr("Choose a name");
 }
 
 static void game_parts(int i, AccLine *l)
@@ -99,16 +95,13 @@ static void kept_part(int i, AccLine *l)
 
 static void look_parts(int part, AccLine *l, int name)
 {
-    static const char *const label[] = { "Trainer", "Hair", "Outfit", "Trousers", "Skin" };
     AvatarLook k;
 
     avatar_look(&k);
     if (name) {
-        acc_part(l, "%s", ui_tr(label[part]));
+        acc_part(l, "%s", mp_look_label(part));
     }
-    acc_part(l, "%s", part == 0 ? ui_tr(k.body ? "Hilda" : "Hilbert")
-                      : ui_tr(avatar_choice_name(part - 1, part == 1 ? k.hair : part == 2 ? k.accent
-                                                           : part == 3 ? k.pants : k.skin)));
+    acc_part(l, "%s", part == 0 ? mp_hero_name(k.body) : ui_tr(avatar_choice_name(part - 1, *mp_look_choice(&k, part))));
 }
 
 /* A row of the model's list; `name` 0: its value alone. */
@@ -161,7 +154,7 @@ static void focus_parts(int act, int arg, int pos, int count, AccLine *l)
         row_parts(act - MP_ROW, l, 1);
         return;
     }
-    if (act >= TR_BODY && act <= TR_BODY + 4) {
+    if (TR_IS_PART(act)) {
         look_parts(act - TR_BODY, l, 1);
         acc_position(l, pos, count);
         return;
@@ -382,7 +375,7 @@ static u32 value_id(int act)
     acc_line_start(&l);
     if (act >= MP_ROW) {
         row_parts(act - MP_ROW, &l, 0);
-    } else if (act >= TR_BODY && act <= TR_BODY + 4) {
+    } else if (TR_IS_PART(act)) {
         look_parts(act - TR_BODY, &l, 0);
     } else if (act == TR_NAME || act == TR_OPEN) {
         acc_part(&l, "%s", own_name());
@@ -438,7 +431,7 @@ static void poll(int entering)
     } else if (value != g_on.value) {
         if (act >= MP_ROW) {
             row_parts(act - MP_ROW, &l, 0);
-        } else if (act >= TR_BODY && act <= TR_BODY + 4) {
+        } else if (TR_IS_PART(act)) {
             look_parts(act - TR_BODY, &l, 0);
         } else {
             acc_part(&l, "%s", own_name());

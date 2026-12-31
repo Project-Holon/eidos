@@ -7,6 +7,7 @@ sdk/battle_view.c	BvSprite	own	the port's
 sdk/battle_view.c	BvWarm	own	the port's
 sdk/battle_view.c	FieldObj	own	the port's
 sdk/battle_view.c	FileCopy	own	the port's
+sdk/battle_view.c	WholeFile	own	the port's
 sdk/battle_view.c	PartRun	own	the port's
 sdk/battle_view.c	SlotMove	own	the port's
 sdk/battle_view.c	SunkWork	own	the port's

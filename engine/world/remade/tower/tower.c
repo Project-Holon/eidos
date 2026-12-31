@@ -64,6 +64,7 @@
  *   darky=X0:X1:Z0:Z1:Y+..  the black ceiling of that doorway's passage at height Y, looking down.
  *   decal=SZ:SX:SY:X0:X1:Y0:Y1:TX:TY:Z+..  a rectangle of a south face's picture laid on
  *       the back at z = Z, its middle at (TX, TY), looking north.
+ *   foot=MAX  each wall that ends over the floor goes on down to it, at most MAX (foot.c).
  *   backz=X0:X1:Y0:Y1:Z+..  a flat undrawn back at z = Z: the outline of the corners there in the box, closed,
  *       looking north (a tapered pedestal).
  *   under=Y[:X0:X1:Z0:Z1]+..  the underside at the height Y (an overhang, a balcony): the
@@ -225,6 +226,7 @@ static const Pass k_passes[] = {
     { "darkz", 5, 5, tower_darkz, 1, { 0 } },
     { "darky", 5, 5, tower_darky, 1, { 0 } },
     { "bandw", 10, 11, tower_bandw, 1, { 0 } },
+    { "foot", 1, 1, tower_foot, 1, { 0 } },
     { "decal", 10, 10, tower_decal, 0, { 0 } },
     { "backz", 5, 5, tower_backz, 0, { 0 } },
     { "under", 1, 5, tower_under, 0, { 0 } },

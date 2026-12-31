@@ -6,6 +6,7 @@
  * words stand at the left and what is there in six lanes at the foot.
  */
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "plasma.h"
@@ -50,13 +51,16 @@ static struct { float x, y, px, py; int kept; } g_last;
  * size stays as it is. */
 const UiImage *pl_wide_map(const UiImage *map, int again)
 {
-    static u8 dots[WIDE * UI_TOWNMAP_H * 4];
+    static u8 *dots;            /* on the heap: the 32-bit program has little room (cmake/check_image.cmake) */
     static UiImage wide;
     static const u8 *made_of;
     const u8 (*west)[3] = k_west, (*east)[3] = k_east;
     int x, y;
 
     if (map == NULL || map->rgba == NULL || map->w != MAP_W || map->h != UI_TOWNMAP_H) {
+        return map;
+    }
+    if (dots == NULL && (dots = (u8 *)malloc(WIDE * UI_TOWNMAP_H * 4)) == NULL) {
         return map;
     }
     if (again || made_of != map->rgba) {
