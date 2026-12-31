@@ -3,4 +3,4 @@
 #
 # The one place that names it: the release workflow reads it here, and nothing
 # else in this repository writes an epigonoi commit down.  Set at the release.
-set(EIDOS_EPIGONOI_PIN "")
+set(EIDOS_EPIGONOI_PIN "12bcba652bea5c18248fe23c13251306a7a93fa6")
