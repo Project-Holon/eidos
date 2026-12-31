@@ -1131,6 +1131,9 @@ No.	N°	Nr.	N.	N.º
 No.%03d	N°%03d	Nr.%03d	N.%03d	N.º%03d
 PWR %d	PUI %d	STÄ %d	POT %d	POT %d
 BATTLE BOX	BOÎTE DE COMBAT	KAMPFBOX	BOX LOTTA	CAJA DE COMBATE
+%d words found	%d mots trouvés	%d Wörter gefunden	%d parole trovate	%d palabras encontradas
+EASY CHAT	MESSAGE	EASY CHAT	FRASI	FRASES
+Sentence	Phrase	Satz	Frase	Frase
 # [spoken] From here on: words only the speech says (engine/access/,
 # docs/accessibility.md): names of things on the map, conditions, places in a
 # list, help.  With speech off ui_tr does not know them, so a label that is
@@ -1155,7 +1158,6 @@ BATTLE BOX	BOÎTE DE COMBAT	KAMPFBOX	BOX LOTTA	CAJA DE COMBATE
 %d PP	%d PP	%d AP	%d PP	%d PP
 %d to %d	de %d à %d	%d bis %d	da %d a %d	de %d a %d
 %d typed	%d saisis	%d eingegeben	%d inseriti	%d escritos
-%d words found	%d mots trouvés	%d Wörter gefunden	%d parole trovate	%d palabras encontradas
 %d%% HP	%d%% des PV	%d%% KP	%d%% dei PS	%d%% de los PS
 %d%% of the way to the next level	%d%% du chemin vers le niveau suivant	%d%% bis zum nächsten Level	%d%% verso il prossimo livello	%d%% del camino al siguiente nivel
 %s %d of %d HP	%s %d PV sur %d	%s %d von %d KP	%s %d PS su %d	%s %d PS de %d
@@ -1979,11 +1981,9 @@ Filter on	Filtre actif	Filter an	Filtro attivo	Filtro activado
 Filter off	Filtre inactif	Filter aus	Filtro disattivato	Filtro desactivado
 not in the filter	pas dans le filtre	nicht im Filter	non nel filtro	fuera del filtro
 plain	sans couleur	farblos	senza colore	sin color
-EASY CHAT	MESSAGE	EASY CHAT	FRASI	FRASES
 Greeting	Salutation	Begrüßung	Saluto	Saludo
 Victory	Victoire	Sieg	Vittoria	Victoria
 Defeat	Défaite	Niederlage	Sconfitta	Derrota
-Sentence	Phrase	Satz	Frase	Frase
 Groups	Groupes	Gruppen	Gruppi	Grupos
 Letters	Lettres	Buchstaben	Lettere	Letras
 Erase	Effacer	Löschen	Cancella	Borrar
