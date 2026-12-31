@@ -88,18 +88,21 @@ int cgear_page_on(void)
     return gear_there() && UI_THEME_PAGE(cgear);
 }
 
+#define KEPT_SIZE (256u * 192u * 4u)
+
 /* The C-Gear's own screen, as the game keeps it; with the question of its
  * power on that screen (`in` NULL) as it was last seen. */
 static const UiImage *gear_picture(const EidosUiFrame *in)
 {
     static UiImage im;
-    static u8 kept[256 * 192 * 4];
+    static u8 *kept;                    /* (not a static array: the 32-bit program has no room for it) */
     static int any;
 
     if (in != NULL) {
         im.rgba = eidos_ui_screen(in, 1);
-        if (im.rgba != NULL) {
-            memcpy(kept, im.rgba, sizeof kept);
+        kept = kept != NULL ? kept : (u8 *)malloc(KEPT_SIZE);
+        if (im.rgba != NULL && kept != NULL) {
+            memcpy(kept, im.rgba, KEPT_SIZE);
             any = 1;
         }
     } else {
