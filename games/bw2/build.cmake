@@ -347,6 +347,9 @@ set(_bw2_window
     ${_bw2}/world/sweep.c ${_bw2}/world/remade.c ${_bw2}/world/flight_wide.c ${_bw2}/world/film_wide.c
     ${_bw2}/world/battle_views.c
     ${_bw2_ui_sources} ${_bw2}/ui/recipes.c ${_bw2}/ui/cgear.c ${_bw2}/ui/tournament.c ${_bw2}/ui/unbound.c
+    # the player's look: Nate or Rosa in their own colours
+    ${_e}/avatar/avatar.c ${_e}/avatar/avatar_color.c ${_e}/avatar/avatar_field.c
+    ${_bw2}/avatar/sets.c ${_bw2}/avatar/masks.c ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_fldmmdl_objcode.c
     ${_bw2}/ui/text_places.c ${_e}/ui/keyboard_parts.c ${_bw2_settings}
     ${_e}/boot/render.c ${_e}/boot/capture.c ${_e}/boot/refresh.c ${_e}/boot/speed.c
     ${_e}/platform/platform.c ${_e}/platform/plat_embed.c ${_e}/platform/geometry.c

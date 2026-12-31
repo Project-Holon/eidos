@@ -297,8 +297,8 @@ typedef struct Model {
     int speech_chosen;               /* speech too: in the file only when the
                                         player turned it on or off         */
     char controller[EIDOS_CONTROLLERS][600];            /* controllers set up by ear */
-    int avatar[5];                   /* [avatar]: body (0 Hilbert, 1 Hilda), hair,
-                                        accent, pants, skin (0: the game's own) */
+    int avatar[AVATAR_SETTINGS];                   /* [avatar]: body (0 the hero, 1 the heroine), hair,
+                                        accent, pants, skin, visor (0: the game's own) */
 } Model;
 
 static Model g_cur, g_saved;
@@ -867,13 +867,13 @@ void eidos_settings_panel_revert(void)
 }
 
 /* The player's look: 5 numbers (body, hair, accent, pants, skin). */
-void eidos_settings_avatar(int out[5])
+void eidos_settings_avatar(int out[AVATAR_SETTINGS])
 {
     ensure_init();
     memcpy(out, g_cur.avatar, sizeof g_cur.avatar);
 }
 
-void eidos_settings_avatar_set(const int v[5])
+void eidos_settings_avatar_set(const int v[AVATAR_SETTINGS])
 {
     ensure_init();
     memcpy(g_cur.avatar, v, sizeof g_cur.avatar);
@@ -2569,14 +2569,14 @@ static void parse_file(FILE *fp, Model *m)
             continue;
         }
         if (strcmp(section, "avatar") == 0) {
-            /* The player's look (engine/avatar): body and the four parts'
+            /* The player's look (engine/avatar): body and the parts'
              * choices, as numbers; a value out of range keeps the game's. */
-            static const char *const k[5] = { "body", "hair", "accent", "pants", "skin" };
+            static const char *const k[AVATAR_SETTINGS] = { "body", "hair", "accent", "pants", "skin", "visor" };
             int i;
 
-            for (i = 0; i < 5 && strcmp(key, k[i]) != 0; i++) {
+            for (i = 0; i < AVATAR_SETTINGS && strcmp(key, k[i]) != 0; i++) {
             }
-            if (i == 5) {
+            if (i == AVATAR_SETTINGS) {
                 fprintf(stderr, "eidos: settings.ini:%d: unknown key '%s' in [avatar], ignored\n", lineno, key);
             } else {
                 long n = strtol(val, NULL, 10);
@@ -2814,6 +2814,9 @@ static int write_file(FILE *fp, const Model *m)
     fprintf(fp, "\n[avatar]\n");
     fprintf(fp, "body = %d\nhair = %d\naccent = %d\npants = %d\nskin = %d\n", m->avatar[0], m->avatar[1],
             m->avatar[2], m->avatar[3], m->avatar[4]);
+    if (m->avatar[5] != 0) {
+        fprintf(fp, "visor = %d\n", m->avatar[5]);     /* (Black 2 and White 2) */
+    }
     return ferror(fp) ? -1 : 0;
 }
 

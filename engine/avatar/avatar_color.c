@@ -85,6 +85,7 @@ static const Choice *choice_of(int part, int id)
     case AVATAR_PART_ACCENT: return id > 0 && id < AVATAR_ACCENT_COUNT ? &k_accent[id] : NULL;
     case AVATAR_PART_PANTS:  return id > 0 && id < AVATAR_PANTS_COUNT ? &k_pants[id] : NULL;
     case AVATAR_PART_SKIN:   return id > 0 && id < AVATAR_SKIN_COUNT ? &k_skin[id] : NULL;
+    case AVATAR_PART_VISOR:  return id > 0 && id < avatar_choice_count(part) ? &k_accent[id] : NULL;
     default:                 return NULL;
     }
 }
@@ -113,64 +114,23 @@ u32 avatar_choice_target_rgb(int part, int id)
 int avatar_choice_count(int part)
 {
     static const int n[AVATAR_PARTS] = { AVATAR_HAIR_COUNT, AVATAR_ACCENT_COUNT, AVATAR_PANTS_COUNT,
-                                         AVATAR_SKIN_COUNT };
+                                         AVATAR_SKIN_COUNT, AVATAR_VISOR_COUNT };
 
+    if (part == AVATAR_PART_VISOR && avatar_set_spec(g_avatar_game.field[0])->part[part].nsplit == 0) {
+        return 0;                   /* (Hilbert and Hilda have none) */
+    }
     return part >= 0 && part < AVATAR_PARTS ? n[part] : 0;
 }
 
-/* ------------------------------------------------------------------ */
-/* The sets: which palette entries each part owns                       */
-/* ------------------------------------------------------------------ */
-
-#define NONE 0xFF
-
-static const AvatarSetSpec k_sets[AVATAR_SET_COUNT] = {
-    /* hero field (and field_alt: the same roles) */
-    { { { { NONE }, 0, { 11, 8 }, 2, 11 },
-        { { 3, 4 }, 2, { NONE }, 0, 3 },
-        { { NONE }, 0, { 1, 2, 8, 14 }, 4, 1 },
-        { { 12, 10 }, 2, { 11 }, 1, 12 } }, 15, 8 },
-    { { { { NONE }, 0, { 11, 8 }, 2, 11 },
-        { { 3, 4 }, 2, { NONE }, 0, 3 },
-        { { NONE }, 0, { 1, 2, 8, 14 }, 4, 1 },
-        { { 12, 10 }, 2, { 11 }, 1, 12 } }, 15, 8 },
-    /* heroine field */
-    { { { { NONE }, 0, { 1, 2, 8 }, 3, 2 },
-        { { 5, 6, 7 }, 3, { NONE }, 0, 5 },
-        { { 3, 4 }, 2, { NONE }, 0, 3 },
-        { { 12, 10, 11 }, 3, { NONE }, 0, 12 } }, 15, 8 },
-    /* hero back: 1 the outline, 13 the cap's white and the Poke Ball stay */
-    { { { { NONE }, 0, { 7, 11 }, 2, 7 },
-        { { 15 }, 1, { NONE }, 0, 15 },
-        { { NONE }, 0, { 2, 8 }, 2, 2 },
-        { { 14 }, 1, { 9, 10, 12, 2, 8 }, 5, 14 } }, 1, AVATAR_NB_PANTS },
-    /* heroine back: 14 the outline, 5 the vest and 8 the shirt stay */
-    { { { { NONE }, 0, { 6, 7, 10, 11, 12, 13 }, 6, 6 },
-        { { 1, 2 }, 2, { NONE }, 0, 1 },
-        { { 3, 4 }, 2, { NONE }, 0, 3 },
-        { { 9 }, 1, { 10, 11, 12, 13, 6, 7 }, 6, 9 } }, 14, 5 },
-    /* hero front */
-    { { { { NONE }, 0, { 7, 8 }, 2, 8 },
-        { { 1, 2 }, 2, { NONE }, 0, 2 },
-        { { NONE }, 0, { 13, 14 }, 2, 13 },
-        { { 10, 9 }, 2, { 7, 8 }, 2, 10 } }, 15, AVATAR_NB_NONE },
-    /* heroine front: 11 the outline; the lips (4, 5 in the mouth) stay */
-    { { { { 2, 3 }, 2, { 1 }, 1, 2 },
-        { { NONE }, 0, { 4, 5 }, 2, 5 },
-        { { NONE }, 0, { 6, 12 }, 2, 6 },
-        { { 10, 9, 7, 8 }, 4, { NONE }, 0, 10 } }, 11, 12 },
-};
-
 const AvatarSetSpec *avatar_set_spec(int set)
 {
-    return set >= 0 && set < AVATAR_SET_COUNT ? &k_sets[set] : NULL;
+    return set >= 0 && set < g_avatar_game.sets ? &g_avatar_game.spec[set] : NULL;
 }
 
 /* The field set whose part shades the choices aim at (the walking sprite). */
 static int field_of(int set)
 {
-    return set == AVATAR_SET_HEROINE_FIELD || set == AVATAR_SET_HEROINE_BACK || set == AVATAR_SET_HEROINE_FRONT
-           ? AVATAR_SET_HEROINE_FIELD : AVATAR_SET_HERO_FIELD;
+    return g_avatar_game.field[avatar_set_spec(set)->body];
 }
 
 int avatar_split_slot(int set, int index, int part)
@@ -334,6 +294,9 @@ static u16 recolour(u16 c0, const u16 *pal, const u16 *field_pal, int set, int p
     hls555(pal[spec->part[part].main], &h_m, &l_m, &s_main);
     hls555(c0, &h0, &l0, &s0);
     ratio = s_main > 0.02 ? s0 / s_main : 1.0;
+    if (spec->apart > 0 && part != AVATAR_PART_SKIN && fabs(pmod1(h0 - h_m + 0.5) - 0.5) > 1.0 / 6.0) {
+        ratio = spec->apart / 100.0;    /* a shade of another hue: its own saturation says nothing */
+    }
     ratio = fmin(1.4, fmax(0.6, ratio));
     s = fmin(1.0, s_t * ratio);
     if (part == AVATAR_PART_SKIN) {
@@ -343,7 +306,7 @@ static u16 recolour(u16 c0, const u16 *pal, const u16 *field_pal, int set, int p
             dh = pmod1(h0 - h_m + 0.5) - 0.5;
         }
         dh = fmax(-0.04, fmin(0.04, dh));
-        s = fmin(1.0, s_t * fmin(1.4, fmax(0.3, s_main > 0.02 ? s0 / s_main : 1.0)));
+        s = fmin(1.0, s_t * fmin(1.4, fmax(spec->skin_floor > 0 ? spec->skin_floor / 100.0 : 0.3, s_main > 0.02 ? s0 / s_main : 1.0)));
         l = l0 * (l_t / fmax(1e-6, l_ref)) * skin_k;
         hls555(pal[spec->outline], &ho, &lo_, &so);
         floor_ = lo_ + SKIN_OUTLINE_GAP;
@@ -499,6 +462,7 @@ int avatar_extended_palette(u16 *out, const u16 *pal, const u16 *field_pal, int 
     ids[AVATAR_PART_ACCENT] = look->accent;
     ids[AVATAR_PART_PANTS] = look->pants;
     ids[AVATAR_PART_SKIN] = look->skin;
+    ids[AVATAR_PART_VISOR] = look->visor;
     memcpy(out, pal, 16 * sizeof(u16));
     for (p = 0; p < AVATAR_PARTS; p++) {
         n += spec->part[p].nsplit;

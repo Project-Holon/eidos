@@ -89,6 +89,25 @@
 #define GAME_ARC_MMDL_KINDS      "a/0/5/7"
 #define GAME_ARC_BATTLE_POCKETS  "a/2/2/8"
 
+/* The player's figures (gFieldPlayerFormTable, ov036): Nate's nine codes from
+ * 0xE7 on, Rosa's from 0xF0, and the one of each of the table's ten columns:
+ * on foot, the bicycle, the water and under it, six poses */
+#define GAME_AVATAR_FORMS        9
+#define GAME_AVATAR_CODES \
+    { { 0xE7, 0xE8, 0xE9, 0xEA, 0xEB, 0xEC, 0xED, 0xEE, 0xEF }, { 0xF0, 0xF1, 0xF2, 0xF3, 0xF4, 0xF5, 0xF6, 0xF7, 0xF8 } }
+#define GAME_AVATAR_CODE_LAST    0xF8u
+#define GAME_AVATAR_FORM_OF_SLOT { 0, 1, 2, 2, 3, 4, 5, 7, 8, 6 }
+
+/* The object codes of the field's figures (FLDMMDL_ObjCodeToTableIndex): from
+ * 0, from 0x1000 and from 0x2000 up to these, their rows one after another */
+#define GAME_OBJCODE_END_0       0x179u
+#define GAME_OBJCODE_END_1000    0x126Cu
+#define GAME_OBJCODE_END_2000    0x200Bu
+
+/* The overlays that show friends' figures: the Wi-Fi Club and its 2D map */
+#define GAME_OV_WIFI_CLUB        173u
+#define GAME_OV_WIFI_CLUB_MAP    204u
+
 /* The banks of a/0/0/2 the port reads or adds lines to */
 #define GAME_TEXT_MOVE_USED      16u
 #define GAME_TEXT_BATTLE_SETS    18u
