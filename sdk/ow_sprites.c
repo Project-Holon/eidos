@@ -318,6 +318,49 @@ static u8 *make_sprite(const u8 *tmpl, u32 n, const BwPng *png, char *why, size_
     return out;
 }
 
+/* The frames of a Pokemon's picture: two from behind, two from the front, two that face left. */
+int bw_ow_sprite_size(u32 code, int *front, int *height)
+{
+    u32 size = 0, n = 0, f, x, y;
+    u8 *table = read_member(GAME_ARC_MMDL_TABLE, 0, &size, NULL), *file = NULL;
+    const int r = table != NULL && size >= 4 ? row_of(table, (size - 4u) / ROW, code) : -1;
+    Btx b;
+    int rc = -1;
+
+    if (r >= 0 && table[4 + (u32)r * ROW + 2] == 1) {
+        file = read_member(GAME_ARC_MMDL_PICTURES, rd16(table + 4 + (u32)r * ROW + 0x10), &n, NULL);
+    }
+    if (file != NULL && btx_parse(file, n, &b) == 0 && b.frames >= 6u) {
+        *front = *height = 0;
+        for (f = 0; f < 6u; f++) {
+            u32 left = b.cw, top = b.ch, low = 0;
+
+            for (y = 0; y < b.ch; y++) {
+                for (x = 0; x < b.cw; x++) {
+                    const u32 in = y * b.cw + x;
+                    const u8 t = file[b.texel[f] + in / 2u];
+
+                    if ((in % 2u == 0 ? t & 15 : t >> 4) != 0) {
+                        left = x < left ? x : left;
+                        top = y < top ? y : top;
+                        low = y + 1u;
+                    }
+                }
+            }
+            if (f < 2u && (int)(low - top) > *height && low > top) {
+                *height = (int)(low - top);
+            }
+            if (f >= 4u && (int)(b.cw / 2u) - (int)left > *front) {
+                *front = (int)(b.cw / 2u) - (int)left;
+            }
+        }
+        rc = 0;
+    }
+    free(file);
+    free(table);
+    return rc;
+}
+
 /* EIDOS_OW_EXPORT: each drawn code's sprite as DIR/<code>.png, its frames
  * left to right, colour 0 see-through. */
 static void export_all(const char *dir, const u8 *table, u32 rows)

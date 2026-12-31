@@ -18,6 +18,9 @@
  * again as soon as the player goes on.  Should the player stop on that cell,
  * it steps out to the cell the player came from.
  *
+ * It stands a cell behind, and as much farther back as its own picture needs (gap): a small one stays close, a wide one
+ * does not reach into the player.  Only where it is drawn moves, its cell does not.
+ *
  * When it is there:
  *   - it comes out from under the player with the first step the player takes
  *     on their own after a map has opened, and is put away by the map change;
@@ -54,6 +57,7 @@
  *   FLDMMDL_RAIL_GetNextLocation         0x0219E2F4  thumb  ov021
  *   FLDMMDL_RAIL_SetLocation             0x0219E2C0  thumb  ov021
  *   FLDMMDL_SetAcmd                      0x0216D410  thumb  ov010
+ *   FLDMMDL_SetDrawOffsetOutside         0x0216D8E0  thumb  ov010
  *   FLDMMDL_SetMoveBit                   0x0216D568  thumb  ov010
  *   FLDMMDL_SetStatusBit                 0x0216D548  thumb  ov010
  *   FLDMMDL_SysGetFreeMmdl               0x0216DEEC  thumb  ov010
@@ -66,6 +70,7 @@
 
 #include "types.h"
 #include "follow.h"
+#include "ow_sprites.h"
 
 #if defined(__GNUC__) || defined(__clang__)
 #define WEAK __attribute__((weak))
@@ -157,6 +162,7 @@ extern u32  FLDMMDL_GetObjCode(const struct Mmdl *mmdl) WEAK;
 extern void FLDMMDL_GetPos(const struct Mmdl *mmdl, struct BwPortVecFx32 *out) WEAK;
 extern void FLDMMDL_InitPosition(struct Mmdl *mmdl, const struct BwPortVecFx32 *pos, int dir) WEAK;
 extern void FLDMMDL_OnMoveBitMovePause(struct Mmdl *mmdl) WEAK;
+extern void FLDMMDL_SetDrawOffsetOutside(struct Mmdl *mmdl, const struct BwPortVecFx32 *offset) WEAK;
 extern void FLDMMDL_RAIL_GetNextLocation(struct Mmdl *mmdl, BwPortRailPlace *out) WEAK;
 extern void FLDMMDL_RAIL_SetLocation(struct Mmdl *mmdl, BwPortRailPlace *place) WEAK;
 extern void FLDMMDL_SetAcmd(struct Mmdl *mmdl, u16 code) WEAK;
@@ -232,6 +238,9 @@ static struct {
     int   idle;                     /* frames the player has stood there */
     Step  back;                     /* the step that took the player there */
     Place before;                   /* and where it began */
+    u32   sized;                    /* the picture whose size is known: */
+    int   front, height;            /* from its middle to its nose, and how tall */
+    int   off_x, off_z;             /* how far back it is drawn now, in 1/16 of a map unit */
 } g;
 
 /* EIDOS_FOLLOW_LOG=1: what it does and why */
@@ -368,6 +377,51 @@ static void show(struct MmdlSys *sys, struct Mmdl *m, int alpha)
         return;
     }
     BILLBOARD_SetElemAlpha(BILLBOARD_ACT_GetBoard(act), BILLBOARD_ACT_GetEntryElemId(act, *entry), &a);
+}
+
+#define CELL        16              /* map units, and texels of a walking picture */
+#define PLAYER_HALF 8               /* the player's body, to each side of the middle */
+#define PLAYER_TALL 26
+#define GAP_SPEED   16              /* 1/16 units a frame: one unit */
+
+static int toward(int v, int to)
+{
+    return v < to ? (v + GAP_SPEED < to ? v + GAP_SPEED : to) : v - GAP_SPEED > to ? v - GAP_SPEED : to;
+}
+
+/* It is drawn as far back from the player as its picture asks for.  Beside the player: its nose ends a unit before the
+ * player's body.  Below the player on the screen: it covers no more of the player than a person would. */
+static void gap(struct Mmdl *m)
+{
+    struct BwPortVecFx32 v;
+    int x = 0, z = 0;
+
+    if (FLDMMDL_SetDrawOffsetOutside == NULL) {
+        return;
+    }
+    if (g.sized != g.code) {
+        g.sized = g.code;
+        if (bw_ow_sprite_size(g.code, &g.front, &g.height) != 0) {
+            g.front = g.height = 0;
+        }
+        note("size", g.front, g.height);
+    }
+    if (g.out && g.under == 0 && !g.last.on_rail) {
+        const int dx = g.at.x - g.last.x, dz = g.at.z - g.last.z;
+        const int side = g.front + PLAYER_HALF + 1 - CELL, below = (g.height - PLAYER_TALL) * 3 / 2;
+
+        if (dz == 0 && dx != 0 && side > 0) {
+            x = dx > 0 ? side : -side;
+        } else if (dx == 0 && dz > 0 && below > 0) {
+            z = below;
+        }
+    }
+    g.off_x = toward(g.off_x, x * 16);
+    g.off_z = toward(g.off_z, z * 16);
+    v.x = g.off_x * 256;            /* (fx32: 4096 is a unit) */
+    v.y = 0;
+    v.z = g.off_z * 256;
+    FLDMMDL_SetDrawOffsetOutside(m, &v);
 }
 
 /* Unseen, until the player takes a step on their own. */
@@ -661,6 +715,7 @@ void bw_follow_frame(void)
     } else {
         (void)fade(sys, m);
     }
+    gap(m);
     FLDMMDL_GetPos(player, &g.pos);
 }
 
