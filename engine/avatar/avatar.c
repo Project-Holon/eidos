@@ -747,10 +747,11 @@ static void unlock_2d(void)
  * windows colour them differently. */
 static int tile_search(const AvatarPic *p, const u8 px[64], u8 rgb[64 * 3])
 {
+    const int step = p->frames ? 8 : 1;
     int x, y, f, found = 0;
 
-    for (y = 0; y + 8 <= p->h; y++) {
-        for (x = 0; x + 8 <= p->w; x++) {
+    for (y = 0; y + 8 <= p->h; y += step) {
+        for (x = 0; x + 8 <= p->w; x += step) {
             for (f = 0; f < 4; f++) {
                 u8 out[64 * 3];
                 int j, same = 1;

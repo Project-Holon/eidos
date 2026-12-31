@@ -128,6 +128,7 @@ static int walk_load(int body, AvatarPic *p)
         }
     }
     p->w = p->h = 64;
+    p->frames = 1;
     free(f);
     return ok ? 0 : -1;
 }

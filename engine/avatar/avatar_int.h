@@ -99,6 +99,7 @@ enum { PK_FRONT, PK_INTRO, PK_CARD, PK_WALK, PK_KINDS };
 typedef struct AvatarPic {
     int state;                          /* 0 not read, 1 read, -1 not there */
     int w, h;
+    int frames;                         /* 1: several frames side by side; a tile stands on the grid of 8 */
     u16 entry0;                         /* its palette's entry 0 */
     u8 idx[AVATAR_PIC * AVATAR_PIC];
     u8 mask[AVATAR_PIC * AVATAR_PIC];
