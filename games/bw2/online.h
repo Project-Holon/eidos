@@ -14,5 +14,8 @@ void bw2_online_start(void);
  * missing (sdk/mp.h) and sends it back to the title after a Leave or the end of a session.  1: the game was started
  * again (boot_run_restart), and no frame runs now. */
 int bw2_online_frame(const EidosFrameLoop *loop);
+/* 1 while a multiplayer game is held, or the window waits for the others' saves: no frame passes then, and the
+ * watchdog must not take it for a game that hangs.  Any thread. */
+int bw2_online_held(void);
 
 #endif

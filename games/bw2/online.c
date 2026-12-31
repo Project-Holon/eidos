@@ -40,6 +40,13 @@ static void tell_settings(void)
     g_told = 1;
 }
 
+static volatile int g_held;     /* no frame passes, and that is right (the watchdog's thread asks) */
+
+int bw2_online_held(void)
+{
+    return g_held || bw_mp_saves_pending() > 0;
+}
+
 int bw2_online_frame(const EidosFrameLoop *loop)
 {
     BootRun *run = &g_boot_run;
@@ -56,7 +63,9 @@ int bw2_online_frame(const EidosFrameLoop *loop)
         g_boot_restart_pending = 1;
     }
     if (bw_mp_paused()) {
+        g_held = 1;
         boot_mp_hold(run);
+        g_held = 0;
     }
     if (g_boot_restart_pending) {
         g_boot_restart_pending = 0;
