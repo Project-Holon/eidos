@@ -188,7 +188,7 @@ typedef struct UiSaid {
     int who_x, who_y;           /* where the speaker stands, in dots; who_x UI_NO_VALUE: nobody in sight */
 } UiSaid;
 
-#define UI_SAID_MAX 4
+#define UI_SAID_MAX 6
 typedef struct UiFieldTalk {
     UiPageIn in;
     int bar;                    /* the rows the top bar takes now              */

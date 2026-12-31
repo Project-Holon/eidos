@@ -21,10 +21,14 @@ typedef struct UiAskIn {
     int n, cur;
     int *follow;                /* the caller's own choice: it goes to a choice the pointer comes on.  NULL: it stays */
     u32 away;                   /* bit i: as UiAnswers.away                    */
+    int first, total;           /* of a longer list: the first row given, and how many there are; total 0: these are all */
     int done, of;
     const char *const *hint;
     int n_hint;
 } UiAskIn;
+
+#define UI_ASK_UP   (-2)        /* *clicked: the arrow over the rows of a longer list, and the one under them */
+#define UI_ASK_DOWN (-3)
 
 /* Draws it in the style's own way and says in *clicked which choice was pressed (-1: none).  0: the style has no such
  * page, nothing was drawn and *clicked is not touched. */

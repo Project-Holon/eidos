@@ -85,8 +85,9 @@ int ui_ask(EidosUiCtx *c, const UiAskIn *q, int *clicked)
     m->words = q->words;
     m->done = q->done;
     m->of = q->of;
-    m->ask.n = m->ask.total = q->n < UI_ANSWERS_MAX ? q->n : UI_ANSWERS_MAX;
-    m->ask.first = 0;
+    m->ask.n = q->n < UI_ANSWERS_MAX ? q->n : UI_ANSWERS_MAX;
+    m->ask.total = q->total > 0 ? q->total : m->ask.n;
+    m->ask.first = q->total > 0 ? q->first : 0;
     m->ask.cur = q->cur;
     m->ask.cur_age = f->frame - cur_at;
     m->ask.press_age = UI_NEVER;
@@ -113,6 +114,9 @@ int ui_ask(EidosUiCtx *c, const UiAskIn *q, int *clicked)
 
         hot = (hit & EIDOS_UI_HOVER) ? i : hot;
         *clicked = (hit & EIDOS_UI_CLICK) ? i : *clicked;
+    }
+    if (m->ask.total > m->ask.n) {
+        *clicked = (ui_spot_hit(&m->ask.up) & EIDOS_UI_CLICK) ? UI_ASK_UP : (ui_spot_hit(&m->ask.down) & EIDOS_UI_CLICK) ? UI_ASK_DOWN : *clicked;
     }
     /* (only as it comes on a choice: the keys move on from there while it lies still) */
     if (hot != hot_was && hot >= 0 && q->follow != NULL) {
