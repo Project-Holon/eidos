@@ -675,6 +675,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/save_move.c        # a save imported from a file, exported to one
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/save_species.c     # the species a save holds
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/egg_repair.c       # the Bad Eggs of 0.2.8 and 0.2.9 made Pokemon again
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/party_moves.c      # a mod's field moves in the party's menu
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/egg_menu.c         # Restore in the party's menu: the pages that name such an egg's Pokemon
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/stat_repair.c      # the party's stats worked out again when a save loads (#88)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/preview_save.c     # the style chooser's preview save, packed (tools/preview_save.py)
@@ -2353,7 +2354,7 @@ add_executable(test_new_version ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_new_versi
 target_include_directories(test_new_version PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests)
 target_link_libraries(test_new_version PRIVATE eidos)
 add_test(NAME test_new_version COMMAND test_new_version)
-# The language-neutral API description (sdk/api/v7, tools/apigen.py): its
+# The language-neutral API description (sdk/api/v8, tools/apigen.py): its
 # payload offsets compile against the headers, and the committed files are
 # the generator's current output.
 add_executable(test_api_layout ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_api_layout.c)

@@ -236,6 +236,10 @@ patch_ov010_scrcmd_proc.c
 patch_ov019_union_oneself.c
 patch_ov021_scrcmd_trainer_lines.c
 patch_ov091_plist_menu.c
+patch_ov091_plist_menu_moves.c
+patch_ov091_plist_menu_moves.c	PLIST_MENU_GetSelectedCommand	+E:2017=2019	this game's menu has two entries more (the next row)
+patch_ov091_plist_menu_moves.c	~	#define NONE_YET     23 => #define NONE_YET     25	the same
+patch_ov091_pokelist_moves.c
 #
 # a mod's text and question in a battle (sdk/mod_text.h)
 patch_ov093_btlv_scu_message.c

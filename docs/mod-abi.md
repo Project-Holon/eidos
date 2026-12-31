@@ -265,13 +265,13 @@ frozen within a version.
 
 ## 3. The version
 
-`api` is one integer, the major version of the surface. It is 7. A mod states
+`api` is one integer, the major version of the surface. It is 8. A mod states
 the version it was built against in its manifest, and the port checks that
 number against its own before it loads the mod. A mod may also compare the
 `api` in the host table with the number it was built against and refuse to
 start by returning a non-zero value from its start entry. The port loads the
 mod when its number is between `BW_MOD_API_MIN` and `BW_MOD_API_VERSION`
-(3 and 7) and refuses it otherwise, with a message naming both. An older
+(3 and 8) and refuses it otherwise, with a message naming both. An older
 number is accepted only when the newer version appended to the surface and
 moved nothing, so the old mod reads every struct at the layout it was built
 for. Any other mismatch means the mod reads a struct at a layout the port
@@ -367,7 +367,13 @@ The version moves when the surface moves.
   `BW_BVAR_TERRAIN` and `BW_BVAR_TERRAIN_OLD`, the enum `BW_TERRAIN_*`, and
   the services `battle_terrain_get` to `battle_terrain_end`. The battle's
   song: `music` at the end of `encounter.trainer` and `encounter.static`.
-  Version 7 is open: `sdk/api/v7` is the current description.
+  Version 7 is frozen: the surface in `sdk/api/v7` does not change any
+  more.
+- **Version 8** moves nothing, so version 3 to 7 mods still load.
+  `move.known` also asks for the party screen's field moves
+  (`BW_MOVE_SITE_PARTY_MENU`), only of mods that state 8: an older mod that
+  answers for every site would add buttons it was not made for.
+  Version 8 is open: `sdk/api/v8` is the current description.
 
 The number cannot be forgotten. A test recomputes the hash of the surface out
 of the headers themselves and compares it with the number the header carries,

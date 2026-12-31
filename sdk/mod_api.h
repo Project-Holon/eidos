@@ -59,8 +59,12 @@ extern "C" {
  * Version 7 appended the state table's national_dex, national_dex_set
  * and mystery_card_add (the Pokedex's National mode, a Wonder Card from
  * a mod).  Nothing moved, so version 3 to 6 mods still load.
+ *
+ * Version 8: move.known also asks for the party screen's field moves
+ * (BW_MOVE_SITE_PARTY_MENU), of mods that state version 8 alone.  Nothing
+ * moved, so version 3 to 7 mods still load.
  */
-#define BW_MOD_API_VERSION 7
+#define BW_MOD_API_VERSION 8
 /* The oldest interface a mod may state: version 3 mods see the same table
  * without the entries version 4 appended. */
 #define BW_MOD_API_MIN 3
@@ -258,7 +262,7 @@ enum {
     BW_MOVE_SITE_FRONT_TILE = 0,     /* A on the field (Surf's water, Waterfall) */
     BW_MOVE_SITE_SCRIPT     = 1,     /* a script (Cut's tree, Strength's boulder,
                                       * the people who ask about a move) */
-    BW_MOVE_SITE_PARTY_MENU = 2      /* the party screen's field moves (later) */
+    BW_MOVE_SITE_PARTY_MENU = 2      /* the party screen's field moves (version 8) */
 };
 
 /* ------------------------------------------------------------------ */
