@@ -95,7 +95,7 @@ A game no launcher manages: every start that is not given a profile folder
 (`--profile-dir`, which the eidos launcher always passes), and a start with
 `--standalone`, for another front end that keeps a profile folder of its
 own. It offers what the launcher otherwise does: the mod manager below and
-the other version of the game.
+the other games.
 
 **New versions** (`sdk/update_check.h`). When the title menu first shows, the
 game reads the version number of the latest GitHub release (`latest.json`,
@@ -154,20 +154,25 @@ started does not ask.
   writes a new file in the export folder. The window is the one-screen
   interface's, like the mod manager: a two-screen layout has none, and a
   desktop player there has the saves folder itself.
-- **The other version** (`engine/boot/profile.c`, `eidos_boot_game_switch`). The
+- **The other games** (`engine/boot/profile.c`, `eidos_boot_game_switch`;
+  `games/bw2/title_menu.c`). The
   title menu has a VERSION flag between the mod manager's and the style's.
-  With the other game's data in the install, the flag (or X) goes to that
-  game without leaving the program: the save chip is written out, the
+  The flag (or X) opens a window with the four games and marks those without
+  data. A program without Black 2 and White 2 goes straight to the other
+  version. From Black to White and back, and from Black 2 to White 2 and back,
+  the program stays in its module: the save chip is written out, the
   other profile becomes the run's, the game data, the cartridge's layout
   and everything the interface kept of the old game are read again, and
-  the game starts at its title menu. Without the data, a window asks for
+  the game starts at its title menu. Between the two pairs the host changes
+  the module ([bw2.md](bw2.md), "One program, two modules"), and the game
+  starts at its title menu too. Without the data, a window asks for
   that game's ROM, shows the check and the writing, and goes to the game
   when its data is made. Phones and consoles offer it too: their app folder is
   the eidos home and the user folder (`EIDOS_HOME`, `EIDOS_USER_DIR`,
   `host/main.c`, `engine/boot/vita.c`), and the saves, mods and settings of the
   one `profile/` folder they had are copied into their game's profile once
   and left there (`EIDOS_OLD_PROFILE`).
-- **Starting it**: `--game black|white` picks the game, `--rom PATH` adds a
+- **Starting it**: `--game black|white|black2|white2` picks the game, `--rom PATH` adds a
   game's data (docs/installer.md, "Both games in one install"). The
   player's own options (the display, the layout, the game) do not make a
   start a tool's run: its window opens. Only a test or tool argument and

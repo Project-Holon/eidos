@@ -152,8 +152,8 @@ static void page_facts(const SummaryView *s)
     place_name(pv(s->mon, s->egg ? P_EGG_PLACE : P_MET_LOC), place, (int)sizeof place);
     date[0] = '\0';
     if (pv(s->mon, day + 1u) != 0u) {
-        snprintf(date, sizeof date, "%02u/%02u/%04u", (unsigned)pv(s->mon, day + 1u) % 100u, (unsigned)pv(s->mon, day + 2u) % 100u,
-                 2000u + (unsigned)pv(s->mon, day) % 100u);
+        ui_date(date, sizeof date, 2000u + (unsigned)pv(s->mon, day) % 100u, (unsigned)pv(s->mon, day + 1u) % 100u,
+                (unsigned)pv(s->mon, day + 2u) % 100u, 1);
     }
     snprintf(level, sizeof level, ui_trf("Met at Lv. %u."), (unsigned)pv(s->mon, P_MET_LEVEL));
     m->nature = nature;

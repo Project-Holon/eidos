@@ -373,7 +373,7 @@ const char *mg_card_message(const MgCard *cd)
 static void mg_date(const MgCard *cd, char *out, int cap)
 {
     if (cd->year > 0) {
-        snprintf(out, (size_t)cap, "%02d/%02d/%04d", cd->month, cd->day, cd->year);
+        ui_date(out, (size_t)cap, (unsigned)cd->year, (unsigned)cd->month, (unsigned)cd->day, 1);
     } else {
         out[0] = '\0';
     }

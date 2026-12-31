@@ -1333,10 +1333,27 @@ int ui_safe_left(const EidosUiCtx *c)
     return c->ox <= 0 ? c->safe_l : 0;
 }
 
+int ui_hints_gap(const char *const *pairs, int n, int room)
+{
+    int i, total = 0, gap = 10;
+
+    for (i = 0; i < n; i++) {
+        const int kw = ui_keycap_w(pairs[2 * i]);
+
+        total += (kw < 13 ? 13 : kw) + 4 + ui_text_w(pairs[2 * i + 1], UI_FONT_SMALL);
+    }
+    if (n > 1 && total + gap * (n - 1) > room) {
+        gap = (room - total) / (n - 1);
+        gap = gap < 3 ? 3 : gap;
+    }
+    return gap;
+}
+
 int ui_def_hints(EidosUiCtx *c, int y, int w, const char *const *pairs, int n,
              const u32 *keys)
 {
     int bh, top = ui_bottom_bar(c, y, 17, &bh), lift = bh - 17, i, x = 6 + ui_safe_left(c);
+    const int gap = ui_hints_gap(pairs, n, w - x - 2);
 
     /* On a phone the bar sits on the bottom edge, taller by what the
      * system covers there, with the keys in its middle and the whole
@@ -1372,7 +1389,7 @@ int ui_def_hints(EidosUiCtx *c, int y, int w, const char *const *pairs, int n,
         x += kw + 4;
         /* the small font's letters sit a pixel above its cell's middle */
         x = ui_text(c, x, y + 3 + ui_text_y(13, UI_FONT_SMALL), what, UI_LIGHT,
-                    UI_EDGE, UI_FONT_SMALL, 1) + 10;
+                    UI_EDGE, UI_FONT_SMALL, 1) + gap;
     }
     return 17 + lift;
 }
@@ -1849,6 +1866,7 @@ int ui_def_dialog(EidosUiCtx *c, int x, int y, int w, const char *msg,
 {
     int lines = ui_wrap(msg, w - 20, UI_FONT_LARGE, NULL, NULL);
     int h = 14 + 15 * lines + 26;
+    const int cw = ui_dialog_choice_w(choices, n, 56);
     int i, bx;
     DialogLines d;
 
@@ -1862,10 +1880,11 @@ int ui_def_dialog(EidosUiCtx *c, int x, int y, int w, const char *msg,
     for (i = n - 1; i >= 0; i--) {
         int sel = i == cur;
 
-        bx -= 56;
-        ui_panel(c, bx, y + h - 24, 56, 18, CUT_DEF, 4, sel ? UI_CYAN2 : UI_BODY2,
+        bx -= cw;
+        ui_dialog_box(i, bx, y + h - 24, cw, 18);
+        ui_panel(c, bx, y + h - 24, cw, 18, CUT_DEF, 4, sel ? UI_CYAN2 : UI_BODY2,
                  sel ? accent : UI_EDGE, 255);
-        ui_text(c, bx + (56 - ui_text_w(choices[i], UI_FONT_LARGE)) / 2,
+        ui_text(c, bx + (cw - ui_text_w(choices[i], UI_FONT_LARGE)) / 2,
                 y + h - 24 + ui_text_y(18, UI_FONT_LARGE), choices[i], UI_WHITE,
                 sel ? (s32)SHADOW_SEL : (s32)UI_EDGE, UI_FONT_LARGE, 1);
         bx -= 6;

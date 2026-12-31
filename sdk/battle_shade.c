@@ -490,6 +490,15 @@ static int give(const ShadeWho *who, int dir, int ahead, int soon, unsigned from
     return -1;
 }
 
+void eidos_shade_stop(void)
+{
+    unsigned i;
+
+    for (i = 0; i < BW_CREW_MAX; i++) {
+        g_work[i].stop = 1;
+    }
+}
+
 /* What the crew has finished. */
 static void collect(void)
 {

@@ -746,15 +746,13 @@ static void options_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
         dy = m.y + (m.h - dh) / 2;
         ui_fill(c, m.x, m.y, m.w, m.h, UI_INK, 120);
         ui_dialog(c, dx, dy, dw, q, ch, 2, cur, UI_CYAN);
-        /* the two buttons ui_dialog draws: 56 wide, right aligned */
         for (ans = 0; ans < 2; ans++) {
-            int bx = dx + dw - 10 - 62 * (2 - ans) + 6;
             int st;
 
-            hr.x = bx; hr.y = dy + dh - 24; hr.w = 56; hr.h = 18;
+            hr = ui_dialog_button(ans);
             st = eidos_ui_hit(hr);
             if (st & EIDOS_UI_HOVER) {
-                ui_fill(c, bx, dy + dh - 24, 56, 18, UI_CYAN2, 90);
+                ui_fill(c, hr.x, hr.y, hr.w, hr.h, UI_CYAN2, 90);
             }
             if (st & EIDOS_UI_CLICK) {
                 tap(204, ans == 0 ? 60 : 84);

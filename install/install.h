@@ -101,8 +101,11 @@ int bw_blz_decompress(const u8 *in, u32 in_len, u8 *out, u32 out_len,
 
 typedef enum BwGame {
     BW_GAME_UNKNOWN = 0,
-    BW_GAME_BLACK,          /* Pokemon Black, any region (game code IRB?) */
-    BW_GAME_WHITE           /* not yet supported; recognised by game code */
+    BW_GAME_BLACK,          /* any region: the game code's first letters are IRB */
+    BW_GAME_WHITE,          /* IRA */
+    BW_GAME_BLACK2,         /* IRE */
+    BW_GAME_WHITE2,         /* IRD */
+    BW_GAMES
 } BwGame;
 
 typedef struct BwRomInfo {
@@ -135,9 +138,8 @@ typedef struct BwRomInfo {
  * English Black's (sdk/langmap.h). */
 int bw_rom_known_sha1(const char *sha1_hex);
 
-/* The game codes of those cartridges, one by one: index 0 is English
- * Black's; NULL past the last. */
-const char *bw_rom_known_code(int index);
+/* The game of a game code (its first three letters). */
+BwGame bw_rom_game_of_code(const char *gamecode);
 
 /* The game code in a ROM file's header (0x00C), without hashing the file:
  * 0 with `code` filled, -1 when the file cannot be read that far or the

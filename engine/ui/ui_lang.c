@@ -57,6 +57,25 @@ void ui_lang_set(int game_language)
     }
 }
 
+unsigned ui_date_first(unsigned month, unsigned day)
+{
+    return g_col >= 0 ? day : month;
+}
+
+unsigned ui_date_second(unsigned month, unsigned day)
+{
+    return g_col >= 0 ? month : day;
+}
+
+void ui_date(char *out, size_t n, unsigned year, unsigned month, unsigned day, int pad)
+{
+    static const char between[5] = "/./-";          /* as the table's columns: French, German, Italian, Spanish */
+    const char s = g_col >= 0 ? between[g_col] : '/';
+
+    snprintf(out, n, pad ? "%02u%c%02u%c%04u" : "%u%c%u%c%u", ui_date_first(month, day), s, ui_date_second(month, day), s,
+             year);
+}
+
 int ui_lang_has_words(void)
 {
     return g_col >= 0 || g_english;

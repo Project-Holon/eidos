@@ -65,6 +65,9 @@ jobs:
     outputs:
       version: ${{ steps.m.outputs.version }}
       pin: ${{ steps.m.outputs.pin }}
+      # the source of Black 2 and White 2 (cmake/epigonoi_pin.cmake); empty:
+      # the program plays Black and White alone
+      epigonoi: ${{ steps.m.outputs.epigonoi }}
       # the release's tag, and the launcher's version (a test build's
       # carries its suffix, so the real release still counts as newer)
       tag: ${{ steps.m.outputs.tag }}
@@ -76,7 +79,15 @@ jobs:
         run: |
           version=$(sed -n 's/^project(eidos VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
           pin=$(sed -n 's/^set(EIDOS_ALETHEIA_PIN "\([0-9a-f]*\)").*/\1/p' cmake/aletheia_pin.cmake)
+          epigonoi=$(sed -n 's/^set(EIDOS_EPIGONOI_PIN "\([0-9a-f]*\)").*/\1/p' cmake/epigonoi_pin.cmake)
           [ -n "$version" ] && [ -n "$pin" ] || { echo "cannot read version or pin"; exit 1; }
+          if [ -z "$epigonoi" ]; then
+            if [ "${GITHUB_REF_TYPE}" = tag ] || [ "${{ inputs.release }}" = true ]; then
+              echo "cmake/epigonoi_pin.cmake names no commit: a release plays Black 2 and White 2 too"
+              exit 1
+            fi
+            echo "::warning::cmake/epigonoi_pin.cmake names no commit: these packages play Black and White alone"
+          fi
           if [ "${GITHUB_REF_TYPE}" = tag ] && [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
             echo "tag ${GITHUB_REF_NAME} does not match CMakeLists.txt version ${version}"
             exit 1
@@ -103,6 +114,7 @@ jobs:
           echo "launcher_version=$lver" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "pin=$pin" >> "$GITHUB_OUTPUT"
+          echo "epigonoi=$epigonoi" >> "$GITHUB_OUTPUT"
           echo "eidos $version, aletheia $pin"
 
   # ---------------------------------------------------------------- Windows
@@ -128,6 +140,12 @@ jobs:
           ref: ${{ needs.meta.outputs.pin }}
           token: ${{ secrets.ALETHEIA_TOKEN || github.token }}
           path: aletheia
+      - uses: actions/checkout@v4
+        if: needs.meta.outputs.epigonoi != ''
+        with:
+          repository: Project-Holon/epigonoi
+          ref: ${{ needs.meta.outputs.epigonoi }}
+          path: epigonoi
       # 64-bit MinGW-w64: every build is 64-bit (docs/pointer-width.md); the
       # game itself is the wasm32 build (docs/lp64.md, tools/build64.py).
       # tools/release_inputs.py: a package an earlier run built from the
@@ -135,7 +153,7 @@ jobs:
       - name: Fingerprint of this job's inputs
         id: fp
         shell: bash
-        run: $(command -v python3 || command -v python) tools/release_inputs.py windows --extra "${{ needs.meta.outputs.version }} ${{ needs.meta.outputs.pin }}" >> "$GITHUB_OUTPUT"
+        run: $(command -v python3 || command -v python) tools/release_inputs.py windows --extra "${{ needs.meta.outputs.version }} ${{ needs.meta.outputs.pin }} ${{ needs.meta.outputs.epigonoi }}" >> "$GITHUB_OUTPUT"
       - name: A package built from the same inputs
         id: reuse
         uses: actions/cache/restore@v4
@@ -217,6 +235,7 @@ jobs:
           gcc_bin="$(cygpath -m "$PWD/.cache/gcc/xpack-mingw-w64-gcc-14.2.0-1/bin")"
           python tools/build64.py --build-dir build64 --release \
             --aletheia-root "$(cygpath -m "$PWD/aletheia")" \
+            ${{ needs.meta.outputs.epigonoi && '--epigonoi-root "$(cygpath -m "$PWD/epigonoi")"' || '' }} \
             --data-root "$(cygpath -m "$PWD/no-game-data/extract/data")" \
             --cc "$gcc_bin/x86_64-w64-mingw32-gcc.exe" \
             --relay "$EIDOS_DEFAULT_RELAY" \
@@ -259,6 +278,12 @@ jobs:
           ref: ${{ needs.meta.outputs.pin }}
           token: ${{ secrets.ALETHEIA_TOKEN || github.token }}
           path: aletheia
+      - uses: actions/checkout@v4
+        if: needs.meta.outputs.epigonoi != ''
+        with:
+          repository: Project-Holon/epigonoi
+          ref: ${{ needs.meta.outputs.epigonoi }}
+          path: epigonoi
       # Cached after the first good run, so a slow package mirror does not
       # hold the job; the cache keys on the package list and version.
       # tools/release_inputs.py: a package an earlier run built from the
@@ -266,14 +291,14 @@ jobs:
       - name: Fingerprint of this job's inputs
         id: fp
         shell: bash
-        run: $(command -v python3 || command -v python) tools/release_inputs.py linux --extra "${{ needs.meta.outputs.version }} ${{ needs.meta.outputs.pin }}" >> "$GITHUB_OUTPUT"
+        run: $(command -v python3 || command -v python) tools/release_inputs.py linux --extra "${{ needs.meta.outputs.version }} ${{ needs.meta.outputs.pin }} ${{ needs.meta.outputs.epigonoi }}" >> "$GITHUB_OUTPUT"
       - name: A package built from the same inputs
         id: reuse
         uses: actions/cache/restore@v4
         with:
           path: |
             dist
-            build64/module/eidos_boot.wasm
+            modules
           key: release-linux-${{ steps.fp.outputs.hash }}
       - name: Packages
         if: steps.reuse.outputs.cache-hit != 'true'
@@ -324,6 +349,7 @@ jobs:
         run: |
           python3 tools/build64.py --build-dir build64 --release \
             --aletheia-root "$PWD/aletheia" \
+            ${{ needs.meta.outputs.epigonoi && '--epigonoi-root "$PWD/epigonoi"' || '' }} \
             --data-root "$PWD/no-game-data/extract/data" \
             --sdl3-prefix "$(python3 tools/fetch_sdl.py --locate source --tag linux-x64)" \
             --relay "$EIDOS_DEFAULT_RELAY" \
@@ -338,6 +364,14 @@ jobs:
         if: steps.reuse.outputs.cache-hit != 'true'
         run: |
           python3 tools/package_release.py linux --build-dir build64/host --version "${{ needs.meta.outputs.version }}" --out dist --linuxdeploy "$PWD/linuxdeploy" --prism "$(python3 tools/fetch_prism.py linux)"
+      # the game modules, the same for every platform: the phones' and the
+      # Switch's jobs build their programs from them
+      - name: The game modules for the other jobs
+        if: steps.reuse.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p modules
+          cp build64/module/eidos_boot.wasm modules/
+          if [ -f build64/module_bw2/eidos_bw2.wasm ]; then cp build64/module_bw2/eidos_bw2.wasm modules/; fi
       # keep the package for a later run with the same inputs
       - name: Keep the package for a run that builds the same inputs
         if: steps.reuse.outputs.cache-hit != 'true'
@@ -345,19 +379,17 @@ jobs:
         with:
           path: |
             dist
-            build64/module/eidos_boot.wasm
+            modules
           key: release-linux-${{ steps.fp.outputs.hash }}
       - uses: actions/upload-artifact@v4
         with:
           name: package-linux
           path: dist/*.AppImage
           if-no-files-found: error
-      # the game module, the same for every platform: the phones' jobs
-      # build their programs from it
       - uses: actions/upload-artifact@v4
         with:
           name: module
-          path: build64/module/eidos_boot.wasm
+          path: modules
           if-no-files-found: error
 
   # ------------------------------------------------------------------ macOS
@@ -380,12 +412,18 @@ jobs:
           ref: ${{ needs.meta.outputs.pin }}
           token: ${{ secrets.ALETHEIA_TOKEN || github.token }}
           path: aletheia
+      - uses: actions/checkout@v4
+        if: needs.meta.outputs.epigonoi != ''
+        with:
+          repository: Project-Holon/epigonoi
+          ref: ${{ needs.meta.outputs.epigonoi }}
+          path: epigonoi
       # tools/release_inputs.py: a package an earlier run built from the
       # same inputs is taken from the cache and the build is skipped
       - name: Fingerprint of this job's inputs
         id: fp
         shell: bash
-        run: $(command -v python3 || command -v python) tools/release_inputs.py macos --extra "${{ needs.meta.outputs.version }} ${{ needs.meta.outputs.pin }}" >> "$GITHUB_OUTPUT"
+        run: $(command -v python3 || command -v python) tools/release_inputs.py macos --extra "${{ needs.meta.outputs.version }} ${{ needs.meta.outputs.pin }} ${{ needs.meta.outputs.epigonoi }}" >> "$GITHUB_OUTPUT"
       - name: A package built from the same inputs
         id: reuse
         uses: actions/cache/restore@v4
@@ -421,6 +459,7 @@ jobs:
         run: |
           python3 tools/build64.py --build-dir build64 --release \
             --aletheia-root "$PWD/aletheia" \
+            ${{ needs.meta.outputs.epigonoi && '--epigonoi-root "$PWD/epigonoi"' || '' }} \
             --data-root "$PWD/no-game-data/extract/data" \
             --sdl3-prefix "$(brew --prefix sdl3)" \
             --relay "$EIDOS_DEFAULT_RELAY" \
@@ -457,7 +496,7 @@ jobs:
       - name: Fingerprint of this job's inputs
         id: fp
         shell: bash
-        run: $(command -v python3 || command -v python) tools/release_inputs.py launcher --extra "${{ needs.meta.outputs.version }} ${{ needs.meta.outputs.pin }}" >> "$GITHUB_OUTPUT"
+        run: $(command -v python3 || command -v python) tools/release_inputs.py launcher --extra "${{ needs.meta.outputs.version }} ${{ needs.meta.outputs.pin }} ${{ needs.meta.outputs.epigonoi }}" >> "$GITHUB_OUTPUT"
       - name: A package built from the same inputs
         id: reuse
         uses: actions/cache/restore@v4
@@ -710,7 +749,7 @@ jobs:
       - name: Fingerprint of this job's inputs
         id: fp
         shell: bash
-        run: $(command -v python3 || command -v python) tools/release_inputs.py android --extra "${{ needs.meta.outputs.version }} ${{ needs.meta.outputs.pin }}" >> "$GITHUB_OUTPUT"
+        run: $(command -v python3 || command -v python) tools/release_inputs.py android --extra "${{ needs.meta.outputs.version }} ${{ needs.meta.outputs.pin }} ${{ needs.meta.outputs.epigonoi }}" >> "$GITHUB_OUTPUT"
       - name: A package built from the same inputs
         id: reuse
         uses: actions/cache/restore@v4
@@ -796,7 +835,7 @@ jobs:
       - name: Fingerprint of this job's inputs
         id: fp
         shell: bash
-        run: $(command -v python3 || command -v python) tools/release_inputs.py ios --extra "${{ needs.meta.outputs.version }} ${{ needs.meta.outputs.pin }}" >> "$GITHUB_OUTPUT"
+        run: $(command -v python3 || command -v python) tools/release_inputs.py ios --extra "${{ needs.meta.outputs.version }} ${{ needs.meta.outputs.pin }} ${{ needs.meta.outputs.epigonoi }}" >> "$GITHUB_OUTPUT"
       - name: A package built from the same inputs
         id: reuse
         uses: actions/cache/restore@v4
@@ -872,7 +911,7 @@ jobs:
       - name: Fingerprint of this job's inputs
         id: fp
         shell: bash
-        run: $(command -v python3 || command -v python) tools/release_inputs.py switch --extra "${{ needs.meta.outputs.version }} ${{ needs.meta.outputs.pin }}" >> "$GITHUB_OUTPUT"
+        run: $(command -v python3 || command -v python) tools/release_inputs.py switch --extra "${{ needs.meta.outputs.version }} ${{ needs.meta.outputs.pin }} ${{ needs.meta.outputs.epigonoi }}" >> "$GITHUB_OUTPUT"
       - name: A package built from the same inputs
         id: reuse
         uses: actions/cache/restore@v4
@@ -907,9 +946,10 @@ jobs:
           echo "WABT_ROOT=$WABT_ROOT" >> "$GITHUB_ENV"
           cmake -S host -B build-switch -G Ninja \
             -DEIDOS_WASM_MODULE="$PWD/module/eidos_boot.wasm" \
+            -DEIDOS_WASM_MODULE_BW2="$(ls "$PWD"/module/eidos_bw2.wasm 2>/dev/null || true)" \
             -DWABT_ROOT="$WABT_ROOT" -DWASM2C="$WASM2C" -DWASM_OPT="$WASM_OPT" \
             -DSDL3_PREFIX="$sdl" -DEIDOS_HOST_BOUNDS_CHECKS=ON -DEIDOS_HOST_PARTS=96
-          ninja -C build-switch game.h gl_imports.c
+          ninja -C build-switch game.h gl_imports.c $(if [ -f module/eidos_bw2.wasm ]; then echo bw2.h; fi)
       - name: eidos.nro (devkitPro's devkitA64, libnx, SDL2)
         if: steps.reuse.outputs.cache-hit != 'true'
         run: |
@@ -958,7 +998,7 @@ jobs:
       - name: Fingerprint of this job's inputs
         id: fp
         shell: bash
-        run: $(command -v python3 || command -v python) tools/release_inputs.py vita --extra "${{ needs.meta.outputs.version }} ${{ needs.meta.outputs.pin }}" >> "$GITHUB_OUTPUT"
+        run: $(command -v python3 || command -v python) tools/release_inputs.py vita --extra "${{ needs.meta.outputs.version }} ${{ needs.meta.outputs.pin }} ${{ needs.meta.outputs.epigonoi }}" >> "$GITHUB_OUTPUT"
       - name: A package built from the same inputs
         id: reuse
         uses: actions/cache/restore@v4

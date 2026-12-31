@@ -69,15 +69,14 @@ They install inside the Ubuntu WSL distribution, so Windows stays clean.
 
 ## Black 2 and White 2
 
-Each game is a program of its own. `tools/build64.py --game black2|white2`
-makes its module; then:
+They are in the same program as Black and White ([bw2.md](bw2.md), "One program, two modules"), with one entry in the
+console's menu. What the package needs is the second module's generated C:
 
-- Switch: `EIDOS_HOST_PROGRAM=eidos_black2` for `host/switch/build.sh` makes
-  `eidos_black2.nro`, named "eidos Black 2" in the menu.
-- PS4: `tools/build_ps4.py --game black2` (with `--data-root` and
-  `--black-root`) makes `Eidos-Black2-PS4-v<version>.pkg`, a title of its own
-  beside Black's.
-- Vita: not there. Its program is compiled for ARM without the module, and
+- Switch: `host/switch/build.sh` takes it when the 64-bit host build has it
+  (`tools/build64.py --epigonoi-root`): `bw2_*.c` and `bw2.h` lie beside
+  `game_*.c` then.
+- PS4: `tools/build_ps4.py --epigonoi-root`, one package, one title.
+- Vita: not there. Its program is compiled for ARM without the modules, and
   `games/bw2/build.cmake` has no Vita part.
 
 None of these was built or played yet.

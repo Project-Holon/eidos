@@ -359,7 +359,7 @@ const AccScreen port_screen_saves = { "saves", saves_match, saves_poll, NULL, sa
 /* The dialog as last drawn (engine/ui/theme.c, ui_dialog). */
 static struct {
     u32 frame;
-    char msg[1200], choice[2][48];
+    char msg[1200], choice[4][48];          /* (the most: the three other games and BACK) */
     int choices, cur;
 } g_dialog;
 
@@ -371,7 +371,7 @@ void acc_drawn_dialog(const char *msg, const char *const *choices, int n, int cu
         return;
     }
     g_dialog.frame = bw_input_frame_number();
-    g_dialog.choices = n < 2 ? n : 2;
+    g_dialog.choices = n < (int)(sizeof g_dialog.choice / sizeof g_dialog.choice[0]) ? n : (int)(sizeof g_dialog.choice / sizeof g_dialog.choice[0]);
     g_dialog.cur = cur;
     snprintf(g_dialog.msg, sizeof g_dialog.msg, "%s", msg);
     for (i = 0; i < g_dialog.choices; i++) {
@@ -402,7 +402,7 @@ static void dialog_poll(int entering)
     static u32 msg_was;
     static int cur_was, choices_was, step;
     const u32 msg = port_hash(PORT_HASH0, g_dialog.msg);
-    const int cur = g_dialog.cur != 0, now = version_quarters();
+    const int cur = g_dialog.cur, now = version_quarters();
     AccLine l;
 
     acc_line_start(&l);
@@ -436,13 +436,20 @@ const AccScreen port_screen_dialog = { "title window", dialog_match, dialog_poll
 
 void port_title_tick(void)
 {
-    static int game, newer, stood, aside, asked;
+    static const char *const name[] = { "", "Black Version", "White Version", "Black Version 2", "White Version 2" };
+    static int game, came, newer, stood, aside, asked;
     const int now = eidos_boot_game != NULL ? eidos_boot_game() : 0;
 
-    /* X on the title menu goes to the other version at once, with only a
-     * mark on a flag to show it */
-    if (game != 0 && now != 0 && now != game) {
-        acc_sayf(ACC_NOW, "Pok\xC3\xA9mon %s", ui_tr(now == VER_WHITE ? "White Version" : "Black Version"));
+    /* X on the title menu leads to another game at once, with only a mark on
+     * a flag to show it.  (One of the other pair is another module: this one
+     * began with the change.)  The menu's own first line comes before it. */
+    if (now > 0 && now < (int)(sizeof name / sizeof name[0]) && now != game
+        && (game != 0 || (eidos_boot_came_over != NULL && eidos_boot_came_over()))) {
+        came = 1;
+    }
+    if (came != 0 && strcmp(acc_screen_name(), "title menu") == 0 && ++came > 45) {
+        came = 0;
+        acc_sayf(ACC_QUEUE, "Pok\xC3\xA9mon %s", ui_tr(name[now]));
     }
     game = now;
     /* a file that held no save is gone from the list (sdk/save_tidy.h), and nothing on the menu says why */
