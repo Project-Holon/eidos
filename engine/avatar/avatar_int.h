@@ -93,11 +93,13 @@ void avatar_mask(int set, const u8 *idx, int w, int h, int frames, u8 *mask);
 /* The player's 2D pictures in the front's palette. */
 #define AVATAR_PIC 80                   /* the largest picture's size */
 
-enum { PK_FRONT, PK_INTRO, PK_CARD, PK_KINDS };
+/* PK_WALK: the walking figure's first four frames (Black 2) */
+enum { PK_FRONT, PK_INTRO, PK_CARD, PK_WALK, PK_KINDS };
 
 typedef struct AvatarPic {
     int state;                          /* 0 not read, 1 read, -1 not there */
     int w, h;
+    int frames;                         /* 1: several frames side by side; a tile stands on the grid of 8 */
     u16 entry0;                         /* its palette's entry 0 */
     u8 idx[AVATAR_PIC * AVATAR_PIC];
     u8 mask[AVATAR_PIC * AVATAR_PIC];

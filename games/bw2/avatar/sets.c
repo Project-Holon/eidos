@@ -58,7 +58,7 @@ const AvatarGame g_avatar_game = {
 };
 
 /*
- * The 2D pictures.  All of them are one drawing, the standing figure at the
+ * The 2D pictures.  All of the front are one drawing, the standing figure at the
  * right of the front's texture, tile for tile: the Hall of Fame's, the Trainer
  * Card's (a/0/3/9, characters 36, screens 50 and 51) and the World
  * Tournament's (a/2/9/1).  The second kind is the figure with the glove.
@@ -67,7 +67,7 @@ const AvatarGame g_avatar_game = {
 #define TEX_H 128
 #define FIGURE_X (TEX_W - AVATAR_PIC)
 
-int avatar_pic_load(int kind, int body, AvatarPic *p)
+static int figure_load(int kind, int body, AvatarPic *p)
 {
     const u32 block = (kind == PK_INTRO ? 142u : 0u) + (body ? 1u : 0u);
     u32 n, len, x, y;
@@ -91,4 +91,52 @@ int avatar_pic_load(int kind, int body, AvatarPic *p)
     free(tex);
     free(f);
     return ok ? 0 : -1;
+}
+
+static u32 rd16(const u8 *p) { return (u32)p[0] | ((u32)p[1] << 8); }
+static u32 rd32(const u8 *p) { return rd16(p) | (rd16(p + 2) << 16); }
+
+/* The walking figure's textures 0 to 3 (one of them stands on a page as an
+ * OBJ: NAMEIN_GRAPHIC_LoadIconMember), two by two. */
+static int walk_load(int body, AvatarPic *p)
+{
+    const u32 set = body ? ROSA_FIELD : NATE_FIELD;
+    u32 n = 0, k, i;
+    u8 *f = avatar_member(k_src[set].arc, k_src[set].member, &n), frame[32 * 32], mask[32 * 32];
+    const u32 t = f != NULL && n > 0x14 ? rd32(f + 0x10) : 0;
+    const u32 dict = t != 0 && t + 0x40 <= n ? t + rd16(f + t + 0x0E) : 0;
+    const u32 list = dict != 0 && dict + 8 <= n ? dict + rd16(f + dict + 6) : 0;
+    int ok = list != 0 && list + 4 <= n && f[dict + 1] >= 4;
+
+    for (k = 0; ok && k < 4; k++) {
+        const u32 e = list + 4 + k * rd16(f + list);
+        const u32 at = e + 4 <= n ? t + rd32(f + t + 0x14) + ((rd32(f + e) & 0xFFFFu) << 3) : n;
+
+        if (at + sizeof frame / 2 > n) {
+            ok = 0;
+            break;
+        }
+        for (i = 0; i < sizeof frame; i++) {
+            frame[i] = (u8)((f[at + i / 2] >> ((i & 1u) * 4u)) & 15u);
+        }
+        avatar_mask((int)set, frame, 32, 32, 4, mask);
+        for (i = 0; i < sizeof frame; i++) {
+            const u32 to = (k / 2 * 32 + i / 32) * 64 + k % 2 * 32 + i % 32;
+
+            p->idx[to] = frame[i];
+            p->mask[to] = mask[i];
+        }
+    }
+    p->w = p->h = 64;
+    p->frames = 1;
+    free(f);
+    return ok ? 0 : -1;
+}
+
+int avatar_pic_load(int kind, int body, AvatarPic *p)
+{
+    if (kind == PK_WALK) {
+        return walk_load(body, p);
+    }
+    return figure_load(kind, body, p);
 }

@@ -97,6 +97,11 @@ u32 avatar_version(void);
  */
 int avatar_recolor(const u8 *idx, int w, int h, const u16 *pal, int c0_clear, const AvatarLook *look, u8 *rgba);
 
+/* The same for a texture of the 3D scene, whose picture may be somebody
+ * else's (avatar.c, look_of_scene): the opponent of a battle keeps the game's
+ * colours, a linked player of the session has their own look. */
+int avatar_recolor_scene(const u8 *idx, int w, int h, const u16 *pal, int c0_clear, u8 *rgba);
+
 /*
  * The same look as palettes, for a drawing that takes other entries of the
  * palette than the picture does (light and shade, engine/world/shade): rows
