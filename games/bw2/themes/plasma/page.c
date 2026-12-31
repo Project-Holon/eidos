@@ -23,11 +23,16 @@ static void sign(EidosUiCtx *c, float w, float point, float cut, float tall, u32
 
 float pl_page_head(EidosUiCtx *c, const UiPageIn *in, int entry, const char *title)
 {
+    return pl_page_head_in(c, in, entry, pl_entry_rgb(entry), title);
+}
+
+float pl_page_head_in(EidosUiCtx *c, const UiPageIn *in, int entry, u32 rgb, const char *title)
+{
     const int light = pl_set(in->look)->light;
     /* the icon has two thirds of a dot for each of its own, and a whole one in a small window: the words make room */
     const float more = fmaxf((float)fx_px(c, 2) / (float)fx_sub(c) - 2.0f / 3.0f, 0.0f) * ICON_W;
     const float w = fx_text_w(c, title, UI_FONT_LARGE, 4) + 40.5f + more, left = (float)in->safe_l, h = 21.75f;
-    const u32 rgb = pl_entry_rgb(entry), dark = PL_INK;
+    const u32 dark = PL_INK;
     EidosUiRect saved;
     FxPart part;
 

@@ -88,6 +88,24 @@ static int watch_match(void)
     return film_part() != 0u;
 }
 
+/* A colour of 0 to 31 under the DS's master brightness, in 16ths: to black under 0, to white over it.  The DS does it
+ * with 6 bits. */
+static int under_fade(int v, int by)
+{
+    int n = v != 0 ? 2 * v + 1 : 0;
+
+    if (by == 0) {
+        return v * 255 / 31;
+    }
+    n = by < 0 ? n - (n * -by >> 4) : n + ((63 - n) * by >> 4);
+    return n << 2 | n >> 4;
+}
+
+static int step31(int v)
+{
+    return (v * 31 + 127) / 255;
+}
+
 /* How bright the lower screen is, in 16ths of its colours (its fades are not in the palette memory): what most of
  * the seats' dots say. */
 static int hall_light(const u8 *live, const u8 *seats)
@@ -98,8 +116,9 @@ static int hall_light(const u8 *live, const u8 *seats)
         const int full = seats[i * 4], is = live[i * 4];
 
         if (full >= 64) {
-            k = (is * 16 + full / 2) / full;
-            votes[k > 16 ? 16 : k]++;
+            for (k = 0; k < 17; k++) {
+                votes[k] += under_fade(step31(full), k - 16) == is;
+            }
         }
     }
     for (k = 0; k < 17; k++) {
@@ -142,9 +161,9 @@ static void people_beside(u8 *px, int w, int left, const u8 *actors, int light)
                 }
                 v = colours[((((rd32(actor, 0x60) >> 31) != 0u ? 0 : s[0] >> 4) + base) & 15) * 16 + (s[0] & 15)];
                 d = px + ((size_t)(ay + y) * (size_t)w + (size_t)to) * 4;
-                d[0] = (u8)((v & 31u) * 255u / 31u * (u32)light / 16u);
-                d[1] = (u8)((v >> 5 & 31u) * 255u / 31u * (u32)light / 16u);
-                d[2] = (u8)((v >> 10 & 31u) * 255u / 31u * (u32)light / 16u);
+                d[0] = (u8)under_fade((int)(v & 31u), light - 16);
+                d[1] = (u8)under_fade((int)(v >> 5 & 31u), light - 16);
+                d[2] = (u8)under_fade((int)(v >> 10 & 31u), light - 16);
             }
         }
     }
@@ -181,13 +200,13 @@ static void hall_draw(EidosUiCtx *c, const EidosUiFrame *in, int y, int dot, con
             u8 *to = px + ((size_t)r * (size_t)w + (size_t)x) * 4;
 
             for (k = 0; k < 3; k++) {
-                to[k] = at >= 0 && at < 256 ? from[k] : (u8)(from[k] * light / 16);
+                to[k] = at >= 0 && at < 256 ? from[k] : (u8)under_fade(step31(from[k]), light - 16);
             }
             if (HALL_TOP + r < WALL_END && at >= 0 && at < 256 && to[0] < 64 && to[1] < 64 && to[2] < 64) {
                 /* the dark wall over the seats has a light of its own there: the same shade from side to side */
                 from = seats + ((size_t)(HALL_TOP + r) * 256 + (size_t)at) * 4;
                 for (k = 0; k < 3; k++) {
-                    to[k] = (u8)(from[k] * light / 16);
+                    to[k] = (u8)under_fade(step31(from[k]), light - 16);
                 }
             }
             to[3] = 255;
@@ -204,12 +223,30 @@ static void hall_draw(EidosUiCtx *c, const EidosUiFrame *in, int y, int dot, con
  * brightness: to black under 0, to white over it) and not the one it was made with (`was`). */
 static int faded_on(int v, int was, int is)
 {
-    if (was <= -16 || was >= 16) {
+    static u8 table[256];
+    static int of[2] = { 0, 0 };
+    int i, k;
+
+    if (was == is || was <= -16 || was >= 16) {
         return v;
     }
-    v = was < 0 ? v * 16 / (16 + was) : (v * 16 - 255 * was) / (16 - was);
-    v = v < 0 ? 0 : v > 255 ? 255 : v;
-    return is < 0 ? v * (16 + (is < -16 ? -16 : is)) / 16 : v + (255 - v) * (is > 16 ? 16 : is) / 16;
+    if (of[0] != was || of[1] != is) {
+        for (i = 0; i < 256; i++) {
+            int best = 256, first = 0, last = 0;
+
+            for (k = 0; k < 32; k++) {                  /* the colours that look like this one under that fade: the middle one */
+                const int off = abs(under_fade(k, was) - i);
+
+                first = off < best ? k : first;
+                last = off <= best ? k : last;
+                best = off < best ? off : best;
+            }
+            table[i] = (u8)under_fade((first + last) / 2, is);
+        }
+        of[0] = was;
+        of[1] = is;
+    }
+    return table[v < 0 ? 0 : v > 255 ? 255 : v];
 }
 
 static int brightness_now(void)
@@ -233,24 +270,85 @@ static int fade_was(const EidosUiFrame *in, int *is)
     return was;
 }
 
-/* The credits stand beside a narrow film (PKWD_BRIEFING_SetCreditsWindow, window 0): their ground goes on to both
- * sides. */
-static int credits_sides(EidosUiCtx *c, const EidosUiFrame *in, int film)
+#define MOST_WIDE 4096                  /* pixels a drawn picture may be wide here */
+
+/* The dots `from` to `from` + n of the film's rows of a DS screen's picture, `wide` pixels at `at`, as sharp as the film: a pixel
+ * over two dots is a mix of them.  `out0` and `out1`: how far the colours of its first and last dots go on. */
+static void rows_draw(EidosUiCtx *c, const u8 *s, int from, int n, int at, int wide, int out0, int out1, int high, int was, int is)
 {
-    const int w = c->canvas->w, wide = film * 256 / (CARD_END - CARD_TOP), left = (w - wide) / 2;
-    const u8 *s = in->screen_rgba[0] != NULL ? eidos_ui_screen(in, 0) : NULL;
-    u32 ground;
+    static u32 line[MOST_WIDE];
+    const int rows = CARD_END - CARD_TOP;
+    const float step = (float)rows / (float)high;               /* (dots in a pixel) */
+    int x, y, ch, old = -1;
+
+    for (y = 0; y < high && wide <= MOST_WIDE; y++) {
+        const float v = (float)y * step, vt = (v + step - (float)((int)v + 1)) / step;
+        const int r0 = CARD_TOP + (int)v, r1 = r0 + 1 < CARD_END ? r0 + 1 : r0;
+        const float down = vt < 0.0f ? 0.0f : vt;
+        int begin = out0;
+
+        for (x = 0; x < wide && (r0 != old || down > 0.0f); x++) {
+            const float u = (float)x * (float)n / (float)wide, ut = (u + step - (float)((int)u + 1)) / step;
+            const int c0 = from + ui_clamp((int)u, 0, n - 1), c1 = from + ui_clamp((int)u + 1, 0, n - 1);
+            const float over = ut < 0.0f ? 0.0f : ut;
+            const u8 *a = s + ((size_t)r0 * 256 + (size_t)c0) * 4, *b = s + ((size_t)r0 * 256 + (size_t)c1) * 4;
+            const u8 *d = s + ((size_t)r1 * 256 + (size_t)c0) * 4, *e = s + ((size_t)r1 * 256 + (size_t)c1) * 4;
+            u32 rgb = 0;
+
+            for (ch = 0; ch < 3; ch++) {
+                const float p = (float)faded_on(a[ch], was, is), q = (float)faded_on(b[ch], was, is);
+                const float m = (float)faded_on(d[ch], was, is), o = (float)faded_on(e[ch], was, is);
+                const float top = p + (q - p) * over, low = m + (o - m) * over;
+
+                rgb = rgb << 8 | (u32)(top + (low - top) * down + 0.5f);
+            }
+            line[x] = rgb;
+        }
+        old = down > 0.0f ? -1 : r0;
+        for (x = 1; x < wide; x++) {
+            if (line[x] != line[x - 1]) {
+                fx_run_px(c, begin, at + x, y, line[x - 1], 255);
+                begin = at + x;
+            }
+        }
+        fx_run_px(c, begin, out1, y, line[wide - 1], 255);
+    }
+}
+
+#define WORDS_W 136                    /* the columns of the credits' ground: their words and the margin beside them */
+
+/*
+ * The credits (PKWD_BRIEFING_RunCredits) stand beside the film, or with no film over the whole screen.  Beside it window 0
+ * is the film's half (PKWD_BRIEFING_SetCreditsWindow).  Here the film is the picture, and the words lie over it on their
+ * ground at the left or the right edge, as wide as on the DS and as they stand there.  Without a film their ground goes
+ * on to both sides.
+ */
+static void credits_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, int film)
+{
+    const u32 dispcnt = (u32)bw_io_read16(0x04000000u);
+    const int sub = ui_canvas_sub(c->canvas), w = c->canvas->w * sub, high = film * sub, rows = CARD_END - CARD_TOP;
+    const int wide = (WORDS_W * high + rows / 2) / rows;
+    const int right = bw_io_read16(0x04000040u) >> 8 != 0u;             /* the film's side */
+    const int from = right ? 0 : 256 - WORDS_W, at = right ? c->safe_l * sub : w - c->safe_r * sub - wide;
+    const u8 *s;
     int is;
     const int was = fade_was(in, &is);
 
-    if (s == NULL || (bw_io_read16(0x04000000u) & 0x2000u) == 0u) {
-        return 0;
+    if ((dispcnt & 0x0800u) == 0u || in->screen_rgba[0] == NULL) {
+        return;                         /* (the opening's words lie on the film) */
     }
-    s += ((size_t)96 * 256 + (bw_io_read16(0x04000040u) >> 8 != 0u ? 1u : 253u)) * 4;       /* the edge without the film */
-    ground = (u32)faded_on(s[0], was, is) << 16 | (u32)faded_on(s[1], was, is) << 8 | (u32)faded_on(s[2], was, is);
-    ui_fill(c, 0, 0, left + 1, film, ground, 255);
-    ui_fill(c, left + wide - 1, 0, w - left - wide + 1, film, ground, 255);
-    return 1;
+    s = eidos_ui_screen(in, 0);
+    if ((dispcnt & 0x2000u) == 0u) {
+        const u8 *g = s + ((size_t)96 * 256 + 1u) * 4;
+        const u32 ground = (u32)faded_on(g[0], was, is) << 16 | (u32)faded_on(g[1], was, is) << 8 | (u32)faded_on(g[2], was, is);
+        const int left = (c->canvas->w - film * 256 / rows) / 2;
+
+        ui_fill(c, 0, 0, left + 1, film, ground, 255);
+        ui_fill(c, c->canvas->w - left - 1, 0, left + 1, film, ground, 255);
+        return;
+    }
+    view->hide_2d = 1;
+    rows_draw(c, s, from, WORDS_W, at, wide, right ? 0 : at, right ? at + wide : w, high, was, is);
 }
 
 #define EDGE_COLS 8                     /* the outer dots of a row that give its colour */
@@ -259,7 +357,7 @@ static int credits_sides(EidosUiCtx *c, const EidosUiFrame *in, int film)
 
 /* The colour a row of the screen ends in: the mean of the outer dots around it that are like the row's own, so that
  * neither the grain nor a scratch of the film is drawn out to the side, while a bar or a line across keeps its edge. */
-static u32 row_end(const u8 *s, int row, int x0, int was, int is)
+static u32 row_end(const u8 *s, int row, int x0, int like)
 {
     int sum[3] = { 0, 0, 0 }, own[3] = { 0, 0, 0 }, r, x, ch, n = 0;
     u32 out = 0;
@@ -273,32 +371,60 @@ static u32 row_end(const u8 *s, int row, int x0, int was, int is)
         for (x = 0; x < EDGE_COLS; x++) {
             const u8 *d = s + ((size_t)(r < CARD_TOP ? CARD_TOP : r >= CARD_END ? CARD_END - 1 : r) * 256 + (size_t)(x0 + x)) * 4;
 
-            if (abs(d[0] - own[0] / EDGE_COLS) + abs(d[1] - own[1] / EDGE_COLS) + abs(d[2] - own[2] / EDGE_COLS) <= EDGE_LIKE) {
+            if (abs(d[0] - own[0] / EDGE_COLS) + abs(d[1] - own[1] / EDGE_COLS) + abs(d[2] - own[2] / EDGE_COLS) <= like) {
                 sum[0] += d[0], sum[1] += d[1], sum[2] += d[2], n++;
             }
         }
     }
     for (ch = 0; ch < 3; ch++) {
-        out = out << 8 | (u32)faded_on(n != 0 ? sum[ch] / n : own[ch] / EDGE_COLS, was, is);
+        out = out << 8 | (u32)(n != 0 ? sum[ch] / n : own[ch] / EDGE_COLS);
     }
     return out;
 }
 
-/* A picture of one DS screen goes on to both sides in the colours of its edges. */
-static void card_sides(EidosUiCtx *c, const EidosUiView *view, const EidosUiFrame *in, int film)
+static u32 rgb_mix(u32 a, u32 b, float t)
 {
-    const int w = c->canvas->w, wide = film * 256 / (CARD_END - CARD_TOP), left = (w - wide) / 2;
+    u32 out = 0;
+    int ch;
+
+    for (ch = 16; ch >= 0; ch -= 8) {
+        const float x = (float)(a >> ch & 255u), y = (float)(b >> ch & 255u);
+
+        out = out << 8 | (u32)(x + (y - x) * t + 0.5f);
+    }
+    return out;
+}
+
+/* A picture of one DS screen, and to both sides of it the colours of its edges.  The middle comes from the same picture as they
+ * do: the screen itself is a frame further, in a fade a step. */
+static void card_draw(EidosUiCtx *c, const EidosUiFrame *in, int film)
+{
+    const int sub = ui_canvas_sub(c->canvas), w = c->canvas->w * sub, high = film * sub, rows = CARD_END - CARD_TOP;
+    const int wide = high * 256 / rows, left = (w - wide) / 2;
+    const float step = (float)rows / (float)high;
     const u8 *s = in->screen_rgba[0] != NULL ? eidos_ui_screen(in, 0) : NULL;
-    int y, is;
-    const int was = fade_was(in, &is);
+    const int fade = abs(brightness_now()), like = EDGE_LIKE * (16 - fade) / 16;     /* (a faded picture's colours lie closer) */
+    int y, i, row = -1;
+    u32 ends[2][2] = { { 0u, 0u }, { 0u, 0u } };        /* of a row and the one under it */
 
-    for (y = 0; s != NULL && y < film; y++) {
-        /* (the row the box shows there) */
-        const int at = ((2 * y + 1) * c->canvas->k / 2 - view->box_y) * 192 / view->box_h;
-        const int row = at < CARD_TOP ? CARD_TOP : at >= CARD_END ? CARD_END - 1 : at;
+    for (y = 0; s != NULL && y < high; y++) {
+        const float v = (float)y * step, part = (v + step - (float)((int)v + 1)) / step;
+        const int at = CARD_TOP + (int)v, next = at + 1 < CARD_END ? at + 1 : at;
+        u32 rgb[2];
 
-        ui_fill(c, 0, y, left + 1, 1, row_end(s, row, 0, was, is), 255);
-        ui_fill(c, left + wide - 2, y, w - left - wide + 2, 1, row_end(s, row, 256 - EDGE_COLS, was, is), 255);
+        for (i = 0; i < 2 && at != row; i++) {
+            ends[0][i] = row_end(s, at, i == 0 ? 0 : 256 - EDGE_COLS, like);
+            ends[1][i] = row_end(s, next, i == 0 ? 0 : 256 - EDGE_COLS, like);
+        }
+        row = at;
+        for (i = 0; i < 2; i++) {
+            rgb[i] = rgb_mix(ends[0][i], ends[1][i], part < 0.0f ? 0.0f : part);
+        }
+        fx_run_px(c, 0, left, y, rgb[0], 255);
+        fx_run_px(c, left + wide, w, y, rgb[1], 255);
+    }
+    if (s != NULL) {
+        rows_draw(c, s, 0, 256, left, wide, left, left + wide, high, 0, 0);
     }
 }
 
@@ -407,9 +533,9 @@ static void watch_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         hall_draw(c, in, hall, dot, gptr_ok(work) ? (const u8 *)work + OPEN_VIEWERS : NULL);
     }
     if (part == OV_CARDS) {
-        card_sides(c, view, in, film);
+        card_draw(c, in, film);
     } else if (part == OV_OPENING) {
-        (void)credits_sides(c, in, film);
+        credits_draw(c, view, in, film);
     }
     if (!scene) {
         return;

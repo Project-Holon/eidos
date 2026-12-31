@@ -252,7 +252,7 @@ static void rows(const Btl *b, const BtlList *l)
         w.x = b->w - (float)m->in.safe_r - l->x - l->out * (m->cur < 0 ? 0.0f : pl_share(&g_choice, i, m->cur_age));
         w.state = r->off && !on ? BTL_OFF : hit ? BTL_PRESSED : on ? BTL_CHOSEN : plain_bag ? BTL_COLOUR : BTL_REST;
         w.wide = wide(m, r);
-        w.attack = w.wide && i == 0;
+        w.attack = w.wide && i == 0 && ac_attack_known(r->words);
         w.move = m->state != UI_BTL_COMMAND && m->state != UI_BTL_TARGET && (r->type >= 0 || m->state == UI_BTL_MOVES);
         w.word = r->rgb != 0u ? pl_mix(r->rgb, 0u, 0.3f) : word[b->s->light ? 1 : 0][i & 3];
         w.rgb = r->rgb != 0u ? r->rgb : m->state == UI_BTL_COMMAND ? k_command[i & 3] : plain_bag ? k_pocket[i < 5 ? i : 4] : m->state == UI_BTL_ITEMS || m->state == UI_BTL_ITEM

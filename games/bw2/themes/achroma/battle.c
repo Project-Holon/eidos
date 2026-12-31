@@ -471,7 +471,9 @@ static float row_x(const Page *p, const Row *w)
 /* The attack command's words have the large letters, a film's too. */
 static int row_attacks(const char *words)
 {
-    return strcmp(words, "FIGHT!") == 0 || strcmp(words, "ACTION!") == 0;
+    const size_t n = strlen(words);
+
+    return n > 0 && words[n - 1] == '!' && ac_attack_known(words);
 }
 
 /* The words of a row on the black (dark 1) or on the paper. */
@@ -1060,6 +1062,10 @@ void ac_battle(EidosUiCtx *c, UiBattle *m)
     Page p = { 0 };
     int i;
 
+    if (m->state == UI_BTL_STORY) {
+        ac_story(c, m);
+        return;
+    }
     p.c = c;
     p.m = m;
     p.paper = light ? &ac_paper_menu[AC_LOOK_WHITE2] : &k_paper_dark;

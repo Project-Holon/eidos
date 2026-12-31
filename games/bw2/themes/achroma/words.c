@@ -45,14 +45,12 @@ static Found next_letter(const char *s, int attack)
     Found f = { NULL, NULL, 1 };
     const AcMarked *m;
 
-    if (!attack) {
-        for (m = k_marked; m->id != NULL; m++) {
-            if (strncmp(s, m->id, strlen(m->id)) == 0) {
-                f.letter = look_up(k_small, m->base);
-                f.mark = m->mark;
-                f.bytes = (int)strlen(m->id);
-                return f;
-            }
+    for (m = k_marked; m->id != NULL; m++) {
+        if (strncmp(s, m->id, strlen(m->id)) == 0) {
+            f.letter = look_up(attack ? k_big : k_small, m->base);
+            f.mark = m->mark;
+            f.bytes = (int)strlen(m->id);
+            return f;
         }
     }
     f.letter = look_up(attack ? k_big : k_small, s);
@@ -66,10 +64,10 @@ static Found next_letter(const char *s, int attack)
     return f;
 }
 
-int ac_word_known(const char *utf8)
+static int all_known(const char *utf8, int attack)
 {
     while (*utf8 != '\0') {
-        const Found f = next_letter(utf8, 0);
+        const Found f = next_letter(utf8, attack);
 
         if (f.letter == NULL && *utf8 != ' ') {
             return 0;
@@ -77,6 +75,16 @@ int ac_word_known(const char *utf8)
         utf8 += f.bytes;
     }
     return 1;
+}
+
+int ac_word_known(const char *utf8)
+{
+    return all_known(utf8, 0);
+}
+
+int ac_attack_known(const char *utf8)
+{
+    return all_known(utf8, 1);
 }
 
 /* The room between letters: the shorter the word, the wider. */

@@ -132,7 +132,7 @@ void film_reel_draw(EidosUiCtx *c, const UiBattle *m)
     int cells = 0, x, top, y;
     Bt b;
 
-    if (!film_made() || !bt_read(&b) || !gptr_ok(b.eff) || !gptr_ok(clact = rdp(b.eff, EFF_CLACT))
+    if (m->state == UI_BTL_STORY || !film_made() || !bt_read(&b) || !gptr_ok(b.eff) || !gptr_ok(clact = rdp(b.eff, EFF_CLACT))
         || (objs == NULL && (objs = (u8 *)malloc((size_t)SCREEN_W * 192 * 4)) == NULL) || g2d_hw_objs_dsmem(0, objs) != 0) {
         return;
     }
