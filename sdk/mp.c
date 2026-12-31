@@ -32,12 +32,18 @@
  * symbols:
  *   FIELDMAP_GetFieldPlayer              0x02188CB4  thumb  ov021
  *   FIELDMAP_GetZoneId                   0x02188C9C  thumb  ov021
+ *   FIELDMAP_IsReady                     0x02188BE8  thumb  ov021
  *   FIELD_PLAYER_GetDirDisp              0x021A3050  thumb  ov021
  *   FIELD_PLAYER_GetFormCode             0x021A3098  thumb  ov021
+ *   FIELD_PLAYER_GetFormObjCode          0x021A3190  thumb  ov021
+ *   FIELD_PLAYER_GetMmdl                 0x021A3074  thumb  ov021
+ *   FIELD_PLAYER_GetObjCodeOfFormCode    0x021A31A4  thumb  ov021
  *   FIELD_PLAYER_GetPos                  0x021A3038  thumb  ov021
  *   FIELD_PLAYER_GetRideEffect           0x021A2F98  thumb  ov021
  *   FIELD_PLAYER_GetSex                  0x021A30B0  thumb  ov021
  *   FIELD_PLAYER_GetStepKind             0x021A3080  thumb  ov021
+ *   FLDMMDL_GetDrawStatus                0x0216D678  thumb  ov010
+ *   FLDMMDL_GetObjCode                   0x0216D598  thumb  ov010
  */
 
 #include <stdio.h>
