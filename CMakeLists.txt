@@ -1306,6 +1306,7 @@ if(EIDOS_SDL_FOUND)
         # the player's look: Hilbert or Hilda in their own colours
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar/avatar.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar/avatar_color.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar/avatar_black.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar/avatar_mask.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar/avatar_field.c
     )

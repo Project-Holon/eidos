@@ -91,6 +91,25 @@
 #define GAME_ARC_MMDL_KINDS      "a/0/5/8"
 #define GAME_ARC_BATTLE_POCKETS  "a/2/3/2"
 
+/* The player's figures another player is shown with, each in a look of its
+ * own (engine/avatar/avatar_field.c): how many forms, their object codes by
+ * body, the last of them, and the form of each column of the game's table of
+ * the player's figures (0 on foot, 1 the bicycle, 2 the water, ...) */
+#define GAME_AVATAR_FORMS        1
+#define GAME_AVATAR_CODES        { { 1 }, { 4 } }
+#define GAME_AVATAR_CODE_LAST    4u
+#define GAME_AVATAR_FORM_OF_SLOT { 0 }
+
+/* The object codes of the field's figures (FLDMMDL_ObjCodeToTableIndex): from
+ * 0, from 0x1000 and from 0x2000 up to these, their rows one after another */
+#define GAME_OBJCODE_END_0       0xDFu
+#define GAME_OBJCODE_END_1000    0x1236u
+#define GAME_OBJCODE_END_2000    0x200Au
+
+/* The overlays that show friends' figures: the Wi-Fi Club and its 2D map */
+#define GAME_OV_WIFI_CLUB        99u
+#define GAME_OV_WIFI_CLUB_MAP    128u
+
 /* The banks of a/0/0/2 the port reads or adds lines to */
 #define GAME_TEXT_MOVE_USED      13u
 #define GAME_TEXT_BATTLE_SETS    14u
