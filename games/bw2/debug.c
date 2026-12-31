@@ -96,6 +96,7 @@ typedef struct {
     s32 x, y, z;
 } Location;
 
+void *ui_game_app(int overlay);           /* engine/ui/game_state.c */
 void *GAMESYSTEM_GetGameData(const void *gs);
 void GAMESYSTEM_SetCommBlocked(void *gs, u32 blocked);
 void GAMESYSTEM_SetAlwaysNetFlag(void *gs, unsigned on);
@@ -139,6 +140,13 @@ u16  *ZONEDATA_GetEventWorkAddress(void *ev, u32 id);
 void *GAME_DATA_GetSaveControl(const void *gd);
 void *ZUKAN_SAVE_GetBlock(void *save);
 void *MEDAL_BOX_GetFromSave(void *save);
+extern void *POKESTAR_SAVE_GetFromSave(void *gameData);
+extern void  POKESTAR_SAVE_UnlockMovie(void *save, u32 movie);
+extern void  POKESTAR_SAVE_SetFlag(void *save, u32 list, int movie);
+extern u8   *POKESTAR_SAVE_GetRecord(void *save, u32 movie);
+extern void *GAME_DATA_GetWorldTournamentSave(void *gameData);
+extern void *GAME_DATA_GetSaveBlock2A(void *gameData);
+extern void *MUSICAL_SAVE_NoOp(void *musical);
 void *MEDAL_BOX_WriteMedal(void *box, u16 medal);
 void  MEDAL_INFO_SetStatus(void *info, u8 status);
 void  MEDAL_BOX_AcknowledgeMedal(void *box, u16 medal, u8 year, u8 month, u8 day);
@@ -191,6 +199,7 @@ void *ov036_EVENT_FIELDMAP_CONTROL_StartFadeIn(void *gs, void *fm, int effect, i
                                                u8 season_shown, u8 season_target);
 
 static unsigned g_wait, g_waited, g_still;
+static int g_credits = -1;          /* the layout asked for, or none */
 
 static void *game_system(void)
 {
@@ -611,6 +620,88 @@ static void demo(const char *s)
     printf("live: demo %u\n", kind);
 }
 
+/* A program's ProcData in its own overlay, by its address in Black 2: the names are bound only while the overlay that
+ * starts the program is loaded. White 2 has them elsewhere. */
+static void *proc_at(u32 address)
+{
+    return (void *)(uintptr_t)address;
+}
+
+/* `page NAME [N]`: a page that only a script, a battle or a place of the game opens, with the values its caller gives. */
+static void open_page(const char *s)
+{
+    static const struct { const char *name; u16 overlay; u32 proc; } k_page[] = {
+        { "subway", 317, 0x0219D4C8u }, { "board", 318, 0x0219D550u }, { "trial", 313, 0x0219DC6Cu }, { "video", 306, 0x0219ED40u },
+        { "wins", 326, 0x021A2F0Cu }, { "recorder", 272, 0x021F82B8u }, { "photo", 209, 0x021C3000u },
+    };
+    void *fm = quiet_field(), *gs = game_system(), *gd;
+    char name[24] = "";
+    int n = 0, i;
+    u32 *p;
+
+    (void)sscanf(s, "%23s %d", name, &n);
+    for (i = 0; i < (int)(sizeof k_page / sizeof k_page[0]) && strcmp(name, k_page[i].name) != 0; i++) {
+    }
+#ifdef EIDOS_BW2_WHITE2
+    i = (int)(sizeof k_page / sizeof k_page[0]);
+#endif
+    if (fm == NULL || i == (int)(sizeof k_page / sizeof k_page[0])) {
+        refuse("page");
+        return;
+    }
+    gd = GAMESYSTEM_GetGameData(gs);
+    p = GFL_HEAP_Alloc(4, 0x40, 1, "live page", 0);
+    switch (k_page[i].overlay) {
+    case 317:                                   /* MyStatus * */
+        p[0] = (u32)(uintptr_t)GAME_DATA_GetMyStatus(gd);
+        break;
+    case 318:                                   /* MarineTubeBoardParam */
+        p[0] = (u32)(uintptr_t)gs;
+        p[1] = (u32)n;
+        break;
+    case 313:                                   /* TrialHouseAwardParam */
+        p[0] = MYSTATUS_GetSex(GAME_DATA_GetMyStatus(gd));
+        {
+            /* a made-up result, single or double: the game opens the page only when there is one */
+            static const u16 species[4] = { 497, 503, 500, 571 };
+            u8 *r = GFL_HEAP_Alloc(4, 0x60, 1, "live trial", 0);
+            const u16 points = 3456;
+
+            p[1] = (u32)(uintptr_t)r;
+            r[0] = 1;
+            r[1] = (u8)(n != 0);
+            memcpy(r + 2, &points, sizeof points);
+            for (i = 0; i < 4; i++) {
+                memcpy(r + 4 + 4 * i, &species[i], sizeof species[i]);
+            }
+        }
+        i = 2;
+        break;
+    case 306:                                   /* BsubwayBtlRecProcParam */
+        p[0] = (u32)(uintptr_t)gd;
+        p[1] = p[3] = 1u;
+        p[4] = (u32)n;
+        p[5] = 21u;
+        break;
+    case 326:                                   /* WbtOv326Param */
+        p[1] = (u32)(uintptr_t)&p[15];
+        p[2] = (u32)(uintptr_t)GAME_DATA_GetWorldTournamentSave(gd);
+        p[3] = (u32)(uintptr_t)GAME_DATA_GetMyStatus(gd);
+        memset(&p[4], 1, 29);
+        break;
+    case 272:                                   /* BrLaunchParam */
+        p[0] = (u32)n;
+        p[1] = (u32)(uintptr_t)gd;
+        break;
+    default:                                    /* MusicalProcArgs */
+        p[1] = p[2] = 1u;
+        p[3] = (u32)(uintptr_t)MUSICAL_SAVE_NoOp(GAME_DATA_GetSaveBlock2A(gd));
+        break;
+    }
+    GAMESYSTEM_SetEvent(gs, FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, k_page[i].overlay, proc_at(k_page[i].proc), p, opened_done, NULL));
+    printf("live: page %s %d\n", name, n);
+}
+
 static void open_record(const char *word, int arg)
 {
     struct { void *gd; u16 arg, result; } *p;
@@ -666,6 +757,63 @@ static void medals(const char *s)
         }
     }
     printf("live: medals %u to %u: %u\n", a, b, status);
+}
+
+/* The record monitor of Pokestar Studios, the first n films made with records of their own. */
+static void film_records(int n)
+{
+    void *fm = quiet_field(), *gs = game_system(), *gd, *save;
+    struct { void *status, *save; } *p;
+    int i, k;
+
+    if (fm == NULL || n < 0 || n > 40) {
+        refuse("filmrecords");
+        return;
+    }
+    gd = GAMESYSTEM_GetGameData(gs);
+    save = POKESTAR_SAVE_GetFromSave(gd);
+    for (i = 0; i < n; i++) {
+        u8 *r = POKESTAR_SAVE_GetRecord(save, (u32)i);          /* PokestarRecord */
+        const s32 gross = 37 * i * (i % 5 == 4 ? -1 : 1);
+
+        memcpy(r, &gross, sizeof gross);
+        for (k = 0; k < 6; k++) {
+            const u16 species = k < 1 + i % 6 ? (u16)(495 + 7 * i + 11 * k) : 0u;
+
+            memcpy(r + 4 + 2 * k, &species, sizeof species);
+        }
+        r[0x10] = (u8)(i % 3 != 0);
+        POKESTAR_SAVE_SetFlag(save, 5, i);                      /* it was made, and how it ended */
+        if (i % 2 == 0) {
+            POKESTAR_SAVE_SetFlag(save, 2, i);
+        }
+        if (i % 3 == 1) {
+            POKESTAR_SAVE_SetFlag(save, 6, i);
+        }
+        if (i % 4 == 2) {
+            POKESTAR_SAVE_SetFlag(save, 4, i);
+        }
+    }
+    p = GFL_HEAP_Alloc(4, sizeof *p, 1, "live films", 0);
+    p->status = GAME_DATA_GetMyStatus(gd);
+    p->save = save;
+    GAMESYSTEM_SetEvent(gs, FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, 325, proc_at(0x0219F47Cu), p, opened_done, NULL));
+    printf("live: filmrecords %d\n", n);
+}
+
+/* The first films of Pokestar Studios can be made (arm9/pokestar_save.c). */
+static void films(int n)
+{
+    int i;
+
+    if (game_system() == NULL || n < 1 || n > 40) {
+        refuse("films");
+        return;
+    }
+    for (i = 0; i < n; i++) {
+        POKESTAR_SAVE_UnlockMovie(POKESTAR_SAVE_GetFromSave(GAMESYSTEM_GetGameData(game_system())), (u32)i);
+    }
+    printf("live: films %d\n", n);
 }
 
 /* Trainers in the Tag Log: the player's own GameBeaconInfo (0x60 bytes) with another number (0x10), name
@@ -807,6 +955,14 @@ int bw2_debug_line(const char *line)
         GAMESYSTEM_SetEvent(gs, EVENT_GAMECLEAR_Create(gs, atoi(s)));
     } else if (strcmp(word, "demo") == 0) {
         demo(s);
+    } else if (strcmp(word, "filmrecords") == 0) {
+        film_records(atoi(s));
+    } else if (strcmp(word, "page") == 0) {
+        open_page(s);
+    } else if (strcmp(word, "credits") == 0) {
+        g_credits = atoi(s) >= 0 && atoi(s) <= 2 ? atoi(s) : -1;
+    } else if (strcmp(word, "films") == 0) {
+        films(atoi(s));
     } else if (strcmp(word, "medals") == 0) {
         medals(s);
     } else if (strcmp(word, "passers") == 0) {
@@ -875,6 +1031,17 @@ int bw2_debug_line(const char *line)
     }
     fflush(stdout);
     return 1;
+}
+
+/* `credits N`: how the credits of a Pokestar film stand (overlay 324, PkwdBriefingWork: state 0x04, layout 0x3CC), which
+ * the game draws by lot a frame before it loads them: 0 words alone, 1 and 2 with the film at one side. */
+void bw2_debug_frame(void)
+{
+    u8 *w = g_credits >= 0 ? (u8 *)ui_game_app(324) : NULL;
+
+    if (w != NULL && *(u16 *)(void *)(w + 0x04) == 1u) {
+        *(u32 *)(void *)(w + 0x3CC) = (u32)g_credits;
+    }
 }
 
 int bw2_debug_waiting(void)

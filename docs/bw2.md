@@ -287,13 +287,9 @@ overlay, the group is the part of the work that does it.
 
 | Page | Overlay | How a player gets there | Group | State |
 |---|---|---|---|---|
-| Choice of a script, choice of a film, record monitor | 322, 323, 325 | Pokéstar Studios | films | written, in test |
 | Vs. Recorder | 272 | the Key Item | films | open |
-| Saving a battle video | 306 | after a battle in the Battle Subway and the other battle places | films | open |
-| Map of the Battle Subway, record list | 317 | Battle Subway | films | open |
-| Records board and downloads of the World Tournament | 326, 327 | Driftveil, World Tournament | films | open |
-| Notice board | 318 | Marine Tube | films | open |
-| Result | 313 | Trial House | films | open |
+| Records of the trains over the internet | 140 | Battle Subway | films | open |
+| Downloads of the World Tournament | 326, 327 | Driftveil, World Tournament | films | open |
 | Photo of the musical | 209 | Musical Theater | films | open |
 | Easy chat words | 185 | Trainer Card and every place that asks for a sentence | heroes | open |
 | Unova Link | 332 | title menu, and the keys after the end of the game | heroes | open |

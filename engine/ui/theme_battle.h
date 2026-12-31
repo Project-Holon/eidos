@@ -94,8 +94,9 @@ typedef struct UiBattleInfo {
     int count;                  /* how many, UI_NO_VALUE: none                 */
 } UiBattleInfo;
 
-enum { UI_STORY_ABOUT, UI_STORY_SCRIPT, UI_STORY_CAST };
+enum { UI_STORY_ABOUT, UI_STORY_SCRIPT, UI_STORY_CAST, UI_STORY_LIST, UI_STORY_PICTURE };
 #define UI_STORY_ROWS 5         /* scenes on a page of the script              */
+#define UI_STORY_LIST_ROWS 12
 
 /* A piece of STORY's words: what it is, and up to two lines of the game's. */
 typedef struct UiBattlePart {
@@ -207,6 +208,18 @@ typedef struct UiBattle {
     const UiImage *mark;        /* SCRIPT: the game's tick at the scene that is being made, NULL while it does not show */
     float mark_x, mark_y;       /* its corner from the beginning of that scene's name and its middle row, in the DS's dots */
     int prev_off, next_off;     /* there is none before, after                 */
+    /* LIST: films to choose from (words, right, rgb, fresh, spot), `part` about the one under the cursor; with a question
+     * `row` has the answers and the cursor is there */
+    int n_list, list_first, list_all, list_cur;
+    int list_rows;              /* how many it has room for, 0: seven          */
+    UiBattleRow list[UI_STORY_LIST_ROWS];
+    const char *question;
+    const UiImage *poster;      /* the film's, in place of its star; NULL: none.  PICTURE: a board or a map, all there is to see with part[0]'s text */
+    const UiImage *person;      /* who stands at the left in place of a Pokemon; NULL: none */
+    const UiImage *icon[12];    /* ABOUT: the Pokemon of two sides under the words, six a row, NULL: a free place */
+    int n_icon;
+    const UiImage *star[3];     /* small marks on it, or NULL                  */
+    UiSpot list_box;            /* out                                         */
     UiBattleRow cast[4];        /* its moves: words, type, empty               */
     const char *clock;          /* as UiPageTop's                              */
     int clock_colon;

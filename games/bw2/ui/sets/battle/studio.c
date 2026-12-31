@@ -44,6 +44,15 @@ const UiBattle *film_page_now(void)
     return g_page != NULL && bw_input_frame_number() - g_page_frame <= 1u ? g_page : NULL;
 }
 
+void film_page_set(const UiBattle *m);
+
+/* A page of films.c. */
+void film_page_set(const UiBattle *m)
+{
+    g_page = m;
+    g_page_frame = bw_input_frame_number();
+}
+
 static void draw(EidosUiCtx *c, EidosUiView *view, UiBattle *m)
 {
     g_page = m;
