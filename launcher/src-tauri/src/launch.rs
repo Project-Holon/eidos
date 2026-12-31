@@ -91,25 +91,14 @@ pub fn eidos_args(
     args
 }
 
-/// The arguments for the program of Black 2 or White 2 (games/bw2/boot.c):
-/// its game data folder is always said, for both games would else share one
-/// place.  The ROM only while there is no game data: the program checks a
-/// ROM it is given from end to end, seconds at each start.
-pub fn sequel_args(profile_dir: &Path, data_root: &str, rom: &Path, layout: Layout) -> Vec<OsString> {
-    let mut args: Vec<OsString> = vec![
-        "--profile-dir".into(),
-        profile_dir.into(),
-        "--data-root".into(),
-        data_root.into(),
-        "--layout".into(),
-        if layout == Layout::One { "one" } else { "vertical" }.into(),
-        "--window".into(),
-        "on".into(),
-    ];
-    if !Path::new(data_root).join("eidos_manifest.json").is_file() {
-        args.extend(["--rom".into(), rom.into()]);
+/// The ROM too, while the profile's game has no data folder made yet: eidos
+/// makes it then.  Not later, for it checks a ROM it is given from end to end,
+/// seconds at each start.
+pub fn rom_args(data_root: &str, rom: &Path) -> Vec<OsString> {
+    if Path::new(data_root).join("eidos_manifest.json").is_file() {
+        return Vec::new();
     }
-    args
+    vec!["--rom".into(), rom.into()]
 }
 
 /// Variables an AppImage's start script sets for its own program, whatever
@@ -379,10 +368,10 @@ mod tests {
     }
 
     #[test]
-    fn a_sequel_gets_its_rom_until_it_has_its_data() {
+    fn the_rom_goes_along_until_the_game_has_its_data() {
         let t = tempfile::tempdir().unwrap();
         let data = t.path().to_string_lossy().into_owned();
-        let has = || sequel_args(Path::new("P"), &data, Path::new("R.nds"), Layout::One).contains(&"--rom".into());
+        let has = || rom_args(&data, Path::new("R.nds")).contains(&"--rom".into());
         assert!(has());
         std::fs::write(t.path().join("eidos_manifest.json"), "{}").unwrap();
         assert!(!has());

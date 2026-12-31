@@ -130,9 +130,9 @@ fn overview(app: State<App>) -> R<Overview> {
     running.sort();
     let installed = versions::installed(&app.layout);
     let mut plays: BTreeMap<String, Vec<Game>> =
-        installed.iter().map(|id| (id.clone(), versions::plays(&app.layout.version(id)))).collect();
-    if let Some(d) = s.local_build.as_deref().filter(|_| local_ok) {
-        plays.insert(versions::LOCAL.into(), versions::plays(d));
+        installed.iter().map(|id| (id.clone(), versions::plays(id))).collect();
+    if local_ok {
+        plays.insert(versions::LOCAL.into(), versions::plays(versions::LOCAL));
     }
     Ok(Overview {
         profiles,
@@ -322,7 +322,6 @@ fn install_blocking(
                 use std::os::unix::fs::PermissionsExt;
                 std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755))
                     .map_err(|e| e.to_string())?;
-                versions::link_sequels(&target, &id).map_err(|e| e.to_string())?;
             }
             Ok(())
         }
@@ -456,14 +455,14 @@ fn start(
     // speech: once the switch was used, said to the game each time, on or off, so
     // what lies beside the program or stands in a profile's settings does not
     // decide it.  Who never touched it starts the game as before.
-    let speech = (s.speech || s.speech_chosen) && speech::knows(&v.id) && !game.sequel();
+    let speech = (s.speech || s.speech_chosen) && speech::knows(&v.id);
     let speech = speech.then_some(s.speech);
     let prism = speech.filter(|&on| on).and_then(|_| speech::library(&app.layout, &v.exe));
-    let args = if game.sequel() {
-        launch::sequel_args(&dir, &data_root, &chosen.path, layout)
-    } else {
-        launch::eidos_args(&dir, &data_root, join.as_deref(), layout, speech)
-    };
+    let mut args = launch::eidos_args(&dir, &data_root, join.as_deref(), layout, speech);
+    if game.sequel() {
+        // (the ROM or the data folder says which game it is)
+        args.extend(launch::rom_args(&data_root, &chosen.path));
+    }
     let log = app.layout.launcher().join("last-start.txt");
     let mut child = launch::spawn(&v.exe, &args, prism.as_deref(), Some(&log))
         .map_err(|e| format!("Could not start eidos: {e}"))?;
@@ -1216,7 +1215,7 @@ fn save_settings(
         if !dir.is_dir() {
             return Err(format!("Local build: there is no folder {}.", dir.display()));
         }
-        if versions::plays(dir).is_empty() {
+        if versions::find_exe(dir).is_none() {
             return Err(format!("Local build: there is no eidos in {}.", dir.display()));
         }
     }
