@@ -35,6 +35,24 @@ The files `stubs/**/patch_*.c` are changed versions of single game functions
 and follow the originals. The license covers this project's changes in them,
 not the game's code.
 
+## Black 2 and White 2
+
+The code of Black 2 and White 2 comes from epigonoi
+(https://github.com/Project-Holon/epigonoi), at the commit that
+`cmake/epigonoi_pin.cmake` of this version names. The work of its contributors
+is under the GNU General Public License, version 3.
+
+Some of its functions are adapted from pokebw2
+(https://github.com/fuddlesworth/pokebw2), by its contributors, under the GNU
+General Public License, version 3. Its symbol list, struct layouts and some
+names are used too, and part of those names come from swan
+(https://github.com/ds-pokemon-hacking/swan), under the same license.
+`layout/pokebw2.tsv` in epigonoi lists the functions, and `CREDITS.md` there
+names every source.
+
+The license text is in `LICENSE`. The source of a release is this repository at
+the release's tag, with epigonoi and aletheia at the commits it names.
+
 ## Parts from other projects
 
 `sdk/tls_mozilla_roots.c` holds Mozilla's list of trusted
