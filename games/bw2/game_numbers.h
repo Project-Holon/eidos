@@ -107,6 +107,10 @@
 /* The overlays that show friends' figures: the Wi-Fi Club and its 2D map */
 #define GAME_OV_WIFI_CLUB        173u
 #define GAME_OV_WIFI_CLUB_MAP    204u
+/* The name page and the World Tournament's table: they draw the player's
+ * walking figure as an OBJ. */
+#define GAME_OV_NAME_PAGE        280u
+#define GAME_OV_TOURNAMENT_TABLE 320u
 
 /* The banks of a/0/0/2 the port reads or adds lines to */
 #define GAME_TEXT_MOVE_USED      16u

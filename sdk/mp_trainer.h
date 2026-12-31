@@ -13,6 +13,7 @@
 #define BW_PORT_MP_TRAINER_H
 
 #include "types.h"
+#include "mp.h"                     /* AVATAR_LOOK_BYTES */
 
 #ifdef __cplusplus
 extern "C" {
@@ -34,6 +35,10 @@ int bw_mp_trainer_intro_skips(void);
 /* A scenario of the professor's scenes is read (the intro's pace log,
  * EIDOS_INTRO_LOG=1). */
 void bw_mp_trainer_scene_seen(u32 scenario);
+
+/* The look of the player of this session the console is linked with now (a
+ * link battle, a trade, a Union Room greeting): 1, or 0 when there is none. */
+int bw_mp_linked_look(u8 out[AVATAR_LOOK_BYTES]);
 
 /* The intro is over. */
 void bw_mp_trainer_intro_end(void);

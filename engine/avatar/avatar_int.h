@@ -57,6 +57,7 @@ typedef struct AvatarGame {
     const AvatarSetSource *src;
     const AvatarSetSpec *spec;
     u8 field[2], front[2];       /* the walking sprite's and the battle front's sets, by body */
+    u8 fades;                    /* 1: a battle's palette on its way from or to black or white is known too */
 } AvatarGame;
 
 extern const AvatarGame g_avatar_game;
@@ -93,7 +94,8 @@ void avatar_mask(int set, const u8 *idx, int w, int h, int frames, u8 *mask);
 /* The player's 2D pictures in the front's palette. */
 #define AVATAR_PIC 80                   /* the largest picture's size */
 
-enum { PK_FRONT, PK_INTRO, PK_CARD, PK_KINDS };
+/* PK_WALK: the walking figure's first four frames (Black 2) */
+enum { PK_FRONT, PK_INTRO, PK_CARD, PK_WALK, PK_KINDS };
 
 typedef struct AvatarPic {
     int state;                          /* 0 not read, 1 read, -1 not there */

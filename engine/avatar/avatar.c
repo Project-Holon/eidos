@@ -29,6 +29,39 @@ extern u32 bw_mp_player_count(void) __attribute__((weak));
 extern int bw_mod_menu_mode_running(void) __attribute__((weak));
 extern int bw_slots_current_hidden(void) __attribute__((weak));
 
+/* The game's own word for who the player is, and the player this one is linked
+ * with (sdk/mp_trainer.c). */
+extern void *bw_mod_state_game_data(void) __attribute__((weak));
+extern void *GAME_DATA_GetMyStatus(void *game_data) __attribute__((weak));
+extern u32 MYSTATUS_GetSex(const void *status) __attribute__((weak));
+extern int bw_mp_linked_look(u8 out[AVATAR_LOOK_BYTES]) __attribute__((weak));
+
+static int g_body = -1;             /* 0 the hero, 1 the heroine, -1 no game yet */
+static AvatarLook g_linked;         /* the linked player's look */
+static int g_is_linked;
+
+/* Who the player is and whom they are linked with, as it is now. */
+static void see_players(void)
+{
+    void *data = bw_mod_state_game_data != NULL && GAME_DATA_GetMyStatus != NULL && MYSTATUS_GetSex != NULL
+                     ? bw_mod_state_game_data() : NULL;
+    const int body = data != NULL ? MYSTATUS_GetSex(GAME_DATA_GetMyStatus(data)) == 1u : -1;
+    u8 bytes[AVATAR_LOOK_BYTES];
+    const int is_linked = bw_mp_linked_look != NULL && bw_mp_linked_look(bytes);
+    AvatarLook linked;
+
+    memset(&linked, 0, sizeof linked);
+    if (is_linked) {
+        avatar_look_from_bytes(bytes, &linked);
+    }
+    if (body != g_body || is_linked != g_is_linked || memcmp(&linked, &g_linked, sizeof linked) != 0) {
+        g_body = body;
+        g_is_linked = is_linked;
+        g_linked = linked;
+        g_version++;                /* a picture may be another person's now */
+    }
+}
+
 static int look_shown(void)
 {
     static int last = -1;
@@ -53,6 +86,7 @@ int avatar_own_look_shown(void)
 u32 avatar_version(void)
 {
     (void)look_shown();
+    see_players();
     return g_version;
 }
 
@@ -280,6 +314,46 @@ static int set_of(const u16 *pal)
     return -1;
 }
 
+/* The game's own fade (MCSS_SetPaletteFade): `level` sixteenths of the way to a colour. */
+static u16 fade_to(u16 c, u16 to, int level)
+{
+    int k, out = 0;
+
+    for (k = 0; k < 15; k += 5) {
+        const int a = (c >> k) & 31, b = (to >> k) & 31;
+
+        out |= (a + (((b - a) * level) >> 4)) << k;
+    }
+    return (u16)out;
+}
+
+/* A battle's trainer comes in black and gets its colours step by step.  Which
+ * set a palette on that way is, with the colour and the level: -1 none.  (The
+ * field's sets have no fade, and another player's tag would be lost in one.) */
+static int faded_set_of(const u16 *pal, u16 *to, int *level)
+{
+    static const u16 k_to[2] = { 0, 0x7FFF };
+    int s, t, l, i;
+
+    for (s = 0; g_avatar_game.fades && s < g_avatar_game.sets; s++) {
+        if (s == g_avatar_game.field[0] || s == g_avatar_game.field[1]) {
+            continue;
+        }
+        for (t = 0; t < 2; t++) {
+            for (l = 1; l < 16; l++) {
+                for (i = 1; i < 16 && fade_to(g_pal[s][i], k_to[t], l) == (pal[i] & 0x7FFFu); i++) {
+                }
+                if (i == 16) {
+                    *to = k_to[t];
+                    *level = l;
+                    return s;
+                }
+            }
+        }
+    }
+    return -1;
+}
+
 void avatar_bump_version(void)
 {
     g_version++;
@@ -306,6 +380,48 @@ int avatar_recolor(const u8 *idx, int w, int h, const u16 *pal, int c0_clear, co
     return recolor_masked(idx, w, h, pal, c0_clear, look, rgba, NULL);
 }
 
+/*
+ * Whose picture a 3D texture of a set is.  Not every Nate is the player: a
+ * trainer of a battle, a partner in the Battle Subway, a linked player.
+ *
+ *   - the battle's front is never the player, who is seen from the back there;
+ *   - any other picture of the body the player does not have is somebody else;
+ *   - the rest is the player.
+ *
+ * Somebody else has the game's own colours, or the linked player's look when
+ * that is their body.  (A picture the size of a face, Black 2's tournament
+ * screen, shows the player too.)
+ */
+static void look_of_scene(int set, int w, AvatarLook *look)
+{
+    const int body = avatar_set_spec(set)->body;
+    const int front = set == g_avatar_game.front[0] || set == g_avatar_game.front[1];
+
+    if (!(front && w > 32) && (g_body < 0 || body == g_body)) {
+        avatar_look_now(look);
+    } else if (g_is_linked && g_linked.body == body) {
+        *look = g_linked;
+    } else {
+        memset(look, 0, sizeof *look);
+    }
+}
+
+int avatar_recolor_scene(const u8 *idx, int w, int h, const u16 *pal, int c0_clear, u8 *rgba)
+{
+    AvatarLook look;
+    u16 to;
+    int set, level;
+
+    if (pal == NULL || avatar_init() != 0 ||
+        ((set = set_of(pal)) < 0 && (set = faded_set_of(pal, &to, &level)) < 0)) {
+        return 0;
+    }
+    if (pal[0] == g_pal[set][0] || !avatar_field_tag_look(pal[0], &look)) {
+        look_of_scene(set, w, &look);
+    }
+    return recolor_masked(idx, w, h, pal, c0_clear, &look, rgba, NULL);
+}
+
 static int recolor_masked(const u8 *idx, int w, int h, const u16 *pal, int c0_clear, const AvatarLook *look,
                           u8 *rgba, const u8 *given)
 {
@@ -313,12 +429,17 @@ static int recolor_masked(const u8 *idx, int w, int h, const u16 *pal, int c0_cl
     const AvatarSetSpec *spec;
     u16 ext[AVATAR_EXT_MAX];
     u8 *mask, part_of[16];
-    int set, i, p, k;
+    u16 whole[16], to = 0;
+    int set, i, p, k, n, level = 0;
 
     if (idx == NULL || pal == NULL || rgba == NULL || w <= 0 || h <= 0 || avatar_init() != 0) {
         return 0;
     }
     set = set_of(pal);
+    if (set < 0 && (set = faded_set_of(pal, &to, &level)) >= 0) {
+        memcpy(whole, g_pal[set], sizeof whole);    /* coloured as it is without the fade, then faded */
+        pal = whole;
+    }
     if (getenv("EIDOS_AVATAR_LOG") != NULL) {
         static int said[AVATAR_SETS_MAX + 1];
 
@@ -351,8 +472,10 @@ static int recolor_masked(const u8 *idx, int w, int h, const u16 *pal, int c0_cl
     }
     spec = avatar_set_spec(set);
     /* the choices aim at the shades the walking sprite of the same body shows */
-    (void)avatar_extended_palette(ext, pal,
-                                  g_pal[g_avatar_game.field[spec->body]], set, look);
+    n = avatar_extended_palette(ext, pal, g_pal[g_avatar_game.field[spec->body]], set, look);
+    for (i = 0; level > 0 && i < n; i++) {
+        ext[i] = fade_to(ext[i], to, level);
+    }
     /* the entries a part owns alone: the palette is enough for them */
     memset(part_of, 0, sizeof part_of);
     for (p = 0; p < AVATAR_PARTS; p++) {
@@ -688,6 +811,9 @@ static int recolor_px(const u16 pal[16], const u8 px[64], u32 kinds, int first, 
     }
     set = set_of(pal);
     body = set < 0 ? -1 : set == g_avatar_game.front[0] ? 0 : set == g_avatar_game.front[1] ? 1 : -1;
+    if ((kinds >> PK_WALK) & 1u) {
+        body = set == g_avatar_game.field[0] ? 0 : set == g_avatar_game.field[1] ? 1 : -1;
+    }
     if (body < 0) {
         return 0;
     }
@@ -743,6 +869,17 @@ static int recolor_px(const u16 pal[16], const u8 px[64], u32 kinds, int first, 
     return ok;
 }
 
+/* A page is up that draws the player's walking figure as an OBJ. */
+static int walk_page(void)
+{
+#ifdef GAME_OV_TOURNAMENT_TABLE
+    return bw_overlay_is_loaded != NULL &&
+           (bw_overlay_is_loaded(GAME_OV_TOURNAMENT_TABLE) || bw_overlay_is_loaded(GAME_OV_NAME_PAGE));
+#else
+    return 0;
+#endif
+}
+
 static int recolor_tile(const u16 pal[16], const u8 tile[32], u8 rgb[64 * 3])
 {
     u8 px[64];
@@ -757,6 +894,13 @@ static int recolor_tile(const u16 pal[16], const u8 tile[32], u8 rgb[64 * 3])
         px[i] = (u8)((tile[i / 2] >> ((i & 1) * 4)) & 15u);
     }
     set = set_of(pal);
+    if (set >= 0 && walk_page() && (set == g_avatar_game.field[0] || set == g_avatar_game.field[1])) {
+        version = look_now_version(&own);
+        if (g_body >= 0 && avatar_set_spec(set)->body != g_body) {
+            return 0;                   /* somebody else */
+        }
+        return recolor_px(pal, px, 1u << PK_WALK, PK_WALK, &own, version, rgb);
+    }
     if (set < 0 || (set != g_avatar_game.front[0] && set != g_avatar_game.front[1])) {
         return 0;
     }
@@ -806,7 +950,8 @@ int avatar_palette_is_player(const u16 pal[16])
         set = set_of(pal);
     }
     unlock_2d();
-    return set >= 0 && (set == g_avatar_game.front[0] || set == g_avatar_game.front[1]);
+    return set >= 0 && (set == g_avatar_game.front[0] || set == g_avatar_game.front[1] ||
+                        ((set == g_avatar_game.field[0] || set == g_avatar_game.field[1]) && walk_page()));
 }
 
 int avatar_recolor_tile8(const u16 pal[16], const u8 px[64], u8 rgb[64 * 3])

@@ -843,12 +843,12 @@ int bw2_debug_line(const char *line)
             px[(y / 8 * 24 + a / 8) * 8 + y % 8] |= (u8)(1u << a % 8);
             px[(z / 8 * 24 + a / 8) * 8 + z % 8] |= (u8)(1u << a % 8);
         }
-    } else if (strcmp(word, "player") == 0 && gs != NULL && sscanf(s, "%u %u", &a, &b) >= 1) {
+    } else if (strcmp(word, "player") == 0 && gs != NULL && sscanf(s, "%u %u", &a, &c) >= 1) {
         void *me = GAME_DATA_GetMyStatus(GAMESYSTEM_GetGameData(gs));
 
         MYSTATUS_SetSex(me, a);
-        if (b != 0) {
-            MYSTATUS_SetRomCode(me, (u8)b);
+        if (c != 0) {
+            MYSTATUS_SetRomCode(me, (u8)c);
         }
         printf("live: player: sex %u, game %u\n", MYSTATUS_GetSex(me), MYSTATUS_GetRomCode(me));
     } else if (strcmp(word, "form") == 0 && quiet_field() != NULL) {
