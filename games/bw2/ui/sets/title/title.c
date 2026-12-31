@@ -355,9 +355,9 @@ static const UiLightSample k_light = {
         { .zone = 368, .x = 9608.0f, .z = 2936.0f, .facing = 90, .sun = 15.0f, .own = 542, .foe = 589 },     /* Route 12: Leavanny, Escavalier */
     },
     .lamp = {
-        { .zone = 446, .x = 2264.0f, .z = 10616.0f, .facing = 180, .foe = 522, .tick = 226 },     /* Route 20: Blitzle, while it is lit */
+        { .zone = 321, .x = 11064.0f, .z = 9608.0f, .facing = 0, .foe = 522, .tick = 226 },     /* Route 3: Blitzle, while it is lit */
         { .zone = 240, .x = 12536.0f, .z = 4344.0f, .facing = 270, .foe = 603, .tick = 280 },     /* Undella Bay: Eelektrik, while it is lit */
-        { .zone = 374, .x = 11112.0f, .z = 5656.0f, .facing = 90, .foe = 615 },     /* Route 14: Cryogonal */
+        { .zone = 474, .x = 11944.0f, .z = 2440.0f, .facing = 90, .foe = 615 },     /* Route 22: Cryogonal */
         { .zone = 445, .x = 408.0f, .z = 728.0f, .facing = 0, .foe = 623 },     /* Floccesy Ranch: Golurk */
     },
     .facing = 0, .other_dir = 2,

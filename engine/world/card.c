@@ -367,7 +367,7 @@ static int battle_shot(WorldCard *k, BmapScene *s, const StillPic *p, const floa
                                       &k->stop, f[i]->w, f[i]->h, f[i]->rgba);
         }
         ox = (float)(x0 + x1 + 1) / 2.0f;
-        oy = (float)(y1 + 1);
+        oy = (float)(f[i]->ground > 0 ? f[i]->ground : y1 + 1);
         shot_stands(q, place[i], key);
         corners(to, f[i], place[i], q->r, q->u, ox, oy, dot);
         shot_quad(q, (const float (*)[3])to, f[i]->rgba, (u32)f[i]->w, (u32)f[i]->h, 31u, 0u, key, 0u, 0);
@@ -711,13 +711,13 @@ static void glow_made(WorldLight *k, const WorldCard *of, StillPic *p, int n)
     c.foe = w->foe;
     memset(&c.own, 0, sizeof c.own);
     if (m != NULL && rows_of(&c.foe, &top, &end)) {
-        const float tall = (float)(end - top) * bmap_mon_size(k_slot[0]) * 2.0f * BATTLE_TAN / DS_ROWS;
+        const float dot = bmap_mon_size(k_slot[0]) * 2.0f * BATTLE_TAN / DS_ROWS, tall = (float)(end - top) * dot;
         float d[3], far_;
 
         c.hour = NIGHT;
         battle_place(&c, &m->s, eye, at, place, k_slot);
         memcpy(at, place[0], sizeof at);
-        at[1] += tall * 0.53f;
+        at[1] += tall * 0.53f + (c.foe.ground > 0 ? (float)(c.foe.ground - end) * dot : 0.0f);
         for (i = 0; i < 3; i++) {
             d[i] = eye[i] - at[i];
         }

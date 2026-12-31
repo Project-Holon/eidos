@@ -405,8 +405,9 @@ const UiImage *ui_mon_front_anim(u16 species, int shiny, u32 t, int *ox, int *oy
 /* That loop drawn in a box: the largest whole scale that fits, standing on
  * the box's bottom, centred. */
 /* The same two for a form of the species (form 0: the two above). */
-/* The front at one moment of its idle animation, `tick` game frames in; good until the next one asked for. */
-const UiImage *ui_mon_front_at(u16 species, int gender, u32 tick);
+/* The front at one moment of its idle animation, `tick` game frames in, and the row that lies on the ground; good until the
+ * next one asked for. */
+const UiImage *ui_mon_front_at(u16 species, int gender, u32 tick, int *ground);
 const UiImage *ui_mon_front_form_anim(u16 species, u8 form, int gender, int shiny, u32 t, int *ox, int *oy);
 void ui_mon_front_form_draw(EidosUiCtx *c, u16 species, u8 form, int gender, int shiny, u32 t, int x, int y, int w, int h);
 /* The same at `k` canvas pixels a pixel of the picture, whatever the box
