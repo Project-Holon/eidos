@@ -176,6 +176,45 @@ with a message naming the file and line. `EIDOS_OW_EXPORT=<folder>`
 (docs/test-switches.md) writes every code's sprite as `<code>.png` in this
 layout, so a sheet can start from the game's.
 
+## followers.txt
+
+The first Pokémon of the party walks behind the player on the field. This is
+off in the plain game. A mod turns it on with this file:
+
+    following = on
+
+    501 = 0x3100                # Oshawott, a code from overworld.txt
+    521 female = 0x3101
+    585 form 2 = 0x3102
+
+`following = on` is all a mod needs. The last mod with a `following` line
+decides. The other lines give a species a walking picture, or replace the one
+it has: `<species> [form <n>] [male|female] = <object code>`. The code is one
+of the game's or a new one the mod draws with `overworld.txt` above. A line
+without `male` or `female` is for both, a line without `form` is for form 0.
+
+Pictures are looked up in this order: a mod's for the form, the game's for the
+form, a mod's for form 0, the game's for form 0. The games have pictures for
+species 1 to 493. Black 2 and White 2 also have 53 species from Unova. Black
+and White use those 53 too when the player has Black 2 or White 2 in eidos. A
+Pokémon without a picture does not walk along, and no other takes its place.
+
+A walking picture made `like 0x101A` (Pikachu) is six frames of 32 × 32 side
+by side: two from behind, two from the front, two facing left. eidos mirrors
+the last two for the right.
+
+How the Pokémon moves is the same for every mod (`sdk/follow.c`):
+
+- It is the first Pokémon that is not an Egg and has not fainted.
+- It takes the player's own steps, one behind, at the player's speed. It jumps
+  the same ledges and catches up afterwards.
+- After a door, a warp or a loaded save, it steps out from behind the player
+  at the player's first step.
+- It stands still while a menu, a talk or a scene is open. When a scene moves
+  the player, it fades out and comes back at the player's next own step.
+- It is away while the player cycles, surfs or dives, and in the Union Room.
+- It blocks nobody, cannot be talked to and is never written into the save.
+
 ## machine_moves.txt
 
 Sets the move each TM and HM teaches.
