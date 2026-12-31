@@ -49,6 +49,7 @@
  *     box MODE                    the PC's boxes, as its script opens them (0 the first
  *                                 row of its menu, 4 the Battle Box)
  *     remind MEMBER               the Move Reminder with a member of the party
+ *     phone 0 ID, phone 1         a story call of the Xtransceiver, or the list of whom to call
  *     mails N, mailbox            made-up letters, and the PC's Mailbox
  *     manual                      the PC's Help program
  *     gear [on]                   the C-Gear; on: switched on without a radio
@@ -186,7 +187,7 @@ u32   ZUKAN_SAVE_IsNationalDexEnabled(void *dex);
 u16  *ov012_WAZA_OSHIE_CreateMoveList(void *mon, int heap);
 void *FIELD_STATUS_CreateSubProcCallbackEvent(void *gs, void *fm, u32 overlay, void *proc, void *param,
                                               void (*done)(void *), void *data);
-extern void *bw_dsref_ov036_gBox2ProcData, *bw_dsref_ov012_gMoveRelearnProcData;
+extern void *bw_dsref_ov036_gLocalTvtProcData, *bw_dsref_ov036_gBox2ProcData, *bw_dsref_ov012_gMoveRelearnProcData;
 u16   ov036_FIELDMAP_GetHeapId(void *fm);
 u16   ov036_FIELDMAP_GetZoneId(void *fm);
 void *ov036_FIELDMAP_GetEncount(void *fm);
@@ -530,6 +531,32 @@ static void open_box(const char *s)
     printf("live: box %d\n", mode);
 }
 
+/* The Xtransceiver: `phone 0 ID` a story call, `phone 1` whom to call. */
+static void open_phone(const char *s)
+{
+    struct {
+        u32 mode, swap;
+        u16 script, pad;
+        void *game_data, *gs;
+    } *p;                       /* LocalTvtParam (ov012/field_event_types.h), as SCRCMD_PROC_FLD_CallXTransceiver fills it */
+    void *fm = quiet_field(), *gs = game_system();
+    unsigned mode = 0, id = 1;
+
+    if (fm == NULL) {
+        refuse("phone");
+        return;
+    }
+    (void)sscanf(s, "%u %u", &mode, &id);
+    p = GFL_HEAP_Alloc(4, sizeof *p, 1, "live phone", 0);
+    p->mode = mode;
+    p->script = (u16)id;
+    p->game_data = GAMESYSTEM_GetGameData(gs);
+    p->gs = gs;
+    GAMESYSTEM_SetEvent(gs, FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, 259, bw_dsref_ov036_gLocalTvtProcData, p,
+                                                                    opened_done, NULL));
+    printf("live: phone %u %u\n", mode, id);
+}
+
 static void open_reminder(const char *s)
 {
     u8 *p;                      /* MoveRelearnParam (ov012/scrcmd_proc.c) */
@@ -797,6 +824,8 @@ int bw2_debug_line(const char *line)
         moves(s);
     } else if (strcmp(word, "battle") == 0) {
         battle(s);
+    } else if (strcmp(word, "phone") == 0) {
+        open_phone(s);
     } else if (strcmp(word, "script") == 0) {
         script(s);
     } else if (strcmp(word, "clear") == 0) {
