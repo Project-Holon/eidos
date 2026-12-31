@@ -536,6 +536,27 @@ unsigned int bw_mod_slot_room(unsigned int number)
         return 0u;
     }
     return (unsigned int)((uintptr_t)m.BaseAddress + m.RegionSize - (uintptr_t)number);
+#elif defined(__linux__)
+    /* (the kernel's list of what is mapped, in rising order: "from-to rwxp ...") */
+    FILE *f = number != 0u ? fopen("/proc/self/maps", "r") : NULL;
+    char line[512];
+    unsigned long long from, to, end = 0;
+    char mode[8];
+
+    while (f != NULL && fgets(line, sizeof line, f) != NULL) {
+        if (sscanf(line, "%llx-%llx %7s", &from, &to, mode) != 3) {
+            continue;               /* (the rest of a long line) */
+        }
+        if (mode[0] == 'r' && (end != 0 ? from == end : from <= number && number < to)) {
+            end = to;               /* and what follows without a gap */
+        } else if (end != 0) {
+            break;
+        }
+    }
+    if (f != NULL) {
+        fclose(f);
+    }
+    return end == 0 ? 0u : end - number > 0xFFFFFFFFu ? 0xFFFFFFFFu : (unsigned int)(end - number);
 #else
     (void)number;
     return 0u;

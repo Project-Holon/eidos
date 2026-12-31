@@ -34,6 +34,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import time
 import urllib.request
 
 TRIAEVUM = ('https://raw.githubusercontent.com/dsxmello/TriAevumPS4/'
@@ -61,6 +62,15 @@ FILES = {
         'libssl1.1_1.1.1f-1ubuntu2_amd64.deb',
         '09ee28588a1fb5613ddc6c26a992d5a76931b3cf22c022930da413a5e580599e'),
 }
+# Other official addresses of the same files, for when the first refuses.
+MIRRORS = {
+    'mesa-26.0.8.tar.xz': ('https://mesa.freedesktop.org/archive/mesa-26.0.8.tar.xz',),
+    'libdrm-2.4.125.tar.xz': (
+        'http://archive.ubuntu.com/ubuntu/pool/main/libd/libdrm/libdrm_2.4.125.orig.tar.xz',),
+    'libssl1.1_1.1.1f-1ubuntu2_amd64.deb': (
+        'http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/'
+        'libssl1.1_1.1.1f-1ubuntu2_amd64.deb',),
+}
 
 
 def cache_dir():
@@ -84,9 +94,19 @@ def download(cache, name):
     path = os.path.join(cache, 'downloads', name)
     if os.path.exists(path) and sha256(path) == want:
         return path
-    print('fetch_ps4: downloading', url, flush=True)
     tmp = path + '.part'
-    urllib.request.urlretrieve(url, tmp)
+    urls = [url, *MIRRORS.get(name, ())]
+    tries = [u for _ in range(3) for u in urls]
+    for n, u in enumerate(tries):
+        print('fetch_ps4: downloading', u, file=sys.stderr, flush=True)
+        try:
+            urllib.request.urlretrieve(u, tmp)
+            break
+        except OSError as e:
+            print('fetch_ps4: %s: %s' % (u, e), file=sys.stderr, flush=True)
+            if n + 1 == len(tries):
+                sys.exit('fetch_ps4: %s could not be downloaded' % name)
+            time.sleep(10)
     got = sha256(tmp)
     if got != want:
         os.remove(tmp)
