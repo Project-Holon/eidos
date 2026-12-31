@@ -208,6 +208,9 @@ them is not in these games yet: `battle.link` and `trade.link`. A mod with such 
 
 What differs:
 
+- In Easy and Challenge Mode the original games change the level of a trainer's
+  Pokémon but not its stats. Here the stats and the experience follow the level
+  (`games/bw2/difficulty.c`).
 - `mon.exp` counts the level difference of the difficulty (Easy Mode,
   Challenge Mode), as this game does.
 - An item or money that comes from a place Black does not have is reported as

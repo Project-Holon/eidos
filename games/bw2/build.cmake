@@ -522,7 +522,7 @@ if(WIN32)
     target_link_libraries(eidos_window PUBLIC opengl32 shell32 ole32 comdlg32)
 endif()
 
-add_executable(eidos_bw2 ${CMAKE_CURRENT_SOURCE_DIR}/sdk/game_options.c ${_bw2}/boot.c ${_bw2}/live.c ${_bw2}/live_field.c ${_bw2}/debug.c ${_bw2}/readlog.c ${_bw2}/heap_room.c $<TARGET_OBJECTS:eidos_boot_game>)
+add_executable(eidos_bw2 ${CMAKE_CURRENT_SOURCE_DIR}/sdk/game_options.c ${_bw2}/boot.c ${_bw2}/live.c ${_bw2}/live_field.c ${_bw2}/debug.c ${_bw2}/readlog.c ${_bw2}/heap_room.c ${_bw2}/difficulty.c $<TARGET_OBJECTS:eidos_boot_game>)
 target_link_libraries(eidos_bw2 PRIVATE eidos_window eidos)
 include(${_bw2}/access.cmake)    # the speech
 if(WIN32)       # (as in CMakeLists.txt: the icon, and UTF-8 names for the files)
@@ -542,6 +542,7 @@ endif()
 target_link_options(eidos_bw2 PRIVATE
     "-Wl,-u,${_u}eidos_ui_game_themes"
     "-Wl,-u,${_u}bw2_roamer_set"
+    "-Wl,--wrap=BTL_SETUP_AdjustPkmLvForChallengeKeys"  # the stats in Easy and Challenge Mode (difficulty.c)
     "-Wl,--wrap=GFL_HEAP_Init"                      # room for the third column of map blocks (heap_room.c)
     "-Wl,-u,${_u}bw_mod_hook_place"                 # asked for by a weak name (sdk/mod_wasm.c)
     "-Wl,--wrap=G3D_SYSTEM_DrawObject"              # the battle on the real map (sdk/battle_view.c)
@@ -609,6 +610,6 @@ target_include_directories(boot_ovl PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${_b
 if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
     bw2_wasm_layout("${_bw2_native_layout}" ${BW_SDK_SOURCES} ${_bw2_engine} ${_bw2_audio} ${_bw2_window}
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk/game_options.c
-        ${_bw2}/boot.c ${_bw2}/live.c ${_bw2}/live_field.c ${_bw2}/debug.c ${_bw2}/readlog.c ${_bw2}/heap_room.c ${_port_wrappers})
+        ${_bw2}/boot.c ${_bw2}/live.c ${_bw2}/live_field.c ${_bw2}/debug.c ${_bw2}/readlog.c ${_bw2}/heap_room.c ${_bw2}/difficulty.c ${_port_wrappers})
     bw2_wasm_module(eidos_bw2)
 endif()
