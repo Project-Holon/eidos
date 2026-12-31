@@ -781,7 +781,7 @@ int bw_setup_parse_arg(BwSetupRequest *req, int argc, char **argv, int *i)
         const char *name = a[6] == '=' ? a + 7 : (*i + 1 < argc ? argv[++*i] : NULL);
 
         req->game = bw_setup_game_named(name);
-        return req->game != BW_GAME_UNKNOWN ? 1 : -1;
+        return bw_game_played(req->game) ? 1 : -1;       /* (one this program does not play is a wrong argument) */
     } else {
         return 0;
     }
