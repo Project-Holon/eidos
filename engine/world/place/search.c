@@ -975,7 +975,7 @@ static int look_at(Look *k, float x, float z, double a, float base, Spot *best)
     BmapSeen s;
     int i;
 
-    if (look_past(k, base) || bmap_level_wrong(x, z, a, NULL)) {
+    if (look_past(k, base) || bmap_level_bad(x, z, a)) {
         return 0;
     }
     k->base = base;
@@ -1104,7 +1104,7 @@ static void look_fine(Look *k, LookCost cost, const void *arg, Spot *best)
                 k->x = cx;
                 k->z = cz;
                 k->a = ca;
-                if (base >= nat || bmap_level_wrong(cx, cz, ca, NULL)) {
+                if (base >= nat || bmap_level_bad(cx, cz, ca)) {
                     continue;
                 }
                 k->asked++;
@@ -1211,7 +1211,7 @@ static void start_look(Look *k, const Search *q, CandList *list, Spot *best)
         for (n = 0; n < list->n; n++) {
             SeenCand *t = &list->c[n];
 
-            t->base = look_view(k, t->x, t->z, t->a, &k_all_shows) < k->view && !(k->wrong && bmap_level_wrong(t->x, t->z, t->a, NULL))
+            t->base = look_view(k, t->x, t->z, t->a, &k_all_shows) < k->view && !(k->wrong && bmap_level_bad(t->x, t->z, t->a))
                           ? start_cost(q, t->x, t->z, t->a) : PLACE_NONE;
         }
         g_grid_only = 0;
@@ -1405,8 +1405,9 @@ static void near_look(Look *k, const NearLook *l, int tiles, Spot *best)
                 for (n = -11; dist <= (float)tiles + 0.5f && bmap_tile(l->q->s, x, z) != BMAP_TILE_BLOCKED && n <= 12; n++) {
                     const double an = a_player + (double)n * PLACE_PI / 12.0;
 
-                    if ((d < 0 || look_view(k, x, z, an, &k_all_shows) < k->view) && !(k->wrong && bmap_level_wrong(x, z, an, NULL))
-                        && !look_past(k, SEE_NEAR_DIST * dist + SEE_NEAR_TURN * (float)abs(n) / 3.0f + apart_cost(sp, 1))) {
+                    if ((d < 0 || look_view(k, x, z, an, &k_all_shows) < k->view)
+                        && !look_past(k, SEE_NEAR_DIST * dist + SEE_NEAR_TURN * (float)abs(n) / 3.0f + apart_cost(sp, 1))
+                        && !(k->wrong && bmap_level_bad(x, z, an))) {
                         g_grid_only = 1;
                         cand_add(&list, x, z, an, near_cost(l, x, z, an), list.n);
                         g_grid_only = 0;
