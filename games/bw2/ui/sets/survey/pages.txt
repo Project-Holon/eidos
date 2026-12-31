@@ -1,0 +1,2 @@
+# the Survey Radar (ov310), the globe of the Pokemon Centers and its country (ov312, ov311), the Entralink's Monolith (ov143)
+engine/ui/menus/survey.c

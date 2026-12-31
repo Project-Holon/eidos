@@ -28,14 +28,15 @@ GROUP(starter);
 /* the menus this game has so far */
 extern const EidosUiRecipe menu_recipe_catch, menu_recipe_options, menu_recipe_save, menu_recipe_townmap, menu_recipe_card, menu_recipe_relearn, menu_recipe_cghelp,
                            menu_recipe_mail, menu_recipe_hall, menu_recipe_diploma, menu_recipe_wireless, menu_recipe_online, menu_recipe_manual,
-                           menu_recipe_ending, menu_recipe_trade, menu_recipe_egg, menu_recipe_demo3d;
+                           menu_recipe_ending, menu_recipe_trade, menu_recipe_egg, menu_recipe_demo3d, menu_recipe_survey;
 extern const EidosUiRecipe habitat_recipe;               /* sets/dex/habitat.c */
 extern const EidosUiRecipe medals_recipe, rally_recipe;  /* sets/menus/medals.c, rally.c */
 static const EidosUiRecipe *const k_menus[] = { &rally_recipe, &menu_recipe_catch, &menu_recipe_options, &menu_recipe_save, &menu_recipe_townmap,
                                                  &menu_recipe_card, &menu_recipe_relearn, &habitat_recipe,
                                                  &medals_recipe, &menu_recipe_cghelp, &menu_recipe_mail, &menu_recipe_hall, &menu_recipe_diploma,
                                                  &menu_recipe_wireless, &menu_recipe_online, &menu_recipe_manual,
-                                                 &menu_recipe_ending, &menu_recipe_trade, &menu_recipe_egg, &menu_recipe_demo3d };
+                                                 &menu_recipe_ending, &menu_recipe_trade, &menu_recipe_egg, &menu_recipe_demo3d,
+                                                 &menu_recipe_survey };
 static const u32 k_menu_count = sizeof k_menus / sizeof k_menus[0];
 
 const EidosUiRecipeGroup eidos_ui_groups[] = {
