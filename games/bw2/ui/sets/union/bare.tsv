@@ -1,5 +1,6 @@
 # The Union Room's drawing and Spin Trade, a link battle's VS screen, the Geonet globe.
 engine/ui/menus/geonet.c	rd16(w, 0	=	BeaconDetailWork (ov312/beacon_detail.c): the same
+engine/ui/menus/geonet.c	rd32(w, 0xC310	=	BeaconDetailWork (ov312/beacon_detail.c): the same
 engine/ui/menus/geonet.c	rdp(w, 0xC018	=	BeaconDetailWork (ov312/beacon_detail.c): the same
 engine/ui/menus/geonet.c	rdp(w, 0xC01C	=	BeaconDetailWork (ov312/beacon_detail.c): the same
 engine/ui/menus/geonet.c	rdp(w, 0xC040	=	BeaconDetailWork (ov312/beacon_detail.c): the same

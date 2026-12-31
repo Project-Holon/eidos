@@ -54,6 +54,22 @@ void pl_aside_words_right(const PlAside *p, float right, float y, const char *t,
 }
 
 /* A row from the line on; x1 0: to the canvas's right end. */
+/* A row's ground, kept: its dots are the page's dearest drawing. */
+static void kept_row(const PlAside *p, float x0, float x1, float y0, float y1, int state, u32 rgb)
+{
+    const float at[5] = { x0, x1, y0, y1, p->x };
+    const u32 how[2] = { (u32)state, rgb };
+    float least, most;
+    FxPart part;
+
+    pl_off_ends(&p->line, y0, y1, &least, &most);
+    if (pl_part(p->c, &part, "plasma aside", 0, fx_key(fx_key(fx_key(0, at, sizeof at), how, sizeof how), &p->line, sizeof p->line), fmaxf(x0 + least, 0.0f), y0,
+                fminf(x1 + most, (float)p->in->w), y1)) {
+        pl_band_row(p->c, p->s, &p->line, x0, x1, y0, y1, state, rgb);
+        fx_part_end(p->c, &part);
+    }
+}
+
 UiSpot pl_aside_row(const PlAside *p, float x0, float x1, float y0, float y1, int chosen, int off, u32 rgb)
 {
     UiSpot s;
@@ -65,7 +81,7 @@ UiSpot pl_aside_row(const PlAside *p, float x0, float x1, float y0, float y1, in
     } else {
         s = pl_band_spot(&p->line, x0, x1, y0, y1);
     }
-    pl_band_row(p->c, p->s, &p->line, x0, x1, y0, y1, chosen ? PL_CHOSEN : off ? PL_NONE : PL_REST, rgb);
+    kept_row(p, x0, x1, y0, y1, chosen ? PL_CHOSEN : off ? PL_NONE : PL_REST, rgb);
     pl_band(p->c, &p->line, x0, x1, y1 - 0.675f, y1 + 0.675f, p->s->dim, 150);
     if (chosen) {
         pl_band_frame(p->c, &p->line, x0 + 3.0f, x1 - 3.0f, y0 + 0.75f, y1 - 0.75f, 2.4f, rgb);
@@ -76,7 +92,7 @@ UiSpot pl_aside_row(const PlAside *p, float x0, float x1, float y0, float y1, in
 /* The word that names the rows under it. */
 float pl_aside_head(const PlAside *p, float y, const char *t)
 {
-    pl_band_row(p->c, p->s, &p->line, p->x, p->wide, y, y + 18.0f, PL_NONE, 0);
+    kept_row(p, p->x, p->wide, y, y + 18.0f, PL_NONE, 0);
     pl_text(p->c, pl_aside_words_at(p, y + 9.0f), y + 9.0f, t, p->s->accent, pl_row_shadow(p->s, 0), pl_text_fit(p->c, t, p->right - pl_aside_words_at(p, y + 9.0f), 3));
     return y + 18.0f;
 }
@@ -85,7 +101,7 @@ float pl_aside_head(const PlAside *p, float y, const char *t)
 void pl_aside_rest(const PlAside *p, float y)
 {
     if (y < p->foot) {
-        pl_band_row(p->c, p->s, &p->line, p->x, p->wide, y, p->foot, PL_NONE, 0);
+        kept_row(p, p->x, p->wide, y, p->foot, PL_NONE, 0);
     }
 }
 
