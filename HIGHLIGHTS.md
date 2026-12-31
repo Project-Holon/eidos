@@ -5,6 +5,19 @@ image (tools/changelog_images.py). CHANGELOG.md has every change. Newest
 first. A release's section: a tagline of a few words, then six to eight
 lines. The image refuses more than fits.
 
+## 0.3.1
+
+Pokémon Black 2 and White 2, outdoor shadows, and a screen reader.
+
+- **Black 2 & White 2**: Native support in the same app; switch via `VERSION`.
+- **Shadows & Light**: Outdoor sun and moon shadows, lit battle sprites, and glow.
+- **Screen Reader**: Menu, battle, and map speech (by Lethal-Lawnmower, #102).
+- **Frame Rate**: `Display` mode matches the monitor refresh rate at normal game speed.
+- **Interface Styles**: Achroma, Horos, and Helix, plus Harmonia and Plasma pages.
+- **Launcher**: Per-game pages and an optional save editor for all four games.
+- **Remaster Battles**: Fixes blocked views; Pokémon stand in water, snow, and quicksand.
+- **Fixes**: Co-op overwriting your own save (#102) and reused random seeds (#105).
+
 ## 0.3.0
 
 Touch controls, wider cutscenes, and more mod support.
