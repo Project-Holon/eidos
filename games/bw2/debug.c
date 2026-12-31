@@ -28,6 +28,7 @@
  *     medals A B [STATUS]         the Medals A to B are there: 2 a hint, 3 waiting at the depot, 4 (or none) had
  *     passers N                   N trainers with other names in the Tag Log
  *     item ID COUNT
+ *     money N, bp N               that much more money, Battle Points
  *     player SEX [GAME]           0 boy, 1 girl; GAME the save's own game code
  *                                 (22 White 2, 23 Black 2)
  *     season N                    0 spring to 3 winter, from the next map on (the
@@ -114,6 +115,9 @@ void *GAME_DATA_GetMyParty(const void *gd);
 void *GAME_DATA_GetMyStatus(void *gd);
 void *GAME_DATA_GetMyItem(const void *gd);
 void *GAME_DATA_GetMiscSave(void *gd);
+u32   MISC_AddMoney(void *misc, u32 add);
+void  BSUBWAY_SCOREDATA_AddBattlePoints(void *score, s32 add);
+void *SAVE_CONTROL_GetBlock(void *save, u32 id);
 void  MISC_SetBadge(void *misc, u32 badge);
 void *GAME_DATA_GetTrainerCardSign(void *gd);
 u32  *TRCARD_SIGN_GetBitmap(void *sign);
@@ -824,6 +828,12 @@ int bw2_debug_line(const char *line)
         (void)sscanf(s, "%u %u", &a, &b);
         printf("live: item %u: %s\n", a,
                MYITEM_SAVEDATA_AddItem(GAME_DATA_GetMyItem(gd), (u16)a, (u16)b, 4) ? "added" : "no room");
+    } else if (gs != NULL && strcmp(word, "money") == 0) {
+        (void)sscanf(s, "%u", &a);
+        (void)MISC_AddMoney(GAME_DATA_GetMiscSave(GAMESYSTEM_GetGameData(gs)), a);
+    } else if (gs != NULL && strcmp(word, "bp") == 0) {
+        (void)sscanf(s, "%u", &a);
+        BSUBWAY_SCOREDATA_AddBattlePoints(SAVE_CONTROL_GetBlock(GAME_DATA_GetSaveControl(GAMESYSTEM_GetGameData(gs)), 0x39), (s32)a);
     } else if (gs != NULL && strcmp(word, "badge") == 0) {
         (void)sscanf(s, "%u", &a);
         if (a < 8) {
