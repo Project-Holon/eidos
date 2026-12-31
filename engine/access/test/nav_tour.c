@@ -246,7 +246,7 @@ void nav_tour_tick(void)
             }
             nav_offset(u, &p->at, &dx, &dz);
             snprintf(way, sizeof way, "keys %d up %d down %d left %d right, first %s", count[0], count[1], count[2], count[3], first >= 0 ? names[first] : "-");
-            fprintf(stderr, "tour: say %-34s said %d %s, %d %s; %s\n", u->name, abs(dz), dz < 0 ? "up" : "down", abs(dx), dx < 0 ? "left" : "right",
+            fprintf(stderr, "tour: say %-34s%s said %d %s, %d %s; %s\n", u->name, u->story != 0 ? " (story)" : "", abs(dz), dz < 0 ? "up" : "down", abs(dx), dx < 0 ? "left" : "right",
                     end >= 0 ? way : u->hops > 0 && nav_via(u) != NULL ? nav_via(u)->name : "NOT IN REACH");
         }
         next();

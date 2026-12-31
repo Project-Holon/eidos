@@ -25,6 +25,8 @@ int ui_lang_has_words(void);
  * handed: each place that draws an interface label asks for it here, and
  * names, the game's text and a mod's text are drawn as they are. */
 const char *ui_tr(const char *en);
+/* "Type" as what a key does; ui_tr("Type") is the type of a Pokemon or a move. */
+const char *ui_tr_type_key(void);
 
 /* A date as the game writes it in its language: 12/28/2026 in English,
  * 28/12/2026 in French and Italian, 28.12.2026 in German, 28-12-2026 in

@@ -9,6 +9,7 @@
  */
 
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "field/cgear_page.h"
@@ -412,8 +413,14 @@ void cgear_ui_now(CgearUiNow *out)
     out->kind = CGEAR_UI_ROWS;
     out->n = UI_GEAR2_ROWS;
     if (m->held >= 0) {
+        static const u8 k_which[UI_GEAR2_BUTTONS] = { GEAR_IR, GEAR_WIRELESS, GEAR_ONLINE };     /* gCGearMarkerCommands */
+        static char held[96];
+
+        snprintf(held, sizeof held, "%s, %s", ui_tr("Move buttons"), ui_tr(k_entry[k_which[m->held]].label));
         out->cur = UI_GEAR2_ROWS + m->held;
-        out->name = ui_tr("Move buttons");
+        out->name = held;
+        out->col = place_of((const u8 *)g_field_cgear_panel, m->held);
+        out->row = PLACES;
     } else {
         out->cur = m->cur;
         out->name = m->row[m->cur].label;

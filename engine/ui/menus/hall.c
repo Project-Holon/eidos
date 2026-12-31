@@ -368,6 +368,14 @@ static void hall_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
 }
 
+const UiHallPage *hall_ui_now(void)
+{
+    const u8 *w = app_work(HALL_OVERLAY);
+    const u32 state = w != NULL ? rd32(w, HV_STATE) : (u32)HVS_START;
+
+    return state > HVS_EXIT && state < HVS_END && g_hall.n > 0 ? &g_hall : NULL;
+}
+
 const EidosUiRecipe menu_recipe_hall = {
     "hall", hall_match, hall_run, NULL, 0
 };

@@ -439,6 +439,14 @@ const char *ui_tr(const char *en)
     return word != NULL ? word : en;
 }
 
+const char *ui_tr_type_key(void)
+{
+    static const char key[] = "Type (a letter)";
+    const char *word = ui_tr(key);
+
+    return word == key ? "Type" : word;
+}
+
 const char *ui_tr_mod(const char *text)
 {
     const char *word;
