@@ -36,6 +36,9 @@ base.SCENE_PLACES = {
     'T584.s3': (41, 35, 1, None),       # Nature Preserve: Haxorus (object 1)
 }
 base.STORY_PHANTOMS = set()
+# rooms whose trainers are drawn by lot: one place for every fight in the room (a row without a trainer's number)
+ANY_TRAINER = {480: 'White Treehollow', 482: 'White Treehollow', 485: 'White Treehollow', 487: 'White Treehollow',
+               492: 'White Treehollow'}
 # the script commands' numbers (ov012's table): 0x85, 0x86 and 0x94 are Black's
 base.WILD_BATTLE = {0x174, 0x297}   # StartScriptedWildBattle, StartWildBattleEx
 
@@ -80,6 +83,19 @@ class Black2(base.Rom):
 
 
 base.Rom = Black2
+_analyse = base.analyse
+
+
+def analyse(rom):
+    rows = _analyse(rom)
+    for z, name in sorted(ANY_TRAINER.items()):
+        px, pz = base.tile_center((6, 6))
+        rows.append(dict(id='T%d.any' % z, kind='T', zone=z, label='%s: any trainer' % name, tx=6, tz=6, dir=1, range=0,
+                         px=px, pz=pz, pf=0, mode='auto', db=0))
+    return rows
+
+
+base.analyse = analyse
 
 if __name__ == '__main__':
     base.main()
