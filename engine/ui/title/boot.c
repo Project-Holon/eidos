@@ -369,7 +369,7 @@ static void boot_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         int skip = !g_title_passed || (p != NULL && p->overlayId == 179);
         EidosUiRect all = { 0, 0, c->canvas->w, c->canvas->h };
 
-        if (!skip && UI_THEME_PAGE(begin) && view->ds_only) {
+        if (!skip && view->ds_only) {
             view->ds_only = 2;      /* the ground behind the professor fills the window */
         }
         if (!skip && UI_THEME_PAGE(begin) && intro_page(c, in)) {
