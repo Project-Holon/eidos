@@ -436,6 +436,8 @@ Hair	Cheveux	Haare	Capelli	Pelo
 Outfit	Tenue	Outfit	Abiti	Atuendo
 Trousers	Pantalon	Hose	Pantaloni	Pantalones
 Skin	Peau	Haut	Pelle	Piel
+Visor and shoes	Visière et chaussures	Visier und Schuhe	Visiera e scarpe	Visera y zapatos
+%s plays %s, this game is %s	%s joue à %s, ce jeu est %s	%s spielt %s, dieses Spiel ist %s	%s gioca a %s, questo gioco è %s	%s juega a %s, este juego es %s
 HOW OTHERS SEE YOU	COMMENT LES AUTRES VOUS VOIENT	SO SEHEN DICH ANDERE	COME TI VEDONO GLI ALTRI	CÓMO TE VEN LOS DEMÁS
 No name yet	Pas encore de nom	Noch kein Name	Ancora nessun nome	Aún sin nombre
 YOUR MULTIPLAYER GAMES, NEWEST FIRST	VOS PARTIES MULTIJOUEUR, LES PLUS RÉCENTES D'ABORD	DEINE MEHRSPIELER-SPIELE, NEUESTE ZUERST	LE TUE PARTITE MULTIGIOCATORE, DALLA PIÙ RECENTE	TUS PARTIDAS MULTIJUGADOR, LAS MÁS RECIENTES PRIMERO
@@ -497,6 +499,7 @@ Not made for this game:	Pas fait pour ce jeu :	Nicht für dieses Spiel gemacht:	
 some of its files do not fit it.	certains de ses fichiers n'y vont pas.	einige ihrer Dateien passen nicht dazu.	alcuni suoi file non sono adatti.	algunos de sus archivos no encajan.
 Its rules do not work in this game.	Ses règles ne marchent pas dans ce jeu.	Ihre Regeln gehen in diesem Spiel nicht.	Le sue regole non funzionano in questo gioco.	Sus reglas no funcionan en este juego.
 The data it adds does not work in this game.	Ses données ne marchent pas dans ce jeu.	Ihre Daten gehen in diesem Spiel nicht.	I suoi dati non funzionano in questo gioco.	Sus datos no funcionan en este juego.
+Parts of it do not work in this game.	Certaines parties ne fonctionnent pas dans ce jeu.	Teile davon funktionieren in diesem Spiel nicht.	Alcune parti non funzionano in questo gioco.	Algunas partes no funcionan en este juego.
 Its code does not work in this game.	Son code ne marche pas dans ce jeu.	Ihr Code geht in diesem Spiel nicht.	Il suo codice non funziona in questo gioco.	Su código no funciona en este juego.
 Its own texts do not work in this game.	Ses textes ne marchent pas dans ce jeu.	Ihre Texte gehen in diesem Spiel nicht.	I suoi testi non funzionano in questo gioco.	Sus textos no funcionan en este juego.
 Made for a newer eidos.	Prévu pour une version plus récente d'eidos.	Für ein neueres eidos gemacht.	Fatta per un eidos più recente.	Hecho para un eidos más reciente.

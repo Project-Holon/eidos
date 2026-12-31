@@ -4,6 +4,7 @@
 
 #include "sui.h"
 #include "mod_check.h"
+#include "mod_loader.h"
 
 /*
  * The port's own network settings (engine/platform/settings.c): the
@@ -254,6 +255,34 @@ static void mod_parts_help(unsigned int parts, const char *l[2])
             l[n++] = k_parts[i].say;
         }
     }
+}
+
+/* mod_menu.h: why a mod of the list, or a part of its code, does not run. */
+int eidos_settings_mod_note(unsigned int mod, const char *l[2])
+{
+    if (bw_mod_menu_needs_eidos_at(mod) != NULL) {
+        /* (made for a newer eidos) */
+        l[0] = HELP_MOD_NEEDS_EIDOS;
+        l[1] = HELP_MOD_UPDATE_EIDOS;
+        return 1;
+    }
+    if (bw_mod_menu_parts_off_at(mod) != 0u) {
+        /* (not all of it works here) */
+        mod_parts_help(bw_mod_menu_parts_off_at(mod), l);
+        return 1;
+    }
+    if (bw_mod_menu_unavailable_at(mod)) {
+        /* (made for the other game) */
+        l[0] = mod_games_help(bw_mod_menu_needs_game_at(mod));
+        l[1] = HELP_MOD_NOT_LOADED;
+        return 1;
+    }
+    if (bw_mod_loader_hooks_off(bw_mod_menu_name_at(mod))[0] != '\0') {
+        /* (it runs, but some functions it hooks are not in this game: the log names them) */
+        l[0] = HELP_MOD_HOOKS_OFF;
+        return 1;
+    }
+    return 0;
 }
 
 static void option_value(int id, char *out, int n)
@@ -672,7 +701,7 @@ void eidos_sui_row_text(int row, char *label, int nl, char *value, int nv)
         put(label, nl, p.name[0] != '\0' ? p.name : ui_tr(STR_SESSION_PEER));
         snprintf(buf, sizeof buf, "#%u %s%s", (unsigned int)p.peer,
                  !p.connected ? ui_tr(STR_MP_MISSING) :
-                 p.game == 'W' ? ui_tr("White") : p.game == 'B' ? ui_tr("Black") : "...",
+                 bw_mp_game_name(p.game)[0] != '\0' ? bw_mp_game_name(p.game) : "...",
                  p.connected && p.game != 0 && !p.mods_ok ? ui_tr(STR_MP_MODS) : "");
         put(value, nv, buf);
         break;
@@ -852,25 +881,11 @@ void eidos_sui_help_line(int i, char *out, int n)
             l[1] = HELP_PANEL2;
             break;
         case ROW_MOD_SWITCH:
-            if (bw_mod_menu_needs_eidos_at((u32)r->arg) != NULL) {
-                /* (made for a newer eidos: why it has no switch) */
-                l[0] = HELP_MOD_NEEDS_EIDOS;
-                l[1] = HELP_MOD_UPDATE_EIDOS;
-                break;
-            }
-            if (bw_mod_menu_parts_off_at((u32)r->arg) != 0u) {
-                /* (not all of it works here: why it has no switch) */
-                mod_parts_help(bw_mod_menu_parts_off_at((u32)r->arg), l);
-                break;
-            }
-            if (bw_mod_menu_unavailable_at((u32)r->arg)) {
-                /* (made for the other game: why it has no switch) */
-                l[0] = mod_games_help(bw_mod_menu_needs_game_at((u32)r->arg));
-                l[1] = HELP_MOD_NOT_LOADED;
-                break;
-            }
             l[0] = HELP_MOD_SWITCH1;
             l[1] = HELP_MOD_SWITCH2;
+            if (eidos_settings_mod_note((u32)r->arg, l) == 2) {
+                data = 2;               /* (the functions' names) */
+            }
             break;
         case ROW_MOD_OPTION:
             if (g_sui.tab >= TAB_MOD_BASE) {

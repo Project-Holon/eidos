@@ -955,22 +955,9 @@ static int check_named(BwModCheck *c, const char *root, const char *file, int bw
     return 1;
 }
 
-/* What a mod's code can call of the port that Black 2 and White 2 do not have
- * (docs/bw2.md, "The mods' code").  Every other import runs in all four. */
-static const struct { const char *import, *what; } k_no_import[] = {
-    { "override", "hooks on Black's functions" },
-    { "original", "hooks on Black's functions" },
-    { "session_host", "multiplayer" }, { "session_join", "multiplayer" }, { "session_leave", "multiplayer" },
-    { "session_send", "multiplayer" }, { "on_session", "multiplayer" },
-    { "save_send", "multiplayer" }, { "on_save_received", "multiplayer" }, { "peer_position", "multiplayer" },
-    { "world_create", "multiplayer worlds" }, { "world_owner", "multiplayer worlds" },
-    { "world_join", "multiplayer worlds" }, { "world_checks", "multiplayer worlds" },
-    { "world_leave", "multiplayer worlds" }, { "world_read", "multiplayer worlds" },
-    { "ap_link", "Archipelago" }, { "ap_send", "Archipelago" }, { "ap_read", "Archipelago" },
-    { "web_request", "web requests" }, { "web_read", "web requests" },
-    { "on_command", "commands from other programs" }, { "publish", "messages to other programs" },
-};
-/* the game's memory by the DS's addresses, which are not the same in the two pairs */
+/* The one part of what a mod's code can call that does not run in all four
+ * games: the game's memory by the DS's addresses, which are not the same in
+ * the two pairs (docs/bw2.md, "The mods' code"). */
 static const char *const k_raw_import[] = { "rd8", "rd16", "rd32", "wr8", "wr16", "wr32", "read", "write" };
 
 /* A number of a wasm file (LEB128); 0 past the end. */
@@ -1004,13 +991,12 @@ static void wasm_name(const u8 **p, const u8 *end, char *out, size_t size)
     *p += take;
 }
 
-/* What a code file calls that Black 2 does not have, a line for each part.  The
- * wasm runtime itself reads and refuses a broken file when the mod loads. */
-static void check_imports(BwModCheck *c, const char *shown, const u8 *file, size_t size, int own_raw)
+/* The line for a code file that reaches the game's memory by Black's
+ * addresses.  The wasm runtime itself reads and refuses a broken file when the
+ * mod loads. */
+static void check_imports(BwModCheck *c, const char *shown, const u8 *file, size_t size)
 {
     const u8 *p = file + 8, *end = file + size;
-    const char *said[8];
-    u32 said_n = 0;
 
     while (p < end) {
         const u8 id = *p++;
@@ -1024,7 +1010,6 @@ static void check_imports(BwModCheck *c, const char *shown, const u8 *file, size
         }
         for (n = wasm_number(&p, stop); n > 0u && p < stop; n--) {
             char module[16], name[48];
-            const char *what = NULL;
             u8 kind;
             u32 i;
 
@@ -1035,26 +1020,13 @@ static void check_imports(BwModCheck *c, const char *shown, const u8 *file, size
                 return;         /* (only functions: the loader refuses the rest) */
             }
             (void)wasm_number(&p, stop);
-            for (i = 0; what == NULL && i < COUNT(k_no_import); i++) {
-                what = strcmp(name, k_no_import[i].import) == 0 ? k_no_import[i].what : NULL;
-            }
-            for (i = 0; what == NULL && !own_raw && i < COUNT(k_raw_import); i++) {
-                what = strcmp(name, k_raw_import[i]) == 0 ? "the game's memory by address" : NULL;
-            }
-            for (i = 0; what != NULL && i < said_n; i++) {
-                what = said[i] == what || strcmp(said[i], what) == 0 ? NULL : what;
-            }
-            if (what == NULL || said_n == COUNT(said)) {
-                continue;
-            }
-            said[said_n++] = what;
-            if (strcmp(what, "the game's memory by address") == 0) {
-                SAY(add_line(c, BW_MOD_CHECK_NOT_SUPPORTED, 0, BW_MOD_PART_CODE, shown, -1, 1),
-                    "The code reads or writes the game's memory by address (%s), and %s has other addresses. "
-                    "A code file of its own goes to " BW_MOD_GAMES_BW2 ".", name, bw_mod_check_game(c->game));
-            } else {
-                SAY(add_line(c, BW_MOD_CHECK_NOT_SUPPORTED, 0, BW_MOD_PART_CODE, shown, -1, 1),
-                    "The code calls %s: %s does not have %s yet.", name, bw_mod_check_game(c->game), what);
+            for (i = 0; i < COUNT(k_raw_import); i++) {
+                if (strcmp(name, k_raw_import[i]) == 0) {
+                    SAY(add_line(c, BW_MOD_CHECK_NOT_SUPPORTED, 0, BW_MOD_PART_CODE, shown, -1, 1),
+                        "The code reads or writes the game's memory by address (%s), and %s has other addresses. "
+                        "A code file of its own goes to " BW_MOD_GAMES_BW2 ".", name, bw_mod_check_game(c->game));
+                    return;
+                }
             }
         }
         return;
@@ -1084,10 +1056,9 @@ static void check_code(BwModCheck *c, const char *root, const char *shown, int g
     if (size < 8 || memcmp(file, "\0asm", 4) != 0) {
         SAY(add_line(c, BW_MOD_CHECK_NOT_SUPPORTED, 0, BW_MOD_PART_CODE, shown, -1, 1),
             "%s runs code built for wasm only, and this is another kind of file.", bw_mod_check_game(c->game));
-    } else {
-        check_imports(c, shown, file, (size_t)size,
-                      strncmp(shown, BW_MOD_GAMES_BW2 "/", sizeof BW_MOD_GAMES_BW2) == 0
-                          || (games != 0 && (games & ~(BW_MOD_GAME_BLACK2 | BW_MOD_GAME_WHITE2)) == 0));
+    } else if (strncmp(shown, BW_MOD_GAMES_BW2 "/", sizeof BW_MOD_GAMES_BW2) != 0
+               && (games == 0 || (games & ~(BW_MOD_GAME_BLACK2 | BW_MOD_GAME_WHITE2)) != 0)) {
+        check_imports(c, shown, file, (size_t)size);
     }
     free(file);
 }
@@ -1095,11 +1066,8 @@ static void check_code(BwModCheck *c, const char *root, const char *shown, int g
 /* The events of parts of the program that Black 2 and White 2 do not have yet
  * (docs/bw2.md, "The mods' events"): a rule on one would never run. */
 static const struct { const char *event, *waits; } k_no_event[] = {
-    { "ap", "Archipelago" },
     { "battle.link", "link battles" },
     { "trade.link", "link trades" },
-    { "web", "a mod's web requests" },
-    { "world", "world sessions" },
 };
 
 /* sdk/mod_rule/rules.c (weak: a test of the check alone links without it) */

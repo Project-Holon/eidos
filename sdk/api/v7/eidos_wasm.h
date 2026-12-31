@@ -1118,7 +1118,7 @@ typedef int32_t (*EidosScriptCmdHandler)(EidosScriptCmd *cmd);
 EIDOS_IMPORT("log") void eidos_log(const char *text, uint32_t len);  /* a line in the mod log */
 EIDOS_IMPORT("on") int32_t eidos_on(uint32_t kind, uint32_t handler_index);  /* bind a handler to an event; 0 or non-zero */
 EIDOS_IMPORT("script") int32_t eidos_script(uint32_t vm, uint32_t opcode, uint32_t handler_index);  /* bind a handler to a script command (EIDOS_SCRIPT_VM_*) */
-EIDOS_IMPORT("override") int32_t eidos_override(uint32_t region, uint32_t addr, uint32_t handler_index);  /* install a hook on a function of hooks.json */
+EIDOS_IMPORT("override") int32_t eidos_override(uint32_t region, uint32_t addr, uint32_t handler_index);  /* install a hook on a function of hooks.json, by its region and address there, in all four games; 0, or -1 with the reason in the log (eidos 0.1.6 to 0.3.0: always -1) */
 EIDOS_IMPORT("original") int64_t eidos_original(const uint32_t *args, uint32_t nargs);  /* inside a hook: call the next link with these arguments */
 EIDOS_IMPORT("rd8") uint32_t eidos_rd8(uint32_t ds_addr);  /* read game memory */
 EIDOS_IMPORT("rd16") uint32_t eidos_rd16(uint32_t ds_addr);  /* read game memory */

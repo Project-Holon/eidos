@@ -24,6 +24,7 @@ extern u32   ITEM_GetRegisterFlagId(u32 id) BAG_WEAK;
 extern u32   GAME_DATA_ContainsRecentId(void *gameData, u32 id) BAG_WEAK;
 extern u16   FILE_UTIL_GetMachineMove(u16 item) BAG_WEAK;
 extern u32   FILE_UTIL_GetItemParam(u32 item, u32 param, u32 heap) BAG_WEAK;
+#include "../ui/core/hooked.h"  /* a mod's hook on these, as on the game's own screen */
 
 extern void ov070_ITEMMENU_TaskBagMain(void *) BAG_WEAK;
 extern void ov070_ITEMMENU_TaskListInput(void *) BAG_WEAK;

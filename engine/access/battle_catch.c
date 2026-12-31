@@ -6,6 +6,7 @@
 #include "battle_acc.h"
 
 extern u32 POKE_TOOL_GetPartyValue(struct PokemonParam *pp, u32 paramId, u32 arg) __attribute__((weak));
+#include "../ui/core/hooked.h"  /* a mod's hook on these, as on the game's own screen */
 
 int eidos_ui_catch_now(const void **mon, int *answer);      /* engine/ui/menus/catch.c */
 

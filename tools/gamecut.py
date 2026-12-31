@@ -346,7 +346,8 @@ def rename_defs(text, renames):
     """`text` with the definitions of the names in `renames` (old -> new)
     spelt with the new name: only the name in each definition's head
     changes, so every other use of the old name stays as it is (the port
-    maps it to the name's slot, tools/ovlink.py)."""
+    maps it to the name's slot, tools/ovlink.py).  The old name gets a
+    prototype there: a file may declare the function by its definition alone."""
     pieces = []
     last = 0
     for name, hs, bo, _be, _is_asm in functions(text):
@@ -359,9 +360,38 @@ def rename_defs(text, renames):
             pass
         if m is None:
             continue
-        pieces.append(text[last:hs + m.start()])
+        pieces.append(text[last:hs])
+        pieces.append(re.sub(r"^static\s+", "", re.sub(r"\s+", " ", head).strip()) + ";\n")
+        pieces.append(text[hs:hs + m.start()])
         pieces.append(new)
         last = hs + m.end()
+    pieces.append(text[last:])
+    return "".join(pieces)
+
+
+def rename_uses(text, renames):
+    """`text` with the names in `renames` (old -> new) spelt with the new name
+    in the bodies of the other functions.  The definition and its prototypes
+    keep theirs, and the first function that uses a new name gets its
+    prototype before it."""
+    funcs = functions(text)
+    heads = {n: text[hs:bo].strip() for n, hs, bo, _be, _a in funcs if n in renames}
+    pieces, last, told = [], 0, set()
+    for name, hs, bo, be, is_asm in funcs:
+        if is_asm:
+            continue
+        body, protos = text[bo:be], []
+        for old in heads:
+            word = r"\b%s\b" % re.escape(old)
+            if old == name or not re.search(word, _mask(body)):
+                continue
+            body = re.sub(word, renames[old], body)
+            if old not in told:
+                told.add(old)
+                protos.append(re.sub(word, renames[old], re.sub(r"^static\s+", "", heads[old])) + ";\n")
+        if body != text[bo:be]:
+            pieces += [text[last:hs], "".join(protos), text[hs:bo], body]
+            last = be
     pieces.append(text[last:])
     return "".join(pieces)
 

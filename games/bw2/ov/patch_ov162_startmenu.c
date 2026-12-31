@@ -232,6 +232,18 @@ void STARTMENU_BuildRowList(StartMenuWork *work);
 extern int bw_slots_flip(int d);
 extern int bw_slots_new_game(void);
 extern int bw_slots_take_changed(void);
+
+/* sdk/mod_title.h and mp.h: the MULTIPLAYER row, a game the port starts by itself */
+extern int bw_mod_title_settings_on(void);
+extern int bw_mod_title_take_autostart(void);
+extern int bw_mod_title_join_pending(void);
+extern void bw_mod_title_open_multiplayer(void);
+extern int bw_mp_take_started(void);
+extern int bw_mp_take_started_peek(void);
+extern int bw_mp_title_file(void);
+
+int STARTMENU_BeginSelectAnim(StartMenuWork *work, int next);
+#define SELECT_CONTINUE 7       /* the state after the anim: the save's own way into the game */
 extern void bw_slots_settle(void);
 
 extern char d_x21DF538[], d_x2213C4C[], d_x209DEF0[], d_x21D77AC[], d_x2184904[], d_x21BD66C[], d_x21BDA00[];
@@ -605,12 +617,36 @@ static int rows_print(StartMenuWork *work)
     return STATE_SELECT;
 }
 
-/* The saves' part of STARTMENU_StateSelectRow: the state after it, or -1 when the game's own goes on. */
+/* The menu goes into the game by itself, as A on CONTINUE does, or on NEW GAME when there is no save.  The save the
+ * game holds now decides, not the rows: they were built before it was loaded. */
+static int start_by_itself(StartMenuWork *work)
+{
+    GFL_USE_PlaySeDefaultVolume(0x54c);
+    if (SAVE_CONTROL_HasFlashSave(*(void **)((char *)work + 0x00)) == 1) {
+        *((u8 *)work + 0x17A) = ROW_CONTINUE;
+        return STARTMENU_BeginSelectAnim(work, SELECT_CONTINUE);
+    }
+    *((u8 *)work + 0x17A) = ROW_NEW_GAME;
+    return STARTMENU_BeginFadeIn(work, 1);
+}
+
+/* The saves' and the network's part of STARTMENU_StateSelectRow: the state after it, or -1 when the game's own goes on. */
 static int saves_step(StartMenuWork *work)
 {
     const u32 trg = KEY_GetTrg();
     const u8 row = *((u8 *)work + 0x170 + *((u8 *)work + 0x179));
 
+    /* the file the next game saves to: a multiplayer game's own while it owns the title, else the player's slot */
+    if (bw_mp_title_file()) {
+        return rows_again(work);
+    }
+    if (bw_mod_title_settings_on() && (bw_mod_title_take_autostart() | bw_mp_take_started())) {
+        return start_by_itself(work);
+    }
+    if (bw_mod_title_settings_on() && bw_mod_title_join_pending()) {
+        *((u8 *)work + 0x17A) = ROW_MIC;        /* a game to join from the start: the Multiplayer screen joins it */
+        return STARTMENU_BeginFadeIn(work, 1);
+    }
     if (bw_slots_take_changed()) {
         return rows_again(work);        /* a save came from outside the menu */
     }
@@ -621,7 +657,7 @@ static int saves_step(StartMenuWork *work)
         bw2_title_way_to(WAY_OUT);
         return STATE_SELECT;
     }
-    if ((trg & KEY_A) && row == ROW_NEW_GAME && bw_slots_new_game()) {
+    if ((trg & KEY_A) && row == ROW_NEW_GAME && !bw_mp_take_started_peek() && bw_slots_new_game()) {
         /* the new game goes to a free slot: without the warning, as the menu's own way when there is no save */
         GFL_USE_PlaySeDefaultVolume(0x54c);
         *((u8 *)work + 0x17A) = ROW_NEW_GAME;
@@ -698,9 +734,7 @@ void STARTMENU_BuildRowList(StartMenuWork *work)
         rows[i++] = ROW_GAME_SYNC;
     }
     rows[i++] = ROW_WFC;
-    if (!bw2_title_scene_wanted()) {
-        rows[i++] = ROW_MIC;
-    }
+    rows[i++] = ROW_MIC;                /* with one screen MULTIPLAYER stands in its place, as in Black */
     while (i < ROW_NONE) {
         rows[i++] = ROW_NONE;
     }
@@ -748,6 +782,11 @@ int STARTMENU_MenuExit(struct Proc *procCtx, int unusedArg1, int unusedArg2, Sta
         }
         break;
     case ROW_MIC:
+        if (bw_mod_title_settings_on()) {
+            bw_mod_title_open_multiplayer();
+            PROCSYS_ReplaceGlobal((u32)-1, (const struct ProcData *)bw2_title_settings_proc(162, d_x21BD66C), 0);
+            break;
+        }
         PROCSYS_ReplaceGlobal(253, (const struct ProcData *)d_x2184904, 0);
         break;
     case ROW_MULTIBOOT:

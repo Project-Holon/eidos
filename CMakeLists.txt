@@ -632,6 +632,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/palanm_fade.c  # a fade over a screen's type rows covers the added types' row
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_table.c     # a mod's own data tables (`table` lines)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_hooks.c     # on/off switch for port-side code hooks (docs/hooks.md)
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/slot_calls.c    # the stat recalculation's calls, by their slots
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_slot.c      # the mod seam's slot registry (docs/mod-interface.md)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_event.c     # the event dispatch: bindings, handlers, the scope stack
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_context.c   # the contexts the payloads read (docs/mod-payloads.md)
@@ -1092,57 +1093,9 @@ target_compile_definitions(eidos PRIVATE BW_ARM7_SND_DRIVER=1)
 set(EIDOS_WASM_LIB eidos)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/wasm_runtime.cmake)
 
-# TLS for the multiplayer relay (docs/multiplayer.md, "TLS"): Mbed TLS 3.6,
-# fetched and checked by tools/fetch_mbedtls.py into the user's local data
-# folder.  Without it the port builds and runs; a tls:// relay is refused
-# with a message.
-if(DEFINED ENV{EIDOS_MBEDTLS_CACHE})
-    file(TO_CMAKE_PATH "$ENV{EIDOS_MBEDTLS_CACHE}" _eidos_mbedtls_home)
-elseif(WIN32)
-    file(TO_CMAKE_PATH "$ENV{LOCALAPPDATA}/eidos/mbedtls" _eidos_mbedtls_home)
-elseif(APPLE)
-    set(_eidos_mbedtls_home "$ENV{HOME}/Library/Caches/eidos/mbedtls")
-elseif(DEFINED ENV{XDG_CACHE_HOME})
-    set(_eidos_mbedtls_home "$ENV{XDG_CACHE_HOME}/eidos/mbedtls")
-else()
-    set(_eidos_mbedtls_home "$ENV{HOME}/.cache/eidos/mbedtls")
-endif()
-set(EIDOS_MBEDTLS_ROOT "${_eidos_mbedtls_home}/mbedtls-3.6.7" CACHE PATH
-    "Mbed TLS 3.6.7 source folder (tools/fetch_mbedtls.py)")
-option(EIDOS_TLS "Build TLS for the relay when Mbed TLS is present" ON)
-if(EIDOS_TLS AND EXISTS "${EIDOS_MBEDTLS_ROOT}/library/ssl_tls.c")
-    set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)
-    set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
-    set(MBEDTLS_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
-    set(GEN_FILES OFF CACHE BOOL "" FORCE)
-    set(USE_SHARED_MBEDTLS_LIBRARY OFF CACHE BOOL "" FORCE)
-    set(USE_STATIC_MBEDTLS_LIBRARY ON CACHE BOOL "" FORCE)
-    add_subdirectory(${EIDOS_MBEDTLS_ROOT} ${CMAKE_BINARY_DIR}/mbedtls EXCLUDE_FROM_ALL)
-    if(CMAKE_SYSTEM_NAME STREQUAL "WASI" OR VITA)
-        # no platform entropy or sockets there (cmake/mbedtls_wasm.h,
-        # cmake/mbedtls_vita.h: the Vita's generator, through sdk/mod_net.c)
-        if(VITA)
-            target_compile_definitions(mbedcrypto PUBLIC
-                "MBEDTLS_USER_CONFIG_FILE=\"${CMAKE_CURRENT_SOURCE_DIR}/cmake/mbedtls_vita.h\"")
-        else()
-            target_compile_definitions(mbedcrypto PUBLIC
-                "MBEDTLS_USER_CONFIG_FILE=\"${CMAKE_CURRENT_SOURCE_DIR}/cmake/mbedtls_wasm.h\"")
-        endif()
-        # The C library's headers before sdk/wasm_layout.h's pack(4), as for
-        # the port's own files; its structs get the layout sdk/mod_net.c sees
-        foreach(_t mbedcrypto mbedx509 mbedtls everest p256m)
-            if(TARGET ${_t})
-                target_compile_definitions(${_t} PRIVATE BW_WASM_PORT_SOURCE=1)
-            endif()
-        endforeach()
-    endif()
-    target_link_libraries(eidos PUBLIC mbedtls mbedx509 mbedcrypto)
-    set_property(SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_net.c APPEND PROPERTY
-        COMPILE_DEFINITIONS EIDOS_HAVE_TLS=1)
-    message(STATUS "eidos: TLS for the relay on (${EIDOS_MBEDTLS_ROOT})")
-else()
-    message(STATUS "eidos: TLS for the relay off (run tools/fetch_mbedtls.py)")
-endif()
+# TLS for the multiplayer relay (docs/multiplayer.md, "TLS").
+set(EIDOS_NET_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_net.c)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/mbedtls.cmake)
 
 # The version goes to the one file that reads it (sdk/mp.c), not to every
 # file of the game: it holds the commit, and a define every file has would
@@ -1354,6 +1307,7 @@ if(EIDOS_SDL_FOUND)
         # the player's look: Hilbert or Hilda in their own colours
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar/avatar.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar/avatar_color.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar/avatar_black.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar/avatar_mask.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar/avatar_field.c
     )
@@ -1479,6 +1433,12 @@ else()
     set_source_files_properties(${BW_MATCHED_SOURCES} PROPERTIES
         COMPILE_OPTIONS "-Wno-unused-parameter;-Wno-unused-variable;-Wno-missing-prototypes;-Wno-array-bounds")
 endif()
+
+# The stat recalculation reaches the party record by these two, so a mod's hook
+# runs there as well (sdk/slot_calls.c).
+eidos_dsaddr_path(_src ${ALETHEIA_ROOT}/src/matched/arm9/sub_02018A7C.c)
+set_source_files_properties(${_src} PROPERTIES COMPILE_DEFINITIONS
+    "POKE_TOOL_GetPartyValue=bw_slot_call_GetPartyValue;POKE_TOOL_SetPartyValue=bw_slot_call_SetPartyValue")
 
 # Two matched files name one DS object under two different names: the DS
 # build links both relocations to one address, a host linker would make two
@@ -2139,6 +2099,20 @@ foreach(t test_mod_surface test_mod_event test_mod_event_rows test_mod_state tes
     add_test(NAME ${t} COMMAND ${t})
 endforeach()
 
+# test_object_codes: the rows of the field's object codes, the game's, the
+# mods' and the other players' figures', once with the numbers of each game.
+foreach(t test_object_codes test_object_codes_bw2)
+    add_executable(${t} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_object_codes.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/sdk/ow_sprites.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar/avatar_field.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_fldmmdl_objcode.c)
+    target_include_directories(${t} PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar)
+    add_test(NAME ${t} COMMAND ${t})
+endforeach()
+target_compile_definitions(test_object_codes_bw2 PRIVATE
+    EIDOS_GAME_NUMBERS_H="${CMAKE_CURRENT_SOURCE_DIR}/games/bw2/game_numbers.h")
+
 # The terrains and the conditions of handler lines, through the port's own
 # dispatch and ability handlers over a double of the game's event list (its
 # functions replace the weak references of sdk/battle_terrain.c).
@@ -2267,6 +2241,20 @@ add_test(NAME test_mod_wasm COMMAND test_mod_wasm)
 if(TARGET eidos_wamr)
     target_compile_definitions(test_mod_wasm PRIVATE EIDOS_HAVE_WAMR=1)
 endif()
+
+# test_mod_hooks: hooks on functions of the game by a mod built for wasm
+# (override and original; sdk/mod_slot.c, sdk/mod_wasm.c), over made-up
+# functions and tests/data/mod_hooks/hooks_test.wasm.
+add_executable(test_mod_hooks ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_mod_hooks.c)
+target_include_directories(test_mod_hooks PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+target_link_libraries(test_mod_hooks PRIVATE eidos)
+target_compile_definitions(test_mod_hooks PRIVATE
+    EIDOS_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
+if(TARGET eidos_wamr)
+    target_compile_definitions(test_mod_hooks PRIVATE EIDOS_HAVE_WAMR=1)
+endif()
+add_test(NAME test_mod_hooks COMMAND test_mod_hooks)
 
 # The registry's overlap check panics, and a panic aborts the process, so it
 # is exercised in a run of its own that passes only if the panic happened.
@@ -3286,6 +3274,7 @@ if(EIDOS_BOOT)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/flash.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/frame.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/scripted.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/scripted_net.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/gimmick_icon.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/hold.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/launcher.c

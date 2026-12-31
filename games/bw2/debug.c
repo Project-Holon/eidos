@@ -31,6 +31,8 @@
  *     money N, bp N               that much more money, Battle Points
  *     player SEX [GAME]           0 boy, 1 girl; GAME the save's own game code
  *                                 (22 White 2, 23 Black 2)
+ *     form MASK                   the player's figure changes: 1 on foot, 2 the bicycle, 4 on the water,
+ *                                 0x200 with the rod (FIELD_PLAYER_StartFormChange)
  *     season N                    0 spring to 3 winter, from the next map on (the
  *                                 game itself changes it at a door)
  *     camera                      prints the field camera's place and target, in
@@ -98,6 +100,8 @@ typedef struct {
 } Location;
 
 void *GAMESYSTEM_GetGameData(const void *gs);
+void *FIELDMAP_GetFieldPlayer(void *fm);
+void FIELD_PLAYER_StartFormChange(void *player, u32 mask);
 void GAMESYSTEM_SetCommBlocked(void *gs, u32 blocked);
 void GAMESYSTEM_SetAlwaysNetFlag(void *gs, unsigned on);
 void *CGEAR_SAVE_GetBlockFromGameData(void *gameData);
@@ -857,6 +861,8 @@ int bw2_debug_line(const char *line)
             MYSTATUS_SetRomCode(me, (u8)b);
         }
         printf("live: player: sex %u, game %u\n", MYSTATUS_GetSex(me), MYSTATUS_GetRomCode(me));
+    } else if (strcmp(word, "form") == 0 && quiet_field() != NULL) {
+        FIELD_PLAYER_StartFormChange(FIELDMAP_GetFieldPlayer(quiet_field()), strtoul(s, NULL, 0));
     } else if (strcmp(word, "camera") == 0 && quiet_field() != NULL) {
         void *cam = ov036_FIELDMAP_GetCamera(quiet_field());
         s32 eye[3], to[3];

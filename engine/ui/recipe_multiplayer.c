@@ -81,6 +81,7 @@ static int g_games_top, g_games_vis = 1, g_games_n;
 /* The Mode and World views' lists: how far they are scrolled (pixels). */
 static int g_list_px;
 
+static int g_b_held;                    /* B was answered here: what comes next sees it only after it was let go */
 static int g_trainer;                   /* the trainer panel is open: the player's name and look */
 static int g_paged;                     /* a theme's page is drawn: its lists stand where the theme put them */
 
@@ -94,7 +95,7 @@ static void trainer_change(int row, int dir)
     if (row == 0) {
         l.body = (u8)(l.body ? 0 : 1);
     } else {
-        u8 *p = row == 1 ? &l.hair : row == 2 ? &l.accent : row == 3 ? &l.pants : &l.skin;
+        u8 *p = mp_look_choice(&l, row);
 
         n = avatar_choice_count(row - 1);
         v = ((int)*p + dir + n) % n;
@@ -122,12 +123,13 @@ static void do_act(int act, int arg)
         eidos_ui_sound(0x54C);
     } else if (act == TR_DONE) {
         g_trainer = 0;
+        g_b_held = 1;
         eidos_ui_sound(0x551);
     } else if (act == TR_LEAVE) {
         eidos_ui_press(BW_KEY_B, 2);
     } else if (act == TR_NAME) {
         (void)eidos_sui_mp_act(EIDOS_SUI_MP_ACT_NAME, 0);
-    } else if (act >= TR_BODY && act <= TR_BODY + 4) {
+    } else if (TR_IS_PART(act)) {
         trainer_change(act - TR_BODY, 1);
     } else if (act >= 0) {
         (void)eidos_sui_mp_act(act, arg);
@@ -233,6 +235,38 @@ void mp_games_are(int n)
     g_games_n = n;
 }
 
+/* On a page whose rows lean, the parts of two rows stand over each other only in part.  The next one is the nearest
+ * whose side faces the chosen one; without one, only a part that lies wholly further on counts.  -1: there is none. */
+static int next_facing(int dx, int dy)
+{
+    const EidosUiRect f = g_t[g_focus].r;
+    int i, best = -1, best_away = 0, best_side = 0;
+
+    for (i = 0; i < g_nt; i++) {
+        const EidosUiRect r = g_t[i].r;
+        const int side = dy != 0 ? ui_min(f.x + f.w, r.x + r.w) - ui_max(f.x, r.x) : ui_min(f.y + f.h, r.y + r.h) - ui_max(f.y, r.y);
+        const int away = dy > 0 ? r.y - f.y : dy < 0 ? f.y - r.y : dx > 0 ? r.x - f.x : f.x - r.x;
+        const int least = dy != 0 ? f.h / 2 : f.w / 2;
+
+        if (i == g_focus || !g_t[i].on || away < least || side <= 2) {
+            continue;
+        }
+        if (best < 0 || away < best_away - 2 || (away <= best_away + 2 && side > best_side)) {
+            best = i;
+            best_away = away;
+            best_side = side;
+        }
+    }
+    return best;
+}
+
+static int lies_beyond(const EidosUiRect *r, int dx, int dy)
+{
+    const EidosUiRect f = g_t[g_focus].r;
+
+    return dx > 0 ? r->x >= f.x + f.w : dx < 0 ? r->x + r->w <= f.x : dy > 0 ? r->y >= f.y + f.h : r->y + r->h <= f.y;
+}
+
 /* The focus goes to the next target in a direction. */
 static void move_focus(int dx, int dy)
 {
@@ -245,9 +279,10 @@ static void move_focus(int dx, int dy)
     }
     for (i = 0; i < g_nt; i++) {
         at[i] = g_t[i].r;
-        on[i] = g_t[i].on;
+        on[i] = g_t[i].on && (!g_paged || lies_beyond(&g_t[i].r, dx, dy));
     }
-    to = ui_key_nearest(at, on, g_nt, g_focus, dx, dy, 2, 0);
+    to = g_paged ? next_facing(dx, dy) : -1;
+    to = to >= 0 ? to : ui_key_nearest(at, on, g_nt, g_focus, dx, dy, 2, 0);
     if (to >= 0) {
         g_focus = to;
     }
@@ -330,7 +365,7 @@ static void keys_step(void)
             if (k & (BW_KEY_LEFT | BW_KEY_RIGHT)) {
                 act_row(t->act - MP_ROW, t->arg, (k & BW_KEY_LEFT) ? -1 : 1);
             }
-        } else if (t != NULL && t->act >= TR_BODY && t->act <= TR_BODY + 4) {
+        } else if (t != NULL && TR_IS_PART(t->act)) {
             /* the look's rows: left and right step through the choices */
             if (k & (BW_KEY_LEFT | BW_KEY_RIGHT)) {
                 trainer_change(t->act - TR_BODY, (k & BW_KEY_LEFT) ? -1 : 1);
@@ -701,8 +736,9 @@ static int trainer_figures(EidosUiCtx *c, const AvatarLook *look, const UiImage 
 
 static void trainer_view(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
 {
-    static const char *const part_label[AVATAR_PARTS] = { "Hair", "Outfit", "Trousers", "Skin" };
     AvatarLook look;
+    int part[AVATAR_PARTS];
+    const int parts = mp_look_parts(part);
     const char *name = eidos_settings_net_name();
     int named = name != NULL && name[0] != '\0' && strcmp(name, "Player") != 0;
     int pw = w * 2 / 5, rx = x + pw + 8, rw = w - pw - 8, ry = y + 12, f, hov, row, pad = card_pad();
@@ -739,28 +775,28 @@ static void trainer_view(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
     f = target(c, rx, ry, rw, 22, TR_BODY, 0, 1, &hov);
     card(c, rx, ry, rw, 22, 1, lit(f), hov);
     ui_text(c, rx + pad, ry + ui_text_y(22, UI_FONT_MEDIUM), ui_tr("Trainer"), UI_WHITE, UI_EDGE, UI_FONT_MEDIUM, 1);
-    snprintf(buf, sizeof buf, lit(f) || hov ? "< %s >" : "%s", ui_tr(look.body ? "Hilda" : "Hilbert"));
+    snprintf(buf, sizeof buf, lit(f) || hov ? "< %s >" : "%s", mp_hero_name(look.body));
     ui_text(c, rx + rw - 8 - ui_text_w(buf, UI_FONT_MEDIUM), ry + ui_text_y(22, UI_FONT_MEDIUM), buf, UI_CYAN, -1,
             UI_FONT_MEDIUM, 1);
     ry += 26;
-    /* the four parts: the choice's name and every choice as a swatch */
-    for (row = 0; row < AVATAR_PARTS; row++) {
-        int id = row == 0 ? look.hair : row == 1 ? look.accent : row == 2 ? look.pants : look.skin;
-        int n = avatar_choice_count(row), rh = 34, sw, i, sx;
+    /* the parts: the choice's name and every choice as a swatch */
+    for (row = 0; row < parts; row++) {
+        int id = *mp_look_choice(&look, part[row]);
+        int n = avatar_choice_count(part[row] - 1), rh = 34, sw, i, sx;
 
         if (ry + rh > y + h) {
             break;
         }
-        f = target(c, rx, ry, rw, rh, TR_BODY + 1 + row, 0, 1, &hov);
+        f = target(c, rx, ry, rw, rh, TR_BODY + part[row], 0, 1, &hov);
         card(c, rx, ry, rw, rh, 1, lit(f), hov);
-        ui_text(c, rx + pad, ry + 4, ui_tr(part_label[row]), UI_WHITE, UI_EDGE, UI_FONT_MEDIUM, 1);
-        snprintf(buf, sizeof buf, lit(f) || hov ? "< %s >" : "%s", ui_tr(avatar_choice_name(row, id)));
+        ui_text(c, rx + pad, ry + 4, mp_look_label(part[row]), UI_WHITE, UI_EDGE, UI_FONT_MEDIUM, 1);
+        snprintf(buf, sizeof buf, lit(f) || hov ? "< %s >" : "%s", ui_tr(avatar_choice_name(part[row] - 1, id)));
         ui_text(c, rx + rw - 8 - ui_text_w(buf, UI_FONT_MEDIUM), ry + 4, buf, UI_CYAN, -1, UI_FONT_MEDIUM, 1);
         sw = (rw - pad - 8) / n;
         sw = sw > 14 ? 14 : sw;
         sx = rx + pad;
         for (i = 0; i < n; i++) {
-            u32 col = avatar_choice_rgb(look.body, row, i);
+            u32 col = avatar_choice_rgb(look.body, part[row] - 1, i);
 
             if (i == id) {
                 ui_fill(c, sx + i * sw - 1, ry + 18, sw + 1, 12, UI_RAW(0xFFFFFFu), 255);
@@ -1168,7 +1204,7 @@ static void lobby(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
         checks[0].what = "Everyone is here";          checks[0].ok = here == n;
         checks[1].what = "Same eidos version";        checks[1].ok = same_ver == n;
         checks[2].what = "Multiplayer mods match";    checks[2].ok = mods_ok == n;
-        checks[3].what = "Same game per save";          checks[3].ok = !host || bw_mp_start_blocker_kind() != BW_MP_BLOCK_SAVE_GAME;
+        checks[3].what = "Same game per save";          checks[3].ok = !host || (bw_mp_start_blocker_kind() != BW_MP_BLOCK_SAVE_GAME && bw_mp_start_blocker_kind() != BW_MP_BLOCK_OTHER_PAIR);
 
         ui_panel(c, ax, py, cw3, ph, UI_CUT_TL | UI_CUT_BR, 6, UI_BODY2, UI_EDGE, 240);
         label(c, ax + 8, py + 6, ui_tr("START CHECKLIST"));
@@ -1363,6 +1399,10 @@ static void mp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     view->zoom = 1.0f;
     view->blur = 1;
     view->hide_2d = 1;
+    if (g_b_held) {
+        g_b_held = (bw_input_raw_buttons() & BW_KEY_B) != 0u;
+        eidos_ui_take_keys(BW_KEY_B);
+    }
     g_ask = eidos_sui_lobby_question(&ask, &help, answer) >= 0;
     if (key != g_last_view) {
         g_nt = 0;
@@ -1382,6 +1422,17 @@ static void mp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             eidos_ui_take_keys(BW_KEY_B);
             if (eidos_ui_keys_pressed() & BW_KEY_B) {
                 do_act(TR_DONE, 0);
+            }
+        }
+        if (g_ask) {
+            return;                     /* the keys are the model's */
+        }
+        if (waits) {
+            /* B asks to leave, as the Leave button does */
+            eidos_ui_take_keys(BW_KEY_B);
+            if (eidos_ui_keys_pressed() & BW_KEY_B) {
+                do_act(EIDOS_SUI_MP_ACT_LEAVE, 0);
+                g_b_held = 1;           /* the question must not take this press for its answer */
             }
         }
         keys_step();
@@ -1406,6 +1457,7 @@ static void mp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             eidos_ui_take_keys(BW_KEY_B);
             if (eidos_ui_keys_pressed() & BW_KEY_B) {
                 do_act(EIDOS_SUI_MP_ACT_LEAVE, 0);
+                g_b_held = 1;           /* the question must not take this press for its answer */
             }
         }
         lobby(c, mx + 10, my + 32, mw - 20, mh - 40, in->frame);

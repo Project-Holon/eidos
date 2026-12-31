@@ -6,6 +6,8 @@
 
 extern void        bw_mod_menu_open(void) TT_WEAK;
 extern const char *bw_mod_menu_name_at(u32 index) TT_WEAK;
+/* sdk/mod_menu.h */
+extern int eidos_settings_mod_note(unsigned int index, const char *l[2]) TT_WEAK;
 extern const char *bw_mod_menu_about_at(u32 index, int what) TT_WEAK;
 extern int         bw_mod_menu_enabled_at(u32 index) TT_WEAK;
 extern int         bw_mod_menu_present_at(u32 index) TT_WEAK;
@@ -671,6 +673,19 @@ static void mods_draw_list(ModsFrame *mf)
     ui_pop(c, 0, 0, &saved);
 }
 
+/* The reason a mod of the list does not run, or what of it does not, as the
+ * Mods tab of the settings says it. */
+static int mods_note(u32 mod, char *out, size_t size)
+{
+    const char *l[2] = { "", "" };
+    const int kind = eidos_settings_mod_note != NULL ? eidos_settings_mod_note(mod, l) : 0;
+
+    if (kind != 0) {
+        snprintf(out, size, "%s %s", ui_tr(l[0]), kind == 2 ? l[1] : l[1][0] != '\0' ? ui_tr(l[1]) : "");
+    }
+    return kind != 0;
+}
+
 static void mods_draw_chosen(ModsFrame *mf)
 {
     EidosUiCtx *c = mf->c;
@@ -692,7 +707,7 @@ static void mods_draw_chosen(ModsFrame *mf)
         int removable = inst && bw_mod_catalog_can_remove != NULL && bw_mod_catalog_can_remove(bw_mod_menu_root_at(m));
         int mine = busy && ci >= 0 && ci == job_cat;    /* the install is this mod's */
         int ptop = y0 + 4 + 22 + 6, tx = px + 12, ty = ptop + 10, tw = pw - 24, by_y = foot - 34;
-        char buf[160];
+        char buf[160], why[320];
         EidosUiRect saved;
         ModsWrap o;
 
@@ -760,6 +775,12 @@ static void mods_draw_chosen(ModsFrame *mf)
                 o.max_y = by_y - 2;
                 o.ink = UI_PINK;
                 (void)ui_wrap(g_mods_note, tw, UI_FONT_LARGE, mods_wrap_line, &o);
+            } else if (inst && mods_note(m, why, sizeof why)) {
+                /* why it, or a part of its code, does not run here */
+                o.y = by_y - 38;
+                o.max_y = by_y - 2;
+                o.ink = UI_PINK;
+                (void)ui_wrap(why, tw, UI_FONT_LARGE, mods_wrap_line, &o);
             } else if (update) {
                 snprintf(buf, sizeof buf, ui_trf("Version %s is available."), bw_mod_catalog_version_at((u32)ci));
                 ui_text(c, tx, by_y - 22, buf, UI_CYAN, UI_EDGE, UI_FONT_LARGE, 1);

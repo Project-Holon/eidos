@@ -11,6 +11,7 @@
 #include "../ui_lang.h"
 
 extern u32 POKE_TOOL_IsShinyOtIdPersonality(u32 otId, u32 personality) MN_WEAK;
+#include "../core/hooked.h"  /* a mod's hook on these, as on the game's own screen */
 
 #define HALL_OVERLAY 171
 #define HALL_BANK    85             /* a/0/0/2 */

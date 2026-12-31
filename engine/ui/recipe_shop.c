@@ -56,6 +56,7 @@ extern u32   MYITEM_SAVEDATA_GetItemQuantity(void *bag, u32 item, u32 heap) SH_W
 extern void  BMP_MENULIST_GetPos(void *menu, u16 *scroll, u16 *row) SH_WEAK;
 extern u8    UI_GetInputMode(void) SH_WEAK;
 extern void  UI_SetInputMode(u32 value) SH_WEAK;
+#include "core/hooked.h"  /* a mod's hook on these, as on the game's own screen */
 
 /* Reads at a DS byte offset of a game struct (the layout is the decomp's;
  * pointers are 32 bits in this build). */

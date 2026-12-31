@@ -39,7 +39,7 @@
         "uint32_t addr",
         "uint32_t handler_index"
       ],
-      "doc": "install a hook on a function of hooks.json"
+      "doc": "install a hook on a function of hooks.json, by its region and address there, in all four games; 0, or -1 with the reason in the log (eidos 0.1.6 to 0.3.0: always -1)"
     },
     {
       "name": "original",

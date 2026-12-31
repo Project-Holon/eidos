@@ -1262,6 +1262,72 @@ def event_value(ret):
     return word_cast(ret, "call.ret")
 
 
+# A row's functions for the hooks that take words (sdk/mod_slot.h,
+# BwModSlotWords): what each normalised type is as words.
+_WORD_KINDS = {"int": "w", "unsigned int": "w", "short": "w", "unsigned short": "w", "char": "w",
+               "signed char": "w", "unsigned char": "w", "long": "w", "unsigned long": "w", "_Bool": "w",
+               "void *": "p", "long long": "l", "unsigned long long": "l"}
+WORDS_MAX = 20                  # sdk/mod_slot.h, BW_MOD_SLOT_WORDS_MAX
+
+
+def words_sig(sig):
+    """The row's letters, the result's first, or None for a prototype whose
+    values do not go as words."""
+    ret, params = sig
+
+    def kind(t):
+        return "w" if isinstance(t, WordAggregate) else _WORD_KINDS.get(t)
+    out = ["v" if ret == "void" else kind(ret)] + [kind(t) for t in params]
+    if None in out or len(out) - 1 + out[1:].count("l") > WORDS_MAX:
+        return None
+    return "".join(out)
+
+
+def words_functions(region_expr, addr, slot):
+    """The two functions of one row and its line of the table: (text, line),
+    or None when the row has none (words_sig)."""
+    letters = words_sig(slot["sig"])
+    if letters is None:
+        return None
+    ret, params = slot["sig"]
+    thunk, call = slot["name"] + "_words", slot["name"] + "_call"
+    pack, unpack, at = [], [], 0
+    for k, t in enumerate(params):
+        if letters[k + 1] == "p":
+            pack.append("bw_mod_slot_num(a%d)" % k)
+            unpack.append("bw_mod_slot_ptr(w[%d])" % at)
+        elif letters[k + 1] == "l":
+            pack += ["(unsigned int)a%d" % k, "(unsigned int)((unsigned long long)a%d >> 32)" % k]
+            unpack.append("(%s)(w[%d] | (unsigned long long)w[%d] << 32)" % (t, at, at + 1))
+            at += 1
+        else:
+            pack.append("(unsigned int)%s" % word_bits(t, "a%d" % k))
+            unpack.append(word_cast(t, "w[%d]" % at))
+        at += 1
+    out = ["static " + proto(ret, thunk, params), "{",
+           "    const unsigned int w[%d] = { %s };" % (max(at, 1), ", ".join(pack) or "0")]
+    run = "bw_mod_slot_words(%s, 0x%08Xu, w, %du)" % (region_expr, addr, at)
+    if letters[0] == "v":
+        out.append("    (void)%s;" % run)
+    elif letters[0] == "p":
+        out.append("    return bw_mod_slot_ptr((unsigned int)%s);" % run)
+    else:
+        out.append("    return %s;" % word_cast(ret, run))
+    cast = "%s (*)(%s)" % (ret, ", ".join(map(str, params)) or "void")
+    run = "((%s)fn)(%s)" % (cast, ", ".join(unpack))
+    out += ["}", "", "static long long %s(void *fn, const unsigned int *w)" % call, "{"]
+    if at == 0:
+        out.append("    (void)w;")
+    if letters[0] == "v":
+        out += ["    %s;" % run, "    return 0;"]
+    elif letters[0] == "p":
+        out.append("    return (long long)bw_mod_slot_num(%s);" % run)
+    else:
+        out.append("    return (long long)%s;" % word_bits(ret, run))
+    out += ["}", ""]
+    return "\n".join(out), "    { %s, 0x%08Xu, \"%s\", (void *)%s, %s }," % (region_expr, addr, letters, thunk, call)
+
+
 def slot_function(region_expr, addr, slot):
     """The generated slot for one declared address: the indirection at the
     call site (docs/mod-interface.md, section 2) and, for a row that carries
@@ -1326,6 +1392,22 @@ def slot_function(region_expr, addr, slot):
     out.append("}")
     out.append("")
     return "\n".join(out)
+
+
+def own_slot_function(region_expr, addr, slot):
+    """The slot for the calls a function's own file makes: the hook of a mod,
+    else the function.  It fires no event: those calls never did."""
+    ret, params = slot["sig"]
+    args = ", ".join("a%d" % k for k in range(len(params)))
+    run = "" if ret == "void" else "return "
+    return "\n".join([
+        proto(ret, slot["name"] + "_own", params), "{",
+        "    void *h = bw_mod_slot_lookup(%s, 0x%08Xu);" % (region_expr, addr), "",
+        "    if (h != NULL) {",
+        "        %s((%s (*)(%s))h)(%s);" % (run, ret, ", ".join(map(str, params)) or "void", args),
+        "    } else {",
+        "        %s%s(%s);" % (run, slot["original"], args),
+        "    }", "}", ""])
 
 
 def implicit_return(head, name):
@@ -1586,6 +1668,7 @@ class Unit:
         self.literal_table = False
         self.header = None
         self.cuts = set()          # src/game: functions a port patch defines
+        self.own_uses = {}        # declared names it points at -> their own slots
         self.self_calls = set()    # src/game: declared names it defines and
                                    # calls itself (routed through the slot)
 
@@ -1610,6 +1693,7 @@ class OvState:
         self.sinits = []           # symbol names
         self.unresolved = {}
         self.slot_names = {}       # declared name -> the slot it goes through
+        self.own_slots = set()     # addresses with a second slot, for their own file
         self.mod_slots = []        # declared rows: {addr, declared, original, sig}
         self.moves = []            # declared functions moved out of their unit
 
@@ -1633,7 +1717,7 @@ class Link:
         # port binds to them.
         self.declared = {}          # overlay tag -> {addr: declared name}
         self.declared_events = {}   # (overlay tag, addr) -> [event names]
-        self.declared_by_addr = {}  # addr -> (overlay id, declared name, events)
+        self.declared_by_addr = {}  # addr -> [(overlay id, declared name, events)]
         self.arm9_slot_calls = set()  # (overlay tag, name) routed to an ARM9 slot
         # The declared ARM9 rows: an overlay unit that calls one reaches it
         # through the boot link's slot (bw_slot_arm9_<address>), the way an
@@ -1648,8 +1732,8 @@ class Link:
             self.declared_events[(region, addr)] = events
             m = re.match(r"^ov0*(\d+)$", region)
             if m:
-                self.declared_by_addr.setdefault(
-                    addr, (int(m.group(1)), dname, events))
+                self.declared_by_addr.setdefault(addr, []).append(
+                    (int(m.group(1)), dname, events))
         self.image = None
         self.veneers = {}          # veneer address -> target address (listing)
         self.veneer_fwd = {}       # forwarder name -> (target name, signature)
@@ -2252,9 +2336,14 @@ class Link:
             # Those calls go through the slot too: the unit's copy renames
             # the definition to the overlay's own name (tools/gamecut.py,
             # rename_defs) and every other use of the name is the slot's.
+            # A row without events is routed whatever its own file does with
+            # it: many are reached by a pointer only (an event's main
+            # function), and a hook there would never run otherwise.  With
+            # no hook the slot is the function.
             if "/src/game/" in u.path.replace("\\", "/") and os.path.exists(u.path):
                 asm_bodies = None
-                for n in sorted(sc.called):
+                raw = {n for n in self.declared.get(st.ov.tag, {}).values() if self.is_raw(st, n, sc)}
+                for n in sorted(set(sc.called) | raw):
                     if (st.defs.get(n) is not u or n in u.cuts or
                             n in sc.statics):
                         continue        # a patch's, or the unit's own static
@@ -2269,6 +2358,16 @@ class Link:
                         continue        # its body comes from sdk/asm by name
                     st.slot_names[n] = self.slot_name(st, addr)
                     u.self_calls.add(n)
+                # A function with an event that its own file only points at:
+                # its event never fired there, so the pointer goes to the
+                # slot that has the hooks alone (own_slot_function).
+                for addr, n in sorted(self.declared.get(st.ov.tag, {}).items()):
+                    if st.defs.get(n) is not u or n in u.cuts or n in sc.called or self.is_raw(st, n, sc):
+                        continue
+                    import gamecut
+                    if gamecut.rename_uses(read_text(u.path), {n: n + "_own"}) != read_text(u.path):
+                        u.own_uses[n] = self.slot_name(st, addr) + "_own"
+                        st.own_slots.add(addr)
             refs, implicit = sc.references(self.universe)
             implicit = set(implicit) | self._game_calls(sc, set(implicit))
             refs = set(refs) | implicit
@@ -2290,7 +2389,7 @@ class Link:
                     continue
                 if n in st.defs:
                     addr = self.declared_addr(st, n, sc)
-                    if addr is not None and st.defs[n] is not u and n in sc.called:
+                    if addr is not None and st.defs[n] is not u and (n in sc.called or self.is_raw(st, n, sc)):
                         # A declared overlay address: a non-owning caller
                         # inside the window goes through the slot
                         # (docs/mod-interface.md, section 2).  The defining
@@ -2511,6 +2610,27 @@ class Link:
             return None
         addr &= ~1
         return addr if addr in decl else None
+
+    def declared_for(self, name, addr):
+        """The declared row that a trampoline's name means, or None.  Two
+        overlays can have a function at one address, so the row counts only
+        when the name is its function's (or no function's there: an old
+        spelling)."""
+        rows = self.declared_by_addr.get(addr, [])
+        for row in rows:
+            st = self.state.get(row[0])
+            if name == row[1] or (st is not None and name == st.at.get(addr)):
+                return row
+        for c in self.al.windows(addr):
+            st = self.state.get(c)
+            if st is not None and name == st.at.get(addr):
+                return None
+        return rows[0] if rows else None
+
+    def is_raw(self, st, name, sc):
+        """Whether `name` is a declared function of the overlay without an event."""
+        addr = self.declared_addr(st, name, sc)
+        return addr is not None and not self.declared_events.get((st.ov.tag, addr))
 
     def slot_name(self, st, addr):
         return "bw_slot_%s_%08X" % (st.ov.tag, addr)
@@ -3120,7 +3240,27 @@ def write_overlay_c(link, st, path):
         w(" * did. */")
         for s in st.mod_slots:
             w("%s" % slot_function("BW_MOD_REGION_OVL(%d)" % ov.id, s["addr"], s))
+            if s["addr"] in st.own_slots:
+                w(own_slot_function("BW_MOD_REGION_OVL(%d)" % ov.id, s["addr"], s))
         w("")
+        rows = [r for r in (words_functions("BW_MOD_REGION_OVL(%d)" % ov.id, s["addr"], s)
+                            for s in st.mod_slots) if r is not None]
+        if rows:
+            w("/* The same functions for the hooks of mods built for wasm")
+            w(" * (sdk/mod_slot.h, BwModSlotWords). */")
+            for text, _line in rows:
+                w(text)
+            w("static const BwModSlotWords k_mod_words[] = {")
+            for _text, line in rows:
+                w(line)
+            w("};")
+            w("")
+            w("void bw_ovl_mod_words_%s(void);" % ov.tag)
+            w("void bw_ovl_mod_words_%s(void)" % ov.tag)
+            w("{")
+            w("    bw_mod_publish_words(k_mod_words, %du);" % len(rows))
+            w("}")
+            w("")
     traps = sorted({t & ~1 for t, n in funcs.items() if not n})
     for t in traps:
         w("static void bw_trap_%08X(void) { bw_data_trap(0x%08Xu); }" % (t, t))
@@ -3407,7 +3547,13 @@ def write_dispatch(link, path, set_name):
                 # the prototype (SAVE_OUTSIDE_IsCorrupt is ov228's; ov183
                 # has another function at 0x021DFE98).
                 sig = s
-        decl = link.declared_by_addr.get(addr)
+        decl = link.declared_for(name, addr)
+        if decl is None:
+            # A name of another overlay's function.  Whatever is resident is
+            # called, so a declared function there is called by its slot.
+            targets = [(c, "bw_slot_%s_%08X" % (link.state[c].ov.tag, addr)
+                        if c in link.state and any(m["addr"] == addr for m in link.state[c].mod_slots) else sym, s)
+                       for c, sym, s in targets]
         events = []
         if decl is not None:
             # A declared address: the declared function's prototype is the
@@ -3603,6 +3749,10 @@ def write_dispatch(link, path, set_name):
         w(" * window loads (sdk/overlay_image.c, provider_load). */")
         for oid in publishing:
             w("void bw_ovl_mod_publish_ov%03d(void);" % oid)
+        worded = [oid for oid in publishing
+                  if any(words_sig(s["sig"]) for s in link.state[oid].mod_slots)]
+        for oid in worded:
+            w("void bw_ovl_mod_words_ov%03d(void);" % oid)
         w("")
         w("static void bw_ovl_mod_publish_dispatch(unsigned int id)")
         w("{")
@@ -3678,6 +3828,8 @@ def write_dispatch(link, path, set_name):
             w("    bw_mod_slot_set_overlay_publish(bw_ovl_mod_publish_dispatch);")
             w("    bw_mod_publish_protos(k_mod_proto_rows, %du);"
               % sum(len(link.state[oid].mod_slots) for oid in publishing))
+            for oid in worded:
+                w("    bw_ovl_mod_words_ov%03d();" % oid)
         if types:
             w("    bw_mod_manifest_publish_types(k_mod_type_rows, %du);" % len(types))
         w("}")
@@ -3688,6 +3840,8 @@ def write_dispatch(link, path, set_name):
             w("    bw_mod_slot_set_overlay_publish(bw_ovl_mod_publish_dispatch);")
             w("    bw_mod_publish_protos(k_mod_proto_rows, %du);"
               % sum(len(link.state[oid].mod_slots) for oid in publishing))
+            for oid in worded:
+                w("    bw_ovl_mod_words_ov%03d();" % oid)
         if types:
             w("    bw_mod_manifest_publish_types(k_mod_type_rows, %du);" % len(types))
         w("}")
@@ -3860,12 +4014,13 @@ def main(argv=None):
             write_unit_header(link, u, oh, u.header)
             cut = ""
             routed = sorted(n for n in u.self_calls if n in st.slot_names)
-            if u.cuts or routed:
+            if u.cuts or routed or u.own_uses:
                 cut = os.path.join(inc, "tu", flat_name(u.rel) + ".cut")
-                write_if_changed(cut, "%s\t%s\t%s\t%s\n" % (
+                write_if_changed(cut, "%s\t%s\t%s\t%s\t%s\n" % (
                     u.path.replace("\\", "/"), ",".join(sorted(u.cuts)),
                     ",".join("%s=%s" % (n, link.own(st, n)) for n in routed),
-                    ",".join(sorted(getattr(u, "keep_decls", ())))))
+                    ",".join(sorted(getattr(u, "keep_decls", ()))),
+                    ",".join("%s=%s" % x for x in sorted(u.own_uses.items()))))
                 cut = "|" + cut.replace("\\", "/")
             units.append("%d|%s|%s%s" % (oid, u.path.replace("\\", "/"),
                                           u.header.replace("\\", "/"), cut))

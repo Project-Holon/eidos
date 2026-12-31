@@ -41,8 +41,8 @@ cannot be verified stays here rather than shipping half-working.
 | Moves past 560 | Battle animations: the battle server's effect ids still need names (aletheia). |
 | Field object codes | `FLDMMDL_OBJCODE_TABLE_COUNT` is named; the code-to-table remap is the port's. |
 | Species to 2047 | Waits on aletheia's names for the species sites. |
-| Wasm overrides | `override` and `original` answer -1 in a wasm mod. A hook of `hooks.json` needs a native function per prototype that calls the module's table entry; the pool is generated from `hooks.json`. |
-| Wasm save handler | `on_save_received` answers nothing in a wasm mod and says so once. A save is larger than the port's 64 KiB page, so it needs a copy made in memory the module grows for it. |
+| Wasm overrides | Built (`docs/mod-code-wasm.md`, "Hooks"). |
+| Wasm save handler | Built (`docs/mod-code-wasm.md`, "A received save"). |
 | Wasm limits | The memory cap (`memory = <MiB>`) and a step budget per call are not enforced yet; a module that loops forever stops the game. |
 | Overlay functions the port calls by name | Fixed: each port file lists them in a `symbols:` block, so the overlay link gives them their plain names. Before, a weak declaration with no plain name stayed NULL: the field avatars, several battle events and the state calls on a battle's Pokemon did nothing. `tools/check_port_names.py` (a ctest) keeps it so. |
 | `player.step` in the src/game build | Fixed: a declared function its own src/game file calls (`FIELD_EVENT_CHECK_CheckStepEvents`) is reached through its slot from that file too. The unit's copy names the definition the overlay's own way (`tools/gamecut.py`, `rename_defs`, from the third column of the unit's `.cut` file) and every other use of the name is the slot's (tools/ovlink.py, `self_calls`). A static function or one with an mwcc asm body keeps its direct calls. The event and the queued state calls fire on every step again. |

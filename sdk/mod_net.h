@@ -209,6 +209,12 @@ void bw_mod_net_set_port_handler(BwSessionHandler fn);
 int  bw_mod_net_link_send(u32 peer, const void *buf, u32 size);
 void bw_mod_net_set_link_handler(BwSessionHandler fn);
 
+/* The pieces of a save on its way to a player (sdk/mod_handoff.c), under their
+ * own key: no mod can send or read them. */
+#define BW_MOD_NET_SAVE_KEY "eidos:save"
+int  bw_mod_net_save_send(u32 peer, const void *buf, u32 size);
+void bw_mod_net_set_save_handler(BwSessionHandler fn);
+
 /* The host removes a player (`Q`); the player is told `E removed`. */
 int  bw_mod_net_session_remove(u32 peer);
 

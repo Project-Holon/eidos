@@ -32,6 +32,7 @@ extern int    SAVE_CONTROL_WouldOverwriteSave(void *sc) WEAK;
 extern u8     SAVE_CONTROL_HasFlashSave(const void *sc) WEAK;
 extern void  *SYSTEM_DATA_GetPlayTime(void *sc) WEAK;
 extern u8     APP_TASKMENU_GetCursorPos(const void *menu) WEAK;
+#include "../ui/core/hooked.h"  /* a mod's hook on these, as on the game's own screen */
 
 const void *eidos_ui_save_now(int *state, char *place, int max);
 int eidos_ui_save_percent(void);

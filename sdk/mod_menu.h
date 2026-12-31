@@ -197,6 +197,11 @@ int bw_mod_menu_unavailable_at(u32 index);
  * and White. */
 unsigned int bw_mod_menu_parts_off_at(u32 index);
 
+/* Why the mod at `index` does not run, or which functions of the game it could
+ * not hook, as two English lines for ui_tr.  0: nothing to say, 2: the second
+ * line is names, not words (engine/platform/settings_ui/text.c). */
+int eidos_settings_mod_note(unsigned int index, const char *l[2]);
+
 /* A line of the mod's manifest for a mod list: what 0 its `description`
  * (`description.<lang>` for the game's language first), 1 its `author`, 2
  * its `version`.  "" when the manifest has no such line. */

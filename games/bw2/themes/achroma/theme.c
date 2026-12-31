@@ -68,4 +68,12 @@ const UiThemePages ui_pages_achroma = {
     .hall = ac_hall,
     .mail = ac_mail,
     .diploma = ac_diploma,
+    .together = ac_together,
+    .look = ac_look,
+    .play_list = ac_play_list,
+    .play_options = ac_play_options,
+    .joining = ac_joining,
+    .lobby = ac_lobby,
+    .gift = ac_gift,
+    .album = ac_album,
 };

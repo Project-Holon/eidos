@@ -6,6 +6,7 @@
 #include "../theme_pages.h"
 
 extern u32    POKE_TOOL_GetPartyValue(void *pp, u32 param, u32 arg) MN_WEAK;
+#include "../core/hooked.h"  /* a mod's hook on these, as on the game's own screen */
 
 /* ------------------------------------------------------------------ */
 /* The C-Gear's ONLINE page and GAME SYNC's scene                      */

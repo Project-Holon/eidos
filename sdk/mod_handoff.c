@@ -52,8 +52,8 @@
  * ----------------------------------
  *
  * The handoff is the port's own traffic: the game save belongs to the port
- * and the port installs it, so the pieces travel under the port's own key
- * (the empty namespace) and the port's own session handler takes them in.
+ * and the port installs it, so the pieces travel under a key of their own
+ * (BW_MOD_NET_SAVE_KEY) and the handoff's own handler takes them in.
  * The mod's own messages keep their own key and reach the mod's own
  * session handler, the way the peer sessions work (sdk/mod_net.c, "Who is
  * calling").  The port's handler is put in place by bw_mod_handoff_bind.
@@ -271,10 +271,6 @@ typedef struct BwHandoffWaiting {
 } BwHandoffWaiting;
 
 static BwHandoffWaiting g_waiting;
-
-/* The port's own key (the empty namespace): the handoff's pieces travel
- * under it, and the port's session handler takes them in. */
-#define BW_MOD_HANDOFF_PORT_KEY ""
 
 /* The port drives the frames: the pieces go out over them. */
 static int g_frame_seen;
@@ -610,28 +606,6 @@ static u8 *build_blob(const char *ns, const u8 *save, u32 save_len,
 }
 
 /*
- * The send, under the port's own key: the game save belongs to the port,
- * so the pieces travel as the port's own traffic and the port's own
- * session handler takes them in on the other side.  The mod's own messages
- * keep their own key and reach the mod's own handler.
- */
-static int send_as_port(u32 peer, const void *buf, u32 size)
-{
-    char saved[BW_MOD_HANDOFF_NS_MAX + 1];
-    int rc;
-
-    copy_text(saved, sizeof(saved), current_namespace());
-    if (bw_mod_savedata_set_namespace != NULL) {
-        bw_mod_savedata_set_namespace("");
-    }
-    rc = bw_mod_net_session_send(peer, buf, size);
-    if (bw_mod_savedata_set_namespace != NULL) {
-        bw_mod_savedata_set_namespace(saved);
-    }
-    return rc;
-}
-
-/*
  * The pieces of a blob: at most `max` of them, starting at `seq`.  The
  * number of pieces sent, or -1 when the connection failed; `err` then
  * holds the peer session's own answer.
@@ -664,7 +638,7 @@ static s32 send_pieces(u32 peer, const u8 *blob, u32 blob_len, u32 seq,
         if (len > 0u) {
             memcpy(piece + BW_MOD_HANDOFF_PIECE_HEAD, blob + off, len);
         }
-        rc = send_as_port(peer, piece, BW_MOD_HANDOFF_PIECE_HEAD + len);
+        rc = bw_mod_net_save_send(peer, piece, BW_MOD_HANDOFF_PIECE_HEAD + len);
         if (rc != BW_MOD_NET_OK) {
             fprintf(stderr, "eidos: handoff: the save could not be sent to "
                             "peer %u; the transfer stopped\n",
@@ -1151,24 +1125,10 @@ void bw_mod_handoff_frame(void)
     (void)send_transfer(BW_MOD_HANDOFF_PIECES_PER_FRAME, &err);
 }
 
-/*
- * The binding: the port's own session handler.  The peer session hands a
- * message to the mod whose key it carries, and the port's own key is the
- * empty namespace, so the port's handler is the one that takes the pieces
- * of a handoff in.
- */
+/* The binding: the handler that takes the pieces of a handoff in. */
 void bw_mod_handoff_bind(void)
 {
-    char saved[BW_MOD_HANDOFF_NS_MAX + 1];
-
-    copy_text(saved, sizeof(saved), current_namespace());
-    if (bw_mod_savedata_set_namespace != NULL) {
-        bw_mod_savedata_set_namespace(BW_MOD_HANDOFF_PORT_KEY);
-    }
-    bw_mod_net_on_session(handoff_session);
-    if (bw_mod_savedata_set_namespace != NULL) {
-        bw_mod_savedata_set_namespace(saved);
-    }
+    bw_mod_net_set_save_handler(handoff_session);
     g_bound = 1;
 }
 

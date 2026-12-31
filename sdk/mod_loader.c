@@ -886,6 +886,11 @@ static void loader_install_overrides(BwModLoaderMod *m)
         if (o == NULL || o->symbol == NULL || *o->symbol == '\0') {
             continue;
         }
+        if (m->wasm != NULL) {
+            fprintf(stderr, "eidos: mod %s: `override = %s` is for a native library: code built for wasm calls "
+                    "eidos_override\n", m->name, o->symbol);
+            continue;
+        }
         fn = library_symbol(m->library, o->symbol);
         if (fn == NULL) {
             fprintf(stderr, "eidos: mod %s: the library exports no %s\n",
@@ -1409,6 +1414,7 @@ static void loader_stop(BwModLoaderMod *m)
                            m->overrides[i - 1].fn, m->name);
     }
     m->override_count = 0;
+    bw_mod_wasm_unhook(m->wasm);
     /* The stored code pointers that reached this mod's hook must reach the
      * game's own function again: the library is unloaded below, and a word
      * left holding the hook's address would jump into it. */
@@ -1546,6 +1552,18 @@ int bw_mod_loader_stop(u32 index)
         seen++;
     }
     return -1;
+}
+
+const char *bw_mod_loader_hooks_off(const char *name)
+{
+    u32 i;
+
+    for (i = 0; i < BW_MOD_LOADER_MAX; i++) {
+        if (g_mods[i].loaded && name != NULL && strcmp(g_mods[i].name, name) == 0) {
+            return bw_mod_wasm_hooks_off(g_mods[i].wasm);
+        }
+    }
+    return "";
 }
 
 /* How many mods are loaded. */

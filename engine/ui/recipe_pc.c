@@ -78,6 +78,7 @@ extern u32 POKE_TOOL_GetPartyValue(void *partyMon, u32 paramId, uintptr_t arg) P
 extern u32 POKE_TOOL_IsBoxShiny(void *boxMon) PC_WEAK;
 extern void *ZUKAN_SAVE_GetFromGameData(void *gameData) PC_WEAK;
 extern u32 ZUKAN_SAVE_IsNationalDexEnabled(void *save) PC_WEAK;
+#include "core/hooked.h"  /* a mod's hook on these, as on the game's own screen */
 
 #define SLOT_PARTY0 PCB_SLOT_PARTY0
 #define SLOT_COUNT  PCB_SLOT_COUNT

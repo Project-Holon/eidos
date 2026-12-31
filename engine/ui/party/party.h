@@ -47,6 +47,7 @@
 
 extern u32   POKE_TOOL_GetPartyValue(void *mon, u32 paramId, u32 arg) BW_WEAK;
 extern u32   POKE_TOOL_GetBoxValue(void *box, u32 paramId, u32 arg) BW_WEAK;
+#include "../core/hooked.h"  /* a mod's hook on these, as on the game's own screen */
 
 extern u32   POKE_TOOL_IsShiny(void *mon) BW_WEAK;
 

@@ -150,6 +150,12 @@ sdk/asm/s32_div_f.c
 sdk/dsmem_ext.h
 sdk/narc.c
 sdk/langmap.h
+sdk/mod_net.c
+sdk/tls_roots.c
+sdk/tls_mozilla_roots.c
+sdk/link.c
+sdk/save_games.c
+sdk/mp_trainer.c
 sdk/mod_bw.h
 sdk/mod_slot.h
 sdk/mod_hooks.h

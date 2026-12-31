@@ -16,7 +16,7 @@ A mod is a directory laid out like the data root, with a manifest,
 | Data layer | Replace a whole file, or one member of a NARC archive | built | `docs/mods.md` |
 | Slots | One indirection per declared game function; with no mod installed it calls the original | built | `docs/mod-interface.md` |
 | Events | Observe a game moment, with a typed payload; refuse it where the event defines a refusal | built | `docs/mod-events.md`, `docs/mod-payloads.md` |
-| Raw hooks | Replace or wrap one declared game function by `(region, address)` | built | `docs/mod-overrides.md` |
+| Raw hooks | Replace or wrap one declared game function by `(region, address)` | built; not in the releases 0.1.6 to 0.3.0 (section 3) | `docs/mod-overrides.md` |
 | State API | Read and write party, boxes, money, flags, map and position through accessors | built | `docs/mod-events.md`, section 4 |
 | Mod state | Keep the mod's own data, stored per save slot | built | `docs/mod-state.md` |
 | Port services | Messages, peer sessions, field avatars, timer, run-status panel and the others | built | `docs/mod-services.md` |
@@ -110,6 +110,17 @@ The address is always the key for a raw hook, never a function name. DS
 addresses are fixed for the life of the ROM; names change with aletheia's
 cleanup. Two overlays can share one RAM window, so the region is part of the
 key: `ov093:0x021C5200` and `ov208:0x021C5200` are two different functions.
+
+The key is Black's region and address in every game. In Black and White all 309
+functions of `sdk/api/v7/hooks.json` can be hooked. In Black 2 and White 2 it
+is 288: the port finds the function by its name (`mod/hook_names.tsv`), and
+refuses the 21 that do not exist there or take other arguments. A hook that is
+refused is named in the Mods tab, with the reason in the log.
+
+**Which releases have them.** Raw hooks did not work in eidos 0.1.6 to 0.3.0:
+those are 64-bit programs, which run code mods as `.wasm` only, and `override`
+answered -1 to every `.wasm` mod. A mod that uses one asks for a newer eidos
+with `eidos = 0.3.1` in its manifest.
 
 ### The order several mods run in
 
@@ -240,8 +251,8 @@ trainer parties, base stats and moves are replaced through the data layer.
 - **Overlay data does not persist.** An overlay's data is reloaded every time
   the overlay loads. A change that must last is made through a modifiable
   payload field or a game accessor, not by writing overlay data.
-- **A mod is trusted.** It is native code with the port's full privilege. The
-  port promises a deterministic load order, a visible conflict report and an
+- **A mod is trusted.** A native library has the port's full privilege, and a
+  `.wasm` mod can change the game's memory and functions. The port promises a deterministic load order, a visible conflict report and an
   on/off switch per slot, nothing more (`docs/mod-interface.md`, section 5).
 - **Two mods on one raw hook.** The later mod in the load order wins, and the
   port reports the earlier one as shadowed. Events are not exclusive: every
