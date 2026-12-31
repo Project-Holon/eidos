@@ -55,7 +55,7 @@ Adds native support for Pokémon Black 2 and White 2, dynamic outdoor shadows an
 
 ### Remaster Battles
 - **Water, Snow & Quicksand**: Placed Pokémon inside water, snow, and quicksand instead of on top, with animated foam or sand around them.
-- **Battle Positions**: Replaced obstructed views where a wall, tree, or hill hid a Pokémon with clear views while leaving unobstructed views unchanged.
+- **Battle Positions**: Replaced obstructed views where a wall, tree, or hill hid a Pokémon with clear views while leaving unobstructed views unchanged. Battles that started with a foot hanging over a slope now start on the level ground beside it.
 - **Map Details**: Added animated water, flowers, lit windows, water around rocks, and new 3D bush models to battle maps.
 - **Water & Fountain Speed**: Fixed animated water and fountains running at double speed so they match overworld speed.
 - **Custom Move Backgrounds**: Fixed a freeze of half a second or more after moves with their own background, such as Blue Flare and Leaf Storm.
