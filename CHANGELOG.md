@@ -29,7 +29,7 @@ Adds native support for Pokémon Black 2 and White 2, dynamic outdoor shadows an
 - **Map Navigation**: Added a list of nearby exits, characters, items, and signs with spoken directions and automatic walking on the map, all usable on a gamepad (by Lethal-Lawnmower, #102).
 
 ### Display
-- **Frame Rate**: Added `Settings > Display > Frame rate` with `Original` (default) and `Display` options to render movement at the monitor's refresh rate without changing game speed.
+- **Frame Rate**: Added `Settings > Display > Frame rate` with `Display` (default) and `Original` options, to render movement at the monitor's refresh rate without changing game speed.
 - **Window Modes**: Updated `Fullscreen` to take over the display while `Borderless` remains a window over the desktop.
 - **4:3 & 5:4 Monitors**: Adjusted speech boxes, the PC, Bag, Pokédex, and Town Map to fit the full window width on 5:4 and 4:3 monitors.
 - **Weather**: Extended sandstorm, snow, hail, and rain effects to fill the entire one-screen window (#80).

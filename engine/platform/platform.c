@@ -900,6 +900,8 @@ int eidos_platform_touch_world_stick(int *ax, int *ay, int *cx, int *cy)
     return 1;
 }
 
+static void event_push(SDL_Event *e);
+
 static EidosPlatform *g_plat_script;    /* the window the interface is drawn in */
 /* the mouse SDL makes of a touch's first finger, as the scripted finger's (SDL makes it below the event queue) */
 static struct { int on, id, x, y; } g_script_mouse;
@@ -930,7 +932,7 @@ void eidos_platform_test_finger(int id, int kind, int x, int y)
             e.button.button = SDL_BUTTON_LEFT;
             e.button.x = (float)x;
             e.button.y = (float)y;
-            SDL_PushEvent(&e);
+            event_push(&e);
         }
         if (kind == 2) {
             g_script_mouse.on = 3;      /* down until its release is read; the mouse stays where the finger left */
@@ -941,7 +943,7 @@ void eidos_platform_test_finger(int id, int kind, int x, int y)
     e.tfinger.fingerID = (SDL_FingerID)(id + 1);
     e.tfinger.x = ((float)x + 0.5f) / (float)ow;
     e.tfinger.y = ((float)y + 0.5f) / (float)oh;
-    SDL_PushEvent(&e);
+    event_push(&e);
 }
 
 #if defined(_WIN32) || defined(__linux__) || defined(__APPLE__)
@@ -2744,9 +2746,48 @@ void eidos_platform_quit(EidosPlatform *p)
     SDL_Quit();
 }
 
-/* The pointer's presses, releases and wheel steps stay until the interface has read them or a frame was shown: in
- * fast forward the game steps several times for one frame shown, and a click between two of them was lost. */
+/* The pointer's presses, releases and wheel steps stay until the interface has read them, or, where there is none
+ * (the DS's two screens), until a frame was shown.  In fast forward the game steps several times for one frame shown;
+ * at the display's frame rate several pictures are shown for one step, and the interface reads once a step: a click
+ * between two of either was lost. */
 static int g_edges_seen = 1;
+static int g_mouse_read;        /* steps of the game for which the interface counts as reading the pointer still */
+#define MOUSE_READ_STEPS 8
+
+/* EIDOS_TEST_CLICK_LATE=N, tests: a scripted finger's events come N pumps later, so between two steps of the game too */
+static struct { SDL_Event e; int wait; } g_late[16];
+static int g_late_n;
+
+static void event_push(SDL_Event *e)
+{
+    static int late = -1;
+
+    if (late < 0) {
+        const char *v = getenv("EIDOS_TEST_CLICK_LATE");
+
+        late = v != NULL ? atoi(v) : 0;
+    }
+    if (late <= 0 || g_late_n >= (int)(sizeof g_late / sizeof g_late[0])) {
+        SDL_PushEvent(e);
+        return;
+    }
+    g_late[g_late_n].e = *e;
+    g_late[g_late_n++].wait = late;
+}
+
+static void late_events(void)
+{
+    int i, n = 0;
+
+    for (i = 0; i < g_late_n; i++) {
+        if (--g_late[i].wait <= 0) {
+            SDL_PushEvent(&g_late[i].e);
+        } else {
+            g_late[n++] = g_late[i];
+        }
+    }
+    g_late_n = n;
+}
 
 int eidos_platform_clicked(const EidosPlatform *p)
 {
@@ -2786,6 +2827,10 @@ int eidos_platform_pump(EidosPlatform *p)
         p->m_pressed = p->m_released = p->m_rpressed = p->m_wheel = 0;
         p->ui_f.pressed = p->ui_f.released = 0;
     }
+    if (!p->between && g_mouse_read > 0) {
+        g_mouse_read--;
+    }
+    late_events();
     if (eidos_embed_on()) {
         /* shown inside another program: its mouse, its size, its end */
         int ew, eh, cw = 0, ch = 0;
@@ -3161,7 +3206,9 @@ void eidos_platform_present_nn(EidosPlatform *p, const u8 *top, int n_top,
     int nn[2];
     int i;
 
-    g_edges_seen = 1;
+    if (g_mouse_read == 0) {
+        g_edges_seen = 1;
+    }
     if (p == NULL) {
         return;
     }
@@ -3595,6 +3642,7 @@ int eidos_platform_mouse(const EidosPlatform *p, struct EidosUiMouse *m)
         return 0;
     }
     g_edges_seen = 1;
+    g_mouse_read = MOUSE_READ_STEPS;
     if (p->ui_f.on || p->ui_f.pressed || p->ui_f.released) {
         /* the second finger, while the first walks or holds the on-screen controller */
         m->x = p->ui_f.x;

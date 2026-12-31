@@ -185,7 +185,7 @@ int main(void)
     BW_CHECK_EQ("OpenGL by default", eidos_settings_get(EIDOS_OPT_RENDERER), 0);
     row(7);
     BW_CHECK_EQ("frame rate label", strcmp(g_label, "Frame rate"), 0);
-    BW_CHECK_EQ("the original's by default", eidos_settings_get(EIDOS_OPT_FRAME_RATE), 0);
+    BW_CHECK_EQ("the display's by default", eidos_settings_get(EIDOS_OPT_FRAME_RATE), 1);
     row(8);
     BW_CHECK_EQ("vsync label", strcmp(g_label, "VSync"), 0);
     BW_CHECK_EQ("vsync on by default", eidos_settings_get(EIDOS_OPT_VSYNC), 1);

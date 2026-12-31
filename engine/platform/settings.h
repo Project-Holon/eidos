@@ -146,9 +146,9 @@ enum {
     EIDOS_OPT_SHADOW_INTENSITY,     /* how dark the soft and the sharp ones
                                        are, in the field and in a battle:
                                        0 light (the default), 1 dark       */
-    EIDOS_OPT_FRAME_RATE,           /* 0 original (the default): the field's
+    EIDOS_OPT_FRAME_RATE,           /* 0 original: the field's
                                        picture changes 30 times a second, as
-                                       on the DS; 1 display: a picture for
+                                       on the DS; 1 display (the default): a picture for
                                        each refresh (docs/frame-rate.md)   */
     EIDOS_OPT_LIGHT_COLOUR,         /* how much of the hour's colour the
                                        sprites of a battle take from the real

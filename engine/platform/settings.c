@@ -137,7 +137,7 @@ static const EidosOption k_options[EIDOS_OPT_COUNT] = {
     { "Display", "shadow_intensity", "Shadow intensity", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       0, k_intensities, "", 0, NULL },
     { "Display", "frame_rate", "Frame rate", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
-      0, k_frame_rates, "", 0, NULL },
+      1, k_frame_rates, "", 0, NULL },
     { "Display", "light_colour", "Light colour", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       0, k_light_colours, "", 0, NULL },
     { "Display", "glow", "Glow", EIDOS_OPTKIND_CHOICE, 0, 2, 1,

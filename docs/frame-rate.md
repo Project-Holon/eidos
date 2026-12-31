@@ -7,8 +7,8 @@ other number, and the player answers a direction key at the next picture. The
 speeds and the times stay the game's: a step takes the time it took.
 
 Without a frame rate the game runs in its own order, and nothing here does
-anything. The setting is `Settings > Display > Frame rate`: Original, or
-Display for the rate of the screen. `EIDOS_FRAME_RATE=N` sets one for a test
+anything. The setting is `Settings > Display > Frame rate`: Display,
+the rate of the screen and the default, or Original. `EIDOS_FRAME_RATE=N` sets one for a test
 ([test-switches.md](test-switches.md)).
 
 Code: `sdk/field_time.c`, `engine/boot/refresh.c`,
