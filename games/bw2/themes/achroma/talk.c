@@ -210,3 +210,43 @@ void ac_say(EidosUiCtx *c, const UiPageIn *in, UiSay *m, u32 rgb)
     }
     m->top = said ? (int)top : in->h;
 }
+
+/* ---- eidos' own questions ---- */
+
+#define ASK_LINES 6
+#define ASK_BAR 6.0f
+#define ASK_X 26                /* where the letters of the game's windows begin */
+
+/* How far the work is: one leaning strip, filled from the left. */
+static void draw_done(EidosUiCtx *c, float x0, float x1, float y, int done, int of, int light)
+{
+    const float d = ASK_BAR * AC_LEAN, to = x0 + (x1 - x0) * (float)(done < of ? done : of) / (float)of;
+    const FxPoint all[4] = { { x0 + d, y }, { x1 + d, y }, { x1, y + ASK_BAR }, { x0, y + ASK_BAR } };
+    const FxPoint part[4] = { { x0 + d, y }, { to + d, y }, { to, y + ASK_BAR }, { x0, y + ASK_BAR } };
+    const u32 rgb = AC_ACCENT(light ? AC_LOOK_WHITE2 : AC_LOOK_BLACK2);
+
+    ac_shape(c, all, 4, 0x808088u, 0x686870u, 255, 0);
+    if (to > x0) {
+        ac_shape(c, part, 4, rgb, ac_mix(rgb, 0u, 0.3f), 255, 0);
+    }
+}
+
+void ac_ask(EidosUiCtx *c, UiAsk *m)
+{
+    const int light = m->in.look == AC_LOOK_WHITE2, bar = m->of > 0;
+    const float wide = (float)(m->in.w - m->in.safe_l - m->in.safe_r - ASK_X - 16);
+    int lines = ui_wrap(m->words, (int)(wide / fx_dot(c, 4)), UI_FONT_LARGE, NULL, NULL);
+    float top;
+
+    lines = lines > ASK_LINES ? ASK_LINES : lines;
+    top = ac_say_top(&m->in, lines + (bar && lines > 1));
+    ac_answers(c, &m->in, &m->ask, top, AC_ACCENT(m->in.look));
+    ac_say_strip(c, &m->in, top);
+    ac_text_wrapped(c, (float)(m->in.safe_l + ASK_X), top + 9.0f, wide, AC_SAY_LINE, ASK_LINES, m->words, AC_WHITE, light, 4);
+    if (bar) {
+        const float foot = (float)(m->in.h - AC_FOOT_H(m->in.large_bars));
+
+        draw_done(c, (float)(m->in.safe_l + ASK_X), (float)(m->in.w - m->in.safe_r - 20), foot - 14.0f, m->done, m->of, light);
+    }
+    ac_hints(c, &m->in, &m->hints, 0, light);
+}

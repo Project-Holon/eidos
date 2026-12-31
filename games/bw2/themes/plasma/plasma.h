@@ -150,6 +150,8 @@ void pl_field_list(EidosUiCtx *c, const PlTalkShape *shape, UiFieldList *m);
 void pl_answers(EidosUiCtx *c, const PlTalkShape *shape, const UiPageIn *in, UiAnswers *a, PlChoice *choice, float top, float foot,
                 float least, u32 rgb);
 
+/* A question of eidos' own: the field's words and answers. */
+void pl_ask(EidosUiCtx *c, const PlTalkShape *shape, UiAsk *m);
 /* What is said on a page: a bar across its foot, and the answers on it; `least` how high it is at least (0: as its words
  * need), so that it covers a piece of the page whole. */
 void pl_say_over(EidosUiCtx *c, const PlTalkShape *shape, const UiPageIn *in, UiSay *m, float least, u32 rgb);

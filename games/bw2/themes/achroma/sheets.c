@@ -132,7 +132,7 @@ void ac_answers(EidosUiCtx *c, const UiPageIn *in, UiAnswers *a, float foot, u32
     s.edge = rgb;
     ac_sheet(c, &s, &ac_paper);
     for (i = 0; i < a->n; i++) {
-        const int chosen = i == a->cur, thirds = step < 20.0f ? 3 : 4;
+        const int chosen = i == a->cur, away = (int)(a->away >> i & 1u), thirds = step < 20.0f ? 3 : 4;
         const float my = s.y + (float)(more ? 30 : 20) + (float)i * step, h = step - (chosen ? -1.0f : 1.0f), y = my - h / 2.0f;
         const float run = chosen ? AC_RUN(a->cur_age) : 0.0f;
         const float x = ac_edge(&s, my) + left, ty = my - (thirds == 4 ? 10.0f : 7.0f);
@@ -144,12 +144,16 @@ void ac_answers(EidosUiCtx *c, const UiPageIn *in, UiAnswers *a, float foot, u32
         }
         if (run < 1.0f) {
             fx_clip_left(c, end, my, 0.0f, 0.0f);
-            ac_ink(c, &ac_paper, x, ty, a->label[i], UI_FONT_LARGE, thirds);
+            if (away) {
+                fx_text(c, x, ty, a->label[i], ac_mix(ac_paper.ink, ac_paper.cell[0], 0.55f), (s32)ac_paper.ink_shadow, UI_FONT_LARGE, thirds);
+            } else {
+                ac_ink(c, &ac_paper, x, ty, a->label[i], UI_FONT_LARGE, thirds);
+            }
             fx_clip_open(c);
         }
         if (run > 0.0f) {
             fx_clip_right(c, end, my, 0.0f, 0.0f);
-            ac_text(c, x, ty, a->label[i], AC_WHITE, 0, UI_FONT_LARGE, thirds);
+            ac_text(c, x, ty, a->label[i], away ? 0x909090u : AC_WHITE, 0, UI_FONT_LARGE, thirds);
             fx_clip_open(c);
         }
         a->spot[i].r.x = (int)ac_edge(&s, my - step / 2.0f);

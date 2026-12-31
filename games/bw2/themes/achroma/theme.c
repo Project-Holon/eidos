@@ -62,6 +62,7 @@ const UiThemePages ui_pages_achroma = {
     .dress = ac_dress,
     .help = ac_help,
     .manual = ac_manual,
+    .ask = ac_ask,
     .tag_log = ac_taglog,
     .wireless = ac_wireless,
     .online = ac_online,

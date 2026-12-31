@@ -23,6 +23,11 @@ static void saves(EidosUiCtx *c, UiSavesPage *m)
     pl_title_saves(c, 1, m);
 }
 
+static void ask(EidosUiCtx *c, UiAsk *m)
+{
+    pl_ask(c, &he_talk_shape, m);
+}
+
 static void badges(EidosUiCtx *c, UiBadgesPage *m)
 {
     pl_badges(c, 1, m);
@@ -109,6 +114,7 @@ const UiThemePages ui_pages_helix = {
     .title_menu = title_menu,
     .saves = saves,
     .title_start = title_start,
+    .ask = ask,
     .exact_arrows = 1,
     .empty_ribbons = 1,
     .title_dx = -14,

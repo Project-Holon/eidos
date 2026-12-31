@@ -104,6 +104,12 @@ static void draw_money(EidosUiCtx *c, const PlTalkShape *shape, const PlSet *s, 
     fx_letters(c, m->money, -1, left + 12.0f, y + 3.75f, s->ink, shadow < 0 ? s->row_top : (u32)shadow, 3, NULL, NULL);
 }
 
+/* The words of what is not there yet, as a shop has the price of what costs too much. */
+static u32 away_ink(const PlSet *s, int chosen)
+{
+    return chosen ? pl_mix(s->on_ink, 0x808890u, 0.5f) : s->dim;
+}
+
 void pl_answers(EidosUiCtx *c, const PlTalkShape *shape, const UiPageIn *in, UiAnswers *a, PlChoice *choice, float top, float foot,
                 float least, u32 rgb)
 {
@@ -127,15 +133,15 @@ void pl_answers(EidosUiCtx *c, const PlTalkShape *shape, const UiPageIn *in, UiA
     all = (float)(a->n - 1) * (rest + gap) + (a->cur < 0 ? rest : big);
     pl_rows(choice, a->cur_age, a->n, rest, a->cur < 0 ? rest : big, gap, foot - all, foot, y, h);
     for (i = 0; i < a->n; i++) {
-        const int chosen = i == a->cur, pressed = chosen && a->press_age < 4u;
+        const int chosen = i == a->cur, pressed = chosen && a->press_age < 4u, away = (int)(a->away >> i & 1u);
         const float x = right - wide - 16.5f * pl_share(choice, i, a->cur_age);
         const float at = shape->place(x, foot, y[i], h[i], right, &a->spot[i]);
         FxPart part;
 
-        if (pl_part(c, &part, shape->name, i, pl_row_key(a->label[i], x, y[i], h[i], right, chosen, pressed, rgb), at - 32.0f, y[i],
+        if (pl_part(c, &part, shape->name, i, pl_row_key(a->label[i], x, y[i], h[i], right, chosen | away << 1, pressed, rgb), at - 32.0f, y[i],
                     right, y[i] + h[i])) {
             shape->row(c, s, at, y[i], h[i], right, chosen, pressed, rgb);
-            pl_text(c, at, y[i] + h[i] / 2.0f, a->label[i], pl_row_ink(s, chosen), pl_row_shadow(s, chosen),
+            pl_text(c, at, y[i] + h[i] / 2.0f, a->label[i], away ? away_ink(s, chosen) : pl_row_ink(s, chosen), pl_row_shadow(s, chosen),
                     pl_text_fit(c, a->label[i], right - (float)in->safe_r - 4.0f - at, 4));
             fx_part_end(c, &part);
         }
@@ -190,6 +196,46 @@ void pl_field_list(EidosUiCtx *c, const PlTalkShape *shape, UiFieldList *m)
     const float foot = (float)(m->in.h - pl_foot_h(&m->in));
 
     pl_answers(c, shape, &m->in, &m->list, &choice, (float)m->bar + 16.0f, foot - 9.0f, 172.5f, pl_entry_rgb(UI_ENTRY_DEX));
+    pl_hints(c, &m->in, &m->hints, 0);
+}
+
+#define ASK_LINES 6
+#define ASK_X 25.0f             /* where the letters of the game's windows begin */
+#define ASK_BAR 6.0f            /* how far the work is, and the air over it */
+
+/* How far the work is: a dark groove, filled from the left. */
+static void draw_done(EidosUiCtx *c, const PlSet *s, float x0, float x1, float y, int done, int of)
+{
+    const float to = x0 + (x1 - x0) * (float)(done < of ? done : of) / (float)of;
+
+    pl_box(c, x0, y, x1, y + ASK_BAR, s->none, 255);
+    if (to > x0) {
+        pl_box(c, x0, y, to, y + ASK_BAR, s->edge, 255);
+    }
+}
+
+void pl_ask(EidosUiCtx *c, const PlTalkShape *shape, UiAsk *m)
+{
+    static PlChoice choice;
+    const PlSet *s = pl_set(m->in.look);
+    const float foot = (float)(m->in.h - pl_foot_h(&m->in)), left = (float)m->in.safe_l, right = (float)(m->in.w - m->in.safe_r);
+    const float answers = fmaxf(142.5f, fx_text_w(c, m->ask.longest, UI_FONT_LARGE, 4) + 24.0f + ROW_END) + 40.0f;
+    const int beside = m->ask.n == 0 || right - left >= SAY_W + answers;       /* the answers stand beside the words, or over them */
+    const float w = left + fminf(SAY_W, right - left - 15.0f), more = m->of > 0 ? ASK_BAR + 7.5f : 0.0f;
+    const s32 shadow = pl_row_shadow(s, 0);
+    char line[ASK_LINES][PL_LINE];
+    const int n = pl_lines(c, m->words, w - left - ASK_X - shape->more_x - 6.0f, 4, ASK_LINES, line);
+    const float h = SAY_H + (n > 2 ? (float)(n - 2) * SAY_LINE : 0.0f) + (n > 1 ? more : 0.0f), y = foot - h - SAY_GAP;
+    int i;
+
+    shape->bar(c, s, w, y, h, s->edge);
+    for (i = 0; i < n; i++) {
+        pl_text(c, left + ASK_X, y + 15.0f + (float)i * SAY_LINE, line[i], s->ink, shadow, 4);
+    }
+    if (m->of > 0) {
+        draw_done(c, s, left + ASK_X, w - shape->more_x - 12.0f, y + h - ASK_BAR - 7.5f, m->done, m->of);
+    }
+    pl_answers(c, shape, &m->in, &m->ask, &choice, 16.0f, (beside ? foot : y) - 9.0f, 142.5f, pl_entry_rgb(UI_ENTRY_BAG));
     pl_hints(c, &m->in, &m->hints, 0);
 }
 

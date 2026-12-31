@@ -170,6 +170,7 @@ typedef struct UiAnswers {
     const char *label[UI_ANSWERS_MAX];
     const UiImage *icon[UI_ANSWERS_MAX];    /* the registered items'; else NULL */
     const char *longest;        /* the longest words of the whole list: the sheet keeps its width while it scrolls */
+    u32 away;                   /* bit i: row i can be chosen, but what it names is not there yet: its words are weaker */
     UiSpot spot[UI_ANSWERS_MAX];            /* out */
     UiSpot up, down;            /* out: the arrows of a longer list            */
     UiSpot panel;               /* out: the sheet                              */
@@ -521,6 +522,7 @@ typedef struct UiShopPage {
 #include "pages/townmap.h"
 #include "pages/card.h"
 #include "pages/title.h"
+#include "pages/ask.h"
 #include "pages/settings.h"
 #include "pages/dex.h"
 #include "pages/pc.h"
@@ -615,6 +617,7 @@ struct UiThemePages {
     int name_fine;              /* 1: the name entry draws at the window's own pixels (fine.h) */
     void (*saves)(EidosUiCtx *c, UiSavesPage *m);       /* the title menu's save files */
     void (*title_start)(EidosUiCtx *c, const UiTitleStart *m);  /* the title's PRESS START; NULL: the plate of theme.h */
+    void (*ask)(EidosUiCtx *c, UiAsk *m);               /* a question of eidos' own; NULL: ui_dialog's window */
 };
 typedef struct UiThemePages UiThemePages;
 

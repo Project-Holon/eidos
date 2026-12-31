@@ -11,6 +11,7 @@ engine/ui/core/script.c
 engine/ui/kit.c
 engine/ui/theme.c
 engine/ui/theme_pages.c
+engine/ui/ask.c
 engine/ui/fine.c
 engine/ui/theme_debug.c
 engine/ui/theme_bw.c
