@@ -191,56 +191,96 @@ static void level_right(const Side *d, const UiPageMon *p, float y)
     }
 }
 
-/* The chosen Pokemon, its name, types and what it holds. */
-static void side_head(const Side *d, const UiPartyPlace *p)
+#define HEAD_TOP   24.0f            /* under the page's bar */
+#define HEAD_FOOT  132.0f           /* where it stands: the same row whatever is listed below */
+
+/* Whether the standing picture fits between the bar, the sheet's edge and the page's side with `k` pixels a dot, and the
+ * place nearest to `want` where it does (else the one that keeps it off the side). */
+static int head_fits(const Side *d, const UiImage *im, int dx, int dy, int k, float want, float *x)
+{
+    const float dot = (float)k / (float)ui_canvas_sub(d->c->canvas), end = d->right + 6.0f;
+    float from = -1000.0f, to = 1000.0f;
+    AcSheet s = d->s;
+    int i, j, tall = 1;
+
+    s.down = 0.0f;
+    for (j = 0; j < im->h; j++) {
+        const u8 *const row = &im->rgba[(size_t)j * (size_t)im->w * 4u];
+        const float y = HEAD_FOOT + (float)(dy + j) * dot;
+        int a = -1, b = -1;
+
+        for (i = 0; i < im->w; i++) {
+            if (row[4 * i + 3] != 0) {
+                a = a < 0 ? i : a;
+                b = i;
+            }
+        }
+        if (a < 0) {
+            continue;
+        }
+        tall = tall && y >= HEAD_TOP;
+        from = fmaxf(from, ac_edge(&s, y) + 5.0f - (float)(dx + a) * dot);
+        to = fminf(to, end - (float)(dx + b + 1) * dot);
+    }
+    *x = fminf(fmaxf(want, from), to);
+    return tall && from <= to;
+}
+
+/* The chosen Pokemon as large as there is room for it, twice its size at most. */
+static void head_mon(const Side *d, const UiPageMon *m)
+{
+    const u16 species = m->egg ? (u16)(m->species == 490 ? 651 : 650) : (u16)m->species;
+    const u8 form = m->egg ? 0 : (u8)m->form;
+    const float want = d->right - 46.0f;
+    int dx, dy, w, h, thirds;
+    float x = want;
+    const UiImage *im = ui_mon_front_form_stand(species, form, m->gender, m->shiny, 0, &dx, &dy, &w, &h);
+
+    if (im == NULL || im->rgba == NULL) {
+        return;
+    }
+    for (thirds = 6; thirds > 3 && !head_fits(d, im, dx, dy, fx_px(d->c, thirds), want, &x); thirds--) {
+    }
+    if (thirds == 3) {
+        (void)head_fits(d, im, dx, dy, fx_px(d->c, 3), want, &x);
+    }
+    (void)fx_mon(d->c, x + (d->s.down != 0.0f ? d->s.down * AC_LEAN : 0.0f), HEAD_FOOT, species, form, m->gender, m->shiny, d->m->cur_age, thirds, 0, 0, NULL);
+}
+
+/* The chosen Pokemon, its name and, where there is room, its types and what it holds. */
+static void side_head(const Side *d, const UiPartyPlace *p, int types)
 {
     const UiPartyPage *m = d->m;
-    const float x = ac_edge(&d->s, 186.0f) + 18.0f, name = ac_edge(&d->s, 160.0f) + 12.0f;
+    const float x = ac_edge(&d->s, 168.0f) + 18.0f, name = ac_edge(&d->s, 148.0f) + 12.0f;
     int n = 0;
 
-    ac_mon(d->c, &p->mon, d->right - 54.5f, 140.0f, m->cur_age);
-    ac_ink(d->c, &ac_paper, name, 145.0f, p->mon.name, UI_FONT_LARGE, ac_size_for(d->c, p->mon.name, d->right - 40.0f - name, 4));
-    level_right(d, &p->mon, 151.0f);
-    if (p->mon.egg) {
+    head_mon(d, &p->mon);
+    ac_ink(d->c, &ac_paper, name, 134.0f, p->mon.name, UI_FONT_LARGE, ac_size_for(d->c, p->mon.name, d->right - 40.0f - name, 4));
+    level_right(d, &p->mon, 140.0f);
+    if (p->mon.egg || !types) {
         return;
     }
     if (m->type1 != UI_NO_VALUE) {
-        ac_type(d->c, x, 176.0f, m->type1);
+        ac_type(d->c, x, 162.0f, m->type1);
         n++;
     }
     if (m->type2 != UI_NO_VALUE) {
-        ac_type(d->c, x + 36.0f, 176.0f, m->type2);
+        ac_type(d->c, x + 36.0f, 162.0f, m->type2);
         n++;
     }
-    ac_ink_right(d->c, d->right, fx_text_w(d->c, m->held, UI_FONT_LARGE, 3) > d->right - x - (float)(n * 36) ? 162.0f : 177.0f, m->held, 3);
-}
-
-/* The same in little, above a longer menu. */
-static void small_head(const Side *d, const UiPartyPlace *p)
-{
-    const float x = ac_edge(&d->s, 56.0f) + 16.0f;
-    char t[24];
-
-    ac_ink(d->c, &ac_paper, x, 50.0f, p->mon.name, UI_FONT_LARGE, 3);
-    if (!p->mon.egg) {
-        snprintf(t, sizeof t, ui_tr("Lv.%d"), p->mon.level);
-        ac_ink(d->c, &ac_paper, ac_edge(&d->s, 80.0f) + 16.0f, 72.0f, t, UI_FONT_LARGE, 3);
-    }
-    if (p->mon.icon != NULL) {
-        fx_image(d->c, d->right - 50.0f, 66.0f, p->mon.icon, 5, 255, 0, 0);
-    }
+    ac_ink_right(d->c, d->right, fx_text_w(d->c, m->held, UI_FONT_LARGE, 3) > d->right - x - (float)(n * 36) ? 151.0f : 163.0f, m->held, 3);
 }
 
 static void side_moves(const Side *d)
 {
     const UiPartyPage *m = d->m;
-    const float x = ac_edge(&d->s, 208.0f) + 12.0f;
-    const FxPoint p[4] = { { x, 200.0f }, { (float)m->in.w, 200.0f }, { (float)m->in.w, 216.0f }, { x - 16.0f * AC_LEAN, 216.0f } };
+    const float x = ac_edge(&d->s, 198.0f) + 12.0f;
+    const FxPoint p[4] = { { x, 190.0f }, { (float)m->in.w, 190.0f }, { (float)m->in.w, 206.0f }, { x - 16.0f * AC_LEAN, 206.0f } };
     char t[24];
     int i;
 
     ac_shape(d->c, p, 4, d->light ? 0xD0D0C8u : 0x383838u, d->light ? 0xC0C0B8u : 0x282828u, 255, !d->light);
-    ac_text(d->c, x + 8.0f, 201.0f, ui_tr("MOVES"), AC_WHITE, d->light, UI_FONT_LARGE, 3);
+    ac_text(d->c, x + 8.0f, 191.0f, ui_tr("MOVES"), AC_WHITE, d->light, UI_FONT_LARGE, 3);
     for (i = 0; i < 4; i++) {
         const UiPageMove *v = &m->move[i];
         const float my = 230.0f + (float)(i * 28), at = ac_edge(&d->s, my) + 24.0f;
@@ -448,20 +488,18 @@ static void draw_side(const Side *d)
     if (m->order_max > 0) {
         side_order(d);
     } else if (m->stats != 0 && p != NULL) {
-        side_head(d, p);
+        side_head(d, p, 1);
         side_stats(d);
     } else if (m->from >= 0) {
         side_switch(d);
     } else if (m->act.n > 0) {
         if (m->item.id != 0) {
             item_head(d, &m->item, 60.0f);
-        } else if (p != NULL && m->act.n > 4) {
-            small_head(d, p);
         } else if (p != NULL) {
-            side_head(d, p);
+            side_head(d, p, m->act.n <= 4);
         }
         if (m->act.n > 4) {
-            side_menu(d, 96.0f, 300.0f, 34.0f);
+            side_menu(d, m->item.id != 0 ? 96.0f : 169.0f, 318.0f, 34.0f);
         } else {
             side_menu(d, m->item.id != 0 ? 96.0f : 200.0f, 217.0f + (float)(m->act.n - 1) * 33.0f, 33.0f);
         }
@@ -470,7 +508,7 @@ static void draw_side(const Side *d)
     } else if (m->item.id != 0) {
         side_item(d, p);
     } else if (p != NULL) {
-        side_head(d, p);
+        side_head(d, p, 1);
         if (!p->mon.egg) {
             side_moves(d);
         }

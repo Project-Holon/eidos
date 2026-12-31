@@ -25,11 +25,18 @@ void bmap_research_models(const char *dir)
         const char *arc = indoor ? "a/2/2/9" : "a/2/3/0", *tarc = indoor ? "a/1/7/6" : "a/1/7/7";
         Ctx *c0 = (Ctx *)calloc(1, sizeof *c0);
         ArcSlot *slot = c0 != NULL ? bmap_arc_get(c0, arc) : NULL;
-        static unsigned short packs[65536];
-        static unsigned short first[65536];
+        static unsigned short *packs, *first;       /* (by a model's id; not static arrays: the 32-bit program has no room for them) */
         unsigned member, count = slot != NULL ? slot->f.count : 0u, id;
 
-        memset(packs, 0, sizeof packs);
+        if (packs == NULL) {
+            packs = (unsigned short *)calloc(65536u, sizeof *packs);
+            first = (unsigned short *)calloc(65536u, sizeof *first);
+        }
+        if (packs == NULL || first == NULL) {
+            free(c0);
+            break;
+        }
+        memset(packs, 0, 65536u * sizeof *packs);
         for (member = 0; member < count; member++) {
             Blob bfile, btex;
             Buf m;
