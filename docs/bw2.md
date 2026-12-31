@@ -1,13 +1,37 @@
 # Black 2 and White 2
 
-`EIDOS_GAME=bw2` builds a second program, `eidos_bw2`, from another game tree.
-It is a test build: 32-bit Windows, USA Black 2 or White 2, with mods (`docs/mods.md`). The window shows
-one wide picture with the interface, or both DS screens if the setting Screen layout, `--layout` or `--two-screens` says so.
-Without the option `EIDOS_GAME` nothing in Black's build changes.
+Black 2 and White 2 are played by the same program as Black and White, on the PC and on the phones and consoles whose
+packages hold their part. The window shows one wide picture with the interface, or both DS screens if the setting Screen
+layout, `--layout` or `--two-screens` says so. The flag on the title menu (VERSION) changes between the four games.
 
+## One program, two modules
+
+The two pairs of games have the same functions at other addresses and structures of other sizes, so each pair has its own
+game module: `eidos_boot.wasm` is Black and White, `eidos_bw2.wasm` is Black 2 and White 2. `host/` holds both, and one
+of them runs at a time (`host/main.c` and `host/module.c`, "The modules").
+
+A change from one pair to the other goes like this. The running module closes the game, asks the
+host for the next game (`bw_host_game_next`) and ends. The host lets go of its threads, sockets, files, sound streams,
+textures and memory. The window stays with its last picture. The other module starts on memory of its own, asks
+`bw_host_game_given` which game it is and goes to the title menu. `engine/boot/pairs.c` is the modules' side of this.
+A start with a ROM, a data folder or a last played game of the other pair takes the same way before anything else runs.
+
+`tools/build64.py` builds the program. `--epigonoi-root` is a checkout of [epigonoi](https://github.com/Project-Holon/epigonoi),
+the source of these two games. `cmake/epigonoi_pin.cmake` names the commit a release takes, as `cmake/aletheia_pin.cmake`
+does for Black and White. Epigonoi's source has no addresses in it: its `tools/porttree.py` writes the tree this build
+reads (`BUILD/epigonoi`) from the source and the tables in the checkout, without a ROM and without the DS compiler.
+
+    python tools/build64.py --build-dir build64 --aletheia-root <aletheia> --data-root <Black's extract>/data \
+          --epigonoi-root <epigonoi> --bw2-data-root <Black 2's extract>/data
+
+Without `--epigonoi-root` the program plays Black and White alone, and the flag offers those two.
+
+A 32-bit Windows build of this pair alone is quicker to make and is good for tests. It has no other game to change to:
+
+    python <epigonoi>/tools/porttree.py <tree>
     cmake -G Ninja -S . -B build-bw2 -DEIDOS_GAME=bw2 \
           -DCMAKE_TOOLCHAIN_FILE=cmake/ilp32-toolchain.cmake \
-          -DALETHEIA_ROOT=<the game's source tree> \
+          -DALETHEIA_ROOT=<tree> \
           -DEIDOS_BLACK_ROOT=<Black's source tree> \
           -DBW_DATA_ROOT=<extract>/data
     eidos_bw2 --save-dir DIR --frames 1200 --shot-every 300 --shot-dir DIR
@@ -16,17 +40,10 @@ Without the option `EIDOS_GAME` nothing in Black's build changes.
 
 ## White 2
 
-`-DEIDOS_BW2_VERSION=white2` builds White 2 from White 2's source tree and data
-(`ALETHEIA_ROOT` and `BW_DATA_ROOT` are then White 2's). It has the same
-functions as Black 2, most of them 44 or 64 bytes further on. What the port
-keeps by address has a value for each:
-
-| where | what |
-|---|---|
-| `games/bw2/addrs.h` | the game's words that this folder's C reads |
-| `games/bw2/port_addrs_white2.txt` | `port_addrs.txt` for White 2 |
-| `games/bw2/ov_white2/` | the answers for the protection library, at White 2's addresses |
-| `games/bw2/tables.py` | the two pointer tables and overlay 165's initialisers |
+One module plays both, as with Black and White. It is built with Black 2's layout. White 2's ARM9 and overlays are laid out
+as Black 2's when they are read (`sdk/langmap.c`), the way the other languages are, by epigonoi's `layout/langmap/white2*.tsv`.
+Where the two games' code differs, 19 places in all, epigonoi's source asks which game runs. C of this folder asks
+`BW2_WHITE2` (`games/bw2/addrs.h`).
 
 ## The parts
 
@@ -39,6 +56,8 @@ keeps by address has a value for each:
 | `games/bw2/port.c` | the port's answers that differ: reset, languages, mods, limits, wireless |
 | `games/bw2/asm.c` | C for functions the tree has only as assembly |
 | `games/bw2/boot.c` | the program: frames, input script, pictures |
+| `games/bw2/start.c` | a player's start: data, profile, saves |
+| `games/bw2/title_menu.c` | the title menu's VERSION flag and the change of the game |
 | `games/bw2/cartridge_check.c` | the answer to the game's cartridge check, see below |
 | `games/bw2/live.c`, `live_field.c` | `--live FILE`: a test played step by step, and walking on the map |
 | `games/bw2/window.c` | `--window on`: the platform layer and Black's picture path |
@@ -119,9 +138,9 @@ Rows that would do nothing here are left out:
 | the Network tab (title menu) | multiplayer (`games/bw2/nomods.c`) |
 | rules on five events and some calls of a mod's code ("The mods' events", "The mods' code", below), hooks on functions (`override`), native mod libraries | the parts that run them; until then a mod that has one is not loaded, and the Mods tab says why (`sdk/mod_check.c`) |
 
-The Accessibility tab is there: menus, messages and battles are read aloud
-(`games/bw2/access.cmake`, `ui/sets/access/`). Walking is silent for now: the
-map list, the directions and the auto-walk are not bound to this game yet.
+The Accessibility tab is there: menus, messages, battles, the list of the map,
+the directions and the auto-walk are read aloud (`games/bw2/access.cmake`,
+`ui/sets/access/`).
 
 With one screen the end of the story is Black's (`engine/ui/menus/ending.c`):
 the Hall of Fame's first show, the save and The End. The page with the Challenge
@@ -246,17 +265,12 @@ in every language. Where things lie in a save file is in
 A start without `--save-dir` or a test's options is a player's
 (`games/bw2/start.c`). The program has no data folder built in: `--data-root`,
 then `BW_DATA_ROOT`, then the folder made from the player's ROM. With none there
-the setup window of Black (`engine/platform/wizard.c`) asks for the ROM, and
-`--no-window --rom FILE` does the same without a window. The reading is
-`install/`, which knows no game by itself: `install/family.c` is the table of
-the two pairs of games (codes, names, known dumps, the languages it plays), and
-`EIDOS_BW2` says which pair a build is for. All fourteen
-known dumps of Black 2 and White 2 are recognised. A program plays one version,
-in English, French, German, Italian and Spanish, and refuses the other version
-and the Japanese and Korean cartridges by name.
-
-Black 2 and White 2 are not on phones yet: eidos is one app there, with the
-launcher in it, and it holds Black's program only.
+the setup window (`engine/platform/wizard.c`) asks for the ROM of any of the four
+games, and `--no-window --rom FILE` does the same without a window. The reading is
+`install/`: `install/family.c` is the table of the two pairs of games (codes,
+names, known dumps, the languages eidos plays). All fourteen known dumps of
+Black 2 and White 2 are recognised. They play in English, French, German, Italian
+and Spanish. The Japanese and Korean cartridges are refused by name.
 
 The program is built with the English layout. `sdk/langmap.c` lays the ARM9 and
 the overlays of another cartridge out as the English ones, by the address maps
@@ -265,8 +279,8 @@ of the game's source tree (`layout/langmap/`, written by epigonoi's
 names another tree with the maps.
 
 The data lies in `bw2/` in the eidos folder, beside Black's and never mixed with
-it. Saves and settings are in `profiles/Black 2` (or `White 2`) in the user
-folder, or where `--profile-dir` says.
+it. Saves are in `profiles/Black 2` and `profiles/White 2` in the user folder, or
+where `--profile-dir` says. The settings are one set for all four games.
 
 The new game's pages are drawn for the DS's frame. In a style with pages of its
 own for them, the ground behind the professor, the player and the rival goes on
@@ -298,7 +312,7 @@ Accumula Town, Route 3 beside Nacrene City and Route 20 beside Virbank City.
 
 `games/bw2/themes/styles.h` lists the styles this game offers: Achroma, Horos
 and Helix, and none of Black's. The chosen one is kept as `ui_theme_bw2`, beside
-Black's `ui_theme`, so the two games can share a settings file. A name this game
+Black's `ui_theme`, so the four games share one set of settings. A name this game
 does not offer stands for the first style and stays in the file until the player
 chooses another. A program older than this key drops its line when it writes the
 settings.
@@ -397,7 +411,7 @@ goes on with the remainder 0, a PC stops there.
 
 | file | the check | why |
 |---|---|---|
-| `CMakeLists.txt` | one early `include` | the two builds share no target list |
+| `CMakeLists.txt` | one early `include` | the two modules share no target list |
 | `tools/closure.py` | `VENEERS` | addresses of linker veneers |
 | `tools/bootlink.py`, `tools/ovlink.py`, `tools/armdata.py` | `DECLARED_SET` | the functions a mod may hook |
 | `tools/armdata.py` | `UNLISTED_DATA_POINTERS`, `OVERLAY_POINTER_TABLES` | pointer words the metadata leaves out |
