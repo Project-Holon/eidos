@@ -18,8 +18,10 @@
 
 #include "ui.h"
 #include "kit.h"
+#include "theme_pages.h"
 #include "ui_lang.h"
 #include "input.h"
+#include "keyboard_page.h"
 #include "keyboard_parts.h"
 #include "port_keyboard.h"
 
@@ -119,6 +121,10 @@ static void kb_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     eidos_ui_want_text(1);
     if (in->text != NULL && in->text[0] != '\0') {
         eidos_pkb_type(in->text);
+    }
+    if (ui_theme_pages() != NULL && ui_theme_pages()->keyboard && ui_theme_pages()->name != NULL) {
+        keyboard_page(c, in);
+        return;
     }
 
     pw = cw - 12;

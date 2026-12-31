@@ -1326,6 +1326,7 @@ if(EIDOS_SDL_FOUND)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_input.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/keyboard_parts.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_keyboard.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/keyboard_page.c
         ${EIDOS_FIELD_UI_SOURCES}
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/item_show.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/choice_list.c

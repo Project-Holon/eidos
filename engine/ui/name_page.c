@@ -242,6 +242,7 @@ void name_page(EidosUiCtx *c, const EidosUiFrame *in, const NameState *s)
     m->n = ui_clamp(s->len, 0, UI_NAME_MAX - 1);
     m->max = ui_clamp(s->maxlen, m->n, UI_NAME_MAX);
     m->full = m->n >= m->max;
+    m->at = m->n;
     for (i = 0; i < m->n; i++) {
         const u32 code = s->text[i] == 0x3000 ? 0x20u : s->text[i];
 

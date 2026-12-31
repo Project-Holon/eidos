@@ -115,6 +115,7 @@ const UiThemePages ui_pages_horos = {
     .saves = saves,
     .title_start = title_start,
     .ask = ask,
+    .keyboard = 1,
     .exact_arrows = 1,
     .empty_ribbons = 1,
     .title_dx = -56,
