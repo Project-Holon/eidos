@@ -105,6 +105,7 @@ u32  ac_mix(u32 a, u32 b, float t);
 
 /* 1: every letter of it is there in the wide ones (else the page writes it in the game's font). */
 int   ac_word_known(const char *utf8);
+int   ac_attack_known(const char *utf8);      /* the same for the attack command's letters, which are fewer */
 float ac_word_w(const EidosUiCtx *c, const char *utf8, int attack, int thirds);
 /* The wide letters, their middle on row `mid`; `attack`: the attack command's own, taller ones. */
 void  ac_word(EidosUiCtx *c, float x, float mid, const char *utf8, u32 full, u32 half, int attack, int thirds);
