@@ -28,6 +28,9 @@
  *   - with a first Pokemon that has no walking picture nobody walks along.
  *
  * symbols:
+ *   FIELDMAP_GetFieldPlayer              0x02188CB4  thumb  ov021
+ *   FIELDMAP_GetZoneId                   0x02188C9C  thumb  ov021
+ *   FIELD_PLAYER_GetFormCode             0x021A3098  thumb  ov021
  *   FLDMMDL_ACMD_ConvertCodeByDir        0x02197E7C  thumb  ov021
  *   FLDMMDL_AddMmdl                      0x0216CE60  thumb  ov010
  *   FLDMMDL_BLACT_GetBbActSys            0x0219C9DC  thumb  ov021
@@ -122,7 +125,6 @@ extern void *POKEPARTY_GetMember(void *party, u32 pos) WEAK;
 extern u32   POKE_TOOL_GetPartyValue(void *pp, u32 param, u32 arg) WEAK;
 extern u32   POKE_TOOL_IsShiny(void *pp) WEAK;
 extern u16   FIELDMAP_GetZoneId(void *fieldMap) WEAK;
-extern int   FIELDMAP_IsReady(void *fieldMap) WEAK;
 extern void *FIELDMAP_GetFieldPlayer(void *fieldMap) WEAK;
 extern u32   FIELD_PLAYER_GetFormCode(void *player) WEAK;
 extern u32   ZONEDATA_IsUnionRoom(u32 id) WEAK;
