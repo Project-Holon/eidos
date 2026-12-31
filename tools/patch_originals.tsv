@@ -365,6 +365,7 @@ src/game/ov021/fld_wipe_3dobj.c	SCRCMD_StartFld3dCiByTable	cf21d3f8e216
 src/game/ov021/fldeff_d06denki.c	FLDEFF_D06DENKI_SparkDraw	c97a3729b63e
 src/game/ov021/fldeff_footmark.c	FLDEFF_FOOTMARK_SetMMdl	91bc7da2c5bc
 src/game/ov021/fldeff_hide.c	FLDEFF_HIDE_Draw	bac5a3a64a2e
+src/game/ov021/fldeff_reflect.c	FLDEFF_REFLECT_DrawTask	c61cd43fffae
 src/game/ov021/fldeff_ripple.c	FLDEFF_RIPPLE_InitObj	681f56260492
 src/game/ov021/fldeff_ripple.c	FLDEFF_RIPPLE_Start	5976048041e7
 src/game/ov021/fldeff_shadow.c	FLDEFF_SHADOW_Update	509433ee77a9

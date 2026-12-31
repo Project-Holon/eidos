@@ -523,6 +523,19 @@ void eidos_follow_shift(const int *at)
 }
 const int *eidos_follow_shifted(void) { return g_shift; }
 
+/* Its place for its reflection, which the game moves the other way (stubs/ov/patch_ov021_fldeff_reflect.c); then back. */
+void eidos_follow_reflected(struct Mmdl *mmdl, int on)
+{
+    if (mmdl != NULL && mmdl == g.mmdl && FLDMMDL_SetDrawOffsetOutside != NULL) {
+        struct BwPortVecFx32 v;
+
+        v.x = g.off_x * 256;
+        v.y = 0;
+        v.z = (on ? -g.off_z : g.off_z) * 256;
+        FLDMMDL_SetDrawOffsetOutside(mmdl, &v);
+    }
+}
+
 /* The game adds a splash by the cell one stands on: its own goes by where it is drawn.  0: do not add this one. */
 int eidos_follow_splash_add(const void *mmdl)
 {

@@ -26,6 +26,7 @@ patch_ov021_fldeff_shadow.c
 # marsh has in this game too
 patch_ov021_fldeff_splash.c
 patch_ov021_fldeff_footmark.c
+patch_ov021_fldeff_reflect.c
 #
 # the field under the sun's shadows, continued
 patch_ov021_fieldmap_draw.c

@@ -4,6 +4,22 @@
  *
  * The ring of a step in a puddle or the marsh.  The Pokemon behind the player has them where it is drawn, one for each
  * part of its feet, and none when it flies (sdk/follow.c; Black's: stubs/ov/patch_ov010_fldmmdl_move.c).
+ *
+ * symbols:
+ *   FLDMMDL_GetOldGridPos  0x0216725C  thumb  ov012
+ *   FLDMMDL_GetPos  0x021672F8  thumb  ov012
+ *   FLDMMDL_MOVE_GridToVectorPos  0x0215ECE4  thumb  ov012
+ *   FIELD_EFFECT_GetResource  0x021A37AC  thumb  ov036
+ *   FIELD_EFFECT_AddObject  0x021A38B8  thumb  ov036
+ *   FIELD_EFFECT_GetObjectParam  0x021A3AC8  thumb  ov036
+ *   FIELD_EFFECT_SetObjectPos  0x021A3AE8  thumb  ov036
+ *   FIELD_EFFECT_DeleteObject  0x021A3A70  thumb  ov036
+ *   BILLBOARD_ACT_CreateEntries  0x0204F3C4  thumb
+ *   BILLBOARD_ACT_SetEntryCommands  0x0204F6D4  thumb
+ *   BILLBOARD_ACT_SetEntryList  0x0204F6EC  thumb
+ *   BILLBOARD_ACT_SetEntryEnabled  0x0204F6C8  thumb
+ *   sRippleFuncs  0x021D220C  data  ov036
+ *   gRippleBoardCommands  0x021D54B0  data  ov036
  */
 
 typedef unsigned char u8;
