@@ -35,7 +35,11 @@ static void draw_words(const PlAside *p, const UiUnovaPage *m)
         pl_shade(p->c, q, 4, p->s->row_top, p->s->row_low);
     } else {
         pl_slab(p->c, p->s, &p->line, p->x, y0, y1, 0, 0);
-        end = p->x + fminf(pl_off(&p->line, y0), pl_off(&p->line, y1)) - 12.0f;
+        /* (the line may be bent: the words keep left of the place where it comes nearest) */
+        end = p->x + pl_off(&p->line, y1) - 12.0f;
+        for (i = (int)y0; (float)i < y1; i++) {
+            end = fminf(end, p->x + pl_off(&p->line, (float)i) - 12.0f);
+        }
     }
     pl_text(p->c, left, y0 + 20.0f, m->head, p->s->accent, pl_row_shadow(p->s, 0), pl_text_fit(p->c, m->head, end - left, 5));
     do {
