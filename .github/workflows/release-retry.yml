@@ -1,0 +1,48 @@
+# When GitHub has no machine for a job of the release (its Macs, above all), it
+# ends that job as "cancelled" after 15 minutes: "The job was not acquired by
+# Runner of type hosted".  A job cannot wait longer or try again by itself, so
+# this runs the jobs again that got no machine, and those that wait for them.
+# What passed stays.  Up to five times; never when a job failed for another
+# reason or a person stopped the run.
+name: release retry
+
+on:
+  workflow_run:
+    workflows: [release]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 6
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run the jobs again that got no machine
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY/actions/runs/$RUN"
+          gh api --paginate "$api/attempts/$ATTEMPT/jobs" \
+            --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | "\(.id) \(.name)"' > lost.txt
+          [ -s lost.txt ] || { echo "no job was lost"; exit 0; }
+          while read -r id name; do
+            if gh api "repos/$GITHUB_REPOSITORY/check-runs/$id/annotations" --jq '.[].message' |
+               grep -q "not acquired by Runner"; then
+              echo "no machine: $name"
+            else
+              echo "$name ended for another reason: left alone"
+              exit 0
+            fi
+          done < lost.txt
+          sleep 120
+          if [ "$(wc -l < lost.txt)" = 1 ]; then
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/jobs/$(cut -d' ' -f1 lost.txt)/rerun"
+          else
+            gh api -X POST "$api/rerun-failed-jobs"
+          fi
+          echo "::notice::attempt $((ATTEMPT + 1)): the jobs without a machine run again"
