@@ -203,6 +203,11 @@ enum {
     EIDOS_OPT_GAME_BUTTON_MODE,     /* the game's fifth row ("Save before
                                        IR"), in the row's order: 0 save,
                                        1 no save                           */
+    EIDOS_OPT_MUSIC_VOLUME,
+    EIDOS_OPT_CUE_VOLUME,
+    EIDOS_OPT_MENU_VOLUME,
+    EIDOS_OPT_CRY_VOLUME,
+    EIDOS_OPT_MOVE_VOLUME,
     EIDOS_OPT_COUNT
 };
 

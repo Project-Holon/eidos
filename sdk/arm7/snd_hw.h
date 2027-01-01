@@ -45,6 +45,18 @@ extern "C" {
 #define BW_SNDHW_CHANNELS 16
 #define BW_SNDHW_CAPTURES 2
 
+/* Host listening levels do not change the game's sound registers or captures. */
+enum {
+    BW_SOUND_OTHER,
+    BW_SOUND_MUSIC,
+    BW_SOUND_MENU,
+    BW_SOUND_CRY,
+    BW_SOUND_MOVE,
+    BW_SOUND_CATEGORY_COUNT
+};
+void bw_sndhw_set_output_category(int channel, int category);
+void bw_sndhw_set_output_gain(int category, int percent);
+
 /* The channel timer clock, 33513982 / 2 Hz (GBATEK).                      */
 #define BW_SNDHW_CLOCK    16756991u
 

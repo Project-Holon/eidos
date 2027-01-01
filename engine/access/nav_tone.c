@@ -127,7 +127,7 @@ void nav_step_sound(u32 terrain)
     nav_trace("step sound %d", k);
 }
 
-static void step_mix(s16 *buf, u32 frames)
+static void step_mix(s16 *buf, u32 frames, int gain)
 {
     const Ground *g = g_foot.g;
     u32 i;
@@ -144,6 +144,7 @@ static void step_mix(s16 *buf, u32 frames)
         g_foot.noise ^= g_foot.noise << 5;
         g_foot.low += ((int)(g_foot.noise & 0x7FFFu) - 0x4000 - g_foot.low) * (g->bright + 1) / 256;
         v = (g_foot.low * g->loud + wave(g_foot.phase) * g->tone) / 16384 * env / 96;
+        v = v * gain / 100;
         g_foot.phase += hz * 65536u / RATE;
         buf[2 * i] = clip(buf[2 * i] + v);
         buf[2 * i + 1] = clip(buf[2 * i + 1] + v);
@@ -190,13 +191,13 @@ void acc_progress(int percent)
     acc_progress_beep(percent);
 }
 
-static void beep_mix(s16 *buf, u32 frames)
+static void beep_mix(s16 *buf, u32 frames, int gain)
 {
     u32 i;
 
     for (i = 0; g_beep.on && i < frames; i++, g_beep.at++) {
         const u32 left = BEEP_LEN - g_beep.at, edge = g_beep.at < left ? g_beep.at : left;
-        const int v = wave(g_beep.phase) * (int)(edge < 128u ? edge : 128u) / 128 * 5000 / 16384;
+        const int v = (wave(g_beep.phase) * (int)(edge < 128u ? edge : 128u) / 128 * 5000 / 16384) * gain / 100;
 
         g_beep.phase += g_beep.hz * 65536u / RATE;
         buf[2 * i] = clip(buf[2 * i] + v);
@@ -208,11 +209,12 @@ static void beep_mix(s16 *buf, u32 frames)
 void acc_tone_mix(s16 *buf, u32 frames)
 {
     const Tone *t = g_play.t;
+    const int gain = eidos_settings_get(EIDOS_OPT_CUE_VOLUME);
     u32 i;
 
     if (buf != NULL) {
-        beep_mix(buf, frames);
-        step_mix(buf, frames);
+        beep_mix(buf, frames, gain);
+        step_mix(buf, frames, gain);
     }
     if (t == NULL || buf == NULL) {
         return;
@@ -222,7 +224,7 @@ void acc_tone_mix(s16 *buf, u32 frames)
         const u32 hz = (t->hz * left + t->to_hz * g_play.at) / t->len * g_play.pitch / 16u;
         /* 4 ms in and a long way out: no click */
         const int env = g_play.at < 128u ? (int)g_play.at * 8 : (int)(left * 1024u / t->len);
-        const int v = wave(g_play.phase) * env / 1024 * t->loud / 16384;
+        const int v = (wave(g_play.phase) * env / 1024 * t->loud / 16384) * gain / 100;
 
         g_play.phase += hz * 65536u / RATE;
         buf[2 * i] = clip(buf[2 * i] + v * g_play.left / 4);

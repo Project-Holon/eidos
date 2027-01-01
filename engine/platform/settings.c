@@ -176,6 +176,16 @@ static const EidosOption k_options[EIDOS_OPT_COUNT] = {
       0, k_game_sounds, "", 0, NULL },
     { "Game", "save_before_ir", "Save before IR", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       0, k_game_ir, "", 0, NULL },
+    { "Sound", "music_volume", "Music volume", EIDOS_OPTKIND_INT, 0, 100, 5, 100,
+      NULL, "%", 0, NULL },
+    { "Sound", "accessibility_cue_volume", "Accessibility cue volume", EIDOS_OPTKIND_INT, 0, 100, 5, 100,
+      NULL, "%", 0, NULL },
+    { "Sound", "menu_sound_volume", "Menu sound volume", EIDOS_OPTKIND_INT, 0, 100, 5, 100,
+      NULL, "%", 0, NULL },
+    { "Sound", "cry_volume", "Pokémon cry volume", EIDOS_OPTKIND_INT, 0, 100, 5, 100,
+      NULL, "%", 0, NULL },
+    { "Sound", "move_volume", "Move sound volume", EIDOS_OPTKIND_INT, 0, 100, 5, 100,
+      NULL, "%", 0, NULL },
 };
 
 /* The shadows on a console whose GPU cannot draw the sun's in time (EIDOS_LIGHT_SHADOWS, host/main.c): the game's own by

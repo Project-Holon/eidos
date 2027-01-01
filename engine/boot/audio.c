@@ -3,11 +3,16 @@
  */
 
 #include "boot.h"
+#include "arm7/snd_hw.h"
 #include "../access/hooks.h"
 
 /* The game's sound, and with speech on the walk's tones over it. */
 static void sound_render(s16 *buf, u32 n)
 {
+    bw_sndhw_set_output_gain(BW_SOUND_MUSIC, eidos_settings_get(EIDOS_OPT_MUSIC_VOLUME));
+    bw_sndhw_set_output_gain(BW_SOUND_MENU, eidos_settings_get(EIDOS_OPT_MENU_VOLUME));
+    bw_sndhw_set_output_gain(BW_SOUND_CRY, eidos_settings_get(EIDOS_OPT_CRY_VOLUME));
+    bw_sndhw_set_output_gain(BW_SOUND_MOVE, eidos_settings_get(EIDOS_OPT_MOVE_VOLUME));
     bw_snd_render(buf, n);
     ACC_HOOK(acc_tone_mix, buf, n);
 }

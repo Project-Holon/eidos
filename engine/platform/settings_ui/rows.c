@@ -236,6 +236,11 @@ void sui_build_rows(void)
         break;
     case 3:
         sui_add_row(ROW_OPTION, EIDOS_OPT_SOUND_VOLUME, 0);
+        sui_add_row(ROW_OPTION, EIDOS_OPT_MUSIC_VOLUME, 0);
+        sui_add_row(ROW_OPTION, EIDOS_OPT_CUE_VOLUME, 0);
+        sui_add_row(ROW_OPTION, EIDOS_OPT_MENU_VOLUME, 0);
+        sui_add_row(ROW_OPTION, EIDOS_OPT_CRY_VOLUME, 0);
+        sui_add_row(ROW_OPTION, EIDOS_OPT_MOVE_VOLUME, 0);
         break;
     case TAB_ACCESS:
         sui_add_row(ROW_OPTION, EIDOS_OPT_SPEECH, 0);

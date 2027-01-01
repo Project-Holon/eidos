@@ -3482,6 +3482,13 @@ if(NOT MSVC AND NOT APPLE AND EIDOS_BOOT AND TARGET eidos_platform)
     target_compile_definitions(eidos_platform PRIVATE EIDOS_WRAP_PMVOICE=1)
 endif()
 
+# The game's sequence ID tags the ARM7 player for the host sound mixer.
+if(NOT MSVC AND NOT APPLE AND EIDOS_BOOT AND TARGET eidos_platform)
+    target_sources(eidos_boot PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/sound_categories.c)
+    target_link_options(eidos_boot PRIVATE
+        "-Wl,--wrap=NNSi_SndHandleSetSeqNo" "-Wl,--wrap=NNSi_SndHandleSetSeqArc")
+endif()
+
 # The game's waits that never sleep, the error screens' (sdk/busy_wait.c): a
 # frame passes in them.  GNU ld only, and only with the game's boot.
 if(NOT MSVC AND NOT APPLE AND EIDOS_BOOT AND TARGET eidos_platform)

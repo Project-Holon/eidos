@@ -39,6 +39,7 @@
 #include "pxi.h"
 #include "arm7/arm7.h"
 #include "arm7/snd.h"
+#include "arm7/snd_hw.h"
 #include "arm7/snd_seq.h"
 
 #include <math.h>
@@ -1407,6 +1408,41 @@ static void test_real(const char *data_root)
     bw_sdat_close(&sd);
 }
 
+static void test_output_categories(void)
+{
+    static const u8 pcm[] = { 12, 12, 12, 12 };
+    s16 before[2], music_muted[2], both_muted[2], no_game_change[2];
+
+    bw_sndhw_reset();
+    bw_sndhw_setup_pcm(0, BW_SNDHW_FMT_PCM8, pcm, sizeof pcm, BW_SNDHW_REPEAT_LOOP,
+                       0, 1, 127, 0, 0xFE00, 0);
+    bw_sndhw_setup_pcm(2, BW_SNDHW_FMT_PCM8, pcm, sizeof pcm, BW_SNDHW_REPEAT_LOOP,
+                       0, 1, 127, 0, 0xFE00, 127);
+    bw_sndhw_set_output_category(0, BW_SOUND_MUSIC);
+    bw_sndhw_set_output_category(2, BW_SOUND_MENU);
+    bw_sndhw_start(0);
+    bw_sndhw_start(2);
+    bw_sndhw_mix(before, 1);
+    REQ("both category channels are audible", before[0] > 0 && before[1] > 0);
+
+    bw_sndhw_set_output_gain(BW_SOUND_MUSIC, 0);
+    bw_sndhw_mix(music_muted, 1);
+    REQ("music gain removes the left contribution", music_muted[0] < before[0]);
+    BW_CHECK_EQ("menu channel is unaffected by music gain", music_muted[1], before[1]);
+
+    bw_sndhw_set_output_gain(BW_SOUND_MENU, 0);
+    bw_sndhw_mix(both_muted, 1);
+    BW_CHECK_EQ("music and menu muted on the left", both_muted[0], 0);
+    BW_CHECK_EQ("music and menu muted on the right", both_muted[1], 0);
+    REQ("muted channels keep playing", bw_sndhw_busy(0) && bw_sndhw_busy(2));
+
+    bw_sndhw_set_output_gain(BW_SOUND_MENU, 100);
+    bw_sndhw_set_output_gain(BW_SOUND_MUSIC, 100);
+    bw_sndhw_mix(no_game_change, 1);
+    BW_CHECK_EQ("restoring output gain restores the left sample", no_game_change[0], before[0]);
+    BW_CHECK_EQ("restoring output gain restores the right sample", no_game_change[1], before[1]);
+}
+
 int main(int argc, char **argv)
 {
     test_tables();
@@ -1421,6 +1457,7 @@ int main(int argc, char **argv)
     test_alarms();
     test_direct();
     test_driver_info();
+    test_output_categories();
     if (argc > 1 && argv[1] != NULL && argv[1][0] != '\0') {
         bw_set_data_root(argv[1]);
         printf("data root: %s\n", bw_data_root());
