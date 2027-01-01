@@ -36,6 +36,7 @@
 
 #include "port.h"
 #include "vfs.h"
+#include "vfs_borrow.h"
 #include "plat_dir.h"
 #include "plat_thread.h"
 #include "vfs_msg.h"
@@ -896,6 +897,34 @@ static int collect_mem(Collect *c, u32 k, u32 mod)
     return 0;
 }
 
+/* A member the mod takes from another game, unless the mod has a file of its
+ * own for it. */
+static int collect_borrowed(void *ctx, u32 index, u8 *data, u32 size)
+{
+    Collect *c = (Collect *)ctx;
+    u32 i;
+
+    for (i = 0; i < c->count; i++) {
+        if (c->list[i].index == index && c->list[i].mod == c->mod) {
+            if (c->list[i].path != NULL) {
+                free(data);
+                return 0;
+            }
+            free(c->list[i].mem);               /* (two lines for one member: the later) */
+            c->list[i].mem = data;
+            c->list[i].mem_size = size;
+            return 0;
+        }
+    }
+    if (index >= BW_NARC_MAX_MEMBERS || add_entry(&c->list, &c->count, &c->cap, index, c->mod, NULL) != 0) {
+        free(data);
+        return -1;
+    }
+    c->list[c->count - 1].mem = data;
+    c->list[c->count - 1].mem_size = size;
+    return 0;
+}
+
 /*
  * Gather the member files of every mod later than the file-granular winner
  * `layer`, then reduce them to one per index, the latest mod's.  Two files
@@ -914,9 +943,11 @@ static int collect(const char *rel, int layer, Collect *c)
      * the walk starts at the winner itself (the data root is -1). */
     for (i = layer < 0 ? 0u : (u32)layer; i < n; i++) {
         const char *root = bw_mod_root_at(i);
+        /* (a whole file from another game may have the mod's own members on it) */
+        const int on_top = (int)i > layer || bw_borrow_whole(root, rel, dir, sizeof(dir)) == 0;
         u32 k;
 
-        if ((int)i > layer && bw_mod_game_path(dir, sizeof(dir), root, rel) == 0 &&
+        if (on_top && bw_mod_game_path(dir, sizeof(dir), root, rel) == 0 &&
             bw_plat_path_kind(dir) == BW_PATH_DIR) {
             c->mod = i * 2u;
             c->dir = dir;
@@ -925,6 +956,11 @@ static int collect(const char *rel, int layer, Collect *c)
                 free_collect(c);
                 return -1;
             }
+        }
+        c->mod = i * 2u;
+        if (on_top && bw_borrow_members(root, rel, collect_borrowed, c) != 0) {
+            free_collect(c);
+            return -1;
         }
         /* the mod's memory layer, over its folder */
         bw_shared_lock();
@@ -939,7 +975,7 @@ static int collect(const char *rel, int layer, Collect *c)
             }
         }
         /* the lines the port made for the mod, after its line files */
-        for (k = 0; (int)i > layer && k < g_lines_count; k++) {
+        for (k = 0; on_top && k < g_lines_count; k++) {
             if (strcmp(g_lines[k].rel, rel) != 0 || strcmp(g_lines[k].root, root) != 0) {
                 continue;
             }

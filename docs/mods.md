@@ -56,6 +56,7 @@ lines.
 |---|---|---|
 | `name` | a display name | the directory name |
 | `order` | a signed integer, the load order key | `0` |
+| `uses` | the other games it takes files from ("Files of another game") | none |
 
 These are the keys the data layer reads. A mod with code or rules adds more
 keys (`api`, `port`, `code`, `state`, `override`, `rule`, `settings`), which
@@ -293,6 +294,67 @@ A merged image is cached per path with a reference count held by the open
 files reading it. An open file keeps its image across a change to the mod
 list; an image nobody holds is rebuilt after a change (`sdk/vfs_narc.c`, the
 cache; confirmed in `tests/test_vfs_members.c`).
+
+## Files of another game
+
+A mod can use files of another of the player's games, for example a Black mod
+with Black 2's sprites. The package holds no copy of them: eidos reads them
+from the data made of the player's own ROM (`sdk/vfs_borrow.c`, eidos 0.3.2 or
+later). The mod needs two things.
+
+**1. A `uses` line in `eidos_mod.txt`**, next to an `eidos` line so that an
+older version refuses the mod:
+
+```
+name  = Sequel sprites
+games = black white
+eidos = 0.3.2
+uses  = bw2
+```
+
+| Value | The player needs |
+|---|---|
+| `bw` | Black or White |
+| `bw2` | Black 2 or White 2 |
+| `black`, `white`, `black2`, `white2` | that game |
+
+Several values, with blanks or commas between, are all needed. The game that is
+played counts, so a mod for all four games may say `uses = bw bw2`.
+
+**2. A file `borrowed.txt`** beside the mod's own game files: at the root for
+Black and White, in `games/bw2/` for Black 2 and White 2. Each line says what
+the game gets, and from where:
+
+```
+# the game's file   = the other game's
+a/0/0/4/20          = bw2:a/0/0/4/20     # one member of an archive
+a/0/0/4/100-119     = bw2:a/0/0/4/100    # 20 members, from 100 on
+a/0/1/4             = bw2:a/0/1/4        # a whole file
+```
+
+- The game before the colon is one the `uses` line names. It may be left out
+  when `uses` has a single value.
+- A path is a member when its last part is a number and the rest is a file of
+  the game. A member stands for a member, a whole file for a whole file.
+- A member number past the archive's end adds the member, as a file would.
+- The mod's own file wins over a borrowed one for the same member. Later mods
+  win over both.
+- The two pairs of games number many archives differently. A file's format is
+  the same, but a file may name others by number (a map its textures), and those
+  numbers are the other game's.
+- The bytes come from the language the player has. Borrowed text may be in
+  another language than the game.
+- Single sounds cannot be borrowed, only a whole sound archive.
+
+A wrong line is left out and the log names it. `--check-mod` lists it as
+`borrow-line`.
+
+**Without the other game** the mod is not loaded. The mod list in the game shows
+it as `Unavailable` with the game it needs, and so does the launcher. With the
+ROM in the launcher's library nothing else is needed: the launcher has eidos
+make that game's data before the first start.
+
+`tests/test_vfs_borrow.c` checks these rules.
 
 ## Members in memory
 

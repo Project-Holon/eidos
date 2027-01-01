@@ -227,6 +227,14 @@ static const char *mod_games_label(int games)
          : "%s (unknown game)";
 }
 
+/* The row of a mod that takes files from a game the player does not have. */
+static const char *mod_rom_label(int games)
+{
+    return games == BW_MOD_GAME_BLACK ? "%s (needs Black)" : games == BW_MOD_GAME_WHITE ? "%s (needs White)"
+         : games == BW_MOD_GAME_BLACK2 ? "%s (needs Black 2)" : games == BW_MOD_GAME_WHITE2 ? "%s (needs White 2)"
+         : games == BW_MOD_GAME_BW ? "%s (needs Black or White)" : "%s (needs Black 2 or White 2)";
+}
+
 static const char *mod_games_help(int games)
 {
     return games == BW_MOD_GAME_BLACK ? HELP_MOD_FOR_BLACK : games == BW_MOD_GAME_WHITE ? HELP_MOD_FOR_WHITE
@@ -264,6 +272,12 @@ int eidos_settings_mod_note(unsigned int mod, const char *l[2])
         /* (made for a newer eidos) */
         l[0] = HELP_MOD_NEEDS_EIDOS;
         l[1] = HELP_MOD_UPDATE_EIDOS;
+        return 1;
+    }
+    if (bw_mod_menu_needs_game_at(mod) == 0 && bw_mod_menu_needs_rom_at(mod) != 0) {
+        /* (made with files of a game the player does not have) */
+        l[0] = HELP_MOD_USES_FILES;
+        l[1] = HELP_MOD_ADD_ROM;
         return 1;
     }
     if (bw_mod_menu_parts_off_at(mod) != 0u) {
@@ -422,6 +436,13 @@ void eidos_sui_row_text(int row, char *label, int nl, char *value, int nv)
              * row says which eidos it needs, and its switch does nothing. */
             snprintf(buf, sizeof buf, ui_trf("%s (eidos %s or later)"), bw_mod_menu_name_at((u32)r->arg),
                      bw_mod_menu_needs_eidos_at((u32)r->arg));
+            put(label, nl, buf);
+            put(value, nv, ui_tr(STR_UNAVAILABLE));
+            break;
+        } else if (bw_mod_menu_needs_game_at((u32)r->arg) == 0 && bw_mod_menu_needs_rom_at((u32)r->arg) != 0) {
+            /* A mod made with files of a game the player does not have. */
+            snprintf(buf, sizeof buf, ui_trf(mod_rom_label(bw_mod_menu_needs_rom_at((u32)r->arg))),
+                     bw_mod_menu_name_at((u32)r->arg));
             put(label, nl, buf);
             put(value, nv, ui_tr(STR_UNAVAILABLE));
             break;

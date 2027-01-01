@@ -193,6 +193,9 @@ BwGame bw_setup_game_of(const char *extract_dir, char code[5]);
  * -1 when the install has none.
  */
 int bw_setup_find_game(BwGame game, char *out, size_t n);
+/* The data folder of a game by its bit in a mod's manifest (BW_MOD_GAME_*,
+ * sdk/vfs.h): what sdk/vfs_borrow.h asks. */
+int bw_setup_find_data(int bit, char *out, size_t n);
 /*
  * Where the data of a cartridge with this game code is made: the folder
  * that already holds that cartridge, else <home>/extract for English Black

@@ -27,6 +27,7 @@
 
 #include "port.h"
 #include "vfs.h"
+#include "vfs_borrow.h"
 #include "plat_dir.h"
 #include "plat_thread.h"
 #if defined(__wasm__)
@@ -66,6 +67,7 @@ void bw_set_data_root(const char *path)
     copy_root(g_data_root, sizeof(g_data_root), path, strlen(path));
     g_data_root_set = 1;
     g_data_generation++;
+    bw_borrow_flush();
     bw_vfs_flush();
     layer_cache_drop();
 #if defined(__wasm__)
@@ -491,6 +493,7 @@ void bw_clear_mods(void)
     /* The list is gone, so the player's order is gone with it: the next
      * root added is sorted in by the manifest's key again. */
     g_player_order = 0;
+    bw_borrow_flush();
     bw_vfs_flush();
     layer_cache_drop();
 }
@@ -579,6 +582,20 @@ static int add_root_n(const char *path, size_t n)
                 EIDOS_RELEASE_VERSION);
         free_mod(&m);
         return -1;
+    }
+    {
+        /* A mod that takes files from another game is not loaded when the
+         * player does not have that one.  One line says so. */
+        const int lacks = bw_borrow_missing_at(m.root);
+        char first[16], second[16];
+
+        if (lacks != 0) {
+            fprintf(stderr, "eidos: mod %s uses files of Pokemon %s%s%s, and there is no data of that game: not loaded\n",
+                    m.name, games_text(lacks & -lacks, first, sizeof first), (lacks & (lacks - 1)) != 0 ? " or " : "",
+                    games_text(lacks & (lacks - 1), second, sizeof second));
+            free_mod(&m);
+            return -1;
+        }
     }
     if (g_mod_parts != NULL) {
         /* A mod with a part that does not work in this game is not loaded
@@ -941,6 +958,9 @@ static int file_layer_look(const char *rel)
             bw_plat_path_kind(cand) == BW_PATH_FILE) {
             return (int)(i - 1);
         }
+        if (bw_borrow_whole(g_mods[i - 1].root, rel, cand, sizeof(cand)) == 0) {
+            return (int)(i - 1);        /* (another game's, in the mod's place) */
+        }
     }
     if (join(cand, sizeof(cand), bw_data_root(), rel) == 0 &&
         bw_plat_path_kind(cand) == BW_PATH_FILE) {
@@ -954,6 +974,12 @@ int bw_data_path(char *out, size_t out_size, const char *rel)
     int layer = bw_vfs_file_layer(rel);
 
     if (layer >= 0) {
+        if (bw_mod_game_path(out, out_size, g_mods[layer].root, rel) == 0 && bw_plat_path_kind(out) == BW_PATH_FILE) {
+            return 0;
+        }
+        if (bw_borrow_whole(g_mods[layer].root, rel, out, out_size) == 0) {
+            return 0;
+        }
         return bw_mod_game_path(out, out_size, g_mods[layer].root, rel);
     }
     return join(out, out_size, bw_data_root(), rel);

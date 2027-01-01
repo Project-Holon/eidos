@@ -27,6 +27,7 @@
 #include "plat_dir.h"
 #include "port.h"
 #include "vfs.h"
+#include "vfs_borrow.h"
 #include "vfs_msg.h"
 
 /* sdk/mod_manifest.c, which takes and gives the record as a void pointer */
@@ -39,8 +40,8 @@ extern int   bw_mod_manifest_parse_dir(void *manifest, const char *root, const c
 /* ------------------------------------------------------------------ */
 
 static const char *const k_codes[BW_MOD_CHECK_CODES] = {
-    "other-game", "unknown-game", "needs-eidos", "wrong-api", "unreadable",
-    "games-line", "missing-counterpart", "no-archive", "gap", "number-taken", "not-supported", "missing-file",
+    "other-game", "unknown-game", "needs-eidos", "needs-rom", "wrong-api", "unreadable",
+    "games-line", "missing-counterpart", "no-archive", "gap", "number-taken", "not-supported", "missing-file", "borrow-line",
     "left-out", "unknown-table", "in-part",
 };
 
@@ -195,7 +196,7 @@ static BwModCheckLine *add_line(BwModCheck *c, BwModCheckCode code, int note, u3
     l->count = count;
     snprintf(l->path, sizeof l->path, "%s", path);
     if (!note && (c->game & BW_MOD_GAME_BW2) != 0
-        && (code == BW_MOD_CHECK_COUNTERPART || code == BW_MOD_CHECK_NOT_SUPPORTED || code == BW_MOD_CHECK_MISSING_FILE
+        && (code == BW_MOD_CHECK_COUNTERPART || code == BW_MOD_CHECK_NOT_SUPPORTED || code == BW_MOD_CHECK_MISSING_FILE || code == BW_MOD_CHECK_BORROW_LINE
             || code == BW_MOD_CHECK_WRONG_API || code == BW_MOD_CHECK_UNREADABLE || code == BW_MOD_CHECK_NO_ARCHIVE)) {
         c->parts |= part;
     }
@@ -393,6 +394,7 @@ typedef struct Entry {
     u32  count, cap;
     u32 *banks;
     u32  bank_count, bank_cap;
+    u32  borrowed;              /* members (1 for a file) from another game, beside `files` */
     u32  too_high;              /* names with a number no archive can hold */
 } Entry;
 
@@ -1210,6 +1212,38 @@ static void parts_of(u32 parts, char *out, size_t size)
     }
 }
 
+/* The archives and files the mod takes from another game (sdk/vfs_borrow.h):
+ * read like its own, and as good as its own for the other pair's. */
+typedef struct Borrowed {
+    BwModCheck *c;
+    Part *part;
+    const char *prefix;
+} Borrowed;
+
+static void borrow_wrong(void *ctx, u32 line, const char *what)
+{
+    Borrowed *b = (Borrowed *)ctx;
+    char shown[192];
+
+    if (joined(shown, sizeof shown, b->prefix, BW_BORROW_FILE) == 0) {
+        SAY(add_line(b->c, BW_MOD_CHECK_BORROW_LINE, 0, BW_MOD_PART_FILES, shown, (long)line, 1),
+            "Line %u %s. It is left out.", (unsigned)line, what);
+    }
+}
+
+static void borrow_right(void *ctx, const char *rel, u32 members)
+{
+    Borrowed *b = (Borrowed *)ctx;
+    Entry *e = (Entry *)entry_of(b->part, rel);
+
+    if (e == NULL) {
+        e = add_entry(b->part, rel);
+    }
+    if (e != NULL) {
+        e->borrowed += members;
+    }
+}
+
 void bw_mod_check_run(BwModCheck *c, const char *root, int game, const char *data)
 {
     const int bw2 = (game & BW_MOD_GAME_BW2) != 0;
@@ -1253,6 +1287,15 @@ void bw_mod_check_run(BwModCheck *c, const char *root, int game, const char *dat
         refuse(c, BW_MOD_CHECK_NEEDS_EIDOS, text);
         return;
     }
+    i = (u32)bw_borrow_missing_for(root, game);
+    if (i != 0u) {
+        const char *first = bw_mod_check_game((int)(i & (0u - i))), *second = bw_mod_check_game((int)(i & (i - 1u)));
+
+        snprintf(text, sizeof text, "It uses files of Pokemon %s%s%s, and there is no data of that game.", first,
+                 second[0] != '\0' ? " or " : "", second);
+        refuse(c, BW_MOD_CHECK_NEEDS_ROM, text);
+        return;
+    }
     m = (BwModManifest *)bw_mod_manifest_new(NULL);
     if (m != NULL) {
         if (bw_mod_manifest_parse_dir(m, root, NULL) != 0) {
@@ -1272,10 +1315,26 @@ void bw_mod_check_run(BwModCheck *c, const char *root, int game, const char *dat
         read_part(&own, dir);
     }
     {
-        const Part *p = use_own ? &own : &at_root;
+        Part *p = use_own ? &own : &at_root;
         const char *prefix = use_own ? BW_MOD_GAMES_BW2 : "";
+        Borrowed b;
 
+        b.c = c;
+        b.part = p;
+        b.prefix = prefix;
+        if (data != NULL) {
+            (void)bw_borrow_check(root, prefix, game, data, borrow_wrong, borrow_right, &b);
+        }
         for (i = 0; i < p->count; i++) {
+            if (p->at[i].borrowed != 0u) {
+                char shown[192];
+
+                snprintf(shown, sizeof shown, "%.150s (borrowed)", p->at[i].path);
+                add_read(c, shown, p->at[i].borrowed);
+            }
+            if (p->at[i].files == 0u) {
+                continue;
+            }
             check_entry(c, &p->at[i], prefix, bw2, data);
             check_whole(c, &p->at[i], root, prefix, data);
         }

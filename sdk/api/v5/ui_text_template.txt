@@ -497,6 +497,14 @@ This mod is for Pokémon Black 2. =
 This mod is for Pokémon White 2. = 
 For Pokémon Black 2 and White 2. = 
 This mod is for another game. = 
+%s (needs Black) = 
+%s (needs White) = 
+%s (needs Black 2) = 
+%s (needs White 2) = 
+%s (needs Black or White) = 
+%s (needs Black 2 or White 2) = 
+It uses files from another game. = 
+Add a ROM of that game first. = 
 Not loaded in this game. = 
 Not made for this game: = 
 some of its files do not fit it. = 
@@ -1982,6 +1990,8 @@ Defeat =
 Groups = 
 Letters = 
 Erase = 
+Trainer Class = 
+Not received yet = 
 
 # Labels the interface draws that have no translation of its own yet.
 

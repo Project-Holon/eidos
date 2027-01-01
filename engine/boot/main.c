@@ -4,6 +4,7 @@
 
 #include "boot.h"
 #include "check_mod.h"
+#include "vfs_borrow.h"
 #include "vita_step.h"
 
 u64         g_boot_shots[BOOT_MAX_SHOTS];
@@ -159,6 +160,7 @@ int main(int argc, char **argv)
     static char setup_data[BW_SETUP_PATH_MAX];
 
     memset(&setup, 0, sizeof setup);
+    bw_borrow_set_find(bw_setup_find_data);     /* (a mod may take files from another of the player's games) */
 #if defined(__vita__)
     argv = boot_vita_args(&argc);
 #endif

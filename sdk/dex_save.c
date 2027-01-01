@@ -54,6 +54,7 @@
 #include "plat_dir.h"
 #include "types.h"
 #include "vfs.h"
+#include "vfs_borrow.h"
 
 /* ------------------------------------------------------------------ */
 /* The game's own records and calls                                    */
@@ -412,6 +413,15 @@ static int owner_entry(void *ctx, const char *name)
     return 0;
 }
 
+/* ... and the ones it takes from another game (sdk/vfs_borrow.h). */
+static void owner_borrowed(void *ctx, u32 index)
+{
+    char name[16];
+
+    snprintf(name, sizeof name, "%u", (unsigned)index);
+    (void)owner_entry(ctx, name);
+}
+
 /* Which file each species belongs to: the last mod (in load order) that
  * ships its stats record, else eidos's own.  The species bits of one past
  * 672 and the form bits the block has no room for are kept there. */
@@ -460,6 +470,7 @@ static void owners(void)
         if (bw_mod_game_path(path, sizeof path, bw_mod_root_at(m), "a/0/1/6") == 0) {
             (void)bw_plat_list_dir(path, owner_entry, &w);
         }
+        bw_borrow_indices(bw_mod_root_at(m), "a/0/1/6", owner_borrowed, &w);
     }
 }
 

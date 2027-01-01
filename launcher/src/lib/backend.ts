@@ -51,6 +51,8 @@ export type ModInfo = {
   games: string[];
   /** The oldest eidos it works on (its eidos line, "0.2.8"), "" for none. */
   eidos: string;
+  /** The games one of which it takes files from and the player has no ROM of; empty when nothing is missing. */
+  lacks: string[];
   /** The mod brings its own help page (help.md). */
   help: boolean;
 };

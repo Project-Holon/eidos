@@ -416,10 +416,17 @@ BwGame bw_setup_game_of(const char *extract_dir, char code[5])
 
 /* Whether `dir` is an extraction of `game` the install made (not a
  * trusted folder); `playable`: and it can be played as it is. */
+#define FOR_ITS_FILES 2
 static int holds(const char *dir, BwGame game, int playable)
 {
     if (dir == NULL || dir[0] == '\0' || bw_setup_game_of(dir, NULL) != game) {
         return 0;
+    }
+    if (playable == FOR_ITS_FILES) {
+        /* (whole, and of a game this program itself need not play) */
+        const BwRootState s = bw_setup_check(dir, 0, NULL, 0);
+
+        return s == BW_ROOT_OK || s == BW_ROOT_OTHER_IMAGE;
     }
     return !playable || bw_setup_check(dir, 0, NULL, 0) == BW_ROOT_OK;
 }
@@ -477,6 +484,21 @@ static int game_folder(BwGame game, int playable, char *out, size_t n)
 int bw_setup_find_game(BwGame game, char *out, size_t n)
 {
     return game_folder(game, 1, out, n);
+}
+
+int bw_setup_find_data(int bit, char *out, size_t n)
+{
+    char dir[BW_SETUP_PATH_MAX], extract[BW_SETUP_PATH_MAX];
+    int game = BW_GAME_BLACK;
+
+    while (game < BW_GAMES && bit != 1 << (game - BW_GAME_BLACK)) {
+        game++;
+    }
+    if (game == BW_GAMES || game_folder((BwGame)game, FOR_ITS_FILES, dir, sizeof dir) != 0) {
+        return -1;
+    }
+    bw_setup_split(dir, extract, sizeof extract, out, n);
+    return 0;
 }
 
 int bw_setup_place_for(const char *gamecode, char *out, size_t n)

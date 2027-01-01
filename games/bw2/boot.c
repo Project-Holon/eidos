@@ -53,6 +53,7 @@
 #include "save.h"
 #include "save_move.h"
 #include "mod_check.h"
+#include "vfs_borrow.h"
 #include "mods.h"
 #include "vfs.h"
 #include "save_slots.h"
@@ -683,6 +684,7 @@ int main(int argc, char **argv)
         return 1;
     }
 #endif
+    bw_borrow_set_find(bw_setup_find_data);         /* (a mod may take files from another of the player's games) */
     bw_mod_set_parts_check(bw_mod_check_parts);     /* (a mod is loaded when all of it works) */
     argv = bw_os_utf8_argv(&argc, argv);    /* (paths in UTF-8 on Windows too) */
     memset(&setup, 0, sizeof setup);

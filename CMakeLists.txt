@@ -592,6 +592,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/vfs.c           # data root, mod list, path resolution
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/vfs_narc.c      # member-level NARC overrides, the merged archive
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/vfs_pokegra.c   # a mod's sprite files, checked at the merge
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/vfs_borrow.c    # files a mod takes from another of the player's games
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/vfs_msg.c       # text bank line files (`<bank>.msg`)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/vfs_sdat.c      # the sound archive append merge
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/inflate.c       # DEFLATE, for packaged mods
@@ -2183,7 +2184,7 @@ target_compile_definitions(test_mod_lib PRIVATE BW_MOD_TEST_LIBRARY=1)
 target_include_directories(test_mod_lib PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests)
 
-foreach(t test_mod_loader test_mod_manifest test_mod_savedata test_mod_check)
+foreach(t test_mod_loader test_mod_manifest test_mod_savedata test_mod_check test_vfs_borrow)
     add_executable(${t} ${CMAKE_CURRENT_SOURCE_DIR}/tests/${t}.c)
     target_include_directories(${t} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests)
@@ -2196,6 +2197,7 @@ add_test(NAME test_mod_loader COMMAND test_mod_loader $<TARGET_FILE:test_mod_lib
 add_test(NAME test_mod_manifest COMMAND test_mod_manifest)
 add_test(NAME test_mod_savedata COMMAND test_mod_savedata)
 add_test(NAME test_mod_check COMMAND test_mod_check)
+add_test(NAME test_vfs_borrow COMMAND test_vfs_borrow)
 
 # test_mod_endtoend walks the whole mod path at once: a real library, a real
 # manifest, the port's own loader and a real event reaching a handler through

@@ -22,6 +22,7 @@
 #include "plat_dir.h"
 #include "type_icons.h"
 #include "vfs.h"
+#include "vfs_borrow.h"
 #include "vfs_sdat.h"
 
 #define SCRIPT_ARCHIVE "a/0/6/6"
@@ -88,6 +89,15 @@ static int own_entry(void *ctx, const char *name)
     return 0;
 }
 
+/* ... and the ones it takes from another game (sdk/vfs_borrow.h). */
+static void own_borrowed(void *ctx, u32 index)
+{
+    char name[16];
+
+    snprintf(name, sizeof name, "%u", (unsigned)index);
+    (void)own_entry(ctx, name);
+}
+
 /* The scripts the mods ship, up to the move limit. */
 static void find_own_scripts(void)
 {
@@ -106,6 +116,7 @@ static void find_own_scripts(void)
         if (root != NULL && strlen(root) + 16 < sizeof path) {
             (void)bw_mod_game_path(path, sizeof path, root, SCRIPT_ARCHIVE);
             (void)bw_plat_list_dir(path, own_entry, NULL);
+            bw_borrow_indices(root, SCRIPT_ARCHIVE, own_borrowed, NULL);
         }
     }
 }

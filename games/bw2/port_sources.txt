@@ -9,6 +9,7 @@ sdk/mi_dma.c
 sdk/vfs.c
 sdk/vfs_narc.c
 sdk/vfs_pokegra.c
+sdk/vfs_borrow.c
 sdk/vfs_msg.c
 sdk/vfs_sdat.c
 sdk/inflate.c

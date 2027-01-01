@@ -352,7 +352,7 @@
   {:else if part === "mods"}
       <ul class="list" aria-busy={mods === null} bind:this={modsBox}>
         {#each mods ?? [] as m (m.folder)}
-          {@const need = needsOf(m.games, m.eidos, game, engine)}
+          {@const need = needsOf(m.games, m.eidos, game, engine, m.lacks)}
           <li class="line" class:off={!m.enabled || need !== ""}>
             <ModIcon icon={m.icon} {game} />
             <div class="name">

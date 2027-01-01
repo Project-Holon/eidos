@@ -31,6 +31,7 @@ typedef enum BwModCheckCode {
     BW_MOD_CHECK_OTHER_GAME = 0,
     BW_MOD_CHECK_UNKNOWN_GAME,
     BW_MOD_CHECK_NEEDS_EIDOS,
+    BW_MOD_CHECK_NEEDS_ROM,
     BW_MOD_CHECK_WRONG_API,
     BW_MOD_CHECK_UNREADABLE,        /* (a file of the mod too) */
     /* what is wrong with a part of it */
@@ -41,6 +42,7 @@ typedef enum BwModCheckCode {
     BW_MOD_CHECK_NUMBER_TAKEN,
     BW_MOD_CHECK_NOT_SUPPORTED,
     BW_MOD_CHECK_MISSING_FILE,
+    BW_MOD_CHECK_BORROW_LINE,
     /* only to know */
     BW_MOD_CHECK_LEFT_OUT,
     BW_MOD_CHECK_UNKNOWN_TABLE,

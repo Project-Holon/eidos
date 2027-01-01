@@ -295,6 +295,7 @@ The codes stay the same from release to release:
 | `other-game` | not loaded: the manifest names other games |
 | `unknown-game` | not loaded: the manifest names no game eidos knows |
 | `needs-eidos` | not loaded: it asks for a newer eidos |
+| `needs-rom` | not loaded: it uses files of a game there is no data of ([mods.md](mods.md), "Files of another game") |
 | `wrong-api` | the mod's code or `api` line is for an interface this eidos does not have |
 | `unreadable` | a file or folder that cannot be read as what it should be, two files for one member, or the whole mod |
 | `games-line` | files in `games/bw2` and a manifest that does not name Black 2 or White 2 |
@@ -304,6 +305,7 @@ The codes stay the same from release to release:
 | `number-taken` | a species, item or move number the game uses itself |
 | `not-supported` | a rule, table, code or text that does not run in this game yet |
 | `missing-file` | the manifest names a file that is not there |
+| `borrow-line` | a line of `borrowed.txt` that is left out; `number` is the line |
 | `left-out` | a note: the files of the other pair of games |
 | `unknown-table` | a note: a file in `eidos/tables` eidos does not read |
 

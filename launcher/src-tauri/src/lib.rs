@@ -382,7 +382,8 @@ struct Started {
     version: String,
 }
 
-#[tauri::command]
+// (off the main thread: another game's data may have to be made first)
+#[tauri::command(async)]
 fn play(
     app: State<App>,
     handle: tauri::AppHandle,
@@ -452,6 +453,9 @@ fn start(
         }
     }
     let dir = app.layout.profile(name);
+    if let Some(home) = &home {
+        make_borrowed(&v.exe, home, &s.roms, game, &mods::list_in(&dir, &p.language))?;
+    }
     // speech: once the switch was used, said to the game each time, on or off, so
     // what lies beside the program or stands in a profile's settings does not
     // decide it.  Who never touched it starts the game as before.
@@ -486,6 +490,40 @@ fn start(
         }
     });
     Ok(Started { version: v.id })
+}
+
+/// A mod that is on may take files from another of the player's games. eidos
+/// reads them from that game's data folder, which is made at the game's first
+/// start: made here when the player has the ROM and has not played it yet.
+fn make_borrowed(exe: &Path, home: &Path, roms: &[rom::Entry], game: Game, list: &[mods::ModInfo]) -> R<()> {
+    for group in list.iter().filter(|m| m.enabled && m.games.iter().any(|g| g == game.id())).flat_map(|m| &m.uses) {
+        if group.iter().any(|g| g == game.id()) {
+            continue;
+        }
+        let theirs: Vec<&rom::Entry> = rom::playable(roms)
+            .into_iter()
+            .filter(|e| Game::from_code(&e.code).is_some_and(|g| group.iter().any(|k| k == g.id())))
+            .collect();
+        let made = |e: &&rom::Entry| {
+            let home = if Game::from_code(&e.code).is_some_and(Game::sequel) { home.join("bw2") } else { home.to_path_buf() };
+            let dir = datamove::own_folder(&home, &e.code).unwrap_or_else(|| home.join("extract"));
+            dir.join("eidos_manifest.json").is_file()
+        };
+        if let (false, Some(e)) = (theirs.iter().any(made), theirs.first()) {
+            let out = launch::command(exe)
+                .args(["--no-window", "--rom"])
+                .arg(&e.path)
+                .output()
+                .map_err(|e| format!("Could not start eidos: {e}"))?;
+            if !out.status.success() {
+                return Err(format!(
+                    "A mod uses files of {}, and eidos could not read them from that ROM. Check it in Settings, ROMs, or turn the mod off.",
+                    rom::describe(&e.code)
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// What went wrong with a start from a shortcut, in the system's own box:
@@ -573,7 +611,13 @@ fn tidy_saves(app: State<App>) -> R<Vec<String>> {
 #[tauri::command]
 fn mods_list(app: State<App>, profile: String) -> R<Vec<mods::ModInfo>> {
     let p = profile::get(&app.layout, &profile)?;
-    Ok(mods::list_in(&app.layout.profile(&profile), &p.language))
+    let roms = app.settings().roms;
+    let have: Vec<&str> = rom::playable(&roms).iter().filter_map(|e| Game::from_code(&e.code)).map(Game::id).collect();
+    let mut list = mods::list_in(&app.layout.profile(&profile), &p.language);
+    for m in &mut list {
+        m.lacks = mods::lacks(&m.uses, &p.game, &have);
+    }
+    Ok(list)
 }
 
 #[tauri::command]

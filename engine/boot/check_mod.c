@@ -23,6 +23,7 @@
 #include "plat_dir.h"
 #include "port.h"
 #include "vfs.h"
+#include "vfs_borrow.h"
 
 static char g_data[4][BW_SETUP_PATH_MAX];       /* the four games' NitroFS folders, "" for none */
 
@@ -51,6 +52,19 @@ static int take_data(const char *path)
         }
     }
     return 0;
+}
+
+/* The folder of one game, for a mod that takes files from it. */
+static int data_of(int bit, char *out, size_t size)
+{
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        if (bit == 1 << i && g_data[i][0] != '\0') {
+            return (size_t)snprintf(out, size, "%s", g_data[i]) < size ? 0 : -1;
+        }
+    }
+    return -1;
 }
 
 static int home_entry(void *ctx, const char *name)
@@ -132,6 +146,7 @@ int boot_check_mod(int argc, char **argv, int *status)
         return 1;
     }
     find_data();
+    bw_borrow_set_find(data_of);
     for (i = 0; i < 4; i++) {
         data[i] = g_data[i][0] != '\0' ? g_data[i] : NULL;
     }

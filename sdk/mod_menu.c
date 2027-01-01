@@ -116,6 +116,7 @@
 #include "plat_save.h"
 #include "save.h"
 #include "vfs.h"
+#include "vfs_borrow.h"
 
 /* ------------------------------------------------------------------ */
 /* What the other layers provide                                       */
@@ -281,6 +282,10 @@ typedef struct BwModMenuMod {
     char needs_eidos[16];               /* its `eidos` line when that asks
                                          * for a newer eidos than this one,
                                          * else "": the port does not load it */
+    int  needs_rom;                     /* the games (BW_MOD_GAME_*) one of
+                                         * which it takes files from, when
+                                         * the player has none, else 0: the
+                                         * port does not load it */
     u32  parts_off;                     /* what of it does not work in this
                                          * game (BW_MOD_PART_*, sdk/mod_check.h) */
     int  has_code;                      /* the mod ships code            */
@@ -301,7 +306,7 @@ typedef struct BwModMenuMod {
  * this game. */
 static int unavailable(const BwModMenuMod *m)
 {
-    return m->needs_game != 0 || m->needs_eidos[0] != '\0' || m->parts_off != 0u;
+    return m->needs_game != 0 || m->needs_eidos[0] != '\0' || m->needs_rom != 0 || m->parts_off != 0u;
 }
 
 /* One row of the port's own record: a mod's root, its switch and the
@@ -2085,6 +2090,8 @@ static void model_build(void)
         if (g_mods[i].present) {
             (void)bw_mod_needs_eidos_at(g_mods[i].root, g_mods[i].needs_eidos, sizeof g_mods[i].needs_eidos);
         }
+        /* (made with files of a game the player does not have: the same) */
+        g_mods[i].needs_rom = g_mods[i].present ? bw_borrow_missing_at(g_mods[i].root) : 0;
         /* (not all of it works here: the same) */
         g_mods[i].parts_off = 0u;
         if (g_mods[i].present && !unavailable(&g_mods[i])) {
@@ -2356,6 +2363,12 @@ const char *bw_mod_menu_needs_eidos_at(u32 index)
 {
     model_ready();
     return index < g_count && g_mods[index].needs_eidos[0] != '\0' ? g_mods[index].needs_eidos : NULL;
+}
+
+int bw_mod_menu_needs_rom_at(u32 index)
+{
+    model_ready();
+    return index < g_count ? g_mods[index].needs_rom : 0;
 }
 
 unsigned int bw_mod_menu_parts_off_at(u32 index)

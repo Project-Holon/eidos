@@ -188,6 +188,11 @@ int bw_mod_menu_needs_game_at(u32 index);
  * newer than this one, else NULL: the port does not load it either. */
 const char *bw_mod_menu_needs_eidos_at(u32 index);
 
+/* The games (BW_MOD_GAME_* bits) one of which the mod takes files from, when
+ * the player has added none of them, else 0: the port does not load it then
+ * (sdk/vfs_borrow.h). */
+int bw_mod_menu_needs_rom_at(u32 index);
+
 /* 1 when the port does not load the mod whatever its switch says (made for
  * the other game, or for a newer eidos). */
 int bw_mod_menu_unavailable_at(u32 index);
