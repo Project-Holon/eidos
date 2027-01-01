@@ -159,6 +159,13 @@ static int g_bag_hist[4];           /* the last items used in battle, newest fir
 static int g_bag_pick;              /* an item of that list being fetched: its pocket, its page, its place */
 static u32 g_bag_pick_since;
 static int g_bag_shown;             /* the place of the list whose words a theme's page shows */
+/* The themed whole battle page keeps its pocket focus outside the game cursor. */
+static struct {
+    u32 frame;
+    int row, item;
+} g_full_pocket;
+static const int k_pocket_order[4] = { 0, 2, 1, 3 };
+
 static int g_bagp_cur, g_bagp_back; /* the interface's cursor on a theme's page (0-3 pockets, 4-7 list, 8 BACK) */
 static u32 g_bagp_frame, g_bagp_seen;
 
@@ -198,10 +205,10 @@ static void bag_hist_note(int item)
 }
 
 /* A theme's pocket page: what its own cursor is on.  -1: the page is not up
- * (the game's cursor counts), 0 pocket *which, 1 item *which, 2 BACK. */
-int bt_bag_theme_focus(int *which)
+ * (the game's cursor counts), 0 pocket *which, 1 item *which, 2 BACK.
+ * position, when supplied, is the displayed row (zero based), or -1. */
+int bt_bag_theme_focus(int *which, int *position)
 {
-    static const int of_row[4] = { 0, 2, 1, 3 };
     const UiThemeOps *t = ui_theme_active();
     int kind = t != NULL ? t->bag_pocket_page : 0;
     Bt b;
@@ -209,11 +216,29 @@ int bt_bag_theme_focus(int *which)
     int i, n = 0, pk, at;
 
     *which = 0;
-    if ((kind != 1 && kind != 2) || bw_input_frame_number() - g_bagp_seen > 2u || !bt_read(&b) || b.bag == NULL) {
+    if (position != NULL) {
+        *position = -1;
+    }
+    if (!bt_read(&b) || b.bag == NULL) {
+        return -1;
+    }
+    if (UI_THEME_PAGE(battle_bag) && !ui_theme_pages()->battle_lists
+        && g_full_pocket.frame != 0u && bw_input_frame_number() - g_full_pocket.frame <= 2u) {
+        if (g_full_pocket.row < 4) {
+            *which = k_pocket_order[g_full_pocket.row];
+            if (position != NULL) {
+                *position = g_full_pocket.row;
+            }
+            return 0;
+        }
+        *which = g_full_pocket.item;
+        return 1;
+    }
+    if ((kind != 1 && kind != 2) || bw_input_frame_number() - g_bagp_seen > 2u) {
         return -1;
     }
     if (g_bagp_cur < 4) {
-        *which = kind == 2 ? of_row[g_bagp_cur] : g_bagp_cur;
+        *which = kind == 2 ? k_pocket_order[g_bagp_cur] : g_bagp_cur;
         return 0;
     }
     if (g_bagp_cur == 8) {
@@ -654,7 +679,6 @@ static int page_pockets_lists(UiBattle *m, const UiBattle *was, const BagV *v, u
 /* The pockets: four rows and the item used last, which L and R change. */
 static int page_pockets(UiBattle *m, const UiBattle *was, const BagV *v, u32 sig, const EidosUiFrame *in)
 {
-    static const int of_row[4] = { 0, 2, 1, 3 };
     static int cur, last;
     const u32 k = eidos_ui_keys_pressed();
     int hist[4], count[4], n = 0, i, to, take = -1, en[5] = { 1, 1, 1, 1, 0 };
@@ -681,15 +705,15 @@ static int page_pockets(UiBattle *m, const UiBattle *was, const BagV *v, u32 sig
     en[4] = n > 0;
     m->n_row = 4;
     for (i = 0; i < 4; i++) {
-        m->row[i].words = bt_page_keep(pocket_name(of_row[i], buf, sizeof buf));
+        m->row[i].words = bt_page_keep(pocket_name(k_pocket_order[i], buf, sizeof buf));
         m->row[i].right = "";
         m->row[i].type = UI_NO_VALUE;
-        m->row[i].icon = ui_item_icon((u16)pocket_icon_item(of_row[i]));
+        m->row[i].icon = ui_item_icon((u16)pocket_icon_item(k_pocket_order[i]));
         at[i] = bt_page_box(&was->row[i].spot);
     }
     m->last_there = 1;
     page_item_row(&m->last, n > 0 ? hist[last] : 0, n > 0 ? count[last] : 0);
-    page_lasts(m, v, hist, count, n, of_row);
+    page_lasts(m, v, hist, count, n, k_pocket_order);
     m->last_cur = last;
     at[4] = bt_page_box(&was->last.spot);
     to = bt_page_step(at, en, 5, cur);
@@ -714,7 +738,7 @@ static int page_pockets(UiBattle *m, const UiBattle *was, const BagV *v, u32 sig
     if (take >= 0 && take < 4) {
         static const int px[4] = { 63, 63, 191, 191 }, py[4] = { 39, 111, 39, 111 };
 
-        bt_tap_request(px[of_row[take]], py[of_row[take]], sig, in->frame);
+        bt_tap_request(px[k_pocket_order[take]], py[k_pocket_order[take]], sig, in->frame);
     } else if (take == 4) {
         g_bag_pick = hist[last];        /* (fetched as the player's own taps: bag_run) */
         g_bag_pick_since = in->frame;
@@ -725,6 +749,9 @@ static int page_pockets(UiBattle *m, const UiBattle *was, const BagV *v, u32 sig
     } else {
         page_item(m, hist[last], count[last]);
     }
+    g_full_pocket.frame = bw_input_frame_number();
+    g_full_pocket.row = cur;
+    g_full_pocket.item = cur == 4 ? hist[last] : 0;
     return cur;
 }
 

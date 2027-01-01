@@ -22,6 +22,9 @@ extern const AccScreen app_screen_whiteout;     /* ... the words after a lost ba
 extern const AccScreen app_screen_plain;        /* ... any screen without a reader, by its prints */
 extern const AccScreen app_screen_words;        /* apps_rare.c: every screen read by its words */
 
+/* The starter reader owns the Yes/No menu in the choice overlay. */
+int app_starter_owns_choice(const void *menu);
+
 /* L and R on the town map: to the place before or after.  Every frame. */
 void app_map_keys(void);
 int  app_map_flies(void);               /* "Fly to where?" is up */

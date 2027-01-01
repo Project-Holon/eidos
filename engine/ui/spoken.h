@@ -64,6 +64,15 @@ int dex_ui_counts(int *seen, int *own);     /* the list's counts */
 int card_ui_now(const void **profile, int *back);       /* one card from its opening to its end */
 int card_ui_record(int i, const char **label, char *value, int cap);    /* the back's row i */
 
+/* Current focus of the themed card's subpages. */
+enum { CARD_UI_BADGES = 1, CARD_UI_LEADER, CARD_UI_CHANGE, CARD_UI_CLASS, CARD_UI_NATURE };
+typedef struct CardUiFocus {
+    int page, row, count;
+    const char *title, *label, *value, *detail;
+} CardUiFocus;
+int card_badges_focus(CardUiFocus *out);
+int card_change_focus(CardUiFocus *out);
+
 /* The Musical's dress-up (engine/ui/recipe_musical.c). */
 enum { DRESS_UI_PROPS, DRESS_UI_PLACES, DRESS_UI_ASK, DRESS_UI_LEAVE };
 typedef struct DressUiNow {

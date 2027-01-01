@@ -268,8 +268,10 @@ int title_logo_bounds(int *x0, int *y0, int *x1, int *y1);
 int title_logo_draw(EidosUiCtx *c, int x, int y, int w, int alpha);
 
 /* The title menu as a theme's page (menu_page.c). */
+enum { TITLE_MENU_MAX_ROWS = 9 };
+
 typedef struct TitleMenuNow {
-    int n, kinds[9];                /* the game's rows, by kind (kind_label)   */
+    int n, kinds[TITLE_MENU_MAX_ROWS];                /* the game's rows, by kind (kind_label)   */
     int cursor, state, card;        /* card: the row that is the save's, or -1 */
     const SaveInfo *info;
     int slots;
@@ -320,6 +322,7 @@ extern int g_title_target, g_title_act, g_title_wait, g_title_age;
 extern int g_title_ver_open, g_title_ver_cool;
 extern const EidosUiRecipe title_recipe_menu;
 extern int g_title_keys;
+int title_menu_rows(const void *work, int kinds[TITLE_MENU_MAX_ROWS]);
 const char *title_menu_label(int kind);
 int title_quit_on(void);        /* the menu has its Quit button */
 int title_quit_asked(void);     /* ... and asks */

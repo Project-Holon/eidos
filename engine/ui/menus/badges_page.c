@@ -19,10 +19,28 @@
 #include "../theme_pages.h"
 #include "../ui_lang.h"
 #include "card_page.h"
+#include "../spoken.h"
 
 static UiBadgesPage g_m;
 static int g_open;
-static u32 g_opened, g_cur_at, g_speak_at;
+static u32 g_opened, g_cur_at, g_speak_at, g_focus_frame;
+
+int card_badges_focus(CardUiFocus *out)
+{
+    const UiBadge *badge = &g_m.badge[g_m.cur];
+
+    if (!g_open || g_focus_frame == 0u || bw_input_frame_number() - g_focus_frame > 2u) {
+        return 0;
+    }
+    out->page = g_m.speaks ? CARD_UI_LEADER : CARD_UI_BADGES;
+    out->row = g_m.cur;
+    out->count = UI_BADGES;
+    out->title = g_m.top.title;
+    out->label = !badge->won ? NULL : g_m.speaks ? badge->leader_name : badge->name;
+    out->value = !badge->won ? NULL : g_m.speaks ? badge->leader_place : badge->date;
+    out->detail = !badge->won ? NULL : g_m.speaks ? badge->leader_words : badge->does;
+    return 1;
+}
 
 int card_badges_can(void)
 {
@@ -40,6 +58,7 @@ void card_badges_open(int badge, const EidosUiFrame *in)
     g_m.cur = badge >= 0 && badge < UI_BADGES ? badge : 0;
     g_m.before = -1;
     g_open = 1;
+    g_focus_frame = 0;
     g_opened = g_cur_at = in->frame;
     eidos_ui_sound(0x54C);
 }
@@ -141,6 +160,7 @@ void card_badges_page(EidosUiCtx *c, const EidosUiFrame *in, const CardInfo *ci)
     m->in.closing = UI_NEVER;
     ui_page_top(&m->top, ui_tr("BADGES"), "", clock, (int)sizeof clock);
     fill(ci);
+    g_focus_frame = bw_input_frame_number();
     m->cur_age = in->frame - g_cur_at;
     m->speak_age = m->speaks ? in->frame - g_speak_at : UI_NEVER;
     ui_theme_pages()->badges(c, m);
