@@ -17,6 +17,11 @@ Brings outdoor shadows, sprite lighting, Glow, and Pokémon standing in water, s
 - **Bicycle**: Fixed a freeze when getting on the Bicycle near the edge of a town with many people in view, such as Accumula Town.
 - **Mod Avatars**: Fixed a crash when an avatar finished a step while a door closed the map (by KTrevis, #121).
 
+### Nintendo Switch
+- **Frame Rate**: Raised the field from about 7 to 30 fps and outdoor Remaster battles from about 23 to 46 fps, measured in handheld mode: `Shadows` defaults to `Original`, `Soft` and `Sharp` cost about a third of what they did, 3D renders at up to 720p, and Remaster battles at 480p (by Lucas Oliveira, #108, with an idea by Quebrandosistema, #110).
+- **Touch Screen**: Fixed touch on menus and buttons (by Lucas Oliveira, #108, and ConnorDuncan, #113).
+- **Switch 2**: Added an experimental Switch 2 build target with the `Native` renderer and the display's frame rate, built from source (see `docs/consoles.md`) (by ConnorDuncan, #113).
+
 ### PS Vita
 - **Naming Screen**: Fixed the name entry screen ignoring all buttons and touch (by trampitax, #85, #120).
 - **Nicknames**: Fixed a crash when the nickname keyboard opens after a catch (by trampitax, #85).
@@ -24,8 +29,12 @@ Brings outdoor shadows, sprite lighting, Glow, and Pokémon standing in water, s
 ### Accessibility
 - **Black 2 & White 2 Menus**: Fixed the speech of the title menu, the starter selection, the battle Bag, and the Trainer Card's Badge Case and Customize menus (by Lethal-Lawnmower, #133).
 
+### Mods
+- **Files From Another Game**: Mods can use files from another of your games, such as Black 2 sprites in Black, read from your own ROM of that game. See `docs/mods.md`.
+
 ### Launcher
 - **Mods by Category**: Sorted the `Mods` page into categories such as `ROM hacks`, `Translations`, and `Quality of life`, showing only the mods made for the selected profile's game.
+- **Four-Game Mods**: Fixed installed mods made for Black 2 and White 2 as well showing as Black and White only.
 - **Game Panel on macOS**: Fixed the left panel showing the previously selected game until the window was resized.
 - **What's New**: Replaced the release notes inside the game page with a `What's new` button that opens them in a window.
 
