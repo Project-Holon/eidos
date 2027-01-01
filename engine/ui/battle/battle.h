@@ -604,7 +604,7 @@ void bt_modal_frame(EidosUiCtx *c, const Modal *m, const char *title, const char
                         const char *right, u32 accent, u32 fill, u32 edge);
 
 /* bag.c */
-int bt_bag_theme_focus(int *which);
+int bt_bag_theme_focus(int *which, int *position);
 extern const EidosUiRecipe bt_recipe_bag;
 
 /* party.c */
