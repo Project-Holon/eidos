@@ -14,6 +14,7 @@
 #include "menus.h"
 #include "../theme_pages.h"
 #include "card_page.h"
+#include "../spoken.h"
 
 /* TrainerCardProfile (src/game/ov010/field_event_types.h) */
 #define TC_STYLE    0x04u       /* bit 1 the sex, bit 5: another player's card */
@@ -41,6 +42,18 @@ static struct {
     u32 cur_at;
     u32 seen;
 } g_change;
+
+static CardUiFocus g_focus;
+static u32 g_focus_frame;
+
+int card_change_focus(CardUiFocus *out)
+{
+    if (g_focus.page == 0 || bw_input_frame_number() - g_focus_frame > 2u) {
+        return 0;
+    }
+    *out = g_focus;
+    return 1;
+}
 
 static u32 class_base(const CardInfo *ci)
 {
@@ -139,6 +152,32 @@ static void hint(UiCardPage *m, const char *key, const char *what)
     h->off = 0;
 }
 
+/* Publish the same selection and labels that the card is about to show. */
+static void change_focus(const UiCardPage *m, const CardInfo *ci)
+{
+    const UiCardChange *g = &m->change;
+    const char *labels[] = { "Trainer Class", "Nature", "Greeting" };
+
+    g_focus = (CardUiFocus){0};
+    if (g_change.open >= 0 && g->ask.n > 0) {
+        g_focus.page = g_change.open == UI_CHANGE_CLASS ? CARD_UI_CLASS : CARD_UI_NATURE;
+        g_focus.title = labels[g_change.open];
+        g_focus.label = g->ask.label[g->ask.cur];
+        g_focus.row = g->ask.first + g->ask.cur;
+        g_focus.count = g->ask.total;
+    } else if (g->on) {
+        const char *values[] = { m->top.right, card_nature(rd32(ci->prof, TC_NATURE)), m->words };
+
+        g_focus.page = CARD_UI_CHANGE;
+        g_focus.title = "CUSTOMIZE";
+        g_focus.label = labels[g_change.cur];
+        g_focus.value = values[g_change.cur];
+        g_focus.row = g_change.cur;
+        g_focus.count = UI_CHANGE_KINDS;
+    }
+    g_focus_frame = bw_input_frame_number();
+}
+
 /* Before the page is drawn, after its own hints. */
 void card_change_fill(UiCardPage *m, const CardInfo *ci, const EidosUiFrame *in, int still_front)
 {
@@ -163,6 +202,7 @@ void card_change_fill(UiCardPage *m, const CardInfo *ci, const EidosUiFrame *in,
         }
     }
     list_fill(&g->ask, ci, in->frame);
+    change_focus(m, ci);
     if (g_change.open >= 0) {
         m->hints.n = 0;
         hint(m, "Up Down", "Move");
