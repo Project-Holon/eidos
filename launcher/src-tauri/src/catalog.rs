@@ -353,6 +353,33 @@ mod tests {
         assert!(k(&["red", "blue"]).is_empty());
     }
 
+    /// A mod for all four games is checked and installed, as `install` does with what it downloaded.
+    #[test]
+    fn a_mod_for_all_four_games_installs() {
+        let t = tempfile::tempdir().unwrap();
+        let (m, out, profile) = (t.path().join("mod"), t.path().join("out"), t.path().join("profile"));
+        fs::create_dir_all(m.join("rules")).unwrap();
+        fs::create_dir_all(&profile).unwrap();
+        fs::write(
+            m.join("eidos_mod.txt"),
+            "name = Four\ndescription = A sample rule.\ngames = black white black2 white2\nrule = battle.faint rules/a.rule\n",
+        )
+        .unwrap();
+        fs::write(
+            m.join("rules/a.rule"),
+            "language 1\nrule a on battle.faint\n    when event.side == 0\n    do message \"Fainted.\"\n",
+        )
+        .unwrap();
+        let j = katalogos::pack(&m, &katalogos::Origin::Repo("a/b".into()), "1.0.0", &out).unwrap();
+        assert_eq!(j.games, vec!["black", "white", "black2", "white2"]);
+        // (through its text, as it comes from the release)
+        let j: ModJson = serde_json::from_str(&serde_json::to_string(&j).unwrap()).unwrap();
+        let bw = out.join(PACKAGE);
+        verify(&j, &fs::read(&bw).unwrap(), None, t.path()).unwrap();
+        let info = Installed { id: j.id.clone(), version: j.version.clone() };
+        mods::install_package(&profile, &bw, &j.name, &info).unwrap();
+    }
+
     /// The Official badge: an index mod unless marked unofficial, another
     /// repository's mod only when marked official.
     #[test]
