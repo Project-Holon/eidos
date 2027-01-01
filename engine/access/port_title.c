@@ -468,26 +468,3 @@ void port_title_tick(void)
         acc_line_say(&l, ACC_QUEUE);
     }
 }
-
-const char *port_title_help(void)
-{
-    static AccLine l;
-
-    acc_line_start(&l);
-    if (on_menu() && !g_title_mods_open && !g_title_sv_open && !g_title_ver_open && !g_title_upd_open
-        && !g_title_style_open) {
-        if (saves_on()) {
-            key_part(&l, EIDOS_PAD_R, ui_tr("Saves"));
-        }
-        if (mods_on()) {
-            key_part(&l, EIDOS_PAD_Y, ui_tr("Mods"));
-        }
-        if (ver_on()) {
-            key_part(&l, EIDOS_PAD_X, ui_tr("Version"));
-        }
-        if (title_upd_on()) {
-            key_part(&l, EIDOS_PAD_L, ui_tr("Update"));
-        }
-    }
-    return l.s;
-}

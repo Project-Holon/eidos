@@ -582,12 +582,6 @@ static int key(int sc, unsigned mods)
     return 0;
 }
 
-static const char *help(void)
-{
-    return g_on ? ui_tr("In a battle: H: your side's HP and condition. Shift H: the foe's side.")
-                : NULL;
-}
-
 static unsigned at(void)
 {
     return g_on ? ACC_AT_BATTLE : 0u;
@@ -598,4 +592,4 @@ static const AccScreen *const screens[] = {
     &ab_screen_choice, &plain_screen, &ab_screen_catch, NULL
 };
 
-const AccGroup acc_group_battle = { "battle", screens, tick, key, help, NULL, at };
+const AccGroup acc_group_battle = { "battle", screens, tick, key, NULL, at };

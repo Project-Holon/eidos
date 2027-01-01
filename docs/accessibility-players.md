@@ -57,7 +57,6 @@ start eidos with `--speech on`. eidos looks for the file once, when it starts.
 
 | Key | What it does |
 |---|---|
-| F8 | the keys of the screen you are on |
 | Period, Comma | the next line of what the screen shows, the line before |
 | T | the last line again; in a talk the whole message |
 | F7 | command keys off, and on again |
@@ -311,6 +310,10 @@ What a move, an item or a Pokemon does is in the lines: right stick down, or Per
 - H and Shift H end with the weather, if the battle's picture shows it: "rain".
 
 ## Settings that help
+
+When Settings opens, speech names the current tab and the buttons for switching tabs.
+With the default keyboard controls, press E for the next tab or Q for the previous tab.
+On a gamepad, use the right or left shoulder button. The hint uses your current bindings.
 
 - **Instant text** (Extras): a page is there at once, so game and speech keep in
   step.

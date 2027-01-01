@@ -7,22 +7,7 @@
 
 #include "front.h"
 #include "game_text.h"
-#include "settings.h"
 #include "ui_lang.h"
-
-const char *acc_front_key(int button)
-{
-    static char name[48];
-    int slot, sc;
-
-    for (slot = 0; slot < EIDOS_BIND_SLOTS; slot++) {
-        sc = eidos_settings_get_key(button, slot);
-        if (sc != 0) {
-            return eidos_scancode_name(sc, name, sizeof name);
-        }
-    }
-    return "";
-}
 
 int acc_front_settled(int *count, int entering)
 {
@@ -70,36 +55,10 @@ const char *acc_front_char(u32 code, char *buf, int cap)
     return buf;
 }
 
-/* The buttons and their keys, for F8 on the group's screens. */
-static const char *help(void)
-{
-    static char out[900];
-    static const char *const name[] = { "A", "B", "X", "Y", "L", "R", "START", "SELECT" };
-    const char *screen = acc_screen_name();
-    int n, i;
-
-    if (strncmp(screen, "title", 5) != 0 && strcmp(screen, "choice") != 0 && strcmp(screen, "boy or girl") != 0
-        && screen[0] != '\0') {
-        return NULL;
-    }
-    n = snprintf(out, sizeof out, "%s ", ui_tr("The game's buttons on the keyboard:"));
-    for (i = 0; i < 8 && n < (int)sizeof out; i++) {
-        const char *key = acc_front_key(i);
-
-        if (key[0] != '\0') {
-            n += snprintf(out + n, sizeof out - (size_t)n, "%s: %s. ", name[i], key);
-        }
-    }
-    if (n < (int)sizeof out) {
-        snprintf(out + n, sizeof out - (size_t)n, "%s", acc_title_help());
-    }
-    return out;
-}
-
 static const AccScreen *const k_screens[] = {
     &acc_screen_keyboard, &acc_screen_name_entry, &acc_screen_style, &acc_screen_prepare, &acc_screen_menu_ask,
     &acc_screen_menu, &acc_screen_title, &acc_screen_opening, &acc_screen_gender,
     &acc_screen_save, &acc_screen_choice, NULL
 };
 
-const AccGroup acc_group_front = { "front", k_screens, NULL, NULL, help, NULL };
+const AccGroup acc_group_front = { "front", k_screens, NULL, NULL, NULL };

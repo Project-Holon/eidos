@@ -223,24 +223,6 @@ static int apps_key(int sc, unsigned mods)
     return sc == SC_G ? cgear_key(mods) : 0;
 }
 
-static const char *apps_help(void)
-{
-    const char *now = acc_screen_name();
-
-    if (strcmp(now, app_screen_pc.name) == 0) {
-        return acc_keys(ui_tr("PC: {A} picks up and puts down, {X} the menu, {Y} the summary, {L} and {R} the boxes, "
-                              "{SELECT} the box list."));
-    }
-    if (strcmp(now, app_screen_dex.name) == 0) {
-        return acc_keys(ui_tr("Pokedex: {LEFT} and {RIGHT} turn the entry's pages, "
-                              "{L} and {R} the season of the area page."));
-    }
-    if (strcmp(now, app_screen_townmap.name) == 0) {
-        return acc_keys(ui_tr("Town Map: {L} and {R} go from place to place."));
-    }
-    return on_the_walk() ? ui_tr("G: the C-Gear's parts, Shift G back, Control G opens one. N: the news board of a gate.") : NULL;
-}
-
 static unsigned apps_at(void)
 {
     if (app_map_flies()) {
@@ -258,4 +240,4 @@ static void apps_off(void)
     acc_touch_forget();
 }
 
-const AccGroup acc_group_apps = { "apps", k_screens, apps_tick, apps_key, apps_help, apps_off, apps_at };
+const AccGroup acc_group_apps = { "apps", k_screens, apps_tick, apps_key, apps_off, apps_at };

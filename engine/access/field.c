@@ -533,18 +533,9 @@ static void field_off(void)
     g_have = 0;
 }
 
-static const char *field_help(void)
-{
-    if (!g_have) {
-        return NULL;
-    }
-    return ui_tr("On the map: J and L, previous and next thing. Shift J and Shift L, the kind of thing. "
-                 "K, directions to it, K again to stop. Shift K, walk there, any key stops it. P, where you are.");
-}
-
 static unsigned field_at(void)
 {
     return walking_screen() && g_player.free ? ACC_AT_WALK : 0u;
 }
 
-const AccGroup acc_group_field = { "field", k_screens, field_tick, field_key, field_help, field_off, field_at };
+const AccGroup acc_group_field = { "field", k_screens, field_tick, field_key, field_off, field_at };

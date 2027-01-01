@@ -1307,7 +1307,6 @@ EV, IV	EV, IV	EV, IV	EV, IV	EV, IV
 Everything	Tout	Alles	Tutto	Todo
 exclamation mark	point d'exclamation	Ausrufezeichen	punto esclamativo	signo de exclamación
 exit	sortie	Ausgang	uscita	salida
-F8 for help	F8 pour l'aide	F8 für Hilfe	F8 per l'aiuto	F8 para la ayuda
 F9: game speed, multiplayer and mod status. F10: a mod's Tracker.	F9: vitesse du jeu, multijoueur et état des mods. F10: le Tracker d'un mod.	F9: Spieltempo, Mehrspieler und Mod-Status. F10: der Tracker einer Mod.	F9: velocità di gioco, multigiocatore e stato delle mod. F10: il Tracker di una mod.	F9: velocidad del juego, multijugador y estado de los mods. F10: el Tracker de un mod.
 face	tournez-vous vers	dreh dich nach	girati verso	mira hacia
 facing	face vers	Blick nach	rivolto verso	mirando hacia
@@ -1516,6 +1515,7 @@ power %d	puissance %d	Stärke %d	potenza %d	potencia %d
 Press each control as it is asked for. For one it does not have, wait.	Appuyez sur chaque commande demandée. Si elle n'existe pas, attendez.	Drücke jedes Element, wenn danach gefragt wird. Wenn es fehlt, warte.	Premi ogni comando quando viene chiesto. Se non c'è, aspetta.	Pulsa cada control cuando se pida. Si no lo tiene, espera.
 press {A}	appuyez sur {A}	drücke {A}	premi {A}	pulsa {A}
 Press {A} to open the gift box.	Appuyez sur {A} pour ouvrir la boîte cadeau.	Drücke {A}, um die Geschenkbox zu öffnen.	Premi {A} per aprire il pacco regalo.	Pulsa {A} para abrir la caja de regalo.
+Press {R} for the next tab or {L} for the previous tab.	Appuyez sur {R} pour l’onglet suivant ou sur {L} pour l’onglet précédent.	Drücke {R} für den nächsten Tab oder {L} für den vorherigen Tab.	Premi {R} per la scheda successiva o {L} per quella precedente.	Pulsa {R} para la pestaña siguiente o {L} para la anterior.
 Pressed	Appuyé	Gedrückt	Premuto	Pulsado
 Previous box	Boîte précédente	Vorige Box	Box precedente	Caja anterior
 Previous page	Page précédente	Vorige Seite	Pagina precedente	Página anterior

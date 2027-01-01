@@ -10,7 +10,6 @@
 /* front_title.c */
 extern const AccScreen acc_screen_title, acc_screen_opening, acc_screen_style, acc_screen_prepare, acc_screen_menu,
     acc_screen_menu_ask;
-const char *acc_title_help(void);
 /* The CONTINUE card: the player, the time, badges, Pokedex, party, "save 2 of 3". */
 struct SaveInfo;
 void acc_title_card(AccLine *l, const struct SaveInfo *s, int whole);
@@ -25,7 +24,6 @@ extern const AccScreen acc_screen_save;
  * buttons are the settings' (settings.h, eidos_settings_button). */
 enum { FRONT_A, FRONT_B, FRONT_X, FRONT_Y, FRONT_L, FRONT_R, FRONT_START, FRONT_SELECT, FRONT_UP, FRONT_DOWN,
        FRONT_LEFT, FRONT_RIGHT };
-const char *acc_front_key(int button);
 
 /* A screen that shows for a frame between two others is not told: 1 once,
  * when the screen has been up for a few frames.  Call it each frame with
