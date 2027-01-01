@@ -29,6 +29,7 @@
 #include "platform.h"
 #include "plat_embed.h"
 #include "plat_gpu.h"
+#include "hw3d.h"
 #include "plat_thread.h"
 #include "vita_step.h"
 #include "prof.h"
@@ -711,6 +712,28 @@ static int rows_3d(void)
         }
     }
     return rows;
+}
+
+/* rows_3d for one frame.  A battle on the real map draws the map around it
+ * too, and costs a console's GPU far more than the field: EIDOS_BACKDROP_ROWS
+ * is the most rows there (0 or not set: as any other scene). */
+static int rows_3d_for(const struct G3dSnapshot *snap)
+{
+    static int backdrop = -1;
+    const int rows = rows_3d();
+
+    if (backdrop < 0) {
+        const char *v = getenv("EIDOS_BACKDROP_ROWS");
+
+        backdrop = v != NULL ? atoi(v) : 0;
+        if (backdrop < 0 || (backdrop > 0 && backdrop < 192)) {
+            backdrop = 192;
+        }
+    }
+    if (backdrop == 0 || snap == NULL || !snap->backdrop.valid) {
+        return rows;
+    }
+    return rows == 0 || backdrop < rows ? backdrop : rows;
 }
 
 /* The screen the world shows: the interface's choice, or the screen the
@@ -2552,7 +2575,9 @@ int eidos_platform_init(EidosPlatform **out, const EidosPlatformConfig *cfg)
          * says Native, or EIDOS_RENDERER=gpu[:driver] (driver direct3d12,
          * vulkan or metal); EIDOS_RENDERER=gl keeps OpenGL whatever the
          * setting.  OpenGL takes over when it does not come up. */
-        if (want == NULL && eidos_settings_get(EIDOS_OPT_RENDERER) == 1) {
+        /* Switch 2 (host/main.c) takes the Native path whatever a saved
+         * setting says: the OpenGL choice causes crashes there */
+        if (want == NULL && (getenv("EIDOS_SWITCH2") != NULL || eidos_settings_get(EIDOS_OPT_RENDERER) == 1)) {
             want = "gpu";
         }
         if (want != NULL && strncmp(want, "gpu", 3) == 0 && try_gl) {
@@ -3419,7 +3444,7 @@ static int render_3d_for(EidosPlatform *p, int screen, const struct G3dSnapshot 
             oh = wg.ds.h;
         }
         if (ow > 0 && oh > 0 && ow <= 8192 && oh <= 8192) {
-            int cap = rows_3d();
+            int cap = rows_3d_for(snap);
 
             rw = ow;
             rh = oh;

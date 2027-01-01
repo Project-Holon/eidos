@@ -57,9 +57,10 @@ void sw2_render_present(void *r);
 /* Surfaces: only a picture saved as BMP (screenshots) */
 int sw2_save_bmp(int w, int h, uint32_t format, void *pixels, int pitch, const char *file);
 
-/* Events, already in the terms SDL3 uses (gamepad ids are joystick
- * instance ids; buttons and axes keep their numbers, which SDL2 and SDL3
- * share; scancodes and keycodes too) */
+/* Events (gamepad ids are joystick instance ids; button and axis numbers on
+ * Switch's SDL2 GameController mapping already match SDL3's positional
+ * SDL_GamepadButton and SDL_GamepadAxis numbers -- index 0 is bottom/SOUTH,
+ * 1 right/EAST, 2 left/WEST, 3 top/NORTH; scancodes also match) */
 enum {
     SW2_EV_NONE, SW2_EV_QUIT, SW2_EV_PAD_ADDED, SW2_EV_PAD_REMOVED,
     SW2_EV_PAD_BUTTON, SW2_EV_PAD_AXIS, SW2_EV_KEY, SW2_EV_FINGER_DOWN,

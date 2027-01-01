@@ -13,6 +13,16 @@ int switch_gl_read_mode(void);
  * 1: done.  0: this one cannot be read this way. */
 int switch_gl_read(uint32_t x, uint32_t y, uint32_t w, uint32_t h, unsigned pack, uint32_t offset, unsigned char *out);
 
+/* Copy the pixels of the pixel-pack buffer bound for reading into `dst`.  When the GPU has not finished the compute
+ * copy, the last picture read stands in for it: once in a row, and only a recent one.  Else, and at a buffer's first
+ * read, the buffer is mapped, which waits for the GPU as any map does.
+ * 1: `dst` filled (no host mapping left behind).  0: not tracked here, or not readable (the caller maps normally). */
+int switch_gl_read_pbo_copy(int bytes, unsigned char *dst);
+
+/* Drops any tracked fence and cached copy of pixel-pack buffer `pack` after a write that did not come
+ * through the tracked compute copy, so the next read maps the buffer itself. */
+void switch_gl_read_pbo_invalidate(unsigned pack);
+
 /* A read's time, for EIDOS_SWITCH_READ_LOG (how: 0 gpu, 1 one, 2 rows, 3 the window in rows). */
 void switch_gl_read_note(int how, uint64_t ns);
 

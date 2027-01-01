@@ -3,6 +3,8 @@
  * the taps and presses it gives the game.
  */
 
+#include <stdlib.h>
+#include <stdio.h>
 #include "core.h"
 
 u32 g_ui_tap_end;
@@ -154,9 +156,25 @@ static int bar_under(void)
     return -1;
 }
 
+/* EIDOS_TOUCH_LOG=1: what a press and a release are to the interface, to see why a tap was no click. */
+static void touch_log(void)
+{
+    static int on = -1;
+
+    if (on < 0) {
+        on = getenv("EIDOS_TOUCH_LOG") != NULL;
+    }
+    if (on && (g_ui_pressed || g_ui_released)) {
+        fprintf(stderr, "ui: pressed %d released %d down %d at %d %d, went down at %d %d, dragged %d, bar %d, touch %d\n",
+                g_ui_pressed, g_ui_released, g_ui_down, g_ui_mx, g_ui_my, g_ui_down_x, g_ui_down_y,
+                g_dragged, g_sb_press, g_ui_touch);
+    }
+}
+
 /* Once a frame, after the pointer is read: the drag's steps, the bars. */
 void ui_touch_scroll_update(void)
 {
+    touch_log();
     memcpy(g_sb_seen[1], g_sb_seen[0], sizeof g_sb_seen[0]);
     g_sb_n[1] = g_sb_n[0];
     g_sb_n[0] = 0;

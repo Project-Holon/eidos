@@ -18,11 +18,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 
 #include <SDL3/SDL.h>
 
 #include "sw2.h"
+#include "touch_mouse.h"
 
 #define SWITCH_DIR "sdmc:/switch/eidos/"
 
@@ -745,6 +747,32 @@ static int convert(const Sw2Event *s, SDL_Event *ev)
     }
 }
 
+/* A finger's mouse events, then the finger's own, as SDL3 orders them. */
+static SDL_Event g_finger[SWITCH_TOUCH_MOUSE_MAX + 1];
+static int g_finger_at, g_finger_n;
+
+/* The first event that `ev` is given to the host as; the others wait in g_finger. */
+static void with_mouse(SDL_Event *ev)
+{
+    int w = 0, h = 0, n;
+
+    if (ev->type == SDL_EVENT_MOUSE_MOTION) {
+        switch_touch_mouse_moved();
+    }
+    if (g_window == NULL || ev->type < SDL_EVENT_FINGER_DOWN || ev->type > SDL_EVENT_FINGER_CANCELED) {
+        return;
+    }
+    SDL_GetWindowSize((SDL_Window *)g_window, &w, &h);
+    n = switch_touch_mouse(ev, w, h, g_finger);
+    if (n == 0) {
+        return;
+    }
+    g_finger[n] = *ev;
+    *ev = g_finger[0];
+    g_finger_at = 1;
+    g_finger_n = n + 1;
+}
+
 bool SDL_PollEvent(SDL_Event *ev)
 {
     Sw2Event s;
@@ -764,8 +792,13 @@ bool SDL_PollEvent(SDL_Event *ev)
         }
         sw2_unlock(g_event_lock);
     }
+    if (g_finger_at < g_finger_n) {
+        *ev = g_finger[g_finger_at++];
+        return true;
+    }
     while (sw2_poll(&s)) {
         if (convert(&s, ev)) {
+            with_mouse(ev);
             return true;
         }
     }
@@ -813,7 +846,13 @@ SDL_Gamepad *SDL_OpenGamepad(SDL_JoystickID id) { return (SDL_Gamepad *)sw2_pad_
 void SDL_CloseGamepad(SDL_Gamepad *pad) { if (pad != NULL) sw2_pad_close(pad); }
 SDL_JoystickID SDL_GetGamepadID(SDL_Gamepad *pad) { return (SDL_JoystickID)sw2_pad_id(pad); }
 
-/* SDL3 numbers the buttons and axes as SDL2 did (south/A is 0, and on) */
+/* On Switch's SDL2 driver the GameController mapping ("Switch Controller")
+ * already reports positional indices matching SDL3's SDL_GamepadButton
+ * numbers: 0 is bottom (Nintendo B), 1 right (Nintendo A), 2 left (Nintendo Y),
+ * 3 top (Nintendo X), and 4..20 match as well (verified on hardware with
+ * EIDOS_PAD_DEBUG).  SDL2's enum *names* differ (SDL_CONTROLLER_BUTTON_A is
+ * index 0), but the numbers the bridge passes are already SDL3's.  Axes also
+ * share their numbers. */
 bool SDL_GetGamepadButton(SDL_Gamepad *pad, SDL_GamepadButton b) { return sw2_pad_button(pad, (int)b) != 0; }
 bool SDL_GamepadHasAxis(SDL_Gamepad *pad, SDL_GamepadAxis a) { return pad != NULL && a >= 0 && a < SDL_GAMEPAD_AXIS_COUNT; }
 Sint16 SDL_GetGamepadAxis(SDL_Gamepad *pad, SDL_GamepadAxis a) { return (Sint16)sw2_pad_axis(pad, (int)a); }
@@ -824,15 +863,28 @@ SDL_GamepadType SDL_GetGamepadTypeForID(SDL_JoystickID id)
     return SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO;
 }
 
-/* SDL's own names for the buttons and axes (its mapping strings) */
+/* SDL3's own names for the buttons and axes (SDL3's mapping strings: "a" is
+ * index 0, SOUTH, and "b" is index 1, EAST, as in SDL3's SDL_gamepad.c) */
 static const char *const k_buttons[] = {
     "a", "b", "x", "y", "back", "guide", "start", "leftstick", "rightstick",
     "leftshoulder", "rightshoulder", "dpup", "dpdown", "dpleft", "dpright",
     "misc1", "paddle1", "paddle2", "paddle3", "paddle4", "touchpad",
+    "misc2", "misc3", "misc4", "misc5", "misc6",
 };
 static const char *const k_axes[] = {
     "leftx", "lefty", "rightx", "righty", "lefttrigger", "righttrigger",
 };
+
+_Static_assert(SDL_GAMEPAD_BUTTON_SOUTH == 0 && SDL_GAMEPAD_BUTTON_EAST == 1 &&
+               SDL_GAMEPAD_BUTTON_WEST == 2 && SDL_GAMEPAD_BUTTON_NORTH == 3 &&
+               SDL_GAMEPAD_BUTTON_BACK == 4 && SDL_GAMEPAD_BUTTON_DPAD_UP == 11 &&
+               SDL_GAMEPAD_BUTTON_DPAD_RIGHT == 14 && SDL_GAMEPAD_BUTTON_MISC1 == 15 &&
+               SDL_GAMEPAD_BUTTON_TOUCHPAD == 20 && SDL_GAMEPAD_BUTTON_COUNT == 26,
+               "k_buttons matches SDL3's gamepad button numbers");
+_Static_assert(sizeof k_buttons / sizeof k_buttons[0] == SDL_GAMEPAD_BUTTON_COUNT,
+               "one string per SDL3 gamepad button");
+_Static_assert(SDL_GAMEPAD_AXIS_LEFTX == 0 && SDL_GAMEPAD_AXIS_RIGHT_TRIGGER == 5 &&
+               SDL_GAMEPAD_AXIS_COUNT == 6, "k_axes matches SDL3's gamepad axis numbers");
 
 const char *SDL_GetGamepadStringForButton(SDL_GamepadButton b)
 {
@@ -849,7 +901,7 @@ SDL_GamepadButton SDL_GetGamepadButtonFromString(const char *s)
     size_t i;
 
     for (i = 0; s != NULL && i < sizeof k_buttons / sizeof k_buttons[0]; i++) {
-        if (strcmp(s, k_buttons[i]) == 0) {
+        if (strcasecmp(s, k_buttons[i]) == 0) {
             return (SDL_GamepadButton)i;
         }
     }
@@ -875,7 +927,23 @@ SDL_GamepadAxis SDL_GetGamepadAxisFromString(const char *s)
 const bool *SDL_GetKeyboardState(int *n) { return (const bool *)sw2_keys(n); }
 const char *SDL_GetScancodeName(SDL_Scancode sc) { return sw2_scancode_name((int)sc); }
 SDL_Scancode SDL_GetScancodeFromName(const char *name) { return (SDL_Scancode)sw2_scancode_from_name(name); }
-SDL_MouseButtonFlags SDL_GetMouseState(float *x, float *y) { return (SDL_MouseButtonFlags)sw2_mouse(x, y); }
+SDL_MouseButtonFlags SDL_GetMouseState(float *x, float *y)
+{
+    float tx, ty;
+    SDL_MouseButtonFlags held;
+
+    if (!switch_touch_mouse_state(&tx, &ty, &held)) {
+        return (SDL_MouseButtonFlags)sw2_mouse(x, y);
+    }
+    if (x != NULL) {
+        *x = tx;
+    }
+    if (y != NULL) {
+        *y = ty;
+    }
+    return held;
+}
+
 SDL_Window *SDL_GetMouseFocus(void) { return (SDL_Window *)g_window; }
 
 /* ------------------------------------------------------------------ */

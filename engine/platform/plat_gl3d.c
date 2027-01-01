@@ -134,7 +134,8 @@ static const char *k_vs3 =
  * What it needs: v_sun (u, v, depth, and the marks of plat_sun.h's recv), v_map (the place on the map), SUN_AT (the
  * depth picture), s_unit (a unit in u, v and depth; v's
  * slope of level ground), s_mapx and s_mapz (a step along the map's x and z in u, v, depth), u_edge (the least half
- * width, how much wider a unit off, the most; the square), u_faint and u_lit.
+ * width, how much wider a unit off, the most; the square), u_faint and u_lit.  With SUN_GATHERS (the depth picture's
+ * texels a side; sun_lite) also SUN_FOUR, four texels of it in one read: a pixel then takes 4 or 8 reads, not 16 or 41.
  */
 #define SUN_LOOK \
     /* how much it can be shaded, and its marks: 2 level, 4 a tree's foot, 8 a battle's sprite */ \
@@ -159,6 +160,33 @@ static const char *k_vs3 =
     "    }\n" \
     "    return at;\n" \
     "}\n" \
+    "#ifdef SUN_GATHERS\n" \
+    /* sun_over for the four texels round a place in one read */ \
+    "vec4 sun_four(vec3 at, vec2 d, float slope) {\n" \
+    "    vec2 q = at.xy + d * s_unit.xy;\n" \
+    "    float y = fract(q.y * SUN_GATHERS - 0.5);\n" \
+    "    vec4 aside = d.y + (vec4(1.0, 1.0, 0.0, 0.0) - y) / (SUN_GATHERS * s_unit.y);\n" \
+    "    return (at.z - SUN_FOUR(q)) / s_unit.z + aside * slope;\n" \
+    "}\n" \
+    /* sixteen texels within `wide`: how many are shaded, and by what is how far off in all */ \
+    "vec2 sun_sixteen(vec3 at, float slope, float wide) {\n" \
+    "    vec2 sum = vec2(0.0);\n" \
+    "    for (int i = 0; i < 4; i++) {\n" \
+    "        vec4 h = sun_four(at, (vec2(float(i & 1), float(i >> 1)) - 0.5) * 1.3 * wide, slope);\n" \
+    "        vec4 hit = vec4(greaterThan(h, vec4(0.0)));\n" \
+    "        sum += vec2(dot(hit, vec4(1.0)), dot(h, hit));\n" \
+    "    }\n" \
+    "    return sum;\n" \
+    "}\n" \
+    /* the shadow's edge alone takes a second look */ \
+    "float sun_shadow(vec3 at, float slope, float most) {\n" \
+    "    vec2 found = sun_sixteen(at, slope, most);\n" \
+    "    if (found.x == 0.0) { return 0.0; }\n" \
+    "    float off = found.y / found.x, dark = 1.0;\n" \
+    "    if (found.x < 16.0) { dark = sun_sixteen(at, slope, min(u_edge.x + u_edge.y * off, most)).x / 16.0; }\n" \
+    "    return dark * mix(1.0, u_faint.x, clamp(off / u_faint.y, 0.0, 1.0));\n" \
+    "}\n" \
+    "#else\n" \
     /* how much of a whole shadow falls there */ \
     "float sun_shadow(vec3 at, float slope, float most) {\n" \
     "    float n = 0.0, off = 0.0, dark = 0.0;\n" \
@@ -177,6 +205,7 @@ static const char *k_vs3 =
     "    }\n" \
     "    return dark;\n" \
     "}\n" \
+    "#endif\n" \
     /* ... on the ground about a battle sprite's feet, half a tile each way: what lies at an edge is half in it */ \
     "float sun_stood() {\n" \
     "    float n = 0.0, off = 0.0;\n" \
@@ -266,6 +295,7 @@ static const char *k_fs3 =
     "#define s_mapx u_mapx\n"
     "#define s_mapz u_mapz\n"
     "#define SUN_AT(q) textureLod(u_sunmap, q, 0.0).r\n"
+    "#define SUN_FOUR(q) textureGather(u_sunmap, q)\n"
     "#define SUN_SQUARES true\n"
     SUN_LOOK
     "#endif\n"
@@ -374,14 +404,16 @@ static const char *k_fs3 =
     "    }\n"
     "    col = min(col + hl, ivec3(255));\n"
     "#ifdef SUN\n"
-    "    float dark = sun_dark() * (1.0 - fire);\n"
-    "    vec3 sunlit = mix(vec3(1.0), u_lit.rgb, sun_w() * (1.0 - dark));\n"
     "    if (sun_mark(4) && a5 < 31) { a5 = int(float(a5) * u_painted + 0.5); }\n"
-    "    col = min(ivec3(vec3(col) * sunlit * mix(vec3(1.0), u_shade.rgb, u_shade.a * dark) + 0.5), ivec3(255));\n"
     "#endif\n"
     "    if (u_pass == 1 && a5 < 31) { discard; }\n"
     "    if (u_pass == 2 && a5 >= 31) { discard; }\n"
     "    if (a5 == 0 || a5 <= u_alpharef) { discard; }\n"
+    "#ifdef SUN\n"
+    "    float dark = sun_dark() * (1.0 - fire);\n"     /* (after the discards: a pixel not drawn looks nothing up) */
+    "    vec3 sunlit = mix(vec3(1.0), u_lit.rgb, sun_w() * (1.0 - dark));\n"
+    "    col = min(ivec3(vec3(col) * sunlit * mix(vec3(1.0), u_shade.rgb, u_shade.a * dark) + 0.5), ivec3(255));\n"
+    "#endif\n"
     "    float a = float(a5) / 31.0;\n"
     "#ifdef SUNK\n"
     "    if (dot(vec3(gl_FragCoord.xy, 1.0), u_cast) < (u_cast.xy != vec2(0.0) ? max(-dip, 0.0) : 0.0)) { discard; }\n"
@@ -790,6 +822,7 @@ static const char *k_fsb =
     "bool s_own = false;\n"
     "vec2 sun_far(vec2 q) { return vec2((clamp(q.x, 0.0, 1.0) + float(s_box - 1)) * 0.5, q.y); }\n"
     "#define SUN_AT(q) (s_own ? textureLod(u_ownmap, q, 0.0).r : s_box == 0 ? textureLod(u_sunmap, q, 0.0).r : textureLod(u_farmap, sun_far(q), 0.0).r)\n"
+    "#define SUN_FOUR(q) (s_own ? textureGather(u_ownmap, q) : s_box == 0 ? textureGather(u_sunmap, q) : textureGather(u_farmap, sun_far(q)))\n"
     "#define SUN_SQUARES false\n"         /* (a battle's camera is close: the squares show as blocks) */
     SUN_LOOK
     "vec3 sun_box(vec4 p) { return vec3(dot(u_box[s_box * 3], p), dot(u_box[s_box * 3 + 1], p), dot(u_box[s_box * 3 + 2], p)); }\n"
@@ -1431,6 +1464,18 @@ static void backdrop_use(EidosGl *g, unsigned n)
     }
 }
 
+/* The 64-bit host passes EIDOS_CONSOLE to the shared wasm module before
+ * instantiation. __SWITCH__ is not defined while that module is compiled. */
+static int switch_runtime(void)
+{
+    static int is_switch = -1;
+    if (is_switch < 0) {
+        const char *console = getenv("EIDOS_CONSOLE");
+        is_switch = console != NULL && strcmp(console, "Switch") == 0;
+    }
+    return is_switch;
+}
+
 static int backdrop_init(EidosGl *g)
 {
 #if defined(__vita__)
@@ -1438,7 +1483,10 @@ static int backdrop_init(EidosGl *g)
     (void)k_fsb;
     g_bd.es2 = 1;
 #else
-    g_bd.es2 = getenv("EIDOS_GL_BD_ES2") != NULL;
+    {
+        const char *v = getenv("EIDOS_GL_BD_ES2");
+        g_bd.es2 = switch_runtime() ? (v == NULL || v[0] != '0') : v != NULL;
+    }
 #endif
     if (g_bd.es2) {
         unsigned i;
@@ -1454,7 +1502,9 @@ static int backdrop_init(EidosGl *g)
         if (!ok) {
             /* (all of them or none: a frame is not drawn with a part of the rules) */
             backdrop_destroy(g);
-            return -1;
+            if (!switch_runtime()) return -1;
+            fprintf(stderr, "eidos: the light shader of the battle's map did not compile: the full one is used\n");
+            goto full_shader;
         }
         for (i = 0; i < 4u; i++) {
             char nm[8];
@@ -1476,6 +1526,7 @@ static int backdrop_init(EidosGl *g)
         g_bd.sky.u_texsize = g->glGetUniformLocation(g_bd.sky.prog, "u_texsize");
         backdrop_use(g, 0u);
     } else {
+full_shader:
         g_bd.prog = g_bd.prog_plain = eidos_gl_compile_program(g, k_vsb, k_fsb);
         if (g_bd.prog == 0) {
             return -1;
@@ -2288,7 +2339,9 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int what)
             }
             bd_send_1i(g, &sent, BD_SENT_BB, g_bd.u_bb, &sent.bb, step.billboard);
             bd_send_1i(g, &sent, BD_SENT_GRASS, g_bd.u_grass, &sent.grass, d->grass);
-            if (!(sent.have & BD_SENT_PIVOT) || memcmp(sent.pivot, d->pivot, sizeof sent.pivot) != 0) {
+            /* A non-billboard vertex never reads u_pivot. Avoid breaking otherwise
+             * compatible batches for the unused per-object position. */
+            if (step.billboard && (!(sent.have & BD_SENT_PIVOT) || memcmp(sent.pivot, d->pivot, sizeof sent.pivot) != 0)) {
                 bd_flush(&sent);
                 g->glUniform3fv(g_bd.u_pivot, 1, d->pivot);
                 memcpy(sent.pivot, d->pivot, sizeof sent.pivot);
@@ -2564,6 +2617,11 @@ static const char *k_fcast =
     "    gl_FragDepth = clamp(gl_FragCoord.z + (u_leaf == 1 ? -u_way.w * u_unit.z : up > 0.9 ? 2.0 / u_unit.w * u_unit.z : 0.0), 0.0, 1.0);\n"
     "}\n";
 
+/* A caster without holes: its depth alone, which a GPU fills faster with no pixel to discard. */
+static const char *k_fsolid =
+    "#version 330 core\n"
+    "void main() {}\n";
+
 /* What the static pictures were drawn with: the same again needs no drawing. */
 typedef struct SunCast {
     const void *scene;
@@ -2581,6 +2639,7 @@ typedef struct SunPicture {
 
 static struct {
     GLuint prog, fbo, map, vao, vbo;    /* the light's picture, and what draws it */
+    GLuint solid;                       /* ... and what draws the casters without holes */
     GLint u_tex, u_texture, u_wrap, u_part;
     GLuint vao3, vbo_recv;              /* the frame's polygons with their places in it */
     unsigned recv_serial;
@@ -2610,7 +2669,7 @@ static int sun_picture(EidosGl *g, SunPicture *p, GLsizei w)
 
     glGenTextures(1, &p->map);
     glBindTexture(GL_TEXTURE_2D, p->map);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, w, SUN_MAP_SIZE, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, NULL);
+    glTexImage2D(GL_TEXTURE_2D, 0, sun_lite() ? GL_DEPTH_COMPONENT16 : GL_DEPTH_COMPONENT24, w, (GLsizei)SUN_MAP_SIZE, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, NULL);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -2626,6 +2685,19 @@ static int sun_picture(EidosGl *g, SunPicture *p, GLsizei w)
     return ok;
 }
 
+/* What the programs that look shadows up are told; `more`: lines after them. */
+static const char *sun_say(const char *more)
+{
+    static char text[160];
+
+    if (sun_lite()) {
+        snprintf(text, sizeof text, "#extension GL_ARB_texture_gather : require\n#define SUN 1\n#define SUN_GATHERS %u.0\n%s", SUN_MAP_SIZE, more);
+    } else {
+        snprintf(text, sizeof text, "#define SUN 1\n%s", more);
+    }
+    return text;
+}
+
 /* The programs of a battle's map; 0: they cannot be made, and battles keep the game's own shadows. */
 static int sun_battle_init(EidosGl *g)
 {
@@ -2633,7 +2705,7 @@ static int sun_battle_init(EidosGl *g)
         return 0;
     }
     g_sun.cast = eidos_gl_compile_program(g, p3d_source(k_vcast, g->es ? "#define NO_DEPTH_CLAMP 1\n" : "", 0), k_fcast);
-    g_bd.prog_sun = eidos_gl_compile_program(g, k_vsb, p3d_source(k_fsb, "#define SUN 1\n", 1));
+    g_bd.prog_sun = eidos_gl_compile_program(g, k_vsb, p3d_source(k_fsb, sun_say(""), 1));
     if (g_sun.cast == 0 || g_bd.prog_sun == 0) {
         return 0;
     }
@@ -2658,13 +2730,14 @@ static int sun_init(EidosGl *g)
     int ok;
 
     p3d_take(g, &g_p3[2], eidos_gl_compile_program(g, p3d_source(k_vs3, "#define SUN 1\n", 0),
-                                                   p3d_source(k_fs3, "#define SUN 1\n", 1)));
+                                                   p3d_source(k_fs3, sun_say(""), 1)));
     p3d_take(g, &g_p3[3], eidos_gl_compile_program(g, p3d_source(k_vs3, "#define SUN 1\n", 0),
-                                                   p3d_source(k_fs3, "#define SUN 1\n#define OWN_DEPTH_ONLY 1\n", 1)));
+                                                   p3d_source(k_fs3, sun_say("#define OWN_DEPTH_ONLY 1\n"), 1)));
     g_sun.prog = eidos_gl_compile_program(g, p3d_source(k_vsun, g->es ? "#define NO_DEPTH_CLAMP 1\n" : "", 0), k_fsun);
     p3d_take(g, &g_p3[5], eidos_gl_compile_program(g, p3d_source(k_vs3, "#define SUN 1\n", 0),
-                                                   p3d_source(k_fs3, "#define SUN 1\n#define SUNK 1\n", 1)));
-    if (g_p3[2].prog == 0 || g_sun.prog == 0) {
+                                                   p3d_source(k_fs3, sun_say("#define SUNK 1\n"), 1)));
+    g_sun.solid = eidos_gl_compile_program(g, p3d_source(k_vsun, g->es ? "#define NO_DEPTH_CLAMP 1\n" : "", 0), k_fsolid);
+    if (g_p3[2].prog == 0 || g_sun.prog == 0 || g_sun.solid == 0) {
         return 0;
     }
     g_sun.u_tex = g->glGetUniformLocation(g_sun.prog, "u_tex");
@@ -2726,7 +2799,7 @@ static void sun_polygons(EidosGl *g, const G3dSnapshot *s)
     const SunFrame *f = &g_sun.frame;
     unsigned i;
     s32 bound = -2;
-    int wrap = -1, tex = -1;
+    int wrap = -1, tex = -1, solid = 0;
 
     g->glBindVertexArray(g_sun.vao);
     g->glUseProgram(g_sun.prog);
@@ -2736,6 +2809,14 @@ static void sun_polygons(EidosGl *g, const G3dSnapshot *s)
         const SunRun *r = &f->run[i];
         const int textured = r->slot >= 0 && (s->disp3dcnt & 1u) != 0u;
 
+        if (solid != (r->slot < 0 && r->alpha >= 31u)) {
+            solid = !solid;
+            g->glUseProgram(solid ? g_sun.solid : g_sun.prog);
+        }
+        if (solid) {
+            glDrawArrays(GL_TRIANGLES, (GLint)r->first, (GLsizei)r->count);
+            continue;
+        }
         g->glUniform1f(g_sun.u_part, (float)r->alpha / 31.0f);
         if (tex != textured) {
             g->glUniform1i(g_sun.u_tex, textured);
@@ -3578,6 +3659,21 @@ static void fog_pass(EidosGl *g, GlFb *f, const G3dSnapshot *s)
  */
 #define MSAA_SAMPLES 4
 #define MSAA_MAX_PIXELS (2048 * 1536)
+
+/* Whether the frame's edges are anti-aliased: the game's own bit, but for a
+ * battle on the real map with EIDOS_BACKDROP_AA=0 (a console whose GPU has no
+ * time for it, host/main.c). */
+static int wants_aa(const G3dSnapshot *s)
+{
+    static int backdrop_aa = -1;
+
+    if (backdrop_aa < 0) {
+        const char *v = getenv("EIDOS_BACKDROP_AA");
+
+        backdrop_aa = v == NULL || v[0] != '0';
+    }
+    return (s->disp3dcnt & 0x10u) != 0 && (backdrop_aa || !s->backdrop.valid);
+}
 
 static int msaa_target(EidosGl *g, GlFb *f, int w, int h)
 {
@@ -4551,7 +4647,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
     /* (the test of use_ms below without its target: where that one fails,
      * the range is sent and changes nothing) */
     range = FLOATS_PER_VERTEX > FLOATS_NO_RANGE && g->integer_samples >= MSAA_SAMPLES &&
-            (s->disp3dcnt & 0x10u) != 0 && (long)w * (long)h <= MSAA_MAX_PIXELS;
+            wants_aa(s) && (long)w * (long)h <= MSAA_MAX_PIXELS;
     g_vf = range ? FLOATS_PER_VERTEX : FLOATS_NO_RANGE;
     /* vertices: each polygon as a fan of triangles */
     need = (size_t)s->n_polys * (wvert ? 12u : 6u) * FLOATS_PER_VERTEX;
@@ -4671,7 +4767,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
             !(gpu_env(GPU_ENV_EDGE) != NULL && gpu_env(GPU_ENV_EDGE)[0] == '0');
     fog = (s->disp3dcnt & 0x80u) != 0 && g->pfog != 0;
     use_ms = g->integer_samples >= MSAA_SAMPLES &&
-             (s->disp3dcnt & 0x10u) != 0 && msaa_target(g, fb, w, h);
+             wants_aa(s) && msaa_target(g, fb, w, h);
     if (!use_ms) {
         g->glBindFramebuffer(GL_FRAMEBUFFER, fb->fbo);
     }
@@ -4950,7 +5046,7 @@ static int render_with_aa(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int
         eidos_gl_wide_take(g);
     }
     if (g != NULL && s != NULL && w > 0 && h > 0 &&
-        g->integer_samples < MSAA_SAMPLES && (s->disp3dcnt & 0x10u) != 0 &&
+        g->integer_samples < MSAA_SAMPLES && wants_aa(s) &&
         (long)w * h <= MSAA_MAX_PIXELS && !g->es) {
         /* (not on a phone: four times a phone screen's pixels every frame
          * cost more than a frame's time there, and at its density the
@@ -5049,7 +5145,7 @@ static int read_fb_start(EidosGl *g, const GlFb *fb, int w, int h)
     }
     g->glBindBuffer(GL_PIXEL_PACK_BUFFER, g->pbo);
     g->glBufferData(GL_PIXEL_PACK_BUFFER, (GLsizeiptr)((size_t)w * (size_t)h * 4u),
-                    NULL, GL_STREAM_READ);
+                    NULL, GL_DYNAMIC_READ);      /* never served late (host/switch/gl_read.c) */
     g->glBindFramebuffer(GL_FRAMEBUFFER, fb->fbo);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, (void *)0);

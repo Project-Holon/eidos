@@ -3885,6 +3885,22 @@ target_include_directories(test_ui_kit PRIVATE
 target_link_libraries(test_ui_kit PRIVATE eidos)
 add_test(NAME test_ui_kit COMMAND test_ui_kit ${BW_DATA_ROOT_ABS})
 
+# The Switch's pixel read-back over a GL of the test's own; SDL's headers only.
+if(TARGET SDL3::Headers)
+    add_executable(test_switch_gl_read ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_switch_gl_read.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/host/switch/gl_read.c)
+    target_include_directories(test_switch_gl_read PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/host/switch ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+    target_link_libraries(test_switch_gl_read PRIVATE SDL3::Headers)
+    add_test(NAME test_switch_gl_read COMMAND test_switch_gl_read)
+    add_executable(test_switch_touch_mouse ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_switch_touch_mouse.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/host/switch/touch_mouse.c)
+    target_include_directories(test_switch_touch_mouse PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/host/switch ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+    target_link_libraries(test_switch_touch_mouse PRIVATE SDL3::Headers)
+    add_test(NAME test_switch_touch_mouse COMMAND test_switch_touch_mouse)
+endif()
+
 # The accessibility layer's navigation (engine/access/nav*.c, field.c) in small
 # worlds of the tests' own: the pathfinder, then the list, the directions and
 # the auto-walk.  No game data and no port.

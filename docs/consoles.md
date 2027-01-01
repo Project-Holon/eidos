@@ -166,6 +166,137 @@ and `gl_imports.c`).  The pieces:
   minimal SDL2 + Mesa program (clear, full-window quad, half-window
   viewport) drew the whole window as well.
 
+## The Switch 2 build (kaiHEN)
+
+`host/switch/build.sh` with `EIDOS_SWITCH_TARGET=switch2`, in the ounce-devkit
+image, builds `eidos.nro` for Switch 2 homebrew.
+
+### Status
+
+Experimental. Tested by one person on one Switch 2, with Pokémon White.
+
+- The overworld runs at about 60 FPS with `Settings > Display > Frame rate = Display`.
+- Battles reach about 35 FPS with original shadows. Soft shadows drop them to about 7 FPS.
+- Only the `bounds` memory mode works. The default `guard` mode crashed at launch.
+- The build steps below are for Windows.
+
+### Building `eidos.nro`
+
+All commands are for PowerShell. The examples use `C:\eidos-work`.
+
+#### 1. Install the tools
+
+```powershell
+winget install -e --id Git.Git
+winget install -e --id Python.Python.3.12
+winget install -e --id Kitware.CMake
+winget install -e --id Ninja-build.Ninja
+winget install -e --id BrechtSanders.WinLibs.POSIX.UCRT
+winget install -e --id Docker.DockerDesktop
+```
+
+Close and reopen PowerShell afterwards, then start Docker Desktop and wait until it says it is running. If the Ninja install fails, run it from a PowerShell window that is **not** running as administrator.
+
+#### 2. Get the source
+
+`aletheia` must sit beside `eidos`, at the pinned revision (see [aletheia-pin.md](aletheia-pin.md)). `core.autocrlf=false` keeps the build script's line endings correct.
+
+```powershell
+mkdir C:\eidos-work
+cd C:\eidos-work
+git clone -c core.autocrlf=false https://github.com/Project-Holon/eidos
+git clone -c core.autocrlf=false https://github.com/Project-Holon/aletheia
+git -C aletheia checkout 59ea5f706d1ffd03c8f3b027a09a344ad43175ee
+git clone -c core.autocrlf=false https://github.com/ouncebrew/ounce-devkit
+```
+
+#### 3. Build the devkit image (once)
+
+```powershell
+cd C:\eidos-work\ounce-devkit
+docker build -t ounce-devkit .
+```
+
+#### 4. Generate the game's C code
+
+No ROM is needed to build. The second command writes stand-in files for the data that would otherwise come from one.
+
+```powershell
+cd C:\eidos-work\eidos
+python tools\fetch_sdl.py --flavor mingw
+python -c "import sys; sys.path.insert(0, 'tools'); import package_release; package_release.placeholders(r'C:\eidos-work\aletheia')"
+python tools\build64.py --build-dir build64 --aletheia-root C:\eidos-work\aletheia --fetch --generate
+```
+
+**Do not run aletheia's `tools/delink.py`.** With a White ROM it rewrites `aletheia/layout`, which must stay Black's (White is converted at run time). If you already ran it:
+
+```powershell
+git -C C:\eidos-work\aletheia checkout -- layout
+```
+
+Then delete `build64`, `out-switch2` and `aletheia\build\gen`, and repeat this step.
+
+#### 5. Copy two dependencies into the repository folder
+
+Docker only sees the `eidos` folder.
+
+```powershell
+mkdir deps\sdl-include
+Copy-Item -Recurse "$env:LOCALAPPDATA\eidos\wasm\wabt-1.0.37" deps\wabt
+Copy-Item -Recurse "$env:LOCALAPPDATA\eidos\sdl\SDL3-*-mingw\x86_64-w64-mingw32\include\SDL3" deps\sdl-include\SDL3
+```
+
+#### 6. Compile
+
+```powershell
+docker run --rm -v "${PWD}:/work" -w /work -e EIDOS_SWITCH_TARGET=switch2 -e EIDOS_SWITCH_MEMCHECK=bounds ounce-devkit sh host/switch/build.sh build64/host deps/wabt deps/sdl-include out-switch2
+```
+
+The result is `out-switch2\eidos.nro`. The first build takes a long time.
+
+#### Rebuilding after changes
+
+| You changed | Run |
+| --- | --- |
+| Only `host/` | Step 6 |
+| `engine/`, `sdk/` or `stubs/` | The `build64.py` command from step 4, then step 6 |
+
+Step 6 does not regenerate the game's C code, so skipping step 4 leaves engine changes out of the `.nro`. If you add or remove `--fast`, delete `build64` and `out-switch2` first, or old files will clash at link time.
+
+### Installing and running
+
+1. Copy `eidos.nro` to `sdmc:/switch/eidos/` on the SD card.
+2. Put your `.nds` ROM in the same folder.
+3. Start kaiHEN, then open the Homebrew Menu by holding **R** while launching a game.
+4. Launch eidos. The first run extracts the game data on the console. Do not copy an `extract` folder from your PC.
+
+Saves are in `sdmc:/switch/eidos/profiles/<Black or White>/saves`. Back them up before trying a new build.
+
+### Settings
+
+Shadows default to **original** on Switch 2. Keep it there: soft shadows are far too slow in battles. A shadow setting you saved earlier is kept.
+
+For a steady picture rather than 60 FPS, set `Settings > Display > Frame rate` to **Original**.
+
+### Troubleshooting
+
+| Problem | What to check |
+| --- | --- |
+| `no SDL3 for MinGW x64` | Run `python tools\fetch_sdl.py --flavor mingw` |
+| `words_sha1... .inc` is missing, or `no region named 'twl'` | Run the second command of step 4 |
+| `multiple definition` in `out-switch2\link.log` | Delete `build64` and `out-switch2`, then repeat steps 4 and 6 |
+| Crash at launch | Build with `EIDOS_SWITCH_MEMCHECK=bounds` |
+| `called with no overlay resident` | `aletheia/layout` was changed: see step 4 |
+
+Logs are in `sdmc:/switch/eidos/stderr.txt` (the previous run's is `stderr.last.txt`), and crash reports in `profiles/<version>/crashes`.
+
+To add timing information to the log, create `sdmc:/switch/eidos/env.txt` containing:
+
+```
+EIDOS_FPS=1
+EIDOS_SLOW_LOG=1
+```
+
 ## The PS4 build
 
 The PS4 takes the 64-bit route (docs/lp64.md) with guard pages, as a desktop:
@@ -671,3 +802,52 @@ What was wrong, each found by test:
   `main`, the code after it went on in the Switch's OpenGL (seen in an
   emulator): the sides of the wide view got the backdrop colour added to the
   3D.  It has one exit now, and the desktop's pictures did not change.
+
+### The Switch, the sun's shadows (2026-12-27)
+
+A console in handheld mode (SDL2 opens a 1920x1080 window there too), the same save outdoors, the 3D capped at 720 rows,
+`--profile 60`, pictures a second. "Before" is the desktop's way of drawing them; docked mode was not measured:
+
+| Shadows | Field, standing still, before | Field now | Wild battle outdoors, the action menu, now |
+|---|---|---|---|
+| Soft (the default elsewhere) | 6.6 | 19 to 20 | 8 to 9 |
+| Sharp | 6.8 | 20 | not measured |
+| Original | 30 | 28 to 30 | 16 to 26 |
+
+The time is the GPU's, for the sun's map and its look-ups at each pixel, and about 7 ms of the CPU's. `host/main.c` sets
+`EIDOS_LIGHT_SHADOWS` (`sun_light`, `engine/platform/plat_sun.c`), and with it:
+
+- the sun's map is 1024 texels a side with 16 bits, not 2048 with 24;
+- a pixel takes 4 or 8 reads of four texels each (`textureGather`), not 16 or 41 of one. The shadows are the same but for
+  their edges, a little rougher;
+- Original is the default, under a key of its own in the settings file (`outdoor_shadows`). Soft and Sharp stay in the
+  settings.
+
+Every platform also draws the casters without holes with an empty shader, looks for the ground under people once a frame,
+and looks no shadow up for a pixel it does not draw. The pictures are the same.
+
+Tried on the console and left out, as they gave nothing: a small map of the highest casters to skip the lit pixels (even
+with every look-up skipped the longer shader took about 5 ms more a frame), the CPU's part on four threads, and a 720-row
+window. `glFinish` times for Soft: the sun's map 5 to 6 ms, the scene 33 (21 without the look-ups).
+
+### The Switch, battles on the real map (2026-12-27)
+
+The idea of a lower cap for these battles alone, and of no anti-aliasing there, is from PR #110. Handheld mode, stock
+clocks, Original shadows, the same wild battle outdoors, one run each (three of the default), pictures a second after the opening second:
+
+| Rows of the 3D | Anti-aliasing | Standing still | The action menu |
+|---|---|---|---|
+| 720 | 4 samples | 15 | 18 to 26 |
+| 720 | none | 20 to 21 | 17 to 31 |
+| 540 | none | 31 to 41 | 28 to 46 |
+| 480 | 4 samples | 33 to 34 | 29 to 44 |
+| 480 (the default) | none | 36 to 47 | 33 to 55 |
+| 480 (the default, the build of the branch itself, two runs) | none | 36 to 46 | 32 to 52 |
+| 360 | 4 samples | 40 to 55 | 41 to 59 |
+| 360 | none | 49 to 57 | 40 to 60 |
+| 192 | 4 samples | 55 to 59 | 42 to 59 |
+
+The branch's own build made 45 and 46 fps on average in the action menu, and 31 to 38 in the field. `host/main.c` sets
+`EIDOS_BACKDROP_ROWS=480` and `EIDOS_BACKDROP_AA=0`; the field and every other scene keep 720 rows and
+their anti-aliasing, and the interface is drawn at the window's size. 192 rows blur the sprites and the map. The Vita's
+shaders (`EIDOS_GL_BD_ES2=1`) gave nothing on this GPU.

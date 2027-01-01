@@ -57,6 +57,19 @@ static V3 cross(V3 a, V3 b) { return v3(a.y * b.z - a.z * b.y, a.z * b.x - a.x *
 static float len(V3 a) { return sqrtf(dot(a, a)); }
 static V3 unit(V3 a) { const float l = len(a); return l > 0.0f ? mul(a, 1.0f / l) : a; }
 
+int sun_lite(void)
+{
+    static int light = -1;
+
+    if (light < 0) {
+        const char *v = getenv("EIDOS_LIGHT_SHADOWS");
+
+        /* (as option_row reads it, engine/platform/settings.c) */
+        light = v != NULL && v[0] != '0';
+    }
+    return light;
+}
+
 /* The light's view: a place's u, v (-1..1) and depth. */
 typedef struct {
     V3 light, right, up;
@@ -177,6 +190,14 @@ static int cut_out(const G3dPoly *p)
     return fmt == G3D_TEXFMT_COMP || (fmt >= G3D_TEXFMT_PAL4 && fmt <= G3D_TEXFMT_PAL256 && (p->teximage >> 29 & 1u) != 0u);
 }
 
+/* A polygon with no hole anywhere: its picture need not be looked at. */
+static int solid(const G3dPoly *p, unsigned alpha)
+{
+    const u32 fmt = G3D_TEX_FORMAT(p->teximage);
+
+    return alpha >= 31u && fmt >= G3D_TEXFMT_PAL4 && fmt <= G3D_TEXFMT_PAL256 && !cut_out(p);
+}
+
 /* A person's reflection, on the bottom of the water: the game marks it by turning its board upside down
  * (FLDEFF_REFLECT_UpdateActor).  It stops no light. */
 static int reflected(const G3dSnapshot *s, const G3dPoly *p)
@@ -188,9 +209,10 @@ static int add_cast(SunFrame *f, const G3dSnapshot *s, unsigned i, const LightVi
 {
     static const unsigned fan[6] = { 0, 1, 2, 0, 2, 3 };
     const G3dPoly *p = &s->polys[i];
-    const s32 slot = s->poly_tex[i];
-    const int wrap = (int)((p->teximage >> 16) & 15u);
     const unsigned n = (p->count - 2u) * 3u, alpha = p->attr == 0u ? 31u : G3D_ATTR_ALPHA(p->attr);
+    const int whole = solid(p, alpha);
+    const s32 slot = whole ? -1 : s->poly_tex[i];
+    const int wrap = whole ? 0 : (int)((p->teximage >> 16) & 15u);
     float rng[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, v[4][3];
     unsigned k;
     SunRun *r;
@@ -336,25 +358,21 @@ static void corners_under(const G3dSun *sun, const V3 *at, unsigned n, float *li
     }
 }
 
-/* The person's foot on the ground as it is drawn.  Some maps draw their ground lower than the height people stand at
- * (White Forest 8 units, streets of Castelia City 4 to 8), and the eye does not see it, but a shadow cast from the feet
- * would lie beside them there.  So the foot is taken along the line of sight to the first ground or water under it: the
- * same place in the picture.  `drop` is how much lower it is; the height of a jump is no part of it. */
-static V3 on_ground(const G3dSnapshot *s, V3 eye, V3 foot, float *drop)
+static V3 of(const float v[3]) { return v3(v[0], v[1], v[2]); }
+
+/* The frame's polygons of the map a person can stand on. */
+static void find_floors(SunFrame *f, const G3dSnapshot *s)
 {
-    const V3 ray = sub(foot, eye);
-    float best = SUNK, up = 0.0f;
     unsigned i, k;
 
-    for (i = 0; i < s->sun.n_up; i++) {
-        if (fabsf(s->sun.up[i][0] - foot.x) < 2.0f && fabsf(s->sun.up[i][1] - foot.z) < 4.0f) {
-            up = s->sun.up[i][2];
-        }
+    f->n_floor = 0;
+    if (room((void **)&f->floor, &f->cap_floor, s->n_polys, sizeof(SunFloor)) != 0) {
+        return;
     }
     for (i = 0; i < s->n_polys; i++) {
         const G3dPoly *p = &s->polys[i];
+        SunFloor *o = &f->floor[f->n_floor];
         V3 at[4], nrm;
-        float t, d;
 
         if ((p->tag & G3D_TAG_KIND) != G3D_TAG_MAP || (p->tag & G3D_TAG_PAINTED) != 0u || (p->count != 3u && p->count != 4u)
             || !gpu_poly_drawn(p)) {
@@ -364,12 +382,54 @@ static V3 on_ground(const G3dSnapshot *s, V3 eye, V3 foot, float *drop)
             const G3dVertex *q = &s->verts[s->idx[p->first + k]];
 
             at[k] = world_of(&s->sun, (float)q->x / 4096.0f, (float)q->y / 4096.0f, (float)q->w / 4096.0f);
+            memcpy(o->at[k], &at[k], sizeof o->at[k]);
+            o->lo[0] = k == 0u ? at[k].x : fminf(o->lo[0], at[k].x);
+            o->hi[0] = k == 0u ? at[k].x : fmaxf(o->hi[0], at[k].x);
+            o->lo[1] = k == 0u ? at[k].z : fminf(o->lo[1], at[k].z);
+            o->hi[1] = k == 0u ? at[k].z : fmaxf(o->hi[1], at[k].z);
         }
         nrm = unit(cross(sub(at[1], at[0]), sub(at[2], at[0])));
-        if (fabsf(nrm.y) < SLOPED || dot(nrm, ray) == 0.0f) {
+        if (fabsf(nrm.y) < SLOPED) {
             continue;
         }
-        t = dot(nrm, sub(at[0], foot)) / dot(nrm, ray);
+        memcpy(o->nrm, &nrm, sizeof o->nrm);
+        o->count = p->count;
+        f->n_floor++;
+    }
+}
+
+/* The person's foot on the ground as it is drawn.  Some maps draw their ground lower than the height people stand at
+ * (White Forest 8 units, streets of Castelia City 4 to 8), and the eye does not see it, but a shadow cast from the feet
+ * would lie beside them there.  So the foot is taken along the line of sight to the first ground or water under it: the
+ * same place in the picture.  `drop` is how much lower it is; the height of a jump is no part of it. */
+static V3 on_ground(SunFrame *f, const G3dSnapshot *s, V3 eye, V3 foot, float *drop)
+{
+    const V3 ray = sub(foot, eye);
+    /* (where along x and z a ground in reach can be met) */
+    const float down = ray.y != 0.0f ? -1.0f / ray.y : 0.0f, near_ = (-BURIED - OVER) * down, far_ = SUNK * down;
+    const float x0 = foot.x + fminf(ray.x * near_, ray.x * far_), x1 = foot.x + fmaxf(ray.x * near_, ray.x * far_);
+    const float z0 = foot.z + fminf(ray.z * near_, ray.z * far_), z1 = foot.z + fmaxf(ray.z * near_, ray.z * far_);
+    float best = SUNK, up = 0.0f;
+    unsigned i, k;
+
+    for (i = 0; i < s->sun.n_up; i++) {
+        if (fabsf(s->sun.up[i][0] - foot.x) < 2.0f && fabsf(s->sun.up[i][1] - foot.z) < 4.0f) {
+            up = s->sun.up[i][2];
+        }
+    }
+    if (!f->floors) {
+        f->floors = 1;
+        find_floors(f, s);
+    }
+    for (i = 0; i < f->n_floor; i++) {
+        const SunFloor *p = &f->floor[i];
+        const V3 nrm = of(p->nrm);
+        float t, d;
+
+        if (p->lo[0] > x1 + 0.5f || p->hi[0] < x0 - 0.5f || p->lo[1] > z1 + 0.5f || p->hi[1] < z0 - 0.5f || dot(nrm, ray) == 0.0f) {
+            continue;
+        }
+        t = dot(nrm, sub(of(p->at[0]), foot)) / dot(nrm, ray);
         d = -ray.y * t;
         if (d < -BURIED - OVER || d >= best) {
             continue;
@@ -379,7 +439,7 @@ static V3 on_ground(const G3dSnapshot *s, V3 eye, V3 foot, float *drop)
             unsigned over = 0, under = 0;
 
             for (k = 0; k < p->count; k++) {
-                const V3 a = at[k], b = at[(k + 1u) % p->count];
+                const V3 a = of(p->at[k]), b = of(p->at[(k + 1u) % p->count]);
                 const float side = (b.x - a.x) * (hit.z - a.z) - (b.z - a.z) * (hit.x - a.x);
 
                 over += side > 0.0f;
@@ -647,6 +707,7 @@ int sun_frame(SunFrame *f, const G3dSnapshot *s)
     f->serial = s->serial;
     f->on = 0;
     f->n_recv = f->n_cast = f->n_run = 0;
+    f->floors = 0;
     if (!sun->valid || (sun->strength <= 0.0f && sun->painted >= 1.0f) || s->backdrop.valid) {
         return 0;
     }
@@ -726,7 +787,7 @@ int sun_frame(SunFrame *f, const G3dSnapshot *s)
             /* BILLBOARD_Draw's order: top left, bottom left, bottom right, top right */
             float drop;
             int known;
-            const V3 drawn = on_ground(s, eye, mul(add(at[1], at[2]), 0.5f), &drop);
+            const V3 drawn = on_ground(f, s, eye, mul(add(at[1], at[2]), 0.5f), &drop);
             const V3 foot = raised(eye, drawn, under_stand(sun, drawn, &known));
             const float w = len(sub(at[2], at[1])), h = len(sub(at[0], at[1]));
             const float ahead = w * 0.5f + 2.0f;
@@ -1233,6 +1294,7 @@ int sun_battle_frame(SunFrame *f, const G3dSnapshot *s, const float (*bound)[4],
     f->serial = s->serial;
     f->on = 0;
     f->n_recv = f->n_cast = f->n_run = 0;
+    f->floors = 0;
     if (!sun->valid || (sun->strength <= 0.0f && sun->painted >= 1.0f) || !b->valid || sc == NULL || sc->place_k <= 0.0f || recv_room(f, s) != 0) {
         return 0;
     }
@@ -1355,5 +1417,6 @@ void sun_frame_free(SunFrame *f)
     free(f->recv);
     free(f->cast);
     free(f->run);
+    free(f->floor);
     memset(f, 0, sizeof *f);
 }

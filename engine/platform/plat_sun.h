@@ -16,7 +16,9 @@
 
 #include "hw3d.h"
 
-#define SUN_MAP_SIZE 2048u          /* the depth picture, texels a side */
+/* A console's GPU (EIDOS_LIGHT_SHADOWS): a smaller depth picture and fewer reads of it a pixel, nearly the same shadows. */
+int sun_lite(void);
+#define SUN_MAP_SIZE (sun_lite() ? 1024u : 2048u)  /* the depth picture, texels a side */
 #define SUN_CAST_FLOATS 9u          /* x, y, z (-1..1), s, t, the polygon's range of s and t (4) */
 #define SUN_RECV_FLOATS 6u          /* u, v, depth (0..1), how much it can be shaded (0..1), 2 more: level, 4 more: ROOTED, 8 more: a battle sprite,
                                      * the map's x and z */
@@ -54,6 +56,13 @@ typedef struct SunGround {
     float at[3], drop;
 } SunGround;
 
+/* A piece of the frame's ground, on the map. */
+typedef struct SunFloor {
+    float at[4][3], nrm[3];
+    float lo[2], hi[2];             /* its ends along x and z */
+    unsigned count;
+} SunFloor;
+
 typedef struct SunFrame {
     int on;                         /* this frame has shadows to draw */
     unsigned serial;                /* the snapshot it is for */
@@ -64,6 +73,9 @@ typedef struct SunFrame {
     unsigned n_cast, cap_cast;
     SunRun *run;
     unsigned n_run, cap_run;
+    SunFloor *floor;                /* what people can stand on, found at the frame's first person */
+    unsigned n_floor, cap_floor;
+    int floors;
     float shade[4];                 /* what a whole shadow leaves of each colour, and how much of it there is */
     float lit[4];                   /* what the light makes of each colour (the fourth: 0) */
     float painted;                  /* what is left of a painted shadow */

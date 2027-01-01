@@ -2,6 +2,7 @@
  * engine/platform/settings_ui/rows.c -- the rows of each tab.
  */
 
+#include <stdlib.h>
 #include "sui.h"
 #include "discord_ipc.h"
 
@@ -206,7 +207,9 @@ void sui_build_rows(void)
         sui_add_row(ROW_OPTION, EIDOS_OPT_FPS, 0);
 #endif
         sui_add_row(ROW_OPTION, EIDOS_OPT_GPU_2D, 0);
-        sui_add_row(ROW_OPTION, EIDOS_OPT_RENDERER, 0);
+        if (getenv("EIDOS_SWITCH2") == NULL) {     /* (Switch 2 has no choice: platform.c) */
+            sui_add_row(ROW_OPTION, EIDOS_OPT_RENDERER, 0);
+        }
         sui_add_row(ROW_OPTION, EIDOS_OPT_FRAME_RATE, 0);
         sui_add_row(ROW_OPTION, EIDOS_OPT_VSYNC, 0);
         break;
