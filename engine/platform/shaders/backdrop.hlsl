@@ -73,8 +73,14 @@ cbuffer FragmentUniforms : register(b0, space3)
     float4 skyv;        // ... and its v
     float4 fog2;        // research: a second fog measure (the thicker of the two is taken); zeros: none
     float4 dark;        // a dark cave's light: its middle (x, z), where it begins to fade, where it ends (0: none)
-    float4 least;       // ... and what is left of the light beyond (x)
+    float4 least;       // ... and what is left of the light beyond (x); with SUN how the draw is shaded (y: 1 grass, 2 a
+                        // picture with holes, 3 loose grass) and what is left of a painted shadow (z)
 };
+
+#include "trees_out.hlsli"
+#ifdef SUN
+#include "backdrop_sun.hlsli"
+#endif
 
 struct FSOut
 {
@@ -86,6 +92,11 @@ struct FSOut
 FSOut fs_main(VSOut i)
 {
     FSOut o;
+#ifdef SUN
+    // How the pixel's place changes to the next.  Taken here: after a discard a derivative is undefined, and the
+    // pixels at the edge of a cut-out picture showed as white specks.
+    float3 s_px = ddx(i.wpos), s_py = ddy(i.wpos);
+#endif
     if (sky.x > 0.0) {
         // the cloud dome: where this pixel's line of sight meets the layer sky.y over the camera (its horizon
         // sky.w under the level), the picture at that point's place on the map (skyu, skyv) in blocks, fading
@@ -106,44 +117,7 @@ FSOut fs_main(VSOut i)
         o.depth = i.pos.z;
         return o;
     }
-    if (flags.w > 0 && i.tag > 0.5) {
-        // a tree the camera's clearance reaches goes whole: an entry with a negative radius names the tree's tag
-        // (its y) at its place within its width; the triangles that carry that tag are not drawn.  Its level faces
-        // (the flat leaf layers) go whole whatever the width (a wide tree loses only a stretch of its upright cards:
-        // the layers cut at that stretch's edge were left floating as bands)
-        float3 px = ddx(i.wpos), py = ddy(i.wpos);
-        float3 tn = cross(px, py);
-        bool level = abs(tn.y) > 0.7 * length(tn);
-        // an upright card is cut by whole pictures: what is tested is the whole span of the fragment's own repeat
-        // of the picture along the card (its middle cp, half its length sh along sd), so each painted tree goes or
-        // stays whole (a forest's wall has a tree a repeat)
-        float2 sx = ddx(i.st), sy = ddy(i.st);
-        float det = sx.x * sy.y - sy.x * sx.y;
-        float3 cp = i.wpos;
-        float2 sd = float2(0.0, 0.0);
-        float sh = 0.0;
-        if (!level && abs(det) > 1e-12) {
-            float3 dpdu = (px * sy.y - py * sx.y) / det;
-            if (length(dpdu) < 200.0) {
-                cp = i.wpos + dpdu * (floor(i.st.x) + 0.5 - i.st.x);
-                sh = 0.5 * length(dpdu.xz);
-                if (sh > 1e-6) sd = dpdu.xz / (2.0 * sh);
-            }
-        }
-        // (the canopy, tag 255: a wide level sheet of leaves over a forest; it goes round each tree that is out,
-        // a little wider than the tree)
-        for (int c = 0; c < flags.w; c++) {
-            if (i.tag > 254.5 && clr[c].w < 0.0 && length(i.wpos.xz - clr[c].xz) < -clr[c].w + 1.5) discard;
-        }
-        for (int t = 0; t < flags.w; t++) {
-            if (clr[t].w < 0.0 && abs(i.tag - clr[t].y) < 0.5) {
-                float2 rel = cp.xz - clr[t].xz;
-                float al = dot(rel, sd);
-                float d = length(float2(max(abs(al) - sh, 0.0), length(rel - al * sd)));
-                if (d < (level ? 40.0 : -clr[t].w)) discard;
-            }
-        }
-    }
+    if (flags.w > 0 && i.tag > 0.5 && tree_out(i.wpos, i.st, i.tag, flags.w)) discard;
     // (not tall grass, cut.w: the camera passes through it; not a tree, which goes whole above or is drawn whole: a
     // ball cut out of it left a hole)
     if (flags.w > 0 && cut.w < 0.5 && i.tag < 0.5) {
@@ -202,6 +176,19 @@ FSOut fs_main(VSOut i)
     float a = c.a * cut.x;
     if (a < cut.y || a >= cut.z) discard;
     if (cut.y > 0.4) a = 1.0;
+#ifdef SUN
+    a *= least.z;
+    sun_place(i.wpos, s_px, s_py, feye.xyz, int(least.y + 0.5));
+    float shadow = sun_dark();
+    // (one light: a Pokemon's shadow is as dark as a house's, and no darker where the two meet)
+    if (s_box == 0 && sun_w() > 0.0) {
+        s_own = true;
+        shadow = max(shadow, max(sun_laid(), sun_ball()) * sun_w());
+    }
+    c.rgb *= lerp(float3(1.0, 1.0, 1.0), u_lit.rgb, sun_w() * (1.0 - shadow));
+    c.rgb *= lerp(float3(1.0, 1.0, 1.0), u_shade.rgb, u_shade.a * shadow);
+    c.rgb = clamp(c.rgb, 0.0, 1.0);
+#endif
     if (fogc.a > 0.0) {
         float ft = dot(i.wpos, fog.xyz) - fog.w;
         float ff = clamp(ft, 0.0, 1.0);

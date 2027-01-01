@@ -1884,11 +1884,6 @@ static void front_depth_clear(BdView *v)
 static int backdrop_light(EidosGl *g, const G3dBackdrop *b);
 static void sun_sort(EidosGl *g, int sort);
 
-/* How a draw is shaded: 1 grass, 3 loose grass, 2 a picture with holes, 0 all else. */
-static int sun_sort_of(const BmapDraw *d)
-{
-    return d->tall > 0.0f ? 3 : d->grass || d->leafy ? 1 : d->holes || d->billboard ? 2 : 0;
-}
 #endif
 
 /* A range of a leaf pass's draw (bd_leaves), at its own depth or whole at one. */
@@ -2352,9 +2347,9 @@ static void backdrop_draw(EidosGl *g, const G3dBackdrop *b, int what)
             bd_send_1f(g, &sent, BD_SENT_CUT, g_bd.u_cut, &sent.cut, step.cut);
             bd_send_1f(g, &sent, BD_SENT_CUT_HI, g_bd.u_cut_hi, &sent.cut_hi, step.cut_hi);
 #if !defined(__vita__)
-            if (sun && (sun_sort_of(d) | (walk.pass == 1 && (d->painted == 1u || d->painted == 2u)) << 4) != sorted_as) {
+            if (sun && (gpu_sun_sort(d, walk.pass)) != sorted_as) {
                 bd_flush(&sent);
-                sorted_as = sun_sort_of(d) | (walk.pass == 1 && (d->painted == 1u || d->painted == 2u)) << 4;
+                sorted_as = gpu_sun_sort(d, walk.pass);
                 sun_sort(g, sorted_as);
             }
 #endif
@@ -2622,16 +2617,6 @@ static const char *k_fsolid =
     "#version 330 core\n"
     "void main() {}\n";
 
-/* What the static pictures were drawn with: the same again needs no drawing. */
-typedef struct SunCast {
-    const void *scene;
-    unsigned gen;
-    int mount;
-    float dir[3];
-    unsigned n_out;
-    float out[G3D_BACKDROP_CLEAR][4];   /* the trees left out */
-} SunCast;
-
 /* A depth picture and its framebuffer. */
 typedef struct SunPicture {
     GLuint fbo, map;
@@ -2652,7 +2637,7 @@ static struct {
     SunPicture near_, far_;             /* ... into the near box's, and the other two boxes' (side by side) */
     SunPicture own;                     /* the Pokemon and trainers alone, in the near box */
     int tried;
-    SunCast *drawn;
+    GpuSunCast *drawn;
     float reach[6];                     /* the scene's ends */
     unsigned reach_gen;
     struct {                            /* the map's program (g_bd.prog_sun) */
@@ -2834,32 +2819,8 @@ static void sun_polygons(EidosGl *g, const G3dSnapshot *s)
     }
 }
 
-/* The scene's ends (battle space), from its draws' spheres. */
-static void sun_reach(const BmapScene *sc, unsigned gen)
-{
-    float *r = g_sun.reach;
-    unsigned i, k;
-
-    if (g_sun.reach_gen == gen && r[0] < r[3]) {
-        return;
-    }
-    g_sun.reach_gen = gen;
-    for (k = 0; k < 3u; k++) {
-        r[k] = 0.0f;
-        r[3u + k] = 1.0f;
-    }
-    for (i = 0; g_bd.pieces.bound != NULL && i < sc->nd; i++) {
-        const BdBound *q = &g_bd.pieces.bound[i];
-
-        for (k = 0; q->r < 1e29f && k < 3u; k++) {
-            r[k] = fminf(r[k], q->c[k] - q->r);
-            r[3u + k] = fmaxf(r[3u + k], q->c[k] + q->r);
-        }
-    }
-}
-
 /* The map's casters into one box's picture. */
-static void sun_cast_map(EidosGl *g, const BmapScene *sc, const SunCast *c, const SunBox *box, float scale)
+static void sun_cast_map(EidosGl *g, const BmapScene *sc, const GpuSunCast *c, const SunBox *box, float scale)
 {
     unsigned i;
     int bb = -1, tex = -1, leaf = -1;
@@ -2874,10 +2835,7 @@ static void sun_cast_map(EidosGl *g, const BmapScene *sc, const SunCast *c, cons
         const BmapDraw *d = &sc->d[i];
         const int textured = d->tex >= 0 && (unsigned)d->tex < g_bd.n_tex, turned = d->billboard != 0 && d->billboard != 3;
 
-        /* (not what is see-through, nor a painted shadow; nor a picture with holes that runs over its
-         * polygons, falling leaves: they would hang still here) */
-        if (d->count == 0u || d->first + d->count > sc->nv || d->alpha < 31u || (d->painted & 1u) != 0u
-            || (d->uvanim != 0u && d->holes) || (d->mount && c->mount)) {
+        if (!gpu_sun_casts(sc, d, c)) {
             continue;
         }
         if (bb != turned) {
@@ -2934,12 +2892,12 @@ static int sun_map(EidosGl *g, const G3dBackdrop *b, const BmapScene *sc)
 {
     const SunFrame *f = &g_sun.frame;
     const unsigned long long t = bw_clock_ns();
-    SunCast now;
+    GpuSunCast now;
     unsigned i;
 
     if (!g_sun.tried) {
         g_sun.tried = 1;
-        g_sun.drawn = (SunCast *)calloc(1, sizeof *g_sun.drawn);
+        g_sun.drawn = (GpuSunCast *)calloc(1, sizeof *g_sun.drawn);
         if (g_sun.drawn == NULL || !sun_picture(g, &g_sun.near_, SUN_MAP_SIZE) || !sun_picture(g, &g_sun.far_, 2 * SUN_MAP_SIZE)
             || !sun_picture(g, &g_sun.own, SUN_MAP_SIZE)) {
             free(g_sun.drawn);
@@ -2956,16 +2914,7 @@ static int sun_map(EidosGl *g, const G3dBackdrop *b, const BmapScene *sc)
     if (g_sun.drawn == NULL) {
         return 0;
     }
-    memset(&now, 0, sizeof now);
-    now.scene = sc;
-    now.gen = b->scene_gen;
-    now.mount = bmap_mount_hidden();
-    memcpy(now.dir, f->dir, sizeof now.dir);
-    for (i = 0; i < b->n_clear && i < G3D_BACKDROP_CLEAR; i++) {
-        if (b->clear[i][3] < 0.0f) {
-            memcpy(now.out[now.n_out++], b->clear[i], sizeof now.out[0]);
-        }
-    }
+    gpu_sun_cast_now(&now, b, f->dir);
     if (memcmp(&now, g_sun.drawn, sizeof now) == 0) {
         return 1;
     }
@@ -3014,7 +2963,7 @@ static int sun_battle(EidosGl *g, const G3dSnapshot *s)
     if ((g_bd.scene != sc || g_bd.gen != b->scene_gen) && !backdrop_upload(g, sc, b->scene_gen, 0)) {
         return 0;
     }
-    sun_reach(sc, b->scene_gen);
+    gpu_sun_reach(&g_bd.pieces, sc, b->scene_gen, g_sun.reach, &g_sun.reach_gen);
     if (!sun_battle_frame(f, s, (const float (*)[4])g_bd.pieces.bound, g_sun.reach)) {
         return f->on;
     }
@@ -3797,172 +3746,18 @@ static void run_cmask(EidosGl *g, RunSent *st, GLint on)
         } \
     } while (0)
 
-/* The surface of the sprite whose depth is `zo` on the screen (sunk.h), or none; and the depth it is drawn with: nearer by
- * the front of its body, so that the ground there does not hide it above its line.  Its polygons' own order stays. */
-typedef struct { float zo, z, v[10], loose[4][4], foot[SUNK_FEET][8], cast[3], slope; const unsigned char *deep; const signed char *edge; int n_foot, slot; } SunkDrawn;
-static SunkDrawn g_sunk[G3D_BACKDROP_SPRITES];
+static GpuSunk g_sunk[G3D_BACKDROP_SPRITES];      /* (gpu_sunk_lines) */
 static unsigned g_n_sunk;
-
-/* The line on the screen (pixels: a x + b y + c, over 0 behind it) where the game's own shadow of a sunk sprite starts, and
- * the picture that shadow is drawn with: the sprite's texture with another palette than its own. */
-static void sunk_cast_line(const G3dSnapshot *s, const float (*r)[4], const SunkLine *l, int w, int h, float out[3], int *slot)
-{
-    const G3dBackdrop *b = &s->backdrop;
-    float q[3][2], unit;
-    unsigned i, j, k;
-
-    out[0] = out[1] = out[2] = 0.0f;
-    *slot = -1;
-    if (!l->cast) {
-        return;
-    }
-    for (i = 0; i < 3u; i++) {
-        float c[4], p[3];
-
-        for (k = 0; k < 3u; k++) {
-            p[k] = l->from[k] + (i == 1u ? l->side[k] : i == 2u ? l->back[k] : 0.0f);
-        }
-        for (j = 0; j < 4u; j++) {
-            c[j] = r[j][0] * p[0] + r[j][1] * p[1] + r[j][2] * p[2] + r[j][3];
-        }
-        if (c[3] < b->znear) {
-            return;
-        }
-        q[i][0] = (c[0] / c[3] * 0.5f + 0.5f) * (float)w;
-        q[i][1] = (c[1] / c[3] * 0.5f + 0.5f) * (float)h;
-    }
-    out[0] = q[0][1] - q[1][1];
-    out[1] = q[1][0] - q[0][0];
-    out[2] = -(out[0] * q[0][0] + out[1] * q[0][1]);
-    unit = (out[0] * q[2][0] + out[1] * q[2][1] + out[2]) * l->cast_texel;       /* (in texels of the shadow) */
-    for (k = 0; k < 3u; k++) {
-        out[k] = unit != 0.0f ? out[k] / unit : 0.0f;
-    }
-    for (i = 0; i < s->n_polys && *slot < 0; i++) {
-        if ((s->polys[i].teximage & 0xFFFFu) == ((l->key[0] >> 3) & 0xFFFFu) && bd_sprite_of(b, &s->polys[i]) < 0) {
-            *slot = (int)s->poly_tex[i];
-        }
-    }
-}
-
-static void sunk_lines(const G3dSnapshot *s, int w, int h)
-{
-    const G3dBackdrop *b = &s->backdrop;
-    float r[4][4], z[G3D_BACKDROP_SPRITES], zn[G3D_BACKDROP_SPRITES];
-    G3dBackdrop near_ = *b;
-    unsigned i, k;
-
-    g_n_sunk = 0;
-    bd_matrix(b, r);
-    for (i = 0; i < b->n_poke && i < G3D_BACKDROP_SPRITES; i++) {
-        const SunkLine *l = sunk_line_of(b->key[i][0], b->key[i][1]);
-        float f[3], n = 0.0f;
-
-        if (l == NULL) {
-            continue;
-        }
-        for (k = 0; k < 3u; k++) {
-            f[k] = b->eye[k] - b->target[k];
-            n += f[k] * f[k];
-        }
-        for (k = 0; k < 3u; k++) {      /* (the line lies `arc` texels lower on the screen: that much ground before it) */
-            near_.poke[i][k] += f[k] / sqrtf(n) * (l->dip + 1.5f) * l->unit / fmaxf(fabsf(f[1]) / sqrtf(n), 0.12f);
-        }
-    }
-    bd_sprite_depths(b, (const float (*)[4])r, z);
-    bd_sprite_depths(&near_, (const float (*)[4])r, zn);
-    for (i = 0; i < b->n_poke && i < G3D_BACKDROP_SPRITES; i++) {
-        const SunkLine *l = sunk_line_of(b->key[i][0], b->key[i][1]);
-        float c[4];
-
-        if (l == NULL) {
-            continue;
-        }
-        for (k = 0; k < 4u; k++) {
-            c[k] = r[k][0] * l->at[0] + r[k][1] * l->at[1] + r[k][2] * l->at[2] + r[k][3];
-        }
-        if (c[3] < b->znear) {
-            continue;
-        }
-        g_sunk[g_n_sunk].zo = z[i];
-        g_sunk[g_n_sunk].z = zn[i];
-        g_sunk[g_n_sunk].v[0] = (c[0] / c[3] * 0.5f + 0.5f) * (float)w;
-        g_sunk[g_n_sunk].v[1] = (c[1] / c[3] * 0.5f + 0.5f) * (float)h;
-        g_sunk[g_n_sunk].v[2] = l->unit * b->fovy_cos / b->fovy_sin / c[3] * 0.5f * (float)h;
-        /* (how much nearer the surface is a pixel lower: what is under it is seen on it, the same all over) */
-        g_sunk[g_n_sunk].v[3] = 0.0f;
-        {
-            const float gx = b->eye[0] - b->target[0], gz = b->eye[2] - b->target[2], gl = sqrtf(gx * gx + gz * gz);
-            float c2[4], dy;
-
-            for (k = 0; k < 4u && gl > 1e-4f; k++) {
-                c2[k] = c[k] + (r[k][0] * gx + r[k][2] * gz) / gl;
-            }
-            dy = gl > 1e-4f && c2[3] > b->znear ? (c[1] / c[3] - c2[1] / c2[3]) * 0.5f * (float)h : 0.0f;
-            if (dy > 0.5f) {
-                g_sunk[g_n_sunk].v[3] = (c[2] / c[3] - c2[2] / c2[3]) * 0.5f / dy;
-            }
-        }
-        memset(g_sunk[g_n_sunk].loose, 0, sizeof g_sunk[g_n_sunk].loose);
-        for (k = 0; k < (unsigned)l->n_loose && k < 4u; k++) {
-            memcpy(g_sunk[g_n_sunk].loose[k], l->loose[k], sizeof l->loose[k]);
-        }
-        memcpy(g_sunk[g_n_sunk].foot, l->foot, sizeof l->foot);
-        g_sunk[g_n_sunk].n_foot = l->feet ? l->n_foot : -1;
-        g_sunk[g_n_sunk].deep = l->deep;
-        g_sunk[g_n_sunk].edge = l->deep != NULL ? l->edge : NULL;
-        g_sunk[g_n_sunk].slope = l->deep != NULL ? l->slope : 0.0f;
-        sunk_cast_line(s, (const float (*)[4])r, l, w, h, g_sunk[g_n_sunk].cast, &g_sunk[g_n_sunk].slot);
-        g_sunk[g_n_sunk].v[4] = l->mid;
-        g_sunk[g_n_sunk].v[5] = l->half;
-        g_sunk[g_n_sunk].v[6] = l->arc;
-        g_sunk[g_n_sunk].v[7] = l->clear;
-        g_sunk[g_n_sunk].v[8] = l->wave;
-        g_sunk[g_n_sunk].v[9] = l->clock;
-        g_n_sunk++;
-    }
-}
 
 /* The sunk sprites, for the shader's over_sunk. */
 static void sunk_over(EidosGl *g)
 {
     float v[8][3][4], deeper[8], edge[8][16];
-    unsigned i, k;
 
     if (g_p3_on->u_over < 0) {
         return;
     }
-    memset(v, 0, sizeof v);
-    memset(deeper, 0, sizeof deeper);
-    for (i = 0; i < g_n_sunk && i < 8u; i++) {
-        const float *l = g_sunk[i].v;
-
-        v[i][0][0] = l[0];
-        v[i][0][1] = l[1];
-        v[i][0][2] = l[3] > 0.0f ? l[2] : 0.0f;
-        v[i][0][3] = g_sunk[i].zo;
-        v[i][1][0] = l[4];
-        v[i][1][1] = l[5];
-        v[i][1][2] = l[6];
-        v[i][1][3] = l[7] < 0.0f ? -l[7] : 0.0f;
-        v[i][2][0] = l[8];
-        v[i][2][1] = l[9];
-        v[i][2][2] = l[7] > 0.0f ? 1.0f : 0.0f;
-        deeper[i] = l[3];
-    }
-    for (i = 0; i < 8u; i++) {
-        for (k = 0; k < 16u; k++) {
-            const signed char *e = i < g_n_sunk && g_sunk[i].edge != NULL ? g_sunk[i].edge + 64 + 8u * k : NULL;
-            unsigned j, bits = 0;
-
-            for (j = 0; j < 4u; j++) {
-                const int low = e == NULL ? SUNK_NO_EDGE : e[2u * j] < e[2u * j + 1u] ? e[2u * j] : e[2u * j + 1u];
-
-                bits |= (low == SUNK_NO_EDGE ? 63u : low < -40 ? 0u : low > 22 ? 62u : (unsigned)(low + 40)) << 6u * j;
-            }
-            edge[i][k] = (float)bits;
-        }
-    }
+    gpu_sunk_over(g_sunk, g_n_sunk, v, deeper, edge);
     g->glUniform4fv(g_p3_on->u_over, 24, &v[0][0][0]);
     g->glUniform1fv(g_p3_on->u_deeper, 8, deeper);
     g->glUniform4fv(g_p3_on->u_overedge, 32, &edge[0][0]);
@@ -3971,11 +3766,8 @@ static void sunk_over(EidosGl *g)
 static void sunk_cells(EidosGl *g, const unsigned char *cell)
 {
     float v[SUNK_CELLS / 4];
-    unsigned i;
 
-    for (i = 0; i < SUNK_CELLS / 4u; i++) {
-        v[i] = (float)(cell[4u * i] | cell[4u * i + 1u] << 6 | cell[4u * i + 2u] << 12 | cell[4u * i + 3u] << 18);
-    }
+    gpu_sunk_cells(cell, v);
     g->glUniform4fv(g_p3_on->u_deep, SUNK_CELLS / 16, v);
 }
 
@@ -4002,7 +3794,7 @@ static void draw_run(EidosGl *g, const G3dSnapshot *s, const GpuRun *d,
     if (g_p3_on->u_cast >= 0) {
         static const float none[3] = { 0.0f, 0.0f, 0.0f };
         const float *line = none;
-        const SunkDrawn *deep = NULL;
+        const GpuSunk *deep = NULL;
         unsigned k;
 
         for (k = 0; d->zo <= 0.0f && d->textured && k < g_n_sunk; k++) {
@@ -4382,74 +4174,30 @@ static void poly_range(const G3dSnapshot *s, const G3dPoly *p, float *o)
 /* The effects of the sunk sprites; `under`: those the sprites cover (drawn before them), else the others. */
 static void sunk_effects_draw(EidosGl *g, const G3dBackdrop *b, int w, int h, int under)
 {
-    static const int fan[6] = { 0, 1, 2, 0, 2, 3 };
     static float *vtx;
     const SunkFrame *f = sunk_frame();
     const int sun = g_sun.battle && !g_bd.es2;
-    float r[4][4];
-    int i, j, k, n = 0, first = 0, end = 0, last = -1;
+    GpuSunkDraw q = { 0 };
+    int n;
 
     if (f->n_quad == 0 || b->scene == NULL || g_fx.prog == 0) {
         return;
     }
-    if (vtx == NULL && (vtx = (float *)malloc(SUNK_QUADS * 84u * sizeof(float))) == NULL) {
+    if (vtx == NULL && (vtx = (float *)malloc(GPU_SUNK_FLOATS * sizeof(float))) == NULL) {
         return;
     }
     if (g_fx.vao == 0) {
         g->glGenVertexArrays(1, &g_fx.vao);
         g->glGenBuffers(1, &g_fx.vbo);
     }
-    bd_matrix(b, r);
-    for (i = 0; i < f->n_quad; i++) {
-        const SunkQuad *q = &f->quad[i];
-        float lie[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-
-        if (q->under != under) {
-            continue;
-        }
-        last = i;
-        if (sun && q->lie[3] > 0.0f) {
-            const SunFrame *l = &g_sun.frame;
-
-            for (k = 0; k < 3; k++) {
-                const float *row = l->box[0].row[k];
-
-                lie[k] = row[3];
-                for (j = 0; j < 3; j++) {       /* (two units toward the light: off the ground it lies on) */
-                    lie[k] += row[j] * (q->lie[j] + 2.0f * l->scale * l->dir[j]);
-                }
-            }
-            lie[3] = lie[0] > 0.0f && lie[0] < 1.0f && lie[1] > 0.0f && lie[1] < 1.0f ? 1.0f : 0.0f;
-        }
-        for (j = 0; j < 6; j++) {
-            const int c = fan[j];
-            float *o = &vtx[(size_t)n * 14u], z[2];
-
-            for (k = 0; k < 4; k++) {
-                o[k] = r[k][0] * q->at[c][0] + r[k][1] * q->at[c][1] + r[k][2] * q->at[c][2] + r[k][3];
-            }
-            for (k = 0; k < 2; k++) {
-                z[k] = o[2 + k] + q->nearer * (r[2 + k][0] * q->way[0] + r[2 + k][1] * q->way[1] + r[2 + k][2] * q->way[2]);
-            }
-            if (o[3] > b->znear) {      /* (whole pixels: two pieces side by side meet with no seam) */
-                o[0] = (floorf((o[0] / o[3] * 0.5f + 0.5f) * (float)w + 0.5f) / (float)w * 2.0f - 1.0f) * o[3];
-                o[1] = (floorf((o[1] / o[3] * 0.5f + 0.5f) * (float)h + 0.5f) / (float)h * 2.0f - 1.0f) * o[3];
-            }
-            o[2] = z[1] > b->znear ? z[0] / z[1] * o[3] : -o[3];
-            o[4] = q->st[c][0];
-            o[5] = q->st[c][1];
-            memcpy(o + 6, q->rgba, 4 * sizeof(float));
-            memcpy(o + 10, lie, sizeof lie);
-            n++;
-        }
-    }
+    n = gpu_sunk_quads(b, w, h, under, sun ? &g_sun.frame : NULL, vtx);
     if (n == 0) {
         return;
     }
     g->glBindVertexArray(g_fx.vao);
     g->glBindBuffer(GL_ARRAY_BUFFER, g_fx.vbo);
     g->glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)((size_t)n * 14u * sizeof(float)), vtx, GL_STREAM_DRAW);
-    for (k = 0; k < 4; k++) {
+    for (int k = 0; k < 4; k++) {
         g->glEnableVertexAttribArray((GLuint)k);
         g->glVertexAttribPointer((GLuint)k, k == 1 ? 2 : 4, GL_FLOAT, GL_FALSE, 14 * sizeof(float),
                                  (void *)((k == 0 ? 0u : k == 1 ? 4u : k == 2 ? 6u : 10u) * sizeof(float)));
@@ -4476,17 +4224,9 @@ static void sunk_effects_draw(EidosGl *g, const G3dBackdrop *b, int w, int h, in
     glEnable(GL_BLEND);
     g->glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     g->glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
-    for (i = 0; i < f->n_quad; i++) {
-        if (f->quad[i].under != under) {
-            continue;
-        }
-        end++;
-        for (j = i + 1; j <= last && f->quad[j].under != under; j++) {
-        }
-        if (j <= last && f->quad[j].pic == f->quad[i].pic) {
-            continue;
-        }
-        k = f->quad[i].pic % 24;
+    while (gpu_sunk_next(under, &q)) {
+        const int k = q.pic;
+
         if (g_fx.tex[k] == 0) {
             int pw, ph;
             const unsigned char *px = sunk_pic(k, &pw, &ph);
@@ -4500,8 +4240,7 @@ static void sunk_effects_draw(EidosGl *g, const G3dBackdrop *b, int w, int h, in
             tex_params(GL_NEAREST);
         }
         glBindTexture(GL_TEXTURE_2D, g_fx.tex[k]);
-        glDrawArrays(GL_TRIANGLES, first * 6, (end - first) * 6);
-        first = end;
+        glDrawArrays(GL_TRIANGLES, q.first, q.count);
     }
     g->glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     g->glBindVertexArray(0);
@@ -4933,7 +4672,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
             run_sent_reset(&sent);
             g_n_sunk = 0;
             if (backdrop) {
-                sunk_lines(s, w, h);
+                g_n_sunk = gpu_sunk_lines(s, w, h, g_sunk);
                 sunk_over(g);
             }
             gpu_runs_begin(&runs, s, backdrop, wvert ? g_wv_count : NULL, zvert);

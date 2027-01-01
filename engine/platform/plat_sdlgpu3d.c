@@ -23,7 +23,12 @@
  *     uses where integer targets cannot multisample (Apple), everywhere;
  *   - each OpenGL state the draws switch between (the depth test and write,
  *     the stencil rule, the ID write, the culling, the blending) is one
- *     pipeline, made the first time it is needed and kept (pipe_get).
+ *     pipeline, made the first time it is needed and kept (pipe_get);
+ *   - the light's depth pictures (plat_sun.h) are R32 float colour targets
+ *     with a depth buffer beside them, for the same reason as the depth
+ *     copy, and what stands outside the light's box is moved onto its end in
+ *     the vertex shader (no GPU feature needed: a phone's or a console's may
+ *     have no depth clamp).
  */
 #include <math.h>
 #include <stddef.h>
@@ -45,6 +50,7 @@
 #include "g3d.h"
 #include "hw3d.h"
 #include "plat_g3d.h"
+#include "plat_sun.h"
 #include "prof.h"
 #include "plat_thread.h"
 
@@ -115,8 +121,70 @@ typedef struct BdFragmentUniforms {
     float skyv[4];      /* ... and its v                                              */
     float fog2[4];      /* a weather's fog: the second measure (bmap_fog_k2); zeros: none */
     float dark[4];      /* a dark cave's light (BmapScene.dark) */
-    float least[4];     /* ... and dark_least */
+    float least[4];     /* ... and dark_least; with the light how the draw is shaded, what is left of a painted shadow */
 } BdFragmentUniforms;
+
+/* The light (g3d_light.hlsli, backdrop_sunmap.hlsli). */
+typedef struct LightUniforms {
+    float shade[4], lit[4], unit[4], edge[4];
+    float mapx[4], mapz[4];
+    float faint[4];     /* faint (2), painted */
+} LightUniforms;
+
+typedef struct BdLightUniforms {
+    float box[SUN_BOXES * 3][4];
+    float unit[SUN_BOXES][4], mapx[SUN_BOXES][4], mapz[SUN_BOXES][4];
+    float tomap[2][4];
+    float way[4], shade[4], lit[4], edge[4], faint[4];
+    float ballst[2][4], ballends[4], ballhow[4];
+} BdLightUniforms;
+
+/* A sunk sprite (g3d_sunk.hlsli). */
+typedef struct SunkUniforms {
+    float sunk[4], sunk2[4];
+    float sunk3[4];     /* wave, clock, the feet's lines, the screen's rows */
+    float cast[4];      /* the fourth: the slope */
+    float loose[4][4];
+    float foot[2 * SUNK_FEET][4];
+    float deep[SUNK_CELLS / 16][4];
+    float over[24][4];
+    float deeper[2][4];
+    float edge[32][4];
+} SunkUniforms;
+
+/* The light's side of the renderer: its depth pictures and what fills them. */
+typedef struct SgSun {
+    SunFrame frame;
+    SgBuf cast, recv;           /* the frame's casters, and its polygons' places in the light's view */
+    int sent;                   /* ... both on the GPU, for frame.serial */
+    SDL_GPUTexture *map, *depth;    /* the field's picture; the depth buffer of one that size, */
+    SDL_GPUTexture *wide;           /* ... and of one twice as wide */
+    SDL_GPUTexture *near_, *far_, *own;     /* a battle's (plat_gl3d.c): the near box, the other two side by side, the Pokemon alone */
+    int tried;                  /* a battle's were asked for */
+    GpuSunCast drawn;           /* what near_ and far_ hold */
+    float reach[6];
+    unsigned reach_gen;
+    /* the effects of the sunk sprites */
+    float *fx;                  /* under the sprites, then over them */
+    SgBuf fxbuf;
+    int fx_first[2], fx_count[2];
+    SDL_GPUTexture *pic[GPU_SUNK_PICS];
+    GpuSunk sunk[G3D_BACKDROP_SPRITES];
+    unsigned n_sunk;
+} SgSun;
+
+static void tell_features(const SdlGpu *s)
+{
+    const SgSun *l = s->sun;
+    const int sun = l != NULL && l->map != NULL;
+    const int battles = sun && s->fs_bd_lit != NULL && s->p_sunmap != NULL && !(l->tried && l->near_ == NULL);
+    const int sunk = s->fs_g3d_sunk != NULL && s->p_fx != NULL && l != NULL && l->fx != NULL
+                     && (!sun || s->fs_g3d_sunk_sun != NULL);
+
+    g3d_hw_gpu_features((s->p_edge != NULL ? G3D_SNAP_EDGE : 0u) | (s->p_fog != NULL ? G3D_SNAP_FOG : 0u) | G3D_SNAP_WBUF
+                        | G3D_SNAP_BACKDROP | (sun ? G3D_SNAP_SUN : 0u) | (battles ? G3D_SNAP_SUNMAP : 0u)
+                        | (sunk ? G3D_SNAP_SUNK : 0u));
+}
 
 /* ------------------------------------------------------------------ */
 /* Pipelines                                                           */
@@ -130,11 +198,15 @@ typedef struct BdFragmentUniforms {
 #define PKG_DEQ   0x2u          /* the depth test passes equal              */
 #define PKG_DW    0x4u          /* the depth is written                     */
 #define PKG_OWN   0x8u          /* the shader writes none (gpu_own_depth)   */
+#define PKG_SUN   0x10u         /* with the shadows of the sun or the moon  */
+#define PKG_SUNK  0x20u         /* with a sprite under its surface (not with PKG_OWN) */
 /* the backdrop's: */
 #define PKB_CULL  0x3u          /* 0 none, 1 back, 2 front                  */
 #define PKB_BLEND 0x4u          /* the see-through pass                     */
 #define PKB_STEN  0x8u          /* only where the game drew                 */
 #define PKB_NOCOL 0x10u         /* no colour (only the front pass shows)    */
+#define PKB_FLAT  0x20u         /* no depth written (bd_streaks)            */
+#define PKB_SUN   0x40u         /* with the shadows of the sun or the moon  */
 
 static void target3(SDL_GPUColorTargetDescription ct[3], SDL_GPUColorComponentFlags id_mask,
                     SDL_GPUColorComponentFlags depth_mask, int blend, int color)
@@ -165,25 +237,32 @@ static SDL_GPUGraphicsPipeline *make_game(SdlGpu *s, Uint32 k)
 {
     SDL_GPUGraphicsPipelineCreateInfo ci;
     SDL_GPUColorTargetDescription ct[3];
-    SDL_GPUVertexBufferDescription vb;
-    SDL_GPUVertexAttribute at[3];
-    int xlu = (k & PKG_XLU) != 0, dw = (k & PKG_DW) != 0;
+    SDL_GPUVertexBufferDescription vb[2];
+    SDL_GPUVertexAttribute at[5];
+    const int xlu = (k & PKG_XLU) != 0, dw = (k & PKG_DW) != 0, sun = (k & PKG_SUN) != 0;
 
     memset(&ci, 0, sizeof ci);
     target3(ct, xlu ? 0 : SDL_GPU_COLORCOMPONENT_R, dw ? SDL_GPU_COLORCOMPONENT_R : 0, 1, 1);
-    memset(&vb, 0, sizeof vb);
-    vb.pitch = FLOATS_PER_VERTEX * sizeof(float);
-    vb.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
+    memset(vb, 0, sizeof vb);
+    vb[0].pitch = FLOATS_PER_VERTEX * sizeof(float);
+    vb[0].input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
+    vb[1].slot = 1;             /* (SunFrame.recv) */
+    vb[1].pitch = SUN_RECV_FLOATS * sizeof(float);
+    vb[1].input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
     memset(at, 0, sizeof at);
     at[0].location = 0; at[0].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4; at[0].offset = 0;
     at[1].location = 1; at[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2; at[1].offset = 16;
     at[2].location = 2; at[2].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3; at[2].offset = 24;
-    ci.vertex_shader = s->vs_g3d;
-    ci.fragment_shader = (k & PKG_OWN) && s->fs_g3d_own != NULL ? s->fs_g3d_own : s->fs_g3d;
-    ci.vertex_input_state.vertex_buffer_descriptions = &vb;
-    ci.vertex_input_state.num_vertex_buffers = 1;
+    at[3].location = 3; at[3].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4; at[3].buffer_slot = 1;
+    at[4].location = 4; at[4].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2; at[4].buffer_slot = 1; at[4].offset = 16;
+    ci.vertex_shader = sun ? s->vs_g3d_sun : s->vs_g3d;
+    ci.fragment_shader = (k & PKG_SUNK) ? (sun ? s->fs_g3d_sunk_sun : s->fs_g3d_sunk)
+                       : sun ? ((k & PKG_OWN) && s->fs_g3d_sun_own != NULL ? s->fs_g3d_sun_own : s->fs_g3d_sun)
+                       : (k & PKG_OWN) && s->fs_g3d_own != NULL ? s->fs_g3d_own : s->fs_g3d;
+    ci.vertex_input_state.vertex_buffer_descriptions = vb;
+    ci.vertex_input_state.num_vertex_buffers = sun ? 2 : 1;
     ci.vertex_input_state.vertex_attributes = at;
-    ci.vertex_input_state.num_vertex_attributes = 3;
+    ci.vertex_input_state.num_vertex_attributes = sun ? 5 : 3;
     ci.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     ci.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     ci.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;   /* the shader culls */
@@ -212,28 +291,33 @@ static SDL_GPUGraphicsPipeline *make_game(SdlGpu *s, Uint32 k)
     return SDL_CreateGPUGraphicsPipeline(s->dev, &ci);
 }
 
-static SDL_GPUGraphicsPipeline *make_bd(SdlGpu *s, Uint32 k)
+static void bd_vertices(SDL_GPUVertexBufferDescription *vb, SDL_GPUVertexAttribute at[3])
 {
-    SDL_GPUGraphicsPipelineCreateInfo ci;
-    SDL_GPUColorTargetDescription ct[3];
-    SDL_GPUVertexBufferDescription vb;
-    SDL_GPUVertexAttribute at[3];
-    int blend = (k & PKB_BLEND) != 0;
-
-    memset(&ci, 0, sizeof ci);
-    target3(ct, 0, blend ? 0 : SDL_GPU_COLORCOMPONENT_R, blend, !(k & PKB_NOCOL));
-    memset(&vb, 0, sizeof vb);
-    vb.pitch = sizeof(BmapVertex);
-    vb.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
-    memset(at, 0, sizeof at);
+    memset(vb, 0, sizeof *vb);
+    vb->pitch = sizeof(BmapVertex);
+    vb->input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
+    memset(at, 0, 3 * sizeof *at);
     at[0].location = 0; at[0].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
     at[0].offset = (Uint32)offsetof(BmapVertex, x);
     at[1].location = 1; at[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2;
     at[1].offset = (Uint32)offsetof(BmapVertex, u);
     at[2].location = 2; at[2].format = SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM;
     at[2].offset = (Uint32)offsetof(BmapVertex, r);
+}
+
+static SDL_GPUGraphicsPipeline *make_bd_with(SdlGpu *s, Uint32 k, SDL_GPUShader *fs)
+{
+    SDL_GPUGraphicsPipelineCreateInfo ci;
+    SDL_GPUColorTargetDescription ct[3];
+    SDL_GPUVertexBufferDescription vb;
+    SDL_GPUVertexAttribute at[3];
+    const int blend = (k & PKB_BLEND) != 0, flat = blend || (k & PKB_FLAT) != 0;
+
+    memset(&ci, 0, sizeof ci);
+    target3(ct, 0, flat ? 0 : SDL_GPU_COLORCOMPONENT_R, blend, !(k & PKB_NOCOL));
+    bd_vertices(&vb, at);
     ci.vertex_shader = s->vs_bd;
-    ci.fragment_shader = s->fs_bd;
+    ci.fragment_shader = fs;
     ci.vertex_input_state.vertex_buffer_descriptions = &vb;
     ci.vertex_input_state.num_vertex_buffers = 1;
     ci.vertex_input_state.vertex_attributes = at;
@@ -248,7 +332,7 @@ static SDL_GPUGraphicsPipeline *make_bd(SdlGpu *s, Uint32 k)
     ci.rasterizer_state.enable_depth_bias = true;
     ci.rasterizer_state.depth_bias_constant_factor = 1.0f;
     ci.depth_stencil_state.enable_depth_test = true;
-    ci.depth_stencil_state.enable_depth_write = !blend;
+    ci.depth_stencil_state.enable_depth_write = !flat;
     ci.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS;
     if (k & PKB_STEN) {
         /* only where the game drew: the map in front of a sprite covers the
@@ -262,6 +346,101 @@ static SDL_GPUGraphicsPipeline *make_bd(SdlGpu *s, Uint32 k)
         ci.depth_stencil_state.compare_mask = (Uint8)STENCIL_GAME;
         ci.depth_stencil_state.write_mask = 0;
     }
+    ci.target_info.color_target_descriptions = ct;
+    ci.target_info.num_color_targets = 3;
+    ci.target_info.depth_stencil_format = s->ds_format;
+    ci.target_info.has_depth_stencil_target = true;
+    return SDL_CreateGPUGraphicsPipeline(s->dev, &ci);
+}
+
+static SDL_GPUGraphicsPipeline *make_bd(SdlGpu *s, Uint32 k)
+{
+    return make_bd_with(s, k, (k & PKB_SUN) ? s->fs_bd_lit : s->fs_bd);
+}
+
+/* What draws into the light's depth pictures: the frame's polygons, or (map) a battle's map. */
+static SDL_GPUGraphicsPipeline *make_caster(SdlGpu *s, int map)
+{
+    SDL_GPUGraphicsPipelineCreateInfo ci;
+    SDL_GPUColorTargetDescription ct;
+    SDL_GPUVertexBufferDescription vb;
+    SDL_GPUVertexAttribute at[3];
+
+    memset(&ci, 0, sizeof ci);
+    memset(&ct, 0, sizeof ct);
+    ct.format = SG_DEPTHCOPY;
+    if (map) {
+        bd_vertices(&vb, at);
+    } else {
+        memset(&vb, 0, sizeof vb);
+        vb.pitch = SUN_CAST_FLOATS * sizeof(float);
+        vb.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
+        memset(at, 0, sizeof at);
+        at[0].location = 0; at[0].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3; at[0].offset = 0;
+        at[1].location = 1; at[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2; at[1].offset = 12;
+        at[2].location = 2; at[2].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4; at[2].offset = 20;
+    }
+    ci.vertex_shader = map ? s->vs_sunmap : s->vs_sun;
+    ci.fragment_shader = map ? s->fs_sunmap : s->fs_sun;
+    if (ci.vertex_shader == NULL || ci.fragment_shader == NULL) {
+        return NULL;
+    }
+    ci.vertex_input_state.vertex_buffer_descriptions = &vb;
+    ci.vertex_input_state.num_vertex_buffers = 1;
+    ci.vertex_input_state.vertex_attributes = at;
+    ci.vertex_input_state.num_vertex_attributes = 3;
+    ci.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    ci.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+    ci.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+    ci.depth_stencil_state.enable_depth_test = true;
+    ci.depth_stencil_state.enable_depth_write = true;
+    ci.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS;
+    ci.target_info.color_target_descriptions = &ct;
+    ci.target_info.num_color_targets = 1;
+    ci.target_info.depth_stencil_format = s->ds_format;
+    ci.target_info.has_depth_stencil_target = true;
+    return SDL_CreateGPUGraphicsPipeline(s->dev, &ci);
+}
+
+/* The effects of the sunk sprites: blended, tested against the depth, written in the colour alone. */
+static SDL_GPUGraphicsPipeline *make_fx(SdlGpu *s)
+{
+    static const SDL_GPUVertexElementFormat format[4] = {
+        SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
+        SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4
+    };
+    static const Uint32 offset[4] = { 0, 16, 24, 40 };
+    SDL_GPUGraphicsPipelineCreateInfo ci;
+    SDL_GPUColorTargetDescription ct[3];
+    SDL_GPUVertexBufferDescription vb;
+    SDL_GPUVertexAttribute at[4];
+    Uint32 i;
+
+    if (s->vs_fx == NULL || s->fs_fx == NULL) {
+        return NULL;
+    }
+    memset(&ci, 0, sizeof ci);
+    target3(ct, 0, 0, 1, 1);
+    memset(&vb, 0, sizeof vb);
+    vb.pitch = 14 * sizeof(float);
+    vb.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
+    memset(at, 0, sizeof at);
+    for (i = 0; i < 4; i++) {
+        at[i].location = i;
+        at[i].format = format[i];
+        at[i].offset = offset[i];
+    }
+    ci.vertex_shader = s->vs_fx;
+    ci.fragment_shader = s->fs_fx;
+    ci.vertex_input_state.vertex_buffer_descriptions = &vb;
+    ci.vertex_input_state.num_vertex_buffers = 1;
+    ci.vertex_input_state.vertex_attributes = at;
+    ci.vertex_input_state.num_vertex_attributes = 4;
+    ci.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    ci.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+    ci.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+    ci.depth_stencil_state.enable_depth_test = true;
+    ci.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS;
     ci.target_info.color_target_descriptions = ct;
     ci.target_info.num_color_targets = 3;
     ci.target_info.depth_stencil_format = s->ds_format;
@@ -822,9 +1001,478 @@ static void bd_leaf_range(void *ctx, unsigned first, unsigned count, float at)
 
 static SDL_GPUTexture *g_dummy;   /* a 1x1 texture for an untextured draw */
 
-/* One pass over the map (plat_g3d.h's BD_ passes). */
+/* ------------------------------------------------------------------ */
+/* The sun's and the moon's shadows (plat_sun.h; plat_gl3d.c's sun_*)   */
+/* ------------------------------------------------------------------ */
+
+/* A depth picture of the light, or (depth) the depth buffer beside one; `wide` of them side by side. */
+static SDL_GPUTexture *sun_target(SdlGpu *s, int wide, int depth)
+{
+    SDL_GPUTextureCreateInfo ci;
+
+    memset(&ci, 0, sizeof ci);
+    ci.type = SDL_GPU_TEXTURETYPE_2D;
+    ci.format = depth ? s->ds_format : SG_DEPTHCOPY;
+    ci.usage = depth ? SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET
+                     : SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+    ci.width = (Uint32)wide * SUN_MAP_SIZE;
+    ci.height = SUN_MAP_SIZE;
+    ci.layer_count_or_depth = 1;
+    ci.num_levels = 1;
+    return SDL_CreateGPUTexture(s->dev, &ci);
+}
+
+static void sun_drop(SdlGpu *s, SDL_GPUTexture **t)
+{
+    if (*t != NULL) {
+        SDL_ReleaseGPUTexture(s->dev, *t);
+        *t = NULL;
+    }
+}
+
+/* A pass into one of the pictures, all of it cleared to the far end. */
+static SDL_GPURenderPass *sun_begin(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *to, SDL_GPUTexture *depth)
+{
+    SDL_GPUColorTargetInfo ct;
+    SDL_GPUDepthStencilTargetInfo dt;
+
+    memset(&ct, 0, sizeof ct);
+    ct.texture = to;
+    ct.clear_color.r = 1.0f;
+    ct.load_op = SDL_GPU_LOADOP_CLEAR;
+    ct.store_op = SDL_GPU_STOREOP_STORE;
+    ct.cycle = true;
+    memset(&dt, 0, sizeof dt);
+    dt.texture = depth;
+    dt.clear_depth = 1.0f;
+    dt.load_op = SDL_GPU_LOADOP_CLEAR;
+    dt.store_op = SDL_GPU_STOREOP_DONT_CARE;
+    dt.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+    dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+    dt.cycle = true;
+    return SDL_BeginGPURenderPass(cmd, &ct, 1, &dt);
+}
+
+/* The frame's own casters into a picture. */
+static int sun_polygons(SdlGpu *s, SDL_GPUCommandBuffer *cmd, const G3dSnapshot *snap, SDL_GPUTexture *to)
+{
+    const SunFrame *f = &s->sun->frame;
+    SDL_GPURenderPass *pass = sun_begin(cmd, to, s->sun->depth);
+    SDL_GPUBufferBinding vb;
+    unsigned i;
+
+    if (pass == NULL) {
+        return 0;
+    }
+    SDL_BindGPUGraphicsPipeline(pass, s->p_sun);
+    vb.buffer = s->sun->cast.buf;
+    vb.offset = 0;
+    if (f->n_run > 0) {
+        SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
+    }
+    for (i = 0; i < f->n_run; i++) {
+        const SunRun *r = &f->run[i];
+        const int textured = r->slot >= 0 && (snap->disp3dcnt & 1u) != 0u && (unsigned)r->slot < s->n_gtex
+                             && s->gtex[r->slot] != NULL;
+        const struct { int wrap[4]; float how[4]; } u = {
+            { r->wrap & 1, (r->wrap >> 1) & 1, (r->wrap >> 2) & 1, (r->wrap >> 3) & 1 },
+            { (float)textured, (float)r->alpha / 31.0f, 0.0f, 0.0f }
+        };
+        SDL_GPUTextureSamplerBinding tb;
+
+        tb.texture = textured ? s->gtex[r->slot] : g_dummy;
+        tb.sampler = s->nearest;
+        SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
+        sg_push_fs(s, cmd, &u, sizeof u);
+        sg_draw(s, pass, r->count, r->first);
+    }
+    SDL_EndGPURenderPass(pass);
+    return 1;
+}
+
+/* A battle's map into one of the light's boxes. */
+static void sun_cast_map(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const BmapScene *sc, const GpuSunCast *c,
+                         const SunBox *box, float scale)
+{
+    SgBd *b = bd_of(s);
+    struct { float box[3][4], way[4], pivot[4], foot[4]; } vu;
+    struct { float how[4], rise[4], clr[G3D_BACKDROP_CLEAR][4]; } fu;
+    unsigned i;
+
+    memset(&vu, 0, sizeof vu);
+    memset(&fu, 0, sizeof fu);
+    memcpy(vu.box, box->row, sizeof vu.box);
+    memcpy(vu.way, c->dir, 3 * sizeof(float));
+    vu.way[3] = scale;
+    vu.foot[2] = cosf(sc->place_a);
+    vu.foot[3] = sinf(sc->place_a);
+    fu.how[1] = (float)c->n_out;
+    fu.how[3] = 2.0f / box->unit[3] * box->unit[2];
+    fu.rise[0] = scale * box->unit[2];
+    memcpy(fu.clr, c->out, sizeof fu.clr);
+    for (i = 0; i < sc->nd; i++) {
+        const BmapDraw *d = &sc->d[i];
+        const int textured = d->tex >= 0 && (unsigned)d->tex < b->n_tex && b->tex[d->tex] != NULL;
+        SDL_GPUTextureSamplerBinding tb;
+
+        if (!gpu_sun_casts(sc, d, c)) {
+            continue;
+        }
+        memcpy(vu.pivot, d->pivot, 3 * sizeof(float));
+        vu.pivot[3] = d->billboard != 0 && d->billboard != 3 ? 1.0f : 0.0f;
+        vu.foot[0] = d->foot;
+        vu.foot[1] = d->tall;
+        fu.how[0] = (float)textured;
+        fu.how[2] = d->grass || d->leafy ? 1.0f : 0.0f;
+        tb.texture = textured ? b->tex[d->tex] : g_dummy;
+        tb.sampler = textured ? bd_sampler(s, b, b->wrap[d->tex]) : s->nearest;
+        SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
+        sg_push_vs(s, cmd, &vu, sizeof vu);
+        sg_push_fs(s, cmd, &fu, sizeof fu);
+        sg_draw(s, pass, d->count, d->first);
+    }
+}
+
+/* The pictures a battle needs, asked for once; 0: no memory, and battles keep the game's own shadows. */
+static int sun_battle_targets(SdlGpu *s)
+{
+    SgSun *l = s->sun;
+
+    if (!l->tried) {
+        l->tried = 1;
+        l->near_ = sun_target(s, 1, 0);
+        l->far_ = sun_target(s, 2, 0);
+        l->own = sun_target(s, 1, 0);
+        l->wide = sun_target(s, 2, 1);
+        if (l->near_ == NULL || l->far_ == NULL || l->own == NULL || l->wide == NULL) {
+            sun_drop(s, &l->near_);
+            sun_drop(s, &l->far_);
+            sun_drop(s, &l->own);
+            sun_drop(s, &l->wide);
+            fprintf(stderr, "eidos: no GPU memory for a battle's shadows: battles keep the game's own (%s)\n", SDL_GetError());
+            tell_features(s);           /* (from the next frame on) */
+        }
+    }
+    return l->near_ != NULL;
+}
+
+/* The map in the three boxes, when it is not what they hold already. */
+static int sun_map(SdlGpu *s, SDL_GPUCommandBuffer *cmd, const G3dBackdrop *bk, const BmapScene *sc)
+{
+    SgSun *l = s->sun;
+    const SunFrame *f = &l->frame;
+    SDL_GPUBufferBinding vb;
+    GpuSunCast now;
+    unsigned i;
+
+    gpu_sun_cast_now(&now, bk, f->dir);
+    if (memcmp(&now, &l->drawn, sizeof now) == 0) {
+        return 1;
+    }
+    memset(&l->drawn, 0, sizeof l->drawn);
+    vb.buffer = bd_of(s)->vbuf.buf;
+    vb.offset = 0;
+    for (i = 0; i < 2u; i++) {
+        SDL_GPURenderPass *pass = sun_begin(cmd, i == 0u ? l->near_ : l->far_, i == 0u ? l->depth : l->wide);
+        unsigned k;
+
+        if (pass == NULL) {
+            return 0;
+        }
+        SDL_BindGPUGraphicsPipeline(pass, s->p_sunmap);
+        SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
+        for (k = i; k < (i == 0u ? 1u : SUN_BOXES); k++) {
+            SDL_GPUViewport vp;
+
+            memset(&vp, 0, sizeof vp);
+            vp.x = k == 2u ? (float)SUN_MAP_SIZE : 0.0f;
+            vp.w = vp.h = (float)SUN_MAP_SIZE;
+            vp.max_depth = 1.0f;
+            SDL_SetGPUViewport(pass, &vp);
+            sun_cast_map(s, cmd, pass, sc, &now, &f->box[k], f->scale);
+        }
+        SDL_EndGPURenderPass(pass);
+    }
+    l->drawn = now;
+    return 1;
+}
+
+/* In the frame's copy pass, after its map: what the light makes of the frame, its casters and its polygons' places sent.
+ * nv: the corners the frame draws.  1: the frame has shadows. */
+static int sun_prepare(SdlGpu *s, SDL_GPUCopyPass *cp, const G3dSnapshot *snap, unsigned nv)
+{
+    SgSun *l = s->sun;
+    SunFrame *f;
+    int fresh;
+
+    if (l == NULL || l->map == NULL || !snap->sun.valid || nv == 0) {
+        return 0;
+    }
+    f = &l->frame;
+    if (snap->backdrop.valid) {
+        const G3dBackdrop *bk = &snap->backdrop;
+        const BmapScene *sc = (const BmapScene *)bk->scene;
+        SgBd *b = bd_of(s);
+
+        if (sc == NULL || sc->nv == 0u || s->fs_bd_lit == NULL || s->p_sunmap == NULL || bk->front_only || b->scene != sc
+            || b->gen != bk->scene_gen || b->vbuf.buf == NULL || !sun_battle_targets(s)) {
+            return 0;
+        }
+        if (f->have && f->serial == snap->serial) {
+            return f->on && l->sent && f->n_recv == nv;
+        }
+        gpu_sun_reach(&b->pieces, sc, bk->scene_gen, l->reach, &l->reach_gen);
+        fresh = sun_battle_frame(f, snap, (const float (*)[4])b->pieces.bound, l->reach);
+    } else {
+        fresh = sun_frame(f, snap);
+    }
+    if (fresh) {
+        const Uint32 cast = f->n_cast * SUN_CAST_FLOATS * (Uint32)sizeof(float), recv = f->n_recv * SUN_RECV_FLOATS * (Uint32)sizeof(float);
+
+        l->sent = f->on && recv > 0 && buf_reserve(s, &l->recv, SDL_GPU_BUFFERUSAGE_VERTEX, recv) == 0
+                  && (cast == 0 || buf_reserve(s, &l->cast, SDL_GPU_BUFFERUSAGE_VERTEX, cast) == 0);
+        if (l->sent) {
+            buf_upload(s, cp, &l->recv, f->recv, recv);
+            if (cast > 0) {
+                buf_upload(s, cp, &l->cast, f->cast, cast);
+            }
+            l->sent = 2;                /* (its pictures are still to be drawn) */
+        }
+    }
+    return f->on && l->sent && f->n_recv == nv;
+}
+
+/* Between the copy pass and the frame's own: the light's pictures, once for each snapshot.  0: they cannot be drawn. */
+static int sun_pictures(SdlGpu *s, SDL_GPUCommandBuffer *cmd, const G3dSnapshot *snap)
+{
+    SgSun *l = s->sun;
+
+    if (l->sent != 2) {
+        return 1;
+    }
+    if (snap->backdrop.valid && !sun_map(s, cmd, &snap->backdrop, (const BmapScene *)snap->backdrop.scene)) {
+        l->sent = 0;
+        return 0;
+    }
+    l->sent = sun_polygons(s, cmd, snap, snap->backdrop.valid ? l->own : l->map);
+    return l->sent;
+}
+
+/* The light for the map's shader: its pictures and its numbers. */
+static void bd_light(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass)
+{
+    const SgSun *l = s->sun;
+    const SunFrame *f = &l->frame;
+    const int ball = f->thrown.on && f->thrown.slot >= 0 && (unsigned)f->thrown.slot < s->n_gtex && s->gtex[f->thrown.slot] != NULL;
+    SDL_GPUTextureSamplerBinding tb[4];
+    BdLightUniforms u;
+    unsigned i, k;
+
+    tb[0].texture = l->near_;
+    tb[1].texture = l->far_;
+    tb[2].texture = l->own;
+    tb[3].texture = ball ? s->gtex[f->thrown.slot] : g_dummy;
+    tb[0].sampler = tb[1].sampler = tb[2].sampler = tb[3].sampler = s->nearest;
+    SDL_BindGPUFragmentSamplers(pass, 1, tb, 4);
+    memset(&u, 0, sizeof u);
+    for (i = 0; i < SUN_BOXES; i++) {
+        memcpy(u.box[i * 3u], f->box[i].row, sizeof f->box[i].row);
+        memcpy(u.unit[i], f->box[i].unit, sizeof u.unit[i]);
+        memcpy(u.mapx[i], f->box[i].map[0], 3 * sizeof(float));
+        memcpy(u.mapz[i], f->box[i].map[1], 3 * sizeof(float));
+    }
+    for (k = 0; k < 2u; k++) {
+        memcpy(u.tomap[k], f->to_map[k], 3 * sizeof(float));
+        memcpy(u.ballst[k], f->thrown.st[k], 3 * sizeof(float));
+    }
+    memcpy(u.way, f->dir, 3 * sizeof(float));
+    u.way[3] = f->scale;
+    memcpy(u.shade, f->shade, sizeof u.shade);
+    memcpy(u.lit, f->lit, sizeof u.lit);
+    memcpy(u.edge, f->edge, sizeof u.edge);
+    memcpy(u.faint, f->faint, sizeof f->faint);
+    memcpy(u.ballends, f->thrown.ends, sizeof u.ballends);
+    if (ball) {
+        memcpy(u.ballhow, f->thrown.how, sizeof u.ballhow);
+    }
+    sg_push_fs_at(s, cmd, 1, &u, sizeof u);
+}
+
+/* ... and for the game's polygons. */
+static void g3d_light(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const G3dSnapshot *snap)
+{
+    const SgSun *l = s->sun;
+    const SunFrame *f = &l->frame;
+    SDL_GPUTextureSamplerBinding tb;
+    LightUniforms u;
+
+    tb.texture = snap->backdrop.valid ? l->near_ : l->map;
+    tb.sampler = s->nearest;
+    SDL_BindGPUFragmentSamplers(pass, 2, &tb, 1);
+    memset(&u, 0, sizeof u);
+    memcpy(u.shade, f->shade, sizeof u.shade);
+    memcpy(u.lit, f->lit, sizeof u.lit);
+    memcpy(u.unit, f->unit, sizeof u.unit);
+    memcpy(u.edge, f->edge, sizeof u.edge);
+    memcpy(u.mapx, f->map[0], 3 * sizeof(float));
+    memcpy(u.mapz, f->map[1], 3 * sizeof(float));
+    memcpy(u.faint, f->faint, sizeof f->faint);
+    u.faint[2] = f->painted;
+    sg_push_fs_at(s, cmd, 1, &u, sizeof u);
+}
+
+/* The sun or the moon, before the clouds, which lie over it, and all of the map; it writes no depth. */
+static void disc_draw(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const G3dBackdrop *bk, const BdVertexUniforms *view)
+{
+    const BmapScene *sc = (const BmapScene *)bk->scene;
+    BdVertexUniforms vu = *view;
+    struct { float eye[4], dir[4], core[4], rim[4], look[4]; } u;
+
+    if (bk->disc.cells == 0u || s->p_disc == NULL) {
+        return;
+    }
+    memset(&u, 0, sizeof u);
+    memcpy(u.eye, bk->eye, 3 * sizeof(float));
+    memcpy(u.dir, bk->disc.dir, 3 * sizeof(float));
+    memcpy(u.core, bk->disc.core, 3 * sizeof(float));
+    u.core[3] = bk->disc.alpha;
+    memcpy(u.rim, bk->disc.rim, 3 * sizeof(float));
+    u.look[0] = bk->disc.cell;
+    u.look[1] = (float)bk->disc.cells;
+    u.look[2] = bk->disc.moon ? 1.0f : 0.0f;
+    vu.uv0[0] = vu.uv1[1] = 1.0f;
+    SDL_BindGPUGraphicsPipeline(pass, s->p_disc);
+    sg_push_vs(s, cmd, &vu, sizeof vu);
+    sg_push_fs(s, cmd, &u, sizeof u);
+    sg_draw(s, pass, sc->sky_count, sc->sky_first);
+}
+
+/* ------------------------------------------------------------------ */
+/* The sunk sprites (sunk.h)                                           */
+/* ------------------------------------------------------------------ */
+
+/* In the copy pass: the effects' corners, and their pictures, each once. */
+static void fx_prepare(SdlGpu *s, SDL_GPUCopyPass *cp, const G3dSnapshot *snap, int w, int h, int lit)
+{
+    SgSun *l = s->sun;
+    BdStage st;
+    int under, n = 0;
+
+    l->fx_count[0] = l->fx_count[1] = 0;
+    if (s->p_fx == NULL || l->fx == NULL || snap->backdrop.scene == NULL || sunk_frame()->n_quad == 0) {
+        return;
+    }
+    memset(&st, 0, sizeof st);
+    for (under = 1; under >= 0; under--) {
+        GpuSunkDraw q = { 0 };
+
+        l->fx_first[under] = n;
+        l->fx_count[under] = gpu_sunk_quads(&snap->backdrop, w, h, under, lit ? &l->frame : NULL, l->fx + (size_t)n * 14u);
+        n += l->fx_count[under];
+        while (gpu_sunk_next(under, &q)) {
+            int pw, ph;
+            const unsigned char *px;
+
+            if (l->pic[q.pic] == NULL && (px = sunk_pic(q.pic, &pw, &ph)) != NULL
+                && (l->pic[q.pic] = sg_texture(s, SG_RGBA, pw, ph, 1, 0)) != NULL) {
+                bd_stage_add(&st, l->pic[q.pic], 0, pw, ph, px);
+            }
+        }
+    }
+    bd_stage_send(s, cp, &st);
+    if (n == 0 || buf_reserve(s, &l->fxbuf, SDL_GPU_BUFFERUSAGE_VERTEX, (Uint32)n * 14u * (Uint32)sizeof(float)) != 0) {
+        l->fx_count[0] = l->fx_count[1] = 0;
+        return;
+    }
+    buf_upload(s, cp, &l->fxbuf, l->fx, (Uint32)n * 14u * (Uint32)sizeof(float));
+}
+
+/* `under`: those the sprites cover (drawn before them), else the others. */
+static void fx_draw(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, int under, int lit)
+{
+    const SgSun *l = s->sun;
+    struct { float unit[4], shade[4], high[4]; } u;
+    SDL_GPUBufferBinding vb;
+    SDL_GPUTextureSamplerBinding tb[3];
+    GpuSunkDraw q = { 0 };
+
+    if (l == NULL || l->fx_count[under] == 0) {
+        return;
+    }
+    memset(&u, 0, sizeof u);
+    u.unit[2] = 1.0f;
+    if (lit) {
+        memcpy(u.unit, l->frame.box[0].unit, sizeof u.unit);
+        memcpy(u.shade, l->frame.shade, sizeof u.shade);
+        u.high[0] = l->frame.dir[1];
+    }
+    SDL_BindGPUGraphicsPipeline(pass, s->p_fx);
+    vb.buffer = l->fxbuf.buf;
+    vb.offset = (Uint32)l->fx_first[under] * 14u * (Uint32)sizeof(float);
+    SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
+    sg_push_fs(s, cmd, &u, sizeof u);
+    tb[1].texture = lit ? l->near_ : g_dummy;
+    tb[2].texture = lit ? l->own : g_dummy;
+    tb[0].sampler = tb[1].sampler = tb[2].sampler = s->nearest;
+    while (gpu_sunk_next(under, &q)) {
+        if (l->pic[q.pic] == NULL) {
+            continue;
+        }
+        tb[0].texture = l->pic[q.pic];
+        SDL_BindGPUFragmentSamplers(pass, 0, tb, 3);
+        sg_draw(s, pass, (Uint32)q.count, (Uint32)q.first);
+    }
+}
+
+/* What a run of the game's polygons is told of the sunk sprites (plat_gl3d.c draw_run): `z` the depth it is drawn with. */
+static void sunk_run(SdlGpu *s, SDL_GPUCommandBuffer *cmd, const GpuRun *d, SunkUniforms *u, const void **cells, float *z)
+{
+    const SgSun *l = s->sun;
+    const GpuSunk *deep = NULL, *mine = NULL;
+    SunkUniforms was = *u;
+    const void *cells_was = *cells;
+    unsigned k;
+
+    memset(u->cast, 0, sizeof u->cast);
+    memset(u->sunk, 0, sizeof u->sunk);
+    u->sunk3[2] = -1.0f;
+    for (k = 0; k < l->n_sunk; k++) {
+        const GpuSunk *q = &l->sunk[k];
+
+        if (d->zo <= 0.0f ? d->textured && q->slot >= 0 && q->slot == d->slot : q->zo == d->zo) {
+            deep = q->slope > 0.0f ? q : deep;
+            if (d->zo > 0.0f) {
+                mine = q;
+            } else {
+                memcpy(u->cast, q->cast, sizeof q->cast);
+            }
+        }
+    }
+    if (deep != NULL) {
+        u->cast[3] = deep->slope;
+        if (*cells != (const void *)deep->deep) {
+            gpu_sunk_cells(deep->deep, (float *)u->deep);
+            *cells = deep->deep;
+        }
+    }
+    if (mine != NULL) {
+        memcpy(u->sunk, mine->v, sizeof u->sunk);
+        memcpy(u->sunk2, mine->v + 4, sizeof u->sunk2);
+        u->sunk3[0] = mine->v[8];
+        u->sunk3[1] = mine->v[9];
+        u->sunk3[2] = (float)mine->n_foot;
+        memcpy(u->loose, mine->loose, sizeof u->loose);
+        memcpy(u->foot, mine->foot, sizeof u->foot);
+        *z = mine->v[3] > 0.0f ? d->zo : mine->z;
+    }
+    if (*cells != cells_was || memcmp(&was, u, sizeof was) != 0) {
+        sg_push_fs_at(s, cmd, 2, u, sizeof *u);
+    }
+}
+
+/* One pass over the map (plat_g3d.h's BD_ passes); lit: with the shadows of the frame's light. */
 static void bd_draw(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass,
-                    const G3dBackdrop *bk, int what, int w, int h, float cdepth)
+                    const G3dBackdrop *bk, int what, int w, int h, float cdepth, int lit)
 {
     SgBd *b = bd_of(s);
     const BmapScene *sc = (const BmapScene *)bk->scene;
@@ -897,12 +1545,14 @@ static void bd_draw(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pas
     if (v.leaf_fix || (bk->front_only && !v.front)) {
         base |= PKB_NOCOL;
     }
+    lit = lit && !bk->front_only && !(base & PKB_NOCOL);
     vb.buffer = b->vbuf.buf;
     vb.offset = 0;
     SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
     if (bd_sky(&v, fu.skyu, fu.skyv, fu.sky, &alpha)) {
         SDL_GPUGraphicsPipeline *p = b->tex[sc->sky_tex] != NULL ? pipe_get(s, base | PKB_BLEND) : NULL;
 
+        disc_draw(s, cmd, pass, bk, &vu);
         if (p != NULL) {
             SDL_GPUTextureSamplerBinding tb;
 
@@ -921,6 +1571,10 @@ static void bd_draw(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pas
         }
         fu.sky[0] = 0.0f;
     }
+    if (lit) {
+        bd_light(s, cmd, pass);
+        base |= PKB_SUN;
+    }
     if (b->pieces.ok && b->ibuf.buf != NULL) {
         SDL_GPUBufferBinding ib;
 
@@ -931,7 +1585,8 @@ static void bd_draw(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pas
     memset(&walk, 0, sizeof walk);
     for (walk.pass = bd_first_pass(&v); walk.pass <= bd_last_pass(&v); walk.pass++) {
         for (walk.i = 0; bd_next(&v, &walk, &st);) {
-            SDL_GPUGraphicsPipeline *p = pipe_get(s, base | (walk.pass == 1 ? PKB_BLEND : 0u) | (Uint32)st.cull);
+            SDL_GPUGraphicsPipeline *p = pipe_get(s, base | (walk.pass == 1 ? PKB_BLEND : bd_streaks(sc, st.d) ? PKB_FLAT : 0u)
+                                                     | (Uint32)st.cull);
             SDL_GPUTextureSamplerBinding tb;
 
             if (p == NULL) {
@@ -961,6 +1616,12 @@ static void bd_draw(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pas
             fu.cut[1] = st.cut;
             fu.cut[2] = st.cut_hi;
             fu.cut[3] = st.d->grass ? 1.0f : 0.0f;  /* (tall grass: no camera clearance) */
+            if (lit) {
+                const int sort = gpu_sun_sort(st.d, walk.pass);
+
+                fu.least[1] = (float)(sort & 15);
+                fu.least[2] = (sort & 16) != 0 ? s->sun->frame.painted : 1.0f;
+            }
             if (!have_vu || memcmp(&vu, &sent_vu, sizeof vu) != 0) {
                 sg_push_vs(s, cmd, &vu, sizeof vu);
                 sent_vu = vu;
@@ -1146,12 +1807,12 @@ static int upload_textures(SdlGpu *s, SDL_GPUCopyPass *cp, const G3dSnapshot *sn
 
 static void draw_run(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass,
                      const G3dSnapshot *snap, const GpuRun *d, unsigned first, unsigned verts,
-                     G3dUniforms *u, Uint32 own)
+                     G3dUniforms *u, Uint32 kind, SunkUniforms *su, const void **cells)
 {
     Uint8 xid = (Uint8)(0x40 | d->id);
     int uid = 0x80 | (d->fog ? 0x40 : 0) | d->id;
     SDL_GPUTextureSamplerBinding tb[2];
-    Uint32 deq = (d->deq ? PKG_DEQ : 0u) | own;     /* (own: PKG_OWN or 0, the same for the whole frame) */
+    Uint32 deq = (d->deq ? PKG_DEQ : 0u) | kind;    /* (PKG_OWN, PKG_SUN, PKG_SUNK: the same for the whole frame) */
     int capon = 0;
 
     u->a[0] = d->mode;
@@ -1162,6 +1823,9 @@ static void draw_run(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pa
     u->b[3] = uid;
     u->e[0] = d->zo;
     u->e[1] = d->zref;
+    if (kind & PKG_SUNK) {
+        sunk_run(s, cmd, d, su, cells, &u->e[0]);
+    }
     u->sfog[3] = d->sfog;
     if (snap->backdrop.scene != NULL) {
         const BmapScene *sc = (const BmapScene *)snap->backdrop.scene;
@@ -1272,13 +1936,23 @@ static void post_pass(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *f, SDL_GPUGrap
     f->color2 = t;
 }
 
+/* The game's polygons again after a draw of something else: their corners, and the light. */
+static void polygons_bind(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const G3dSnapshot *snap,
+                          const SDL_GPUBufferBinding vb[2], int lit)
+{
+    SDL_BindGPUVertexBuffers(pass, 0, vb, lit ? 2 : 1);
+    if (lit) {
+        g3d_light(s, cmd, pass, snap);
+    }
+}
+
 static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3dSnapshot *snap,
                        int w, int h)
 {
     unsigned i, nv = 0;
     size_t need;
     GpuClear clear;
-    int edges, fog, backdrop;
+    int edges, fog, backdrop, lit, fx_under = 0, fx_over = 0;
     float cdepth;
     SDL_GPUCopyPass *cp;
     SDL_GPURenderPass *pass;
@@ -1369,11 +2043,24 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
         }
         gpu_slow("backdrop upload ahead of its first view, a frame's share", &t_slow);
     }
+    lit = sun_prepare(s, cp, snap, nv);
+    if (s->sun != NULL) {
+        s->sun->n_sunk = 0;
+        s->sun->fx_count[0] = s->sun->fx_count[1] = 0;
+        if (backdrop) {
+            fx_prepare(s, cp, snap, w, h, lit);
+            if (s->fs_g3d_sunk != NULL && sunk_frame()->n_line > 0) {
+                s->sun->n_sunk = gpu_sunk_lines(snap, w, h, s->sun->sunk);
+            }
+        }
+    }
     {
         unsigned long long t_slow = bw_clock_ns();
 
         SDL_EndGPUCopyPass(cp);
         gpu_slow("the copy pass ended", &t_slow);
+        lit = lit && sun_pictures(s, cmd, snap);
+        gpu_slow("the light's pictures", &t_slow);
     }
 
     edges = (snap->disp3dcnt & 0x20u) != 0 && s->p_edge != NULL && s->edge_mode != 0 &&
@@ -1417,15 +2104,17 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
             return SG_FAIL();
         }
         if (backdrop) {
-            bd_draw(s, cmd, pass, &snap->backdrop, BD_BACK, w, h, cdepth);
+            bd_draw(s, cmd, pass, &snap->backdrop, BD_BACK, w, h, cdepth, lit);
         }
         gpu_slow("3D pass: the backdrop's first draw", &t_slow);
     }
     if (nv > 0) {
         G3dUniforms u;
-        SDL_GPUBufferBinding vb;
+        SDL_GPUBufferBinding vb[2];
         GpuRuns runs;
-        int kind;
+        SunkUniforms su;
+        const void *cells = NULL;
+        int kind, stood = 0;
 
         memset(&u, 0, sizeof u);
         for (i = 0; i < 32u; i++) {
@@ -1440,18 +2129,46 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
         for (i = 0; i < 4u; i++) {
             u.capmap[i] = s->wide_map[i];
         }
-        vb.buffer = s->vbuf.buf;
-        vb.offset = 0;
-        SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
-        const Uint32 own = gpu_own_depth(snap, backdrop) ? PKG_OWN : 0u;
+        vb[0].buffer = s->vbuf.buf;
+        vb[0].offset = 0;
+        vb[1].buffer = lit ? s->sun->recv.buf : NULL;
+        vb[1].offset = 0;
+        const int sunk = backdrop && s->fs_g3d_sunk != NULL && s->sun != NULL && sunk_frame()->n_line > 0;
+        const Uint32 how = (sunk ? PKG_SUNK : gpu_own_depth(snap, backdrop) ? PKG_OWN : 0u) | (lit ? PKG_SUN : 0u);
+
+        polygons_bind(s, cmd, pass, snap, vb, lit);
+        if (sunk) {
+            float deeper[8];
+
+            memset(&su, 0, sizeof su);
+            su.sunk3[2] = -1.0f;
+            su.sunk3[3] = (float)h;
+            gpu_sunk_over(s->sun->sunk, s->sun->n_sunk, (float (*)[3][4])su.over, deeper, (float (*)[16])su.edge);
+            memcpy(su.deeper, deeper, sizeof deeper);
+            sg_push_fs_at(s, cmd, 2, &su, sizeof su);
+        }
 
         gpu_runs_begin(&runs, snap, backdrop, NULL, 0);
         while ((kind = gpu_runs_next(&runs)) != GPU_RUNS_END) {
+            const int sprites = kind == GPU_RUNS_DRAW && backdrop && snap->backdrop.n_poke > 0;
+
+            /* (sunk.h: right before the sprites those they cover, right after them the others, so that a move's own
+             * polygons, Surf's wave, go over them as they go over the sprites; they write no depth to tell) */
+            if (sprites && !stood && !fx_under && runs.run.zo > 0.0f) {
+                fx_draw(s, cmd, pass, 1, lit);
+                fx_under = 1;
+                polygons_bind(s, cmd, pass, snap, vb, lit);
+            } else if (sprites && stood && !fx_over && runs.run.zo <= 0.0f) {
+                fx_draw(s, cmd, pass, 0, lit);
+                fx_over = 1;
+                polygons_bind(s, cmd, pass, snap, vb, lit);
+            }
+            stood |= kind == GPU_RUNS_DRAW && runs.run.zo > 0.0f;
             if (kind == GPU_RUNS_LEAVES) {
-                bd_draw(s, cmd, pass, &snap->backdrop, runs.pass, w, h, cdepth);
-                SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
+                bd_draw(s, cmd, pass, &snap->backdrop, runs.pass, w, h, cdepth, 0);
+                polygons_bind(s, cmd, pass, snap, vb, lit);
             } else {
-                draw_run(s, cmd, pass, snap, &runs.run, runs.first, runs.verts, &u, own);
+                draw_run(s, cmd, pass, snap, &runs.run, runs.first, runs.verts, &u, how, &su, &cells);
             }
         }
         gpu_slow("3D pass: the game's polygons", &t_slow_v);
@@ -1460,7 +2177,13 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
         unsigned long long t_slow = bw_clock_ns();
 
         if (backdrop && snap->backdrop.n_poke > 0) {
-            bd_draw(s, cmd, pass, &snap->backdrop, BD_FRONT, w, h, cdepth);
+            bd_draw(s, cmd, pass, &snap->backdrop, BD_FRONT, w, h, cdepth, lit);
+            if (!fx_under) {
+                fx_draw(s, cmd, pass, 1, lit);
+            }
+            if (!fx_over) {
+                fx_draw(s, cmd, pass, 0, lit);
+            }
         }
         gpu_slow("3D pass: the backdrop's front draw", &t_slow);
         SDL_EndGPURenderPass(pass);
@@ -1931,6 +2654,60 @@ void sg3d_picture_end(SdlGpu *s)
 /* Set-up                                                              */
 /* ------------------------------------------------------------------ */
 
+/* What the light and the sunk sprites need.  What cannot be made is left out, and told so (tell_features): a frame without
+ * shadows is still the GPU's. */
+static void sun_init(SdlGpu *s)
+{
+    SgSun *l = (SgSun *)calloc(1, sizeof *l);
+
+    s->sun = l;
+    if (l == NULL) {
+        return;
+    }
+    if (s->fs_disc != NULL && s->vs_bd != NULL) {
+        s->p_disc = make_bd_with(s, PK_BD | PKB_BLEND, s->fs_disc);
+    }
+    s->p_fx = make_fx(s);
+    if (s->p_fx != NULL) {
+        l->fx = (float *)malloc(GPU_SUNK_FLOATS * sizeof(float));
+    }
+    s->p_sunmap = make_caster(s, 1);
+    s->p_sun = make_caster(s, 0);
+    if (s->p_sun != NULL && s->vs_g3d_sun != NULL && s->fs_g3d_sun != NULL) {
+        l->depth = sun_target(s, 1, 1);
+        l->map = l->depth != NULL ? sun_target(s, 1, 0) : NULL;
+    }
+    if (l->map == NULL) {
+        fprintf(stderr, "eidos: no outdoor shadows on this GPU: %s\n", SDL_GetError());
+    }
+}
+
+static void sun_free(SdlGpu *s)
+{
+    SgSun *l = s->sun;
+    unsigned i;
+
+    if (l == NULL) {
+        return;
+    }
+    sun_drop(s, &l->map);
+    sun_drop(s, &l->depth);
+    sun_drop(s, &l->wide);
+    sun_drop(s, &l->near_);
+    sun_drop(s, &l->far_);
+    sun_drop(s, &l->own);
+    for (i = 0; i < GPU_SUNK_PICS; i++) {
+        sun_drop(s, &l->pic[i]);
+    }
+    buf_free(s, &l->cast);
+    buf_free(s, &l->recv);
+    buf_free(s, &l->fxbuf);
+    sun_frame_free(&l->frame);
+    free(l->fx);
+    free(l);
+    s->sun = NULL;
+}
+
 int sg3d_init(SdlGpu *s)
 {
     static const SDL_GPUTextureFormat ds[2] = {
@@ -1961,6 +2738,19 @@ int sg3d_init(SdlGpu *s)
     if (s->vs_g3d == NULL || s->fs_g3d == NULL) {
         return SG_FAIL();
     }
+    s->vs_g3d_sun = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_VERTEX, g3d_sun_vs, G3D_SUN_VS);
+    s->fs_g3d_sun = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_FRAGMENT, g3d_sun_fs, G3D_SUN_FS);
+    s->fs_g3d_sun_own = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_FRAGMENT, g3d_sun_own_fs, G3D_SUN_OWN_FS);
+    s->fs_g3d_sunk = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_FRAGMENT, g3d_sunk_fs, G3D_SUNK_FS);
+    s->fs_g3d_sunk_sun = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_FRAGMENT, g3d_sunk_sun_fs, G3D_SUNK_SUN_FS);
+    s->fs_bd_lit = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_FRAGMENT, backdrop_lit_fs, BACKDROP_LIT_FS);
+    s->fs_disc = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_FRAGMENT, disc_fs, DISC_FS);
+    s->vs_sun = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_VERTEX, sun_vs, SUN_VS);
+    s->fs_sun = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_FRAGMENT, sun_fs, SUN_FS);
+    s->vs_sunmap = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_VERTEX, sun_map_vs, SUN_MAP_VS);
+    s->fs_sunmap = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_FRAGMENT, sun_map_fs, SUN_MAP_FS);
+    s->vs_fx = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_VERTEX, sunk_fx_vs, SUNK_FX_VS);
+    s->fs_fx = SG_SHADER(s->dev, SDL_GPU_SHADERSTAGE_FRAGMENT, sunk_fx_fs, SUNK_FX_FS);
     if (s->vs_edge != NULL && s->fs_edge != NULL) {
         s->p_edge = make_post(s, s->fs_edge);
     }
@@ -1978,14 +2768,22 @@ int sg3d_init(SdlGpu *s)
          * made there they held the first field frame 56 to 78 ms and the
          * first battle's map 22 ms (Direct3D 12, 2026-12-05).  The game's
          * 16 (translucent, depth equal, depth written, the shader's
-         * depth or its own) and the battle map's 24 (cull, see-through, stencil, no colour). */
+         * depth or its own) and the battle map's 24 (cull, see-through, stencil, no colour),
+         * and the same again with the light and with sunk sprites. */
         Uint32 k;
 
-        for (k = 1u; k < 16u; k++) {
-            (void)pipe_get(s, PK_GAME | k);
+        sun_init(s);
+        for (k = 1u; k < 0x40u; k++) {
+            if ((k & PKG_SUNK) ? !(k & PKG_OWN) && s->fs_g3d_sunk != NULL : 1) {
+                if (!(k & PKG_SUN) || (s->sun != NULL && s->sun->map != NULL)) {
+                    (void)pipe_get(s, PK_GAME | k);
+                }
+            }
         }
-        for (k = 0u; s->vs_bd != NULL && s->fs_bd != NULL && k < 0x20u; k++) {
-            if ((k & PKB_CULL) != 3u) {
+        for (k = 0u; s->vs_bd != NULL && s->fs_bd != NULL && k < 0x80u; k++) {
+            /* (without colour there is no light, and a draw that writes no depth is a solid part's) */
+            if ((k & PKB_CULL) != 3u && !((k & PKB_SUN) && (k & PKB_NOCOL)) && !((k & PKB_FLAT) && (k & (PKB_BLEND | PKB_STEN | PKB_NOCOL)))
+                && (!(k & PKB_SUN) || (s->fs_bd_lit != NULL && s->sun != NULL && s->sun->map != NULL))) {
                 (void)pipe_get(s, PK_BD | k);
             }
         }
@@ -1994,8 +2792,7 @@ int sg3d_init(SdlGpu *s)
         g_dummy = sg_texture(s, SG_RGBA, 1, 1, 1, 0);
     }
     s->have3d = 1;
-    g3d_hw_gpu_features((s->p_edge != NULL ? G3D_SNAP_EDGE : 0u) |
-                        (s->p_fog != NULL ? G3D_SNAP_FOG : 0u) | G3D_SNAP_WBUF | G3D_SNAP_BACKDROP);
+    tell_features(s);
     return 0;
 }
 
@@ -2028,6 +2825,20 @@ void sg3d_destroy(SdlGpu *s)
     if (s->vs_bd != NULL) SDL_ReleaseGPUShader(s->dev, s->vs_bd);
     if (s->fs_bd != NULL) SDL_ReleaseGPUShader(s->dev, s->fs_bd);
     if (s->fs_dclear != NULL) SDL_ReleaseGPUShader(s->dev, s->fs_dclear);
+    {
+        SDL_GPUShader *const sh[] = { s->vs_g3d_sun, s->fs_g3d_sun, s->fs_g3d_sun_own, s->fs_g3d_sunk, s->fs_g3d_sunk_sun,
+                                      s->fs_bd_lit, s->fs_disc, s->vs_sun, s->fs_sun, s->vs_sunmap, s->fs_sunmap, s->vs_fx,
+                                      s->fs_fx };
+        SDL_GPUGraphicsPipeline *const pi[] = { s->p_sun, s->p_sunmap, s->p_disc, s->p_fx };
+
+        for (k = 0; k < sizeof sh / sizeof *sh; k++) {
+            if (sh[k] != NULL) SDL_ReleaseGPUShader(s->dev, sh[k]);
+        }
+        for (k = 0; k < sizeof pi / sizeof *pi; k++) {
+            if (pi[k] != NULL) SDL_ReleaseGPUGraphicsPipeline(s->dev, pi[k]);
+        }
+    }
+    sun_free(s);
     for (k = 0; k < s->n_gtex; k++) {
         if (s->gtex[k] != NULL) SDL_ReleaseGPUTexture(s->dev, s->gtex[k]);
     }

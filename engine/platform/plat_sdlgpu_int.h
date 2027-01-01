@@ -43,7 +43,7 @@ typedef struct SgBuf {
     Uint32 size;
 } SgBuf;
 
-#define SG_PIPES 64
+#define SG_PIPES 128
 
 typedef struct SdlGpu {
     EidosGpu base;              /* first: the backend's head (plat_gpu.h) */
@@ -114,6 +114,12 @@ typedef struct SdlGpu {
     SgFb fb[3];                 /* the window's size, DS size, 2x for AA */
     SDL_GPUShader *vs_g3d, *fs_g3d, *fs_g3d_own, *vs_edge, *fs_edge, *fs_fog, *vs_bd, *fs_bd, *fs_dclear;
     SDL_GPUGraphicsPipeline *p_edge, *p_fog, *p_dclear;
+    /* ... with the shadows of the sun or the moon (plat_sun.h), and with a battle's sprites under the surface they stand
+     * on (sunk.h): NULL what is not there */
+    SDL_GPUShader *vs_g3d_sun, *fs_g3d_sun, *fs_g3d_sun_own, *fs_g3d_sunk, *fs_g3d_sunk_sun, *fs_bd_lit, *fs_disc;
+    SDL_GPUShader *vs_sun, *fs_sun, *vs_sunmap, *fs_sunmap, *vs_fx, *fs_fx;
+    SDL_GPUGraphicsPipeline *p_sun, *p_sunmap, *p_disc, *p_fx;
+    struct SgSun *sun;          /* (plat_sdlgpu3d.c) */
     Uint32 pipe_key[SG_PIPES];
     SDL_GPUGraphicsPipeline *pipe[SG_PIPES];
     int n_pipe;
@@ -142,6 +148,7 @@ typedef struct SdlGpu {
 SDL_GPUCommandBuffer *sg_cmd(SdlGpu *s);
 void sg_push_vs(SdlGpu *s, SDL_GPUCommandBuffer *cmd, const void *data, Uint32 size);
 void sg_push_fs(SdlGpu *s, SDL_GPUCommandBuffer *cmd, const void *data, Uint32 size);
+void sg_push_fs_at(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Uint32 slot, const void *data, Uint32 size);
 void sg_blit(SdlGpu *s, SDL_GPUCommandBuffer *cmd, const SDL_GPUBlitInfo *info);
 void sg_draw(SdlGpu *s, SDL_GPURenderPass *pass, Uint32 count, Uint32 first);
 void sg_draw_indexed(SdlGpu *s, SDL_GPURenderPass *pass, Uint32 count, Uint32 first);

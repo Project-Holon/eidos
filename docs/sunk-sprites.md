@@ -5,8 +5,8 @@ snow, mud or sand it is on. The surface cuts its picture, foam or a small heap l
 out on the water, and its shadow starts at the surface. With the setting on Original nothing changes. There is no
 setting of its own. `EIDOS_SUNK=0` turns it off for a comparison ([test-switches.md](test-switches.md)).
 
-Only the OpenGL renderer draws it, on a PC, a phone or the Switch: it names `G3D_SNAP_SUNK` (`engine/g3d/hw3d.h`).
-With the native renderer or SDL's, and on the Vita, the sprites are drawn as before and nothing below runs.
+The OpenGL renderer draws it, on a PC, a phone or the Switch, and the native one: each names `G3D_SNAP_SUNK`
+(`engine/g3d/hw3d.h`). With SDL's renderer and on the Vita the sprites are drawn as before and nothing below runs.
 
 ## The parts (`engine/world/sunk/`)
 
@@ -19,7 +19,8 @@ With the native renderer or SDL's, and on the Vita, the sprites are drawn as bef
 | `effects.c` | Foam, waterline, heap, rings, spray, puffs and crumbs. |
 
 `sdk/battle_view.c` lowers the sprite for one draw and measures the picture it shows. `engine/platform/plat_gl3d.c`
-ends it at the line, in a shader program used only while a sprite is sunk. `plat_sun.c` cuts the shadow.
+and `plat_sdlgpu3d.c` end it at the line, in a shader program used only while a sprite is sunk; what both need to know of
+it is worked out in `plat_g3d.c`. `plat_sun.c` cuts the shadow.
 
 ## How deep
 

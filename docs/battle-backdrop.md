@@ -655,9 +655,10 @@ them.
 ## The shadows
 
 Outdoors, with `Settings > Display > Shadows` on Soft or Sharp and the
-desktop OpenGL renderer, the light is the field's (`sdk/field_sun.c`): the
-same sun or moon, strength and edge, held for the whole battle. On
-Original, indoors and on the other renderers the game's own shadows stay.
+OpenGL or the native renderer, the light is the field's
+(`sdk/field_sun.c`): the same sun or moon, strength and edge, held for the
+whole battle. On Original, indoors, on the Vita and with SDL's renderer the
+game's own shadows stay.
 
 The map's shadows are looked up in depth pictures seen from the light, drawn
 again only when the light or the scene is another

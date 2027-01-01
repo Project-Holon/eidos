@@ -23,6 +23,8 @@
 #include "bmap.h"
 #include "bmap_leaf.h"
 #include "hw3d.h"
+#include "plat_sun.h"
+#include "../world/sunk/sunk.h"
 #include "types.h"
 
 /* The stencil while the game's polygons draw: the low bits hold 0x40 | the
@@ -247,6 +249,67 @@ typedef struct GpuRuns {
 
 void gpu_runs_begin(GpuRuns *q, const G3dSnapshot *s, int backdrop, const u8 *verts_of, int own_depth);
 int gpu_runs_next(GpuRuns *q);
+
+/* ------------------------------------------------------------------ */
+/* The shadows of a battle's map (plat_sun.h)                          */
+/* ------------------------------------------------------------------ */
+
+/* How a draw is shaded: 1 grass, 3 loose grass, 2 a picture with holes, 0 all else; 16 more: a painted shadow, which fades
+ * (SunFrame.painted). */
+int gpu_sun_sort(const BmapDraw *d, int pass);
+/* The scene's ends (battle space) from its draws' spheres, made again when `gen` is not `*of`. */
+void gpu_sun_reach(const BdPieces *p, const BmapScene *sc, unsigned gen, float reach[6], unsigned *of);
+
+/* What the light's pictures of the map were drawn with: the same again needs no drawing. */
+typedef struct GpuSunCast {
+    const void *scene;
+    unsigned gen;
+    int mount;
+    float dir[3];
+    unsigned n_out;
+    float out[G3D_BACKDROP_CLEAR][4];   /* the trees left out */
+} GpuSunCast;
+void gpu_sun_cast_now(GpuSunCast *now, const G3dBackdrop *b, const float dir[3]);
+/* 1: the draw casts.  Not what is see-through, nor a painted shadow; nor a picture with holes that runs over its polygons,
+ * falling leaves: they would hang still there. */
+int gpu_sun_casts(const BmapScene *sc, const BmapDraw *d, const GpuSunCast *c);
+
+/* ------------------------------------------------------------------ */
+/* The sunk sprites (sunk.h)                                           */
+/* ------------------------------------------------------------------ */
+
+/* The surface of the sprite whose depth is `zo`, on the screen (pixels, the lowest row 0), and the depth `z` it is drawn
+ * with: nearer by the front of its body, so that the ground there does not hide it above its line.  Its polygons' own
+ * order stays. */
+typedef struct GpuSunk {
+    float zo, z;
+    float v[10];                /* the surface's place, a texel's size there, how much nearer it is a pixel lower; then
+                                 * SunkLine's mid, half, arc, clear, wave, clock */
+    float loose[4][4], foot[SUNK_FEET][8];
+    float cast[3];              /* where the game's own shadow of it starts: a x + b y + c, over 0 behind that line */
+    float slope;
+    const unsigned char *deep;
+    const signed char *edge;
+    int n_foot;                 /* -1: one line */
+    int slot;                   /* the picture of that shadow, -1: none */
+} GpuSunk;
+/* The frame's, `w` by `h` pixels; how many. */
+unsigned gpu_sunk_lines(const G3dSnapshot *s, int w, int h, GpuSunk out[G3D_BACKDROP_SPRITES]);
+/* Those a move's level water stands higher than (the shader's over_sunk), and the cells of GpuSunk.deep, four a number. */
+void gpu_sunk_over(const GpuSunk *q, unsigned n, float v[8][3][4], float deeper[8], float edge[8][16]);
+void gpu_sunk_cells(const unsigned char cell[SUNK_CELLS], float v[SUNK_CELLS / 4]);
+
+/* The effects, `under` the sprites or over them: corners of 14 numbers (clip x, y, z, w; s, t; the colour; its place in the
+ * light's near box, the fourth 0: none), six a picture piece.  How many corners. */
+#define GPU_SUNK_FLOATS (SUNK_QUADS * 84u)
+#define GPU_SUNK_PICS 24
+int gpu_sunk_quads(const G3dBackdrop *b, int w, int h, int under, const SunFrame *light, float *vtx);
+/* The next of their draws, one a picture; begin with a zeroed GpuSunkDraw.  0: no more. */
+typedef struct GpuSunkDraw {
+    int pic, first, count;      /* (sunk_pic's picture; corners) */
+    int i, of;                  /* its own */
+} GpuSunkDraw;
+int gpu_sunk_next(int under, GpuSunkDraw *q);
 
 /* ------------------------------------------------------------------ */
 /* The frame                                                           */

@@ -82,7 +82,9 @@ struct layouts, transfer-buffer mapping through a block of module memory).
 
 The shaders are HLSL, compiled by `tools/shaders.py` (DXC to DXIL and SPIR-V,
 SPIRV-Cross to MSL; the compilers from `tools/fetch_shadertools.py`) into the
-committed `shaders_gen.h`.  Differences from the OpenGL renderer are listed in
+committed `shaders_gen.h`.  A `.hlsli` is a part of the others and is not compiled by itself.  It counts a shader's
+textures and uniform blocks from the text, whatever `#ifdef` they stand in, so a variant's own ones are in a `.hlsli`
+that only the variant includes.  Differences from the OpenGL renderer are listed in
 `plat_sdlgpu3d.c`'s header: the polygon IDs in an R8 UNORM target, a depth
 copy the shaders write, clip z moved from GL's -w..w to 0..w, top-down
 frames, and the 2x anti-aliasing everywhere.

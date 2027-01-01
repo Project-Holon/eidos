@@ -3,8 +3,6 @@
  */
 #include "plat_g3d.h"
 
-#include "../world/sunk/sunk.h"
-
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -959,4 +957,302 @@ void gpu_unpremultiply(const unsigned char *raw, unsigned char *out, int w, int 
             }
         }
     }
+}
+
+/* ------------------------------------------------------------------ */
+/* The shadows of a battle's map                                       */
+/* ------------------------------------------------------------------ */
+
+int gpu_sun_sort(const BmapDraw *d, int pass)
+{
+    const int sort = d->tall > 0.0f ? 3 : d->grass || d->leafy ? 1 : d->holes || d->billboard ? 2 : 0;
+
+    return sort | (pass == 1 && (d->painted == 1u || d->painted == 2u)) << 4;
+}
+
+void gpu_sun_reach(const BdPieces *p, const BmapScene *sc, unsigned gen, float r[6], unsigned *of)
+{
+    unsigned i, k;
+
+    if (*of == gen && r[0] < r[3]) {
+        return;
+    }
+    *of = gen;
+    for (k = 0; k < 3u; k++) {
+        r[k] = 0.0f;
+        r[3u + k] = 1.0f;
+    }
+    for (i = 0; p->bound != NULL && i < sc->nd; i++) {
+        const BdBound *q = &p->bound[i];
+
+        for (k = 0; q->r < 1e29f && k < 3u; k++) {
+            r[k] = fminf(r[k], q->c[k] - q->r);
+            r[3u + k] = fmaxf(r[3u + k], q->c[k] + q->r);
+        }
+    }
+}
+
+void gpu_sun_cast_now(GpuSunCast *now, const G3dBackdrop *b, const float dir[3])
+{
+    unsigned i;
+
+    memset(now, 0, sizeof *now);
+    now->scene = b->scene;
+    now->gen = b->scene_gen;
+    now->mount = bmap_mount_hidden();
+    memcpy(now->dir, dir, sizeof now->dir);
+    for (i = 0; i < b->n_clear && i < G3D_BACKDROP_CLEAR; i++) {
+        if (b->clear[i][3] < 0.0f) {
+            memcpy(now->out[now->n_out++], b->clear[i], sizeof now->out[0]);
+        }
+    }
+}
+
+int gpu_sun_casts(const BmapScene *sc, const BmapDraw *d, const GpuSunCast *c)
+{
+    return d->count != 0u && d->first + d->count <= sc->nv && d->alpha >= 31u && (d->painted & 1u) == 0u
+           && !(d->uvanim != 0u && d->holes) && !(d->mount && c->mount);
+}
+
+/* ------------------------------------------------------------------ */
+/* The sunk sprites (sunk.h)                                           */
+/* ------------------------------------------------------------------ */
+
+/* The line on the screen (pixels: a x + b y + c, over 0 behind it) where the game's own shadow of a sunk sprite starts, and
+ * the picture that shadow is drawn with: the sprite's texture with another palette than its own. */
+static void sunk_cast_line(const G3dSnapshot *s, const float (*r)[4], const SunkLine *l, int w, int h, float out[3], int *slot)
+{
+    const G3dBackdrop *b = &s->backdrop;
+    float q[3][2], unit;
+    unsigned i, j, k;
+
+    out[0] = out[1] = out[2] = 0.0f;
+    *slot = -1;
+    if (!l->cast) {
+        return;
+    }
+    for (i = 0; i < 3u; i++) {
+        float c[4], p[3];
+
+        for (k = 0; k < 3u; k++) {
+            p[k] = l->from[k] + (i == 1u ? l->side[k] : i == 2u ? l->back[k] : 0.0f);
+        }
+        for (j = 0; j < 4u; j++) {
+            c[j] = r[j][0] * p[0] + r[j][1] * p[1] + r[j][2] * p[2] + r[j][3];
+        }
+        if (c[3] < b->znear) {
+            return;
+        }
+        q[i][0] = (c[0] / c[3] * 0.5f + 0.5f) * (float)w;
+        q[i][1] = (c[1] / c[3] * 0.5f + 0.5f) * (float)h;
+    }
+    out[0] = q[0][1] - q[1][1];
+    out[1] = q[1][0] - q[0][0];
+    out[2] = -(out[0] * q[0][0] + out[1] * q[0][1]);
+    unit = (out[0] * q[2][0] + out[1] * q[2][1] + out[2]) * l->cast_texel;       /* (in texels of the shadow) */
+    for (k = 0; k < 3u; k++) {
+        out[k] = unit != 0.0f ? out[k] / unit : 0.0f;
+    }
+    for (i = 0; i < s->n_polys && *slot < 0; i++) {
+        if ((s->polys[i].teximage & 0xFFFFu) == ((l->key[0] >> 3) & 0xFFFFu) && bd_sprite_of(b, &s->polys[i]) < 0) {
+            *slot = (int)s->poly_tex[i];
+        }
+    }
+}
+
+unsigned gpu_sunk_lines(const G3dSnapshot *s, int w, int h, GpuSunk out[G3D_BACKDROP_SPRITES])
+{
+    const G3dBackdrop *b = &s->backdrop;
+    float r[4][4], z[G3D_BACKDROP_SPRITES], zn[G3D_BACKDROP_SPRITES];
+    G3dBackdrop near_ = *b;
+    unsigned i, k, n_sunk = 0;
+
+    bd_matrix(b, r);
+    for (i = 0; i < b->n_poke && i < G3D_BACKDROP_SPRITES; i++) {
+        const SunkLine *l = sunk_line_of(b->key[i][0], b->key[i][1]);
+        float f[3], n = 0.0f;
+
+        if (l == NULL) {
+            continue;
+        }
+        for (k = 0; k < 3u; k++) {
+            f[k] = b->eye[k] - b->target[k];
+            n += f[k] * f[k];
+        }
+        for (k = 0; k < 3u; k++) {      /* (the line lies `arc` texels lower on the screen: that much ground before it) */
+            near_.poke[i][k] += f[k] / sqrtf(n) * (l->dip + 1.5f) * l->unit / fmaxf(fabsf(f[1]) / sqrtf(n), 0.12f);
+        }
+    }
+    bd_sprite_depths(b, (const float (*)[4])r, z);
+    bd_sprite_depths(&near_, (const float (*)[4])r, zn);
+    for (i = 0; i < b->n_poke && i < G3D_BACKDROP_SPRITES; i++) {
+        const SunkLine *l = sunk_line_of(b->key[i][0], b->key[i][1]);
+        float c[4];
+
+        if (l == NULL) {
+            continue;
+        }
+        for (k = 0; k < 4u; k++) {
+            c[k] = r[k][0] * l->at[0] + r[k][1] * l->at[1] + r[k][2] * l->at[2] + r[k][3];
+        }
+        if (c[3] < b->znear) {
+            continue;
+        }
+        out[n_sunk].zo = z[i];
+        out[n_sunk].z = zn[i];
+        out[n_sunk].v[0] = (c[0] / c[3] * 0.5f + 0.5f) * (float)w;
+        out[n_sunk].v[1] = (c[1] / c[3] * 0.5f + 0.5f) * (float)h;
+        out[n_sunk].v[2] = l->unit * b->fovy_cos / b->fovy_sin / c[3] * 0.5f * (float)h;
+        /* (how much nearer the surface is a pixel lower: what is under it is seen on it, the same all over) */
+        out[n_sunk].v[3] = 0.0f;
+        {
+            const float gx = b->eye[0] - b->target[0], gz = b->eye[2] - b->target[2], gl = sqrtf(gx * gx + gz * gz);
+            float c2[4], dy;
+
+            for (k = 0; k < 4u && gl > 1e-4f; k++) {
+                c2[k] = c[k] + (r[k][0] * gx + r[k][2] * gz) / gl;
+            }
+            dy = gl > 1e-4f && c2[3] > b->znear ? (c[1] / c[3] - c2[1] / c2[3]) * 0.5f * (float)h : 0.0f;
+            if (dy > 0.5f) {
+                out[n_sunk].v[3] = (c[2] / c[3] - c2[2] / c2[3]) * 0.5f / dy;
+            }
+        }
+        memset(out[n_sunk].loose, 0, sizeof out[n_sunk].loose);
+        for (k = 0; k < (unsigned)l->n_loose && k < 4u; k++) {
+            memcpy(out[n_sunk].loose[k], l->loose[k], sizeof l->loose[k]);
+        }
+        memcpy(out[n_sunk].foot, l->foot, sizeof l->foot);
+        out[n_sunk].n_foot = l->feet ? l->n_foot : -1;
+        out[n_sunk].deep = l->deep;
+        out[n_sunk].edge = l->deep != NULL ? l->edge : NULL;
+        out[n_sunk].slope = l->deep != NULL ? l->slope : 0.0f;
+        sunk_cast_line(s, (const float (*)[4])r, l, w, h, out[n_sunk].cast, &out[n_sunk].slot);
+        out[n_sunk].v[4] = l->mid;
+        out[n_sunk].v[5] = l->half;
+        out[n_sunk].v[6] = l->arc;
+        out[n_sunk].v[7] = l->clear;
+        out[n_sunk].v[8] = l->wave;
+        out[n_sunk].v[9] = l->clock;
+        n_sunk++;
+    }
+    return n_sunk;
+}
+
+void gpu_sunk_over(const GpuSunk *q, unsigned n, float v[8][3][4], float deeper[8], float edge[8][16])
+{
+    unsigned i, k;
+
+    memset(v, 0, 8 * sizeof v[0]);
+    memset(deeper, 0, 8 * sizeof deeper[0]);
+    for (i = 0; i < n && i < 8u; i++) {
+        const float *l = q[i].v;
+
+        v[i][0][0] = l[0];
+        v[i][0][1] = l[1];
+        v[i][0][2] = l[3] > 0.0f ? l[2] : 0.0f;
+        v[i][0][3] = q[i].zo;
+        v[i][1][0] = l[4];
+        v[i][1][1] = l[5];
+        v[i][1][2] = l[6];
+        v[i][1][3] = l[7] < 0.0f ? -l[7] : 0.0f;
+        v[i][2][0] = l[8];
+        v[i][2][1] = l[9];
+        v[i][2][2] = l[7] > 0.0f ? 1.0f : 0.0f;
+        deeper[i] = l[3];
+    }
+    for (i = 0; i < 8u; i++) {
+        for (k = 0; k < 16u; k++) {
+            const signed char *e = i < n && q[i].edge != NULL ? q[i].edge + 64 + 8u * k : NULL;
+            unsigned j, bits = 0;
+
+            for (j = 0; j < 4u; j++) {
+                const int low = e == NULL ? SUNK_NO_EDGE : e[2u * j] < e[2u * j + 1u] ? e[2u * j] : e[2u * j + 1u];
+
+                bits |= (low == SUNK_NO_EDGE ? 63u : low < -40 ? 0u : low > 22 ? 62u : (unsigned)(low + 40)) << 6u * j;
+            }
+            edge[i][k] = (float)bits;
+        }
+    }
+}
+
+void gpu_sunk_cells(const unsigned char cell[SUNK_CELLS], float v[SUNK_CELLS / 4])
+{
+    unsigned i;
+
+    for (i = 0; i < SUNK_CELLS / 4u; i++) {
+        v[i] = (float)(cell[4u * i] | cell[4u * i + 1u] << 6 | cell[4u * i + 2u] << 12 | cell[4u * i + 3u] << 18);
+    }
+}
+
+int gpu_sunk_quads(const G3dBackdrop *b, int w, int h, int under, const SunFrame *l, float *vtx)
+{
+    static const int fan[6] = { 0, 1, 2, 0, 2, 3 };
+    const SunkFrame *f = sunk_frame();
+    float r[4][4];
+    int i, j, k, n = 0;
+
+    bd_matrix(b, r);
+    for (i = 0; i < f->n_quad; i++) {
+        const SunkQuad *q = &f->quad[i];
+        float lie[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+
+        if (q->under != under) {
+            continue;
+        }
+        if (l != NULL && q->lie[3] > 0.0f) {
+            for (k = 0; k < 3; k++) {
+                const float *row = l->box[0].row[k];
+
+                lie[k] = row[3];
+                for (j = 0; j < 3; j++) {       /* (two units toward the light: off the ground it lies on) */
+                    lie[k] += row[j] * (q->lie[j] + 2.0f * l->scale * l->dir[j]);
+                }
+            }
+            lie[3] = lie[0] > 0.0f && lie[0] < 1.0f && lie[1] > 0.0f && lie[1] < 1.0f ? 1.0f : 0.0f;
+        }
+        for (j = 0; j < 6; j++) {
+            const int c = fan[j];
+            float *o = &vtx[(size_t)n * 14u], z[2];
+
+            for (k = 0; k < 4; k++) {
+                o[k] = r[k][0] * q->at[c][0] + r[k][1] * q->at[c][1] + r[k][2] * q->at[c][2] + r[k][3];
+            }
+            for (k = 0; k < 2; k++) {
+                z[k] = o[2 + k] + q->nearer * (r[2 + k][0] * q->way[0] + r[2 + k][1] * q->way[1] + r[2 + k][2] * q->way[2]);
+            }
+            if (o[3] > b->znear) {      /* (whole pixels: two pieces side by side meet with no seam) */
+                o[0] = (floorf((o[0] / o[3] * 0.5f + 0.5f) * (float)w + 0.5f) / (float)w * 2.0f - 1.0f) * o[3];
+                o[1] = (floorf((o[1] / o[3] * 0.5f + 0.5f) * (float)h + 0.5f) / (float)h * 2.0f - 1.0f) * o[3];
+            }
+            o[2] = z[1] > b->znear ? z[0] / z[1] * o[3] : -o[3];
+            o[4] = q->st[c][0];
+            o[5] = q->st[c][1];
+            memcpy(o + 6, q->rgba, 4 * sizeof(float));
+            memcpy(o + 10, lie, sizeof lie);
+            n++;
+        }
+    }
+    return n;
+}
+
+int gpu_sunk_next(int under, GpuSunkDraw *q)
+{
+    const SunkFrame *f = sunk_frame();
+
+    q->first += q->count;
+    q->count = 0;
+    for (; q->i < f->n_quad; q->i++) {
+        const SunkQuad *a = &f->quad[q->i];
+
+        if (a->under != under) {
+            continue;
+        }
+        if (q->count != 0 && q->of != a->pic) {
+            return 1;
+        }
+        q->of = a->pic;
+        q->pic = a->pic % GPU_SUNK_PICS;
+        q->count += 6;
+    }
+    return q->count != 0;
 }
