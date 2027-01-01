@@ -25,8 +25,9 @@
   import Icon from "../lib/Icon.svelte";
   import ModIcon from "../lib/ModIcon.svelte";
   import ProfilePick from "../lib/ProfilePick.svelte";
-  import { isGame, shortName, type Game } from "../lib/games";
-  import { engineOf, needs as needsOf } from "../lib/modfit";
+  import { categoriesOf, groups } from "../lib/modcats";
+  import { shortName, type Game } from "../lib/games";
+  import { needs } from "../lib/modfit";
 
   let {
     ov,
@@ -47,9 +48,6 @@
   const lang = $derived(ov.profiles.find((p) => p.name === selected)?.language ?? "");
   const nameOf = (c: CatalogMod) => c.names?.[lang] || c.name;
   const descOf = (c: CatalogMod) => c.descriptions?.[lang] || c.description;
-
-  const engine = $derived(engineOf(ov, ov.profiles.find((p) => p.name === selected)));
-  const needs = (games: string[], eidos = "") => needsOf(games, eidos, game, engine);
 
   let mods = $state<ModInfo[]>(untrack(() => cachedMods.get(selected)) ?? []);
   let indexUrl = $state("");
@@ -120,13 +118,25 @@
     keepFocus(row); // the button became the word "Installed"
   }
 
-  // The games a mod is for, when not all of them.
-  const only = (games: string[]) => {
-    const known = games.filter(isGame);
-    return known.length && known.length < 4 ? ` · ${known.map(shortName).join(", ")}` : "";
-  };
+  // Only the mods the chosen profile can have: those made for its game.
+  const fitting = $derived(catalog?.mods.filter((c) => needs(c.games, "", game, null) === "") ?? []);
+  const sorted = $derived(groups(fitting, false));
+  // The category shown, "" for all of them; another game may not have it.
+  let wanted = $state("");
+  const category = $derived(sorted.some((g) => g.id === wanted) ? wanted : "");
+  const shown = $derived(category === "" ? groups(fitting, true) : sorted.filter((g) => g.id === category));
+  const count = (n: number) => `${n} ${n === 1 ? "mod" : "mods"}`;
+  const gameName = $derived(shortName(game as Game));
 
-  const size = (b: number) => (b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`);
+  let list = $state<HTMLElement>();
+  function choose(id: string) {
+    wanted = id;
+    list?.scrollTo({ top: 0 });
+    const g = sorted.find((x) => x.id === id);
+    announce(g ? `${g.name}, ${count(g.mods.length)}` : `All, ${count(fitting.length)}`);
+  }
+
+  const size = (b: number) => (b < 1048576 ? `${Math.max(1, Math.round(b / 1024))}\u00a0KB` : `${(b / 1048576).toFixed(1)}\u00a0MB`);
 
   async function run(task: () => Promise<unknown>, done?: string) {
     try {
@@ -143,7 +153,7 @@
   <header class="head">
     <h1>Mods</h1>
     <span class="count muted small">
-      {catalog ? `${catalog.mods.length} ${catalog.mods.length === 1 ? "mod" : "mods"}` : ""}
+      {catalog ? `${count(fitting.length)} for ${gameName}` : ""}
       <button class="quiet again" disabled={loadingCatalog} title="Refresh" aria-label="Refresh mod list" onclick={loadCatalog}><Icon name="refresh" size={14} /></button>
     </span>
     <span class="grow"></span>
@@ -154,56 +164,76 @@
     </div>
   </header>
 
+  {#if catalogError}
+    <p class="bad small" role="alert">Could not load the mod list: {catalogError}</p>
+  {/if}
+  <div class="both">
+    {#if sorted.length > 1}
+      <div class="cats" role="group" aria-label="Categories">
+        {#each [{ id: "", name: "All", mods: fitting }, ...sorted] as g (g.id)}
+          <button class="cat" aria-pressed={category === g.id} onclick={() => choose(g.id)}>
+            <span>{g.name}</span><small>{g.mods.length}</small>
+          </button>
+        {/each}
+      </div>
+    {/if}
     <div class="panel">
-      {#if indexUrl}<p class="faint small from" title={indexUrl}>From {indexUrl}</p>{/if}
-      {#if catalogError}
-        <p class="bad small" role="alert">Could not load the mod list: {catalogError}</p>
-      {/if}
-      <ul class="list two" aria-busy={loadingCatalog}>
+      <div class="list" bind:this={list} aria-busy={loadingCatalog}>
         {#if catalog}
-          {#each catalog.mods as c (c.id)}
-            {@const st = modState(c)}
-            {@const need = needs(c.games)}
-            <li class="line">
-              <ModIcon icon={c.icon} {game} />
-              <div class="name">
-                <b class="tags">
-                  {nameOf(c)}
-                  {#if c.official}<span class="badge accent">Official</span>{/if}
-                  {#if c.multiplayer}<span class="badge">Multiplayer</span>{/if}
-                  {#if c.hasCode}<span class="badge" title="Runs custom code in the game">Code</span>{/if}
-                </b>
-                <span class="desc">{descOf(c)}</span>
-                <small class="faint">{c.author} · {c.version} · {size(c.size)}{only(c.games)}</small>
-              </div>
-              {#if st === "installed"}
-                <span class="badge ok"><Icon name="check" size={13} />Installed</span>
-              {:else if need !== ""}
-                <span class="need muted small">{need}</span>
-              {:else}
-                <button
-                  class:primary={st === "update"}
-                  disabled={running || installing !== null}
-                  aria-label={`${installing === c.id ? "Installing" : st === "update" ? "Update" : "Install"} ${nameOf(c)}`}
-                  onclick={(e) => install(c, e.currentTarget.closest("li"))}
-                >
-                  {installing === c.id ? "Installing" : st === "update" ? "Update" : "Install"}
-                </button>
-              {/if}
-            </li>
+          {#each shown as g (g.id)}
+            <section aria-labelledby="cat-{g.id}">
+              <h2 class="section-label" id="cat-{g.id}">{g.name}</h2>
+              <ul class="two">
+                {#each g.mods as c (c.id)}
+                  {@const st = modState(c)}
+                  <li class="line">
+                    <ModIcon icon={c.icon} {game} />
+                    <div class="name">
+                      <b class="tags">
+                        {nameOf(c)}
+                        {#if c.official}<span class="badge accent">Official</span>{/if}
+                        {#if c.multiplayer}<span class="badge">Multiplayer</span>{/if}
+                        {#if c.hasCode}<span class="badge" title="Runs custom code in the game">Code</span>{/if}
+                      </b>
+                      <span class="desc" title={descOf(c)}>{descOf(c)}</span>
+                      <small class="faint">{c.author} · {c.version} · {size(c.size)}</small>
+                      {#if categoriesOf(c.tags).length > 1}
+                        <small class="faint">{categoriesOf(c.tags).map((x) => x.name).join(", ")}</small>
+                      {/if}
+                    </div>
+                    {#if st === "installed"}
+                      <span class="badge ok"><Icon name="check" size={13} />Installed</span>
+                    {:else}
+                      <button
+                        class:primary={st === "update"}
+                        disabled={running || installing !== null}
+                        aria-label={`${installing === c.id ? "Installing" : st === "update" ? "Update" : "Install"} ${nameOf(c)}`}
+                        onclick={(e) => install(c, e.currentTarget.closest("li"))}
+                      >
+                        {installing === c.id ? "Installing" : st === "update" ? "Update" : "Install"}
+                      </button>
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
+            </section>
           {:else}
-            <li class="none muted">No mods in the list.</li>
+            <p class="none muted">No mods for {gameName} in the list.</p>
           {/each}
-          {#each catalog.errors as e}
-            <li class="line"><span class="name"><b>{e.entry}</b><small class="bad">{e.error}</small></span></li>
-          {/each}
+          {#if category === ""}
+            {#each catalog.errors as e}
+              <div class="line"><span class="name"><b>{e.entry}</b><small class="bad">{e.error}</small></span></div>
+            {/each}
+          {/if}
         {:else if loadingCatalog}
-          <li class="none muted">Loading the mod list</li>
+          <p class="none muted">Loading the mod list</p>
         {:else}
-          <li class="none"><button onclick={loadCatalog}>Try again</button></li>
+          <p class="none"><button onclick={loadCatalog}>Try again</button></p>
         {/if}
-      </ul>
+      </div>
+      {#if indexUrl}<p class="faint small from" title={indexUrl}>From {indexUrl}</p>{/if}
     </div>
+  </div>
 </section>
 
 <style>
@@ -224,26 +254,98 @@
     flex: 0 1 19rem;
     min-width: 0;
   }
+  .both {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    gap: 1rem;
+  }
+  .cats {
+    flex: 0 0 13rem;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+  .cat {
+    flex: none;
+    justify-content: space-between;
+    height: 2.5rem;
+    padding: 0 0.85rem;
+    background: none;
+    border-color: transparent;
+    box-shadow: none;
+    white-space: nowrap;
+  }
+  .cat small {
+    color: var(--muted);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+  .cat:hover:not([aria-pressed="true"]) {
+    background: var(--panel-3);
+    border-color: transparent;
+  }
+  .cat[aria-pressed="true"] {
+    color: var(--accent-ink);
+    background: linear-gradient(90deg, var(--accent), var(--accent-dark));
+    border-color: var(--outline);
+  }
+  .cat[aria-pressed="true"] small {
+    color: inherit;
+  }
   .panel {
     flex: 1 1 0;
+    min-width: 0;
   }
-  /* two mods side by side where there is room */
-  .panel > .two {
+  .panel > .list {
     flex: 1 1 auto;
     max-height: none;
+  }
+  .list section + section {
+    margin-top: 1.4rem;
+  }
+  .list .section-label {
+    margin-bottom: 0.1rem;
+  }
+  /* two mods side by side where there is room */
+  .two {
+    list-style: none;
+    margin: 0;
+    padding: 0;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 27rem), 1fr));
-    grid-auto-rows: max-content;
-    align-content: start;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
     column-gap: 2rem;
   }
-  .panel > .two > .line {
+  .two > .line {
     border-top: 0;
     border-bottom: 1px solid var(--line);
     padding: 0.7rem 0;
   }
-  .two > .none {
-    grid-column: 1 / -1;
+  /* a phone: the categories in a row that scrolls sideways */
+  @media (max-width: 860px) {
+    .both {
+      flex: none;
+      flex-direction: column;
+    }
+    .cats {
+      flex: none;
+      flex-direction: row;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .cats::-webkit-scrollbar {
+      display: none;
+    }
+    .cat {
+      gap: 0.5rem;
+      background: var(--panel);
+      border-color: var(--outline);
+    }
+    .panel {
+      flex: none;
+    }
   }
   .none {
     text-align: center;
@@ -254,6 +356,8 @@
     vertical-align: middle;
   }
   .from {
+    flex: none;
+    margin: 0.6rem 0 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -273,11 +377,6 @@
     -webkit-line-clamp: 2;
     line-clamp: 2;
     overflow: hidden;
-  }
-  .need {
-    flex: none;
-    max-width: 9.5rem;
-    text-align: right;
   }
   .line > button:not(.quiet) {
     min-width: 5.6rem;

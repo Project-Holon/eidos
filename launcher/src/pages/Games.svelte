@@ -39,7 +39,6 @@
   import { MOBILE } from "../lib/platform";
   import Badges from "../lib/Badges.svelte";
   import Icon from "../lib/Icon.svelte";
-  import News from "../lib/News.svelte";
   import Party from "../lib/Party.svelte";
   import dragon from "../assets/dragon.png";
   import dragonDay from "../assets/dragon-day.png";
@@ -163,6 +162,14 @@
     autoInstalled = true;
     installUpdate(update);
   });
+
+  // The newest release, whose notes the What's new button opens.
+  const latest = $derived(remote?.find((r) => !r.prerelease) ?? null);
+  const released = $derived(
+    latest?.published
+      ? new Date(latest.published).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })
+      : "",
+  );
 
   // ---- saves and mods of the chosen profile -------------------------------
   // Kept for each profile, so that a change of profile shows at once.
@@ -350,6 +357,7 @@
     {/if}
 
     <div class="edge">
+      <div class="shape" aria-hidden="true"><span></span></div>
       <div class="side">
         {#if !own.length}
           <div class="first">
@@ -430,7 +438,11 @@
           {/if}
           {#if error}<p class="bad small" role="alert">{error}</p>{/if}
 
-          <div class="whatsnew"><div class="fit"><News {remote} failed={remoteFailed} onRetry={() => onRemote(true)} /></div>{#if remote}<button class="quiet more" onclick={onNews}>What's new<Icon name="next" size={14} /></button>{/if}</div>
+          <button class="whatsnew" aria-haspopup="dialog" onclick={onNews}>
+            <span>What's new{latest ? ` in ${latest.id ?? latest.tag}` : ""}</span>
+            {#if released}<small>{released}</small>{/if}
+            <Icon name="next" size={16} />
+          </button>
         {/if}
       </div>
     </div>
@@ -568,15 +580,27 @@
     position: absolute;
     inset: 0 auto 0 0;
     width: var(--side);
+  }
+  /* The slanted panel, its edge and its shadow: a picture of its own under
+     the controls.  With the filter and the clip round the controls
+     themselves, WebKit (the Mac) left the panel of the game before on
+     screen until the window changed its size. */
+  .shape {
+    position: absolute;
+    inset: 0;
     filter: drop-shadow(2px 0 0 var(--rim)) drop-shadow(2px 0 0 var(--outline)) drop-shadow(10px 0 14px rgba(0, 0, 0, 0.4));
     clip-path: inset(0 -40px 0 0);
+  }
+  .shape > span {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, var(--panel), var(--panel-2));
+    clip-path: polygon(0 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%);
   }
   .side {
     position: relative;
     height: 100%;
     padding: 1.4rem calc(var(--slant) + 1.1rem) 1.1rem 1.5rem;
-    background: linear-gradient(135deg, var(--panel), var(--panel-2));
-    clip-path: polygon(0 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%);
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
@@ -586,6 +610,17 @@
   }
   .side > * {
     flex: none;
+  }
+  /* a low window: closer together, so that What's new stays in view */
+  @media (min-width: 721px) and (max-height: 640px) {
+    .side {
+      gap: 0.5rem;
+      padding-top: 0.8rem;
+      padding-bottom: 0.7rem;
+    }
+    .side > .logo {
+      height: 3.5rem;
+    }
   }
   .side::-webkit-scrollbar {
     display: none;
@@ -833,36 +868,19 @@
     color: var(--muted);
     font-weight: 500;
   }
-  /* the release notes take the height that is left; where that is too
-     little for a few lines they stay behind the version in the header */
-  .side > .whatsnew {
-    flex: 1 1 0;
-    min-height: 0;
-    container-type: size;
+  .whatsnew {
+    padding: 0.45rem 0.7rem;
   }
-  .fit {
-    display: none;
-  }
-  /* no room for the notes: a line that opens them */
-  .more {
-    display: none;
-    margin-top: 0.5rem;
-    padding: 0.3rem 0;
+  .whatsnew small {
+    margin-left: auto;
     color: var(--muted);
-    font-size: 0.85rem;
+    font-weight: 500;
   }
-  @container (min-height: 2.6rem) and (max-height: 4.99rem) {
-    .more {
-      display: inline-flex;
-    }
+  .whatsnew > :global(svg) {
+    color: var(--muted);
   }
-  @container (min-height: 5rem) {
-    .fit {
-      display: flex;
-      height: 100%;
-      padding-top: 0.9rem;
-      border-top: 2px solid var(--panel-3);
-    }
+  .whatsnew:not(:has(small)) > :global(svg) {
+    margin-left: auto;
   }
 
   /* the player's games, from two on */
@@ -986,12 +1004,13 @@
     .edge {
       position: static;
       width: auto;
-      filter: none;
-      clip-path: none;
+    }
+    .shape {
+      display: none;
     }
     .side {
       height: auto;
-      clip-path: none;
+      background: linear-gradient(135deg, var(--panel), var(--panel-2));
       padding: 1rem;
       border-top: 2px solid var(--outline);
     }
