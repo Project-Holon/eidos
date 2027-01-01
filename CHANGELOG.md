@@ -3,6 +3,32 @@
 Each release's notes on GitHub start with its section here
 (tools/release_notes.py). Newest first.
 
+## 0.3.2
+
+Brings outdoor shadows, sprite lighting, Glow, and Pokémon standing in water, snow, and sand to the Native renderer, fixes a freeze when getting on the Bicycle, and sorts the launcher's mods by category.
+
+### Display
+- **Native Renderer**: Added outdoor shadows, battle sprite lighting, `Glow`, the sun and moon in the battle sky, and Pokémon sinking into water, snow, and sand to the `Native` renderer (Direct3D 12, Vulkan, Metal), which PS4 uses. Previously these required the `OpenGL` renderer.
+- **Mali GPUs**: Fixed striped walls and characters hidden behind counters on phones with reduced GPU precision (by KTrevis, #135).
+- **OpenGL ES**: Fixed corrupted frames when anti-aliasing runs together with outlines or fog on phones (by KTrevis, #136).
+- **Small Font**: Fixed `õ` and `Õ` rendering as a plain `o` (by Lucas Oliveira, #111).
+
+### Overworld
+- **Bicycle**: Fixed a freeze when getting on the Bicycle near the edge of a town with many people in view, such as Accumula Town.
+- **Mod Avatars**: Fixed a crash when an avatar finished a step while a door closed the map (by KTrevis, #121).
+
+### PS Vita
+- **Naming Screen**: Fixed the name entry screen ignoring all buttons and touch (by trampitax, #85, #120).
+- **Nicknames**: Fixed a crash when the nickname keyboard opens after a catch (by trampitax, #85).
+
+### Accessibility
+- **Black 2 & White 2 Menus**: Fixed the speech of the title menu, the starter selection, the battle Bag, and the Trainer Card's Badge Case and Customize menus (by Lethal-Lawnmower, #133).
+
+### Launcher
+- **Mods by Category**: Sorted the `Mods` page into categories such as `ROM hacks`, `Translations`, and `Quality of life`, showing only the mods made for the selected profile's game.
+- **Game Panel on macOS**: Fixed the left panel showing the previously selected game until the window was resized.
+- **What's New**: Replaced the release notes inside the game page with a `What's new` button that opens them in a window.
+
 ## 0.3.1
 
 Adds native support for Pokémon Black 2 and White 2, dynamic outdoor shadows and sprite lighting, screen reader accessibility, display-refresh movement, dedicated Harmonia and Plasma pages, and a redesigned launcher with a save editor.
