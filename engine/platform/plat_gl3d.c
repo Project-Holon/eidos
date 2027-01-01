@@ -1503,8 +1503,8 @@ static int backdrop_init(EidosGl *g)
             /* (all of them or none: a frame is not drawn with a part of the rules) */
             backdrop_destroy(g);
             if (!switch_runtime()) return -1;
-            fprintf(stderr, "eidos: build8 lightweight backdrop shader failed; falling back to GL330\n");
-            goto build8_plain_backdrop;
+            fprintf(stderr, "eidos: the light shader of the battle's map did not compile: the full one is used\n");
+            goto full_shader;
         }
         for (i = 0; i < 4u; i++) {
             char nm[8];
@@ -1526,7 +1526,7 @@ static int backdrop_init(EidosGl *g)
         g_bd.sky.u_texsize = g->glGetUniformLocation(g_bd.sky.prog, "u_texsize");
         backdrop_use(g, 0u);
     } else {
-build8_plain_backdrop:
+full_shader:
         g_bd.prog = g_bd.prog_plain = eidos_gl_compile_program(g, k_vsb, k_fsb);
         if (g_bd.prog == 0) {
             return -1;
@@ -1536,8 +1536,6 @@ build8_plain_backdrop:
     g->glGenVertexArrays(1, &g_bd.vao);
     g->glGenBuffers(1, &g_bd.vbo);
     g->glGenBuffers(1, &g_bd.ibo);
-    if (switch_runtime())
-        fprintf(stderr, "eidos: build9 platform=Switch backdrop-shader=%s\n", g_bd.es2 ? "ES2-lite" : "GL330");
     return 0;
 }
 
