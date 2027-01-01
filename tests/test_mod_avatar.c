@@ -54,6 +54,10 @@
 #include <string.h>
 
 #include "mod_avatar.h"
+#include "follow.h"
+#include "mod_state.h"
+#include "mp.h"
+#include "save.h"
 #include "overlay.h"
 #include "port.h"
 #include "types.h"
@@ -73,7 +77,7 @@
 #define T_POOL_RESERVE 8
 
 /* How many avatars the port holds at once. */
-#define T_AVATAR_MAX 16
+#define T_AVATAR_MAX 32
 
 /* The first object's id the port gives its avatars. */
 #define T_OBJ_ID_BASE 0x8000u
@@ -591,6 +595,126 @@ static const BwOverlayProvider field_provider = {
     field_compiled, field_noop, field_noop
 };
 
+/* Drive a session through the same field pool as the mod actors. */
+extern void *bw_dsref__GameSystemGlobal;
+void *GAMESYSTEM_GetGameData(const void *gs) { (void)gs; return &g_game_data; }
+void *GAMESYSTEM_GetFieldMap(const void *gs) { (void)gs; return &g_player; }
+void *GAMESYSTEM_GetEvent(const void *gs) { (void)gs; return NULL; }
+void *FIELDMAP_GetFieldPlayer(void *fm) { return fm; }
+u16 FIELDMAP_GetZoneId(void *fm) { (void)fm; return g_player.zone_id; }
+void FIELD_PLAYER_GetPos(void *player, struct TestVecFx32 *out)
+{
+    (void)player;
+    out->x = 10 << 16;
+    out->y = 0;
+    out->z = 12 << 16;
+}
+
+static u32 self_peer(void) { return 1; }
+static char sent_position[96];
+static int local_follower;
+
+BwFollowPlace bw_follow_place(u16 zone)
+{
+    if (!local_follower || zone != T_ZONE) return (BwFollowPlace){0};
+    return (BwFollowPlace){585, BW_FOLLOW_FEMALE, 2, 1, 3, 9, 12};
+}
+
+static struct Mmdl *temporary_model;
+void FLDMMDL_SetMoveBit(struct Mmdl *m, u32 bits)
+{
+    if (bits & 0x100000u) temporary_model = m;
+}
+
+static int capture_send(u32 peer, const void *buf, u32 size)
+{
+    (void)peer;
+    if (size >= 4 && size < sizeof sent_position && !memcmp(buf, "pos ", 4)) {
+        memcpy(sent_position, buf, size);
+        sent_position[size] = 0;
+    }
+    return 0;
+}
+
+static void receive_peer(const char *msg)
+{
+    bw_mp_on_net(2, BW_SESSION_MESSAGE, msg, (u32)strlen(msg));
+}
+
+static void test_peer_position(void)
+{
+    static const BwMpNet net = { .send = capture_send, .self_peer = self_peer };
+    void *gs = &g_game_data;
+    char hello[160], why[128];
+    u32 npc;
+
+    bw_follow_clear();
+    BW_CHECK_EQ("enable following", bw_follow_parse_line("following = on", why, sizeof why), 0);
+    BW_CHECK_EQ("regular picture", bw_follow_parse_line("585 = 0x3819", why, sizeof why), 0);
+    BW_CHECK_EQ("specific picture", bw_follow_parse_line("585 female form 2 shiny = 0x3919", why, sizeof why), 0);
+
+    reset_pool();
+    bw_set_save_dir("test_mod_avatar_tmp");
+    bw_mp_set_net(&net);
+    bw_mp_set_local('B', "");
+    bw_mp_attach(1, "ABC234");
+    bw_mp_on_net(2, BW_SESSION_JOIN, NULL, 0);
+    snprintf(hello, sizeof hello, "hello 1 B - %032x 0 %s", 2, bw_mp_version());
+    receive_peer(hello);
+    BW_CHECK_EQ("start the session", bw_mp_start(), 0);
+    bw_dsref__GameSystemGlobal = &gs;
+    npc = bw_mod_avatar_create(5, 14, 12, T_DIR_DOWN);
+    receive_peer("pos 7 11 0 12 1 0 1");
+    bw_mp_frame_at(1000);
+    BW_CHECK_EQ("the peer stands beside the existing NPC", pool_used(), 2);
+    BW_CHECK_EQ("the NPC keeps its handle", record_of(npc) != NULL, 1);
+    local_follower = 1;
+    bw_mp_frame_at(1100);
+    BW_CHECK_EQ("a stationary trainer sends the new follower",
+                strstr(sent_position, " -1 585 1 2 1 9 12 3") != NULL, 1);
+    receive_peer(sent_position);
+    bw_mp_frame_at(1200);
+    BW_CHECK_EQ("the peer brings a follower", pool_used(), 3);
+    BW_CHECK_EQ("the shiny sprite comes from the local table", g_last_header.obj_code, 0x3919);
+    BW_CHECK_EQ("the follower stays out of saves", temporary_model != NULL, 1);
+    BW_CHECK_EQ("the follower uses its own cell", g_last_header.pos.grid.grid_x, 9);
+    receive_peer("pos 7 11 0 12 1 0 1 -1 585 0 0 0 10 12 3");
+    bw_mp_frame_at(1300);
+    BW_CHECK_EQ("changing the lead replaces the sprite", g_last_header.obj_code, 0x3819);
+    BW_CHECK_EQ("no duplicate follower", pool_used(), 3);
+    local_follower = 0;
+    bw_mp_frame_at(1400);
+    BW_CHECK_EQ("hiding the follower sends a short packet", strstr(sent_position, " 585 ") == NULL, 1);
+    receive_peer(sent_position);
+    bw_mp_frame_at(1500);
+    BW_CHECK_EQ("a legacy position clears the follower", pool_used(), 2);
+    receive_peer("pos 7 11 0 12 1 0 1 -1 585 0 0 0 10 12 3");
+    bw_mp_frame_at(1600);
+    BW_CHECK_EQ("the follower returns", pool_used(), 3);
+    receive_peer("pos 7 11 0 12 1 0 1 -1 999 0 0 0 10 12 3");
+    bw_mp_frame_at(1620);
+    BW_CHECK_EQ("a missing picture hides only the follower", pool_used(), 2);
+    receive_peer("pos 7 11 0 12 1 0 1 -1 585 0 0 0 10 12");
+    bw_mp_frame_at(1640);
+    BW_CHECK_EQ("an incomplete suffix has no follower", pool_used(), 2);
+    receive_peer("pos 7 11 0 12 1 0 1 -1 585 0 0 0 10 12 3");
+    bw_mp_frame_at(1660);
+    BW_CHECK_EQ("the pair is visible before a warp", pool_used(), 3);
+    g_player.zone_id = 8;
+    bw_mp_frame_at(1700);
+    BW_CHECK_EQ("only the peer leaves the field", pool_used(), 1);
+    receive_peer("pos 8 11 0 12 1 0 1 -1 585 0 0 0 10 12 3");
+    bw_mp_frame_at(1800);
+    BW_CHECK_EQ("the pair appears in the new zone", pool_used(), 3);
+    bw_mp_on_net(2, BW_SESSION_LEAVE, NULL, 0);
+    BW_CHECK_EQ("disconnect removes the peer", pool_used(), 1);
+    bw_dsref__GameSystemGlobal = NULL;
+    bw_mp_reset();
+    bw_follow_clear();
+    g_player.zone_id = T_ZONE;
+    reset_pool();
+}
+
 int main(void)
 {
     u32 handle;
@@ -912,7 +1036,7 @@ int main(void)
         handle = bw_mod_avatar_create(T_SPRITE_HERO, 30, 30, T_DIR_DOWN);
         BW_REQUIRE("an avatar is made", handle != 0u);
     }
-    BW_CHECK_EQ("the port holds sixteen",
+    BW_CHECK_EQ("the port holds thirty-two",
                 (long)bw_mod_avatar_count(), (long)T_AVATAR_MAX);
     BW_CHECK_EQ("and the pool has room for more",
                 (long)bw_mod_avatar_pool_free(),
@@ -958,6 +1082,8 @@ int main(void)
                 (long)bw_mod_avatar_count(), 0);
     BW_CHECK_EQ("and the game is not asked to delete it again",
                 (long)g_calls_delete, 0);
+
+    test_peer_position();
 
     printf("the port's own reset\n");
     reset_pool();

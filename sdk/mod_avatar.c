@@ -331,9 +331,9 @@ BW_PORT_STATIC_ASSERT(header_pos_y,
 /* The port's own constants                                            */
 /* ------------------------------------------------------------------ */
 
-/* How many avatars the port holds at once.  A session has a handful of
- * other players and the pool has 64 records. */
-#define BW_MOD_AVATAR_MAX 16
+/* Up to fifteen other players and their followers. The field pool's
+ * headroom check still applies to every creation. */
+#define BW_MOD_AVATAR_MAX 32
 
 /*
  * The first object's id the port gives its avatars.  The game's own ids
@@ -893,7 +893,7 @@ static void step_avatar(BwModAvatar *a, struct Mmdl *mmdl)
  *
  * The answer is the avatar's handle, or 0 when there is no room.
  */
-u32 bw_mod_avatar_create(u32 sprite, s16 x, s16 z, u8 dir)
+static u32 create_avatar(u32 sprite, s16 x, s16 z, u8 dir, int temporary)
 {
     struct MmdlSys *sys;
     struct Mmdl *mmdl;
@@ -956,6 +956,12 @@ u32 bw_mod_avatar_create(u32 sprite, s16 x, s16 z, u8 dir)
         FLDMMDL_OnMoveBitMovePause(mmdl);
     }
 
+    if (temporary && FLDMMDL_SetMoveBit != NULL) {
+        /* Like MOV_NO_EFFECTS in follow.c, this keeps a visiting Pokemon
+         * out of the save, where its sprite could look like a local NPC. */
+        FLDMMDL_SetMoveBit(mmdl, 0x100000u);
+    }
+
     /* The slot's own state is written; the generation stays, so the handle
      * the port hands out names this avatar and not an older one. */
     {
@@ -987,6 +993,16 @@ u32 bw_mod_avatar_create(u32 sprite, s16 x, s16 z, u8 dir)
     step_avatar(a, mmdl);
 
     return handle_of(a, index);
+}
+
+u32 bw_mod_avatar_create(u32 sprite, s16 x, s16 z, u8 dir)
+{
+    return create_avatar(sprite, x, z, dir, 0);
+}
+
+u32 bw_mod_avatar_follower(u32 sprite, s16 x, s16 z, u8 dir)
+{
+    return create_avatar(sprite, x, z, dir, 1);
 }
 
 /*
