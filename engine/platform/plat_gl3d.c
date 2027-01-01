@@ -135,7 +135,7 @@ static const char *k_vs3 =
  * depth picture), s_unit (a unit in u, v and depth; v's
  * slope of level ground), s_mapx and s_mapz (a step along the map's x and z in u, v, depth), u_edge (the least half
  * width, how much wider a unit off, the most; the square), u_faint and u_lit.  With SUN_GATHERS (the depth picture's
- * texels a side; sun_light) also SUN_FOUR, four texels of it in one read: a pixel then takes 4 or 8 reads, not 16 or 41.
+ * texels a side; sun_lite) also SUN_FOUR, four texels of it in one read: a pixel then takes 4 or 8 reads, not 16 or 41.
  */
 #define SUN_LOOK \
     /* how much it can be shaded, and its marks: 2 level, 4 a tree's foot, 8 a battle's sprite */ \
@@ -2669,7 +2669,7 @@ static int sun_picture(EidosGl *g, SunPicture *p, GLsizei w)
 
     glGenTextures(1, &p->map);
     glBindTexture(GL_TEXTURE_2D, p->map);
-    glTexImage2D(GL_TEXTURE_2D, 0, sun_light() ? GL_DEPTH_COMPONENT16 : GL_DEPTH_COMPONENT24, w, (GLsizei)SUN_MAP_SIZE, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, NULL);
+    glTexImage2D(GL_TEXTURE_2D, 0, sun_lite() ? GL_DEPTH_COMPONENT16 : GL_DEPTH_COMPONENT24, w, (GLsizei)SUN_MAP_SIZE, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, NULL);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -2690,7 +2690,7 @@ static const char *sun_say(const char *more)
 {
     static char text[160];
 
-    if (sun_light()) {
+    if (sun_lite()) {
         snprintf(text, sizeof text, "#extension GL_ARB_texture_gather : require\n#define SUN 1\n#define SUN_GATHERS %u.0\n%s", SUN_MAP_SIZE, more);
     } else {
         snprintf(text, sizeof text, "#define SUN 1\n%s", more);

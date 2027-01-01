@@ -17,8 +17,8 @@
 #include "hw3d.h"
 
 /* A console's GPU (EIDOS_LIGHT_SHADOWS): a smaller depth picture and fewer reads of it a pixel, nearly the same shadows. */
-int sun_light(void);
-#define SUN_MAP_SIZE (sun_light() ? 1024u : 2048u)  /* the depth picture, texels a side */
+int sun_lite(void);
+#define SUN_MAP_SIZE (sun_lite() ? 1024u : 2048u)  /* the depth picture, texels a side */
 #define SUN_CAST_FLOATS 9u          /* x, y, z (-1..1), s, t, the polygon's range of s and t (4) */
 #define SUN_RECV_FLOATS 6u          /* u, v, depth (0..1), how much it can be shaded (0..1), 2 more: level, 4 more: ROOTED, 8 more: a battle sprite,
                                      * the map's x and z */

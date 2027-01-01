@@ -186,7 +186,7 @@ static const EidosOption k_light_shadows = {
     EIDOS_SHADOWS_ORIGINAL, k_shadows, "", 0, NULL
 };
 
-/* EIDOS_LIGHT_SHADOWS as sun_light reads it (engine/platform/plat_sun.c): set to
+/* EIDOS_LIGHT_SHADOWS as sun_lite reads it (engine/platform/plat_sun.c): set to
  * anything but 0, as host/main.c sets it.  Read each time: the variable is set
  * before the first frame, and a test changes it. */
 static int light_shadows(void)

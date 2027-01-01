@@ -57,7 +57,7 @@ static V3 cross(V3 a, V3 b) { return v3(a.y * b.z - a.z * b.y, a.z * b.x - a.x *
 static float len(V3 a) { return sqrtf(dot(a, a)); }
 static V3 unit(V3 a) { const float l = len(a); return l > 0.0f ? mul(a, 1.0f / l) : a; }
 
-int sun_light(void)
+int sun_lite(void)
 {
     static int light = -1;
 
