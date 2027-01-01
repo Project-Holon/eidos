@@ -652,6 +652,25 @@ static int test_renderer(const char *name, EidosGpu *(*create)(SDL_Window *), SD
                     &s, dev, 4, 0.02);
     }
 
+    /* A counter and a sprite at field scale. Both reciprocals round to
+     * 18 * 2^-24 in binary16 before the clip coordinates are scaled.
+     * Give the nearer sprite a larger z/w to catch a fallback to Z. */
+    scene_reset();
+    for (i = 0; i < 2u; i++) {
+        s32 w = i ? 931592 : 952864;
+        s32 z = i ? w / 2 : 0;
+        s32 r = i ? w / 4 : w / 2;
+
+        quad[0] = mkv(-r, -r, z, w, 0, 0, i ? 255 : 0, 0, 255);
+        quad[1] = mkv( r, -r, z, w, 0, 0, i ? 255 : 0, 0, 255);
+        quad[2] = mkv( r,  r, z, w, 0, 0, i ? 255 : 0, 0, 255);
+        quad[3] = mkv(-r,  r, z, w, 0, 0, i ? 255 : 0, 0, 255);
+        add_poly(quad, 4, ATTR(31, 6 + i, 1, 1), 0, -1);
+    }
+    s = make_snap();
+    s.wbuffer = 1;
+    check_scene("W depth: sprite in front of counter", &s, dev, 4, 0.02);
+
     /* 6. toon and highlight shading */
     for (i = 0; i < 2u; i++) {
         scene_reset();
