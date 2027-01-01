@@ -57,6 +57,7 @@
 #include <string.h>
 
 #include "mp.h"
+#include "follow.h"
 #include "mod_loader.h"
 #include "mod_net.h"
 #include "plat_dir.h"
@@ -2732,6 +2733,8 @@ typedef struct BwMpPos {
     s8   pose;                  /* a pose's own animation, -1 none */
     u32  avatar;                /* 0: not shown here */
     u32  code;                  /* the object code the avatar was made with */
+    u32 companion, picture, wanted_picture;
+    BwFollowPlace follower;
 } BwMpPos;
 
 /* engine/avatar/avatar.h: the object code that shows a look (weak: the
@@ -2809,6 +2812,7 @@ static struct {
     u8    dir, mode;
     u16   sprite;
     s8    pose;                 /* the draw status of a pose (the rod), -1 none */
+    BwFollowPlace follower;
     u64   sent_ms;
     int   changed;              /* moved since the place last went out */
     void *field;                /* the field map the avatars were made in */
@@ -2856,7 +2860,9 @@ extern void bw_mod_avatar_move(u32 avatar, s16 x, s16 y, s16 z, u8 dir, u8 mode)
 extern void bw_mod_avatar_delete(u32 avatar) BW_MP_WEAK;
 extern void bw_mod_avatar_pose(u32 avatar, int status) BW_MP_WEAK;
 extern u16  FLDMMDL_GetDrawStatus(void *mmdl) BW_MP_WEAK;
-extern void bw_mod_avatar_reset(void) BW_MP_WEAK;
+extern u32  bw_mod_avatar_follower(u32, s16, s16, u8) BW_MP_WEAK;
+extern BwFollowPlace bw_follow_place(u16) BW_MP_WEAK;
+extern u32  bw_follow_code(u32, u32, u32, int) BW_MP_WEAK;
 extern u32  bw_mod_avatar_sweep(void) BW_MP_WEAK;
 extern int  bw_mod_avatar_pos(u32 avatar, s16 *x, s16 *y, s16 *z) BW_MP_WEAK;
 extern void bw_mod_avatar_set_game_data(void *game_data) BW_MP_WEAK;
@@ -2883,16 +2889,27 @@ static s16 cell_of(s32 v)
     return (s16)((v >> 4) / 4096);
 }
 
-/* The avatars go; the places stay, so they are shown again. */
+static void pos_remove(u32 *handle)
+{
+    if (*handle != 0 && bw_mod_avatar_delete != NULL) {
+        bw_mod_avatar_delete(*handle);
+    }
+    *handle = 0;
+}
+
+static void pos_hide(BwMpPos *p)
+{
+    pos_remove(&p->companion);
+    pos_remove(&p->avatar);
+}
+
+/* Leave local mod actors in the shared avatar pool alone. */
 static void pos_hide_all(void)
 {
     u32 i;
 
     for (i = 0; i < BW_MP_PLAYERS_MAX; i++) {
-        g_pos[i].avatar = 0;
-    }
-    if (bw_mod_avatar_reset != NULL) {
-        bw_mod_avatar_reset();
+        pos_hide(&g_pos[i]);
     }
 }
 
@@ -2905,9 +2922,7 @@ static void pos_forget(u32 peer)
         return;
     }
     p = &g_pos[peer - 1];
-    if (p->avatar != 0 && bw_mod_avatar_delete != NULL) {
-        bw_mod_avatar_delete(p->avatar);
-    }
+    pos_hide(p);
     memset(p, 0, sizeof(*p));
 }
 
@@ -2933,15 +2948,26 @@ static void on_pos(u32 peer, const char *msg, u32 size)
         return;
     }
     copy_n(text, sizeof(text), msg, size);
-    if (sscanf(text + 4, "%u %d %d %d %u %u %u %d", &zone, &x, &y, &z, &dir,
-               &mode, &sprite, &pose) < 7) {
+    /* The optional follower follows the pose, including -1 for no pose.
+     * Older games read the trainer and ignore the rest. */
+    unsigned species, sex, form, shiny, facing;
+    int fx, fz;
+    int fields = sscanf(text + 4, "%u %d %d %d %u %u %u %d %u %u %u %u %d %d %u",
+                        &zone, &x, &y, &z, &dir, &mode, &sprite, &pose,
+                        &species, &sex, &form, &shiny, &fx, &fz, &facing);
+    if (fields < 7) {
         return;
     }
     p = &g_pos[peer - 1];
-    if (p->have && p->zone != zone && p->avatar != 0 &&
-        bw_mod_avatar_delete != NULL) {
-        bw_mod_avatar_delete(p->avatar);     /* it left this zone */
-        p->avatar = 0;
+    if (p->have && p->zone != zone) {
+        pos_hide(p);
+    }
+    p->follower = (BwFollowPlace){0};
+    p->wanted_picture = 0;
+    if (fields == 15 && bw_follow_code != NULL && species > 0 && species <= 0xFFFF && sex <= BW_FOLLOW_ANY &&
+        form <= 255 && shiny <= 1 && facing < 4 && fx >= 0 && fx <= 32767 && fz >= 0 && fz <= 32767) {
+        p->wanted_picture = bw_follow_code(species, sex, form, (int)shiny);
+        p->follower = (BwFollowPlace){(u16)species, (u8)sex, (u8)form, (u8)shiny, (u8)facing, (s16)fx, (s16)fz};
     }
     p->have = 1;
     p->zone = (u16)zone;
@@ -3061,10 +3087,7 @@ static void pos_show_others(int quiet)
             }
         }
         if (!p->have || !pos_visible((u32)(i + 1u)) || p->zone != g_me.zone || link_room(g_me.zone)) {
-            if (p->avatar != 0 && bw_mod_avatar_delete != NULL) {
-                bw_mod_avatar_delete(p->avatar);
-            }
-            p->avatar = 0;
+            pos_hide(p);
             continue;
         }
         /* a look changed: the figure is made again with its code */
@@ -3084,6 +3107,46 @@ static void pos_show_others(int quiet)
             bw_mod_avatar_pose(p->avatar, shows_own_form(i, p) ? p->pose : -1);
         }
     }
+    /* Give trainers first use of the field's free records. */
+    for (i = 0; i < BW_MP_PLAYERS_MAX; i++) {
+        BwMpPos *p = &g_pos[i];
+        const BwFollowPlace *f = &p->follower;
+        s16 x, y, z;
+
+        if (!p->avatar || !p->wanted_picture) {
+            pos_remove(&p->companion);
+            continue;
+        }
+        if (p->companion && bw_mod_avatar_pos && bw_mod_avatar_pos(p->companion, &x, &y, &z) != 0) {
+            p->companion = 0;
+        }
+        if (quiet && bw_mod_avatar_follower != NULL) {
+            u32 picture = p->wanted_picture;
+
+            if (picture != p->picture) {
+                pos_remove(&p->companion);
+                p->picture = picture;
+            }
+            if (!p->companion) {
+                p->companion = bw_mod_avatar_follower(picture, f->x, f->z, f->dir);
+            }
+        }
+        if (p->companion && bw_mod_avatar_move != NULL) {
+            bw_mod_avatar_move(p->companion, f->x, p->y, f->z, f->dir, p->mode);
+        }
+    }
+}
+
+static void read_follower(void)
+{
+    BwFollowPlace f = bw_follow_place != NULL ? bw_follow_place(g_me.zone) : (BwFollowPlace){0};
+    const BwFollowPlace *old = &g_me.follower;
+
+    if (f.species != old->species || f.sex != old->sex || f.form != old->form ||
+        f.shiny != old->shiny || f.dir != old->dir || f.x != old->x || f.z != old->z) {
+        g_me.follower = f;
+        g_me.changed = 1;
+    }
 }
 
 static void pos_send(void)
@@ -3092,7 +3155,11 @@ static void pos_send(void)
     int n = snprintf(msg, sizeof(msg), "pos %u %d %d %d %u %u %u", (unsigned)g_me.zone, g_me.x, g_me.y, g_me.z,
                      (unsigned)g_me.dir, (unsigned)g_me.mode, (unsigned)g_me.sprite);
 
-    if (g_me.pose >= 0) {
+    const BwFollowPlace *f = &g_me.follower;
+    if (f->species) {
+        n += snprintf(msg + n, sizeof(msg) - (size_t)n, " %d %u %u %u %u %d %d %u",
+                      g_me.pose, f->species, f->sex, f->form, f->shiny, f->x, f->z, f->dir);
+    } else if (g_me.pose >= 0) {
         n += snprintf(msg + n, sizeof(msg) - (size_t)n, " %d", g_me.pose);
     }
     (void)g_net->send(0, msg, (u32)n);
@@ -3141,7 +3208,8 @@ static void pos_frame(void)
             FIELDMAP_IsReady != NULL && FIELDMAP_IsReady(any) == 1 &&
             FIELDMAP_GetFieldPlayer(any) != NULL) {
             read_figure(FIELDMAP_GetFieldPlayer(any));
-            if ((sprite != g_me.sprite || pose != g_me.pose) && g_mp.now_ms >= g_me.sent_ms + BW_MP_POS_MIN_MS) {
+            read_follower();
+            if ((g_me.changed || sprite != g_me.sprite || pose != g_me.pose) && g_mp.now_ms >= g_me.sent_ms + BW_MP_POS_MIN_MS) {
                 pos_send();
             } else {
                 g_me.sprite = sprite;       /* (not out yet) */
@@ -3156,6 +3224,7 @@ static void pos_frame(void)
     if (g_me.have && zone != g_me.zone) {
         pos_hide_all();              /* another zone: other people */
     }
+    read_follower();
     if (!g_me.have || zone != g_me.zone || x != g_me.x || y != g_me.y ||
         z != g_me.z || dir != g_me.dir || mode != g_me.mode || sprite != g_me.sprite || pose != g_me.pose) {
         g_me.changed = 1;

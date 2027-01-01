@@ -234,6 +234,8 @@ static struct {
     int   event;                    /* and an event ran in it */
     u32   tick;
     u32   code;                     /* the picture that is wanted */
+    BwFollowPlace place;
+    u16 zone;
     int   out;                      /* it walks; else it waits, unseen */
     int   fade;                     /* the frames left of its going */
     int   have_last;
@@ -298,7 +300,7 @@ static int script_runs(void *event)
 
 /* The picture of the first Pokemon that is no egg and has not fainted, 0
  * when it has none: no other member steps in. */
-static u32 wanted(void *gd, u32 *species)
+static u32 wanted(void *gd)
 {
     void *party = GAME_DATA_GetMyParty != NULL ? GAME_DATA_GetMyParty(gd) : NULL;
     u32 n = party != NULL ? POKEPARTY_GetCount(party) : 0, i;
@@ -308,11 +310,11 @@ static u32 wanted(void *gd, u32 *species)
 
         if (mon != NULL && POKE_TOOL_GetPartyValue(mon, MON_IS_EGG, 0) == 0
             && POKE_TOOL_GetPartyValue(mon, MON_HP, 0) != 0) {
-            *species = POKE_TOOL_GetPartyValue(mon, MON_SPECIES, 0);
-            return bw_follow_code(*species,
-                                  POKE_TOOL_GetPartyValue(mon, MON_GENDER, 0),
-                                  POKE_TOOL_GetPartyValue(mon, MON_FORM, 0),
-                                  POKE_TOOL_IsShiny != NULL && POKE_TOOL_IsShiny(mon) != 0);
+            g.place.species = (u16)POKE_TOOL_GetPartyValue(mon, MON_SPECIES, 0);
+            g.place.sex = (u8)POKE_TOOL_GetPartyValue(mon, MON_GENDER, 0);
+            g.place.form = (u8)POKE_TOOL_GetPartyValue(mon, MON_FORM, 0);
+            g.place.shiny = POKE_TOOL_IsShiny != NULL && POKE_TOOL_IsShiny(mon) != 0;
+            return bw_follow_code(g.place.species, g.place.sex, g.place.form, g.place.shiny);
         }
     }
     return 0;
@@ -806,11 +808,10 @@ void bw_follow_frame(void)
     m = FLDMMDL_SysSearchObjId(sys, OBJ_ID);
     opened = !g.field;
     if (opened || (ev == NULL && (g.event || g.tick++ % 16u == 0))) {
-        u32 species = 0;
-        const u32 code = wanted(gd, &species);
+        const u32 code = wanted(gd);
 
         if (code != g.code) {
-            g.flies = code != 0 && bw_follow_flies(species, code);
+            g.flies = code != 0 && bw_follow_flies(g.place.species, code);
             note("picture", (int)code, FIELD_PLAYER_GetFormCode(fp));
         }
         g.code = code;
@@ -887,9 +888,25 @@ void bw_follow_frame(void)
     } else {
         (void)fade(sys, m);
     }
+    if (g.out) {
+        g.zone = (u16)zone;
+        g.place.x = g.at.x;
+        g.place.z = g.at.z;
+        g.place.dir = (u8)(FLDMMDL_GetDirDisp(m) & 3);
+    }
     gap(m, player);
     splash(fm, m);
     FLDMMDL_GetPos(player, &g.pos);
+}
+
+/* Multiplayer runs before the next field update. Never dereference the
+ * previous frame's model after a map change. */
+BwFollowPlace bw_follow_place(u16 zone)
+{
+    if (g.field && g.out && g.mmdl != NULL && g.zone == zone && bw_follow_on()) {
+        return g.place;
+    }
+    return (BwFollowPlace){0};
 }
 
 void bw_follow_save(struct SaveControl *save)
