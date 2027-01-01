@@ -9,26 +9,16 @@
 
 #include "avatar.h"
 #include "avatar_int.h"
+#include "game_numbers.h"
 #include "port.h"
 #include "plat_thread.h"
 #include "mp.h"                     /* a session's players see the look */
 
 /* engine/platform/settings.h */
-extern void eidos_settings_avatar(int out[5]);
-extern void eidos_settings_avatar_set(const int v[5]);
+extern void eidos_settings_avatar(int out[AVATAR_LOOK_BYTES]);
+extern void eidos_settings_avatar_set(const int v[AVATAR_LOOK_BYTES]);
 
-/* Where each set's palette is in the cartridge: the field forms' in a/0/4/9
- * (member 6 Hilbert walking, 7 Hilbert cycling, a shade different, and 9
- * Hilda walking; every field form of a body uses one of them), the
- * battle's in the trainer blocks' own palettes (8 members a block, the
- * palette last): a/0/7/3 blocks 0 and 1 the back with the throw, a/0/7/2
- * blocks 0 and 1 the front. */
-static const struct { const char *arc; u32 member; int nclr; } k_src[AVATAR_SET_COUNT] = {
-    { "a/0/4/9", 6, 0 }, { "a/0/4/9", 7, 0 }, { "a/0/4/9", 9, 0 },
-    { "a/0/7/3", 0 * 8 + 7, 1 }, { "a/0/7/3", 1 * 8 + 7, 1 },
-    { "a/0/7/2", 0 * 8 + 7, 1 }, { "a/0/7/2", 1 * 8 + 7, 1 },
-};
-static u16 g_pal[AVATAR_SET_COUNT][16];
+static u16 g_pal[AVATAR_SETS_MAX][16];
 static int g_init;                     /* 0 not tried, 1 read, -1 not there */
 static u32 g_version = 1;
 
@@ -38,6 +28,39 @@ static u32 g_version = 1;
 extern u32 bw_mp_player_count(void) __attribute__((weak));
 extern int bw_mod_menu_mode_running(void) __attribute__((weak));
 extern int bw_slots_current_hidden(void) __attribute__((weak));
+
+/* The game's own word for who the player is, and the player this one is linked
+ * with (sdk/mp_trainer.c). */
+extern void *bw_mod_state_game_data(void) __attribute__((weak));
+extern void *GAME_DATA_GetMyStatus(void *game_data) __attribute__((weak));
+extern u32 MYSTATUS_GetSex(const void *status) __attribute__((weak));
+extern int bw_mp_linked_look(u8 out[AVATAR_LOOK_BYTES]) __attribute__((weak));
+
+static int g_body = -1;             /* 0 the hero, 1 the heroine, -1 no game yet */
+static AvatarLook g_linked;         /* the linked player's look */
+static int g_is_linked;
+
+/* Who the player is and whom they are linked with, as it is now. */
+static void see_players(void)
+{
+    void *data = bw_mod_state_game_data != NULL && GAME_DATA_GetMyStatus != NULL && MYSTATUS_GetSex != NULL
+                     ? bw_mod_state_game_data() : NULL;
+    const int body = data != NULL ? MYSTATUS_GetSex(GAME_DATA_GetMyStatus(data)) == 1u : -1;
+    u8 bytes[AVATAR_LOOK_BYTES];
+    const int is_linked = bw_mp_linked_look != NULL && bw_mp_linked_look(bytes);
+    AvatarLook linked;
+
+    memset(&linked, 0, sizeof linked);
+    if (is_linked) {
+        avatar_look_from_bytes(bytes, &linked);
+    }
+    if (body != g_body || is_linked != g_is_linked || memcmp(&linked, &g_linked, sizeof linked) != 0) {
+        g_body = body;
+        g_is_linked = is_linked;
+        g_linked = linked;
+        g_version++;                /* a picture may be another person's now */
+    }
+}
 
 static int look_shown(void)
 {
@@ -63,6 +86,7 @@ int avatar_own_look_shown(void)
 u32 avatar_version(void)
 {
     (void)look_shown();
+    see_players();
     return g_version;
 }
 
@@ -70,7 +94,7 @@ u32 avatar_version(void)
 /* The look                                                            */
 /* ------------------------------------------------------------------ */
 
-static AvatarLook clamp_look(const int v[5])
+static AvatarLook clamp_look(const int v[AVATAR_LOOK_BYTES])
 {
     AvatarLook l;
 
@@ -79,12 +103,13 @@ static AvatarLook clamp_look(const int v[5])
     l.accent = (u8)(v[2] > 0 && v[2] < AVATAR_ACCENT_COUNT ? v[2] : 0);
     l.pants = (u8)(v[3] > 0 && v[3] < AVATAR_PANTS_COUNT ? v[3] : 0);
     l.skin = (u8)(v[4] > 0 && v[4] < AVATAR_SKIN_COUNT ? v[4] : 0);
+    l.visor = (u8)(v[5] > 0 && v[5] < avatar_choice_count(AVATAR_PART_VISOR) ? v[5] : 0);
     return l;
 }
 
 void avatar_look(AvatarLook *out)
 {
-    int v[5];
+    int v[AVATAR_LOOK_BYTES];
 
     eidos_settings_avatar(v);
     *out = clamp_look(v);
@@ -94,7 +119,7 @@ void avatar_look_now(AvatarLook *out)
 {
     avatar_look(out);
     if (!look_shown()) {
-        out->hair = out->accent = out->pants = out->skin = 0;
+        out->hair = out->accent = out->pants = out->skin = out->visor = 0;
     }
 }
 
@@ -109,19 +134,20 @@ static u32 look_now_version(AvatarLook *out)
 
 void avatar_set_look(const AvatarLook *look)
 {
-    int v[5];
+    int v[AVATAR_LOOK_BYTES];
 
     v[0] = look->body;
     v[1] = look->hair;
     v[2] = look->accent;
     v[3] = look->pants;
     v[4] = look->skin;
+    v[5] = look->visor;
     eidos_settings_avatar_set(v);
     g_version++;                    /* every recoloured picture is made again */
     bw_mp_look_changed();           /* the other players of a session see it */
 }
 
-void avatar_look_bytes(u8 out[5])
+void avatar_look_bytes(u8 out[AVATAR_LOOK_BYTES])
 {
     AvatarLook l;
 
@@ -131,13 +157,14 @@ void avatar_look_bytes(u8 out[5])
     out[2] = l.accent;
     out[3] = l.pants;
     out[4] = l.skin;
+    out[5] = l.visor;
 }
 
-void avatar_look_from_bytes(const u8 in[5], AvatarLook *out)
+void avatar_look_from_bytes(const u8 in[AVATAR_LOOK_BYTES], AvatarLook *out)
 {
-    int v[5], i;
+    int v[AVATAR_LOOK_BYTES], i;
 
-    for (i = 0; i < 5; i++) {
+    for (i = 0; i < AVATAR_LOOK_BYTES; i++) {
         v[i] = in[i];
     }
     *out = clamp_look(v);
@@ -231,21 +258,21 @@ int avatar_init(void)
         return g_init > 0 ? 0 : -1;
     }
     g_init = -1;
-    for (s = 0; s < AVATAR_SET_COUNT; s++) {
+    for (s = 0; s < g_avatar_game.sets; s++) {
         long size;
         u8 *buf;
         int ok;
 
-        if (bw_arc_open(&arc, k_src[s].arc) != 0) {
+        if (bw_arc_open(&arc, g_avatar_game.src[s].arc) != 0) {
             if (getenv("EIDOS_AVATAR_LOG") != NULL) {
-                fprintf(stderr, "eidos: avatar: %s cannot be opened\n", k_src[s].arc);
+                fprintf(stderr, "eidos: avatar: %s cannot be opened\n", g_avatar_game.src[s].arc);
             }
             return -1;
         }
-        size = k_src[s].member < arc.count ? bw_arc_member_size(&arc, k_src[s].member) : -1;
+        size = g_avatar_game.src[s].member < arc.count ? bw_arc_member_size(&arc, g_avatar_game.src[s].member) : -1;
         buf = size > 0 ? (u8 *)malloc((size_t)size) : NULL;
-        ok = buf != NULL && bw_arc_read_member(&arc, k_src[s].member, buf, (u32)size) == size &&
-             (k_src[s].nclr ? nclr_palette0(buf, (u32)size, g_pal[s]) : btx_palette0(buf, (u32)size, g_pal[s])) == 0;
+        ok = buf != NULL && bw_arc_read_member(&arc, g_avatar_game.src[s].member, buf, (u32)size) == size &&
+             (g_avatar_game.src[s].nclr ? nclr_palette0(buf, (u32)size, g_pal[s]) : btx_palette0(buf, (u32)size, g_pal[s])) == 0;
         free(buf);
         bw_arc_close(&arc);
         if (!ok) {
@@ -258,7 +285,7 @@ int avatar_init(void)
 
 u32 avatar_choice_rgb(int body, int part, int id)
 {
-    int set = body == 1 ? AVATAR_SET_HEROINE_FIELD : AVATAR_SET_HERO_FIELD;
+    int set = g_avatar_game.field[body == 1];
     u16 c;
 
     if (id > 0) {
@@ -279,9 +306,49 @@ static int set_of(const u16 *pal)
 {
     int s;
 
-    for (s = 0; s < AVATAR_SET_COUNT; s++) {
+    for (s = 0; s < g_avatar_game.sets; s++) {
         if (memcmp(pal + 1, g_pal[s] + 1, 15 * sizeof(u16)) == 0) {
             return s;
+        }
+    }
+    return -1;
+}
+
+/* The game's own fade (MCSS_SetPaletteFade): `level` sixteenths of the way to a colour. */
+static u16 fade_to(u16 c, u16 to, int level)
+{
+    int k, out = 0;
+
+    for (k = 0; k < 15; k += 5) {
+        const int a = (c >> k) & 31, b = (to >> k) & 31;
+
+        out |= (a + (((b - a) * level) >> 4)) << k;
+    }
+    return (u16)out;
+}
+
+/* A battle's trainer comes in black and gets its colours step by step.  Which
+ * set a palette on that way is, with the colour and the level: -1 none.  (The
+ * field's sets have no fade, and another player's tag would be lost in one.) */
+static int faded_set_of(const u16 *pal, u16 *to, int *level)
+{
+    static const u16 k_to[2] = { 0, 0x7FFF };
+    int s, t, l, i;
+
+    for (s = 0; s < g_avatar_game.sets; s++) {
+        if (s == g_avatar_game.field[0] || s == g_avatar_game.field[1]) {
+            continue;
+        }
+        for (t = 0; t < 2; t++) {
+            for (l = 1; l < 16; l++) {
+                for (i = 1; i < 16 && fade_to(g_pal[s][i], k_to[t], l) == (pal[i] & 0x7FFFu); i++) {
+                }
+                if (i == 16) {
+                    *to = k_to[t];
+                    *level = l;
+                    return s;
+                }
+            }
         }
     }
     return -1;
@@ -313,21 +380,68 @@ int avatar_recolor(const u8 *idx, int w, int h, const u16 *pal, int c0_clear, co
     return recolor_masked(idx, w, h, pal, c0_clear, look, rgba, NULL);
 }
 
+/*
+ * Whose picture a 3D texture of a set is.  Not every Nate is the player: a
+ * trainer of a battle, a partner in the Battle Subway, a linked player.
+ *
+ *   - the battle's front is never the player, who is seen from the back there;
+ *   - any other picture of the body the player does not have is somebody else;
+ *   - the rest is the player.
+ *
+ * Somebody else has the game's own colours, or the linked player's look when
+ * that is their body.  (A picture the size of a face, Black 2's tournament
+ * screen, shows the player too.)
+ */
+static void look_of_scene(int set, int w, AvatarLook *look)
+{
+    const int body = avatar_set_spec(set)->body;
+    const int front = set == g_avatar_game.front[0] || set == g_avatar_game.front[1];
+
+    if (!(front && w > 32) && (g_body < 0 || body == g_body)) {
+        avatar_look_now(look);
+    } else if (g_is_linked && g_linked.body == body) {
+        *look = g_linked;
+    } else {
+        memset(look, 0, sizeof *look);
+    }
+}
+
+int avatar_recolor_scene(const u8 *idx, int w, int h, const u16 *pal, int c0_clear, u8 *rgba)
+{
+    AvatarLook look;
+    u16 to;
+    int set, level;
+
+    if (pal == NULL || avatar_init() != 0 ||
+        ((set = set_of(pal)) < 0 && (set = faded_set_of(pal, &to, &level)) < 0)) {
+        return 0;
+    }
+    if (pal[0] == g_pal[set][0] || !avatar_field_tag_look(pal[0], &look)) {
+        look_of_scene(set, w, &look);
+    }
+    return recolor_masked(idx, w, h, pal, c0_clear, &look, rgba, NULL);
+}
+
 static int recolor_masked(const u8 *idx, int w, int h, const u16 *pal, int c0_clear, const AvatarLook *look,
                           u8 *rgba, const u8 *given)
 {
     AvatarLook mine;
     const AvatarSetSpec *spec;
-    u16 ext[16 + 16];
+    u16 ext[AVATAR_EXT_MAX];
     u8 *mask, part_of[16];
-    int set, i, p, k;
+    u16 whole[16], to = 0;
+    int set, i, p, k, n, level = 0;
 
     if (idx == NULL || pal == NULL || rgba == NULL || w <= 0 || h <= 0 || avatar_init() != 0) {
         return 0;
     }
     set = set_of(pal);
+    if (set < 0 && (set = faded_set_of(pal, &to, &level)) >= 0) {
+        memcpy(whole, g_pal[set], sizeof whole);    /* coloured as it is without the fade, then faded */
+        pal = whole;
+    }
     if (getenv("EIDOS_AVATAR_LOG") != NULL) {
-        static int said[AVATAR_SET_COUNT + 1];
+        static int said[AVATAR_SETS_MAX + 1];
 
         if (!said[set + 1]) {
             said[set + 1] = 1;
@@ -349,20 +463,19 @@ static int recolor_masked(const u8 *idx, int w, int h, const u16 *pal, int c0_cl
         static int n;
 
         if (n++ < 6) {
-            fprintf(stderr, "eidos: avatar: set %d %dx%d look %d %d %d %d\n", set, w, h, look->hair, look->accent,
-                    look->pants, look->skin);
+            fprintf(stderr, "eidos: avatar: set %d %dx%d look %d %d %d %d %d\n", set, w, h, look->hair, look->accent,
+                    look->pants, look->skin, look->visor);
         }
     }
-    if (look->hair == 0 && look->accent == 0 && look->pants == 0 && look->skin == 0) {
+    if (look->hair == 0 && look->accent == 0 && look->pants == 0 && look->skin == 0 && look->visor == 0) {
         return 0;                       /* the game's own colours */
     }
     spec = avatar_set_spec(set);
     /* the choices aim at the shades the walking sprite of the same body shows */
-    (void)avatar_extended_palette(ext, pal,
-                                  g_pal[set == AVATAR_SET_HEROINE_FIELD || set == AVATAR_SET_HEROINE_BACK ||
-                                        set == AVATAR_SET_HEROINE_FRONT ? AVATAR_SET_HEROINE_FIELD
-                                                                        : AVATAR_SET_HERO_FIELD],
-                                  set, look);
+    n = avatar_extended_palette(ext, pal, g_pal[g_avatar_game.field[spec->body]], set, look);
+    for (i = 0; level > 0 && i < n; i++) {
+        ext[i] = fade_to(ext[i], to, level);
+    }
     /* the entries a part owns alone: the palette is enough for them */
     memset(part_of, 0, sizeof part_of);
     for (p = 0; p < AVATAR_PARTS; p++) {
@@ -405,26 +518,59 @@ static int recolor_masked(const u8 *idx, int w, int h, const u16 *pal, int c0_cl
     return 1;
 }
 
+int avatar_rows(const u8 *idx, int w, int h, const u16 *pal, u16 rows[AVATAR_ROWS * 16], u8 *row)
+{
+    const AvatarSetSpec *spec;
+    AvatarLook look;
+    u16 ext[AVATAR_EXT_MAX];
+    u8 part_of[16];
+    int set, i, p, k;
+
+    if (avatar_init() != 0 || (set = set_of(pal)) < 0) {
+        return 0;
+    }
+    if (pal[0] == g_pal[set][0] || !avatar_field_tag_look(pal[0], &look)) {
+        avatar_look_now(&look);
+    }
+    if (look.hair == 0 && look.accent == 0 && look.pants == 0 && look.skin == 0 && look.visor == 0) {
+        return 0;
+    }
+    spec = avatar_set_spec(set);
+    (void)avatar_extended_palette(ext, pal,
+                                  g_pal[g_avatar_game.field[spec->body]], set, &look);
+    memset(part_of, 0, sizeof part_of);
+    for (p = 0; p < AVATAR_PARTS; p++) {
+        for (k = 0; k < spec->part[p].nidx; k++) {
+            part_of[spec->part[p].idx[k]] = (u8)(p + 1);
+        }
+    }
+    /* row 0: no part's; 1 to AVATAR_PARTS: the parts'; the last: the dots that shade the hair */
+    for (p = 0; p < AVATAR_ROWS; p++) {
+        for (i = 0; i < 16; i++) {
+            const int dot = p == AVATAR_PARTS + 1;
+            const int s = dot ? avatar_split_slot(set, 8, AVATAR_PART_HAIR)
+                              : p > 0 && part_of[i] == 0 ? avatar_split_slot(set, i, p - 1) : -1;
+
+            rows[p * 16 + i] = ext[s >= 0 ? s : i];
+        }
+    }
+    avatar_mask(set, idx, w, h, 1, row);
+    for (i = 0; i < w * h; i++) {
+        if (row[i] == AVATAR_MASK_HAIR_DARK) {
+            row[i] = AVATAR_PARTS + 1;
+        }
+    }
+    return 1;
+}
+
 /* ------------------------------------------------------------------ */
 /* The player's 2D pictures                                            */
 /* ------------------------------------------------------------------ */
 
 /*
- * The game draws three 2D pictures of the player in the battle front's
- * palette (the front sets):
- *   - the front's own 2D picture (a/0/7/2 member 0, 8 for Hilda, drawn with
- *     its cells): pixel for pixel the top left 80 x 80 of the front's MCSS
- *     texture (member 1, 9), the picture the front masks are made for.  As
- *     OBJs: the Hall of Fame's trainer (the Wi-Fi Club and its 2D map draw it
- *     for friends: they keep the game's colours, avatar_recolor_tile);
- *   - the intro's (a/1/7/0 member 6, 10, cells 5, 9): the same pose,
- *     redrawn in places (avatar_mask_intro).  As OBJs, in the new game's
- *     intro;
- *   - the trainer card's (a/0/4/0 characters 0x1F, screen 0x2B, 0x2C; 256
- *     colours, the front palette in row 4, 5): its own smaller drawing
- *     (avatar_mask_card).  A BG of the card (the two-screen layout); the
- *     one-screen layout's card and save screen draw it themselves
- *     (engine/ui/menus/), through avatar_recolor_tile8 too.
+ * The game draws a few 2D pictures of the player in the battle front's
+ * palette (the front sets): avatar_pic_load reads them, each game its own
+ * (avatar_black.c; games/bw2/avatar/).
  * Each is read from the cartridge once and its mask made from it.  A tile
  * of an OBJ or a BG that draws one is an 8 x 8 window of it, maybe
  * flipped: avatar_recolor_tile finds the window by the tile's own pixels
@@ -437,31 +583,14 @@ static int recolor_masked(const u8 *idx, int w, int h, const u16 *pal, int c0_cl
 extern u8 *g2d_decompress(const u8 *data, u32 size, u32 *out_size) __attribute__((weak));
 extern int bw_overlay_is_loaded(u32 id) __attribute__((weak));     /* sdk/overlay.h */
 
-#define PIC 80                          /* the largest picture's size */
-
-enum { PK_FRONT, PK_INTRO, PK_CARD, PK_KINDS };
-
-typedef struct Pic2d {
-    int state;                          /* 0 not read, 1 read, -1 not there */
-    int w, h;
-    u16 entry0;                         /* its palette's entry 0 */
-    u8 idx[PIC * PIC];
-    u8 mask[PIC * PIC];
-    u32 version;                        /* the look the colours below are for */
-    u16 pal1[16];                       /* and the palette */
-    u8 rgba[PIC * PIC * 4];
-    int coloured;                       /* the look changes this picture */
-    AvatarLook look;                    /* the look those colours are in */
-} Pic2d;
+#define PIC AVATAR_PIC
 
 /* [kind][body]; on the heap (the 32-bit image has little room for statics) */
-static Pic2d *g_pic[PK_KINDS][2];
-
-static const int k_front_set[2] = { AVATAR_SET_HERO_FRONT, AVATAR_SET_HEROINE_FRONT };
+static AvatarPic *g_pic[PK_KINDS][2];
 
 /* A member of an archive, LZ-expanded when it is packed; NULL, or a buffer
  * to free with its size in *n. */
-static u8 *member(const char *path, u32 m, u32 *n)
+u8 *avatar_member(const char *path, u32 m, u32 *n)
 {
     BwArcFile arc;
     long size;
@@ -482,7 +611,8 @@ static u8 *member(const char *path, u32 m, u32 *n)
         return NULL;
     }
     if (size >= 4 && (memcmp(buf + 1, "GCN", 3) == 0 || memcmp(buf + 1, "CSN", 3) == 0 ||
-                      memcmp(buf + 1, "ECN", 3) == 0 || memcmp(buf + 1, "LCN", 3) == 0)) {
+                      memcmp(buf + 1, "ECN", 3) == 0 || memcmp(buf + 1, "LCN", 3) == 0 ||
+                      memcmp(buf, "BTX0", 4) == 0)) {
         *n = (u32)size;
         return buf;                     /* not packed */
     }
@@ -495,7 +625,7 @@ static u8 *member(const char *path, u32 m, u32 *n)
 
 /* A section of a Nitro file (RGCN's RAHC, RCSN's NRCS, ...): its start, or
  * NULL; *len its size. */
-static const u8 *section(const u8 *f, u32 n, const char *magic, u32 *len)
+const u8 *avatar_section(const u8 *f, u32 n, const char *magic, u32 *len)
 {
     u32 o = n >= 16 ? (u32)(f[12] | (f[13] << 8)) : n;
 
@@ -515,11 +645,11 @@ static const u8 *section(const u8 *f, u32 n, const char *magic, u32 *len)
 }
 
 /* A palette's entry 0 (RLCN), into *out: 0, or -1. */
-static int pal_entry0(const char *path, u32 m, u16 *out)
+int avatar_pal_entry0(const char *path, u32 m, u16 *out)
 {
     u32 n, len;
-    u8 *f = member(path, m, &n);
-    const u8 *s = f != NULL ? section(f, n, "TTLP", &len) : NULL;
+    u8 *f = avatar_member(path, m, &n);
+    const u8 *s = f != NULL ? avatar_section(f, n, "TTLP", &len) : NULL;
     int ok = s != NULL && len >= 0x1A;
 
     if (ok) {
@@ -529,194 +659,14 @@ static int pal_entry0(const char *path, u32 m, u16 *out)
     return ok ? 0 : -1;
 }
 
-/* The front's picture: the top left 80 x 80 of the 4bpp linear texture. */
-static int load_front(Pic2d *p, int body)
-{
-    u32 n, len, w, x, y;
-    u8 *f = member("a/0/7/2", body ? 9u : 1u, &n);
-    const u8 *s = f != NULL ? section(f, n, "RAHC", &len) : NULL;
-    int ok = 0;
-
-    if (s != NULL && len > 0x20) {
-        w = (u32)rd16(s + 10) * 8u;
-        if (w >= PIC && 0x20u + (PIC - 1u) * (w / 2u) + PIC / 2u <= len) {
-            for (y = 0; y < PIC; y++) {
-                for (x = 0; x < PIC; x++) {
-                    u8 b = s[0x20u + y * (w / 2u) + x / 2u];
-
-                    p->idx[y * PIC + x] = (u8)((x & 1u) ? (b >> 4) : (b & 15u));
-                }
-            }
-            p->w = p->h = PIC;
-            ok = 1;
-        }
-    }
-    free(f);
-    return ok && pal_entry0("a/0/7/2", body ? 15u : 7u, &p->entry0) == 0 ? 0 : -1;
-}
-
-/* The intro's picture: its 4bpp characters (1D) drawn with the first cell
- * of its cell bank, placed at the cell's top left (as the front's own 2D
- * picture is). */
-static int load_intro(Pic2d *p, int body)
-{
-    static const u8 k_size[3][4][2] = {
-        { { 8, 8 }, { 16, 16 }, { 32, 32 }, { 64, 64 } },
-        { { 16, 8 }, { 32, 8 }, { 32, 16 }, { 64, 32 } },
-        { { 8, 16 }, { 8, 32 }, { 16, 32 }, { 32, 64 } },
-    };
-    u32 nc, ne, lc, le, i;
-    u8 *fc = member("a/1/7/0", body ? 10u : 6u, &nc);
-    u8 *fe = member("a/1/7/0", body ? 9u : 5u, &ne);
-    const u8 *chr = fc != NULL ? section(fc, nc, "RAHC", &lc) : NULL;
-    const u8 *ceb = fe != NULL ? section(fe, ne, "KBEC", &le) : NULL;
-    int ok = 0;
-
-    memset(p->idx, 0, sizeof p->idx);
-    if (chr != NULL && ceb != NULL && le >= 0x20 && lc > 0x20) {
-        u32 nbanks = rd16(ceb + 8), btype = rd16(ceb + 10), boff = rd32(ceb + 12), shift = rd32(ceb + 16);
-        u32 base = 8u + boff, esz = btype == 1 ? 16u : 8u, ncells, oam;
-        int minx = 1 << 20, miny = 1 << 20, pass;
-
-        if (base + 8u <= le && shift < 4) {
-            ncells = rd16(ceb + base);
-            oam = base + nbanks * esz + rd32(ceb + base + 4);
-            ok = ncells > 0 && oam + ncells * 6u <= le;
-            /* pass 0: the cell's extent; pass 1: the pixels */
-            for (pass = 0; ok && pass < 2; pass++) {
-                for (i = 0; i < ncells; i++) {
-                    u32 a0 = rd16(ceb + oam + i * 6u), a1 = rd16(ceb + oam + i * 6u + 2u);
-                    u32 a2 = rd16(ceb + oam + i * 6u + 4u), sh = a0 >> 14, sz = a1 >> 14;
-                    int y = (int)(a0 & 0xFFu), x = (int)(a1 & 0x1FFu), hf = (a1 >> 12) & 1, vf = (a1 >> 13) & 1;
-                    u32 w, h, t = (a2 & 0x3FFu) << shift, tx, ty;
-
-                    if (sh > 2) {
-                        ok = 0;
-                        break;
-                    }
-                    w = k_size[sh][sz][0];
-                    h = k_size[sh][sz][1];
-                    y = y >= 128 ? y - 256 : y;
-                    x = x >= 256 ? x - 512 : x;
-                    if (pass == 0) {
-                        minx = x < minx ? x : minx;
-                        miny = y < miny ? y : miny;
-                        continue;
-                    }
-                    for (ty = 0; ty < h; ty++) {
-                        for (tx = 0; tx < w; tx++) {
-                            u32 c = t + (ty / 8u) * (w / 8u) + tx / 8u, o = 0x20u + c * 32u + (ty % 8u) * 4u + (tx % 8u) / 2u;
-                            int X = x - minx + (int)(hf ? w - 1u - tx : tx), Y = y - miny + (int)(vf ? h - 1u - ty : ty);
-                            u8 v;
-
-                            if (o >= lc || X < 0 || Y < 0 || X >= PIC || Y >= PIC) {
-                                continue;
-                            }
-                            v = (u8)((tx & 1u) ? (chr[o] >> 4) : (chr[o] & 15u));
-                            if (v != 0) {
-                                p->idx[Y * PIC + X] = v;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    free(fc);
-    free(fe);
-    p->w = p->h = PIC;
-    return ok && pal_entry0("a/1/7/0", body ? 11u : 7u, &p->entry0) == 0 ? 0 : -1;
-}
-
-/* The trainer card's picture: the 8bpp characters through the screen, cut
- * to the figure (the pixels' low four bits: the picture keeps to one
- * palette row). */
-static int load_card(Pic2d *p, int body)
-{
-    u32 nc, ns, lc, ls, i, sw;
-    u8 *fc = member("a/0/4/0", 0x1Fu, &nc);
-    u8 *fs = member("a/0/4/0", body ? 0x2Cu : 0x2Bu, &ns);
-    const u8 *chr = fc != NULL ? section(fc, nc, "RAHC", &lc) : NULL;
-    const u8 *scr = fs != NULL ? section(fs, ns, "NRCS", &ls) : NULL;
-    u8 *full = NULL;
-    int ok = 0;
-
-    if (chr != NULL && scr != NULL && ls > 0x14 && (sw = rd16(scr + 8)) > 0 && sw <= 512u) {
-        u32 tw = sw / 8u, count = (ls - 0x14u) / 2u, th = count / tw, x0 = 1u << 20, y0 = 1u << 20, x1 = 0, y1 = 0;
-
-        full = (u8 *)calloc((size_t)(tw * 8u) * (th * 8u), 1);
-        for (i = 0; full != NULL && i < tw * th; i++) {
-            u32 e = rd16(scr + 0x14u + i * 2u), t = e & 0x3FFu, px, py;
-            int hf = (e >> 10) & 1, vf = (e >> 11) & 1;
-
-            if (0x20u + (t + 1u) * 64u > lc) {
-                continue;
-            }
-            for (py = 0; py < 8u; py++) {
-                for (px = 0; px < 8u; px++) {
-                    u8 v = chr[0x20u + t * 64u + py * 8u + px];
-                    u32 X = (i % tw) * 8u + (hf ? 7u - px : px), Y = (i / tw) * 8u + (vf ? 7u - py : py);
-
-                    if (v != 0) {
-                        full[Y * tw * 8u + X] = v;
-                        x0 = X < x0 ? X : x0;
-                        y0 = Y < y0 ? Y : y0;
-                        x1 = X > x1 ? X : x1;
-                        y1 = Y > y1 ? Y : y1;
-                    }
-                }
-            }
-        }
-        /* the picture keeps the whole tiles the figure lies on (a tile of
-         * the BG is then a window of it); the mask is made for the figure
-         * cut to its own pixels, which the hand-made cuts are placed in */
-        u32 ax0 = x0 & ~7u, ay0 = y0 & ~7u;
-
-        if (full != NULL && x1 >= x0 && y1 >= y0 && (x1 | 7u) - ax0 < PIC && (y1 | 7u) - ay0 < PIC) {
-            u32 x, y, cw = x1 - x0 + 1u, ch = y1 - y0 + 1u;
-            u8 *cut = (u8 *)malloc((size_t)cw * ch), *cm = (u8 *)malloc((size_t)cw * ch);
-
-            p->w = (int)((x1 | 7u) - ax0 + 1u);
-            p->h = (int)((y1 | 7u) - ay0 + 1u);
-            for (y = 0; y < (u32)p->h; y++) {
-                for (x = 0; x < (u32)p->w; x++) {
-                    p->idx[y * (u32)p->w + x] = (u8)(full[(ay0 + y) * tw * 8u + ax0 + x] & 15u);
-                }
-            }
-            memset(p->mask, 0, sizeof p->mask);
-            if (cut != NULL && cm != NULL) {
-                for (y = 0; y < ch; y++) {
-                    for (x = 0; x < cw; x++) {
-                        cut[y * cw + x] = p->idx[(y0 - ay0 + y) * (u32)p->w + x0 - ax0 + x];
-                    }
-                }
-                avatar_mask_card(k_front_set[body], cut, (int)cw, (int)ch, cm);
-                for (y = 0; y < ch; y++) {
-                    for (x = 0; x < cw; x++) {
-                        p->mask[(y0 - ay0 + y) * (u32)p->w + x0 - ax0 + x] = cm[y * cw + x];
-                    }
-                }
-                ok = 1;
-            }
-            free(cut);
-            free(cm);
-        }
-    }
-    free(full);
-    free(fc);
-    free(fs);
-    p->entry0 = 0;
-    return ok ? 0 : -1;
-}
-
 /* Picture kind of body, read and masked (NULL when it is not there). */
-static Pic2d *pic(int kind, int body)
+static AvatarPic *pic(int kind, int body)
 {
-    Pic2d *p = g_pic[kind][body];
+    AvatarPic *p = g_pic[kind][body];
     int ok;
 
     if (p == NULL) {
-        p = (Pic2d *)calloc(1, sizeof(Pic2d));
+        p = (AvatarPic *)calloc(1, sizeof(AvatarPic));
         if (p == NULL) {
             return NULL;
         }
@@ -726,28 +676,14 @@ static Pic2d *pic(int kind, int body)
         return p->state > 0 ? p : NULL;
     }
     p->state = -1;
-    if (kind == PK_FRONT) {
-        ok = load_front(p, body) == 0;
-        if (ok) {
-            avatar_mask(k_front_set[body], p->idx, PIC, PIC, 1, p->mask);
-        }
-    } else if (kind == PK_INTRO) {
-        Pic2d *f = pic(PK_FRONT, body);
-
-        ok = f != NULL && load_intro(p, body) == 0;
-        if (ok) {
-            avatar_mask_intro(k_front_set[body], p->idx, f->idx, p->mask);
-        }
-    } else {
-        ok = load_card(p, body) == 0;   /* (masked as it is read) */
-    }
+    ok = avatar_pic_load(kind, body, p) == 0;
     p->state = ok ? 1 : -1;
     return ok ? p : NULL;
 }
 
 /* The picture in the look of the moment, for this palette: 1 when the look
  * changes it.  `version`: avatar_version() at the caller's look. */
-static int pic_colours(Pic2d *p, const u16 pal[16], const AvatarLook *look, u32 version)
+static int pic_colours(AvatarPic *p, const u16 pal[16], const AvatarLook *look, u32 version)
 {
     if (p->version != version || memcmp(p->pal1 + 1, pal + 1, 15 * sizeof(u16)) != 0 ||
         memcmp(&p->look, look, sizeof p->look) != 0) {
@@ -769,7 +705,7 @@ static int g_card_whose;
 static AvatarLook g_card_look;
 static u32 g_card_gen;
 
-void avatar_card_owner(int own, const u8 look_bytes[5])
+void avatar_card_owner(int own, const u8 look_bytes[AVATAR_LOOK_BYTES])
 {
     int whose = own ? 0 : look_bytes != NULL ? 1 : 2;
     AvatarLook look = g_card_look;
@@ -809,12 +745,13 @@ static void unlock_2d(void)
 /* The window of picture p that holds these 64 pixels (any of the four
  * flips), its colours in rgb: 1, or 0 when no window has them or two
  * windows colour them differently. */
-static int tile_search(const Pic2d *p, const u8 px[64], u8 rgb[64 * 3])
+static int tile_search(const AvatarPic *p, const u8 px[64], u8 rgb[64 * 3])
 {
+    const int step = p->frames ? 8 : 1;
     int x, y, f, found = 0;
 
-    for (y = 0; y + 8 <= p->h; y++) {
-        for (x = 0; x + 8 <= p->w; x++) {
+    for (y = 0; y + 8 <= p->h; y += step) {
+        for (x = 0; x + 8 <= p->w; x += step) {
             for (f = 0; f < 4; f++) {
                 u8 out[64 * 3];
                 int j, same = 1;
@@ -869,13 +806,16 @@ static int recolor_px(const u16 pal[16], const u8 px[64], u32 kinds, int first, 
                       u32 version, u8 rgb[64 * 3])
 {
     int set, body, k, i, ok = 0, changed = 0, any = 0;
-    Pic2d *ps[PK_KINDS];
+    AvatarPic *ps[PK_KINDS];
 
     if (pal == NULL || px == NULL || rgb == NULL || avatar_init() != 0) {
         return 0;
     }
     set = set_of(pal);
-    body = set == AVATAR_SET_HERO_FRONT ? 0 : set == AVATAR_SET_HEROINE_FRONT ? 1 : -1;
+    body = set < 0 ? -1 : set == g_avatar_game.front[0] ? 0 : set == g_avatar_game.front[1] ? 1 : -1;
+    if ((kinds >> PK_WALK) & 1u) {
+        body = set == g_avatar_game.field[0] ? 0 : set == g_avatar_game.field[1] ? 1 : -1;
+    }
     if (body < 0) {
         return 0;
     }
@@ -931,6 +871,17 @@ static int recolor_px(const u16 pal[16], const u8 px[64], u32 kinds, int first, 
     return ok;
 }
 
+/* A page is up that draws the player's walking figure as an OBJ. */
+static int walk_page(void)
+{
+#ifdef GAME_OV_TOURNAMENT_TABLE
+    return bw_overlay_is_loaded != NULL &&
+           (bw_overlay_is_loaded(GAME_OV_TOURNAMENT_TABLE) || bw_overlay_is_loaded(GAME_OV_NAME_PAGE));
+#else
+    return 0;
+#endif
+}
+
 static int recolor_tile(const u16 pal[16], const u8 tile[32], u8 rgb[64 * 3])
 {
     u8 px[64];
@@ -945,24 +896,31 @@ static int recolor_tile(const u16 pal[16], const u8 tile[32], u8 rgb[64 * 3])
         px[i] = (u8)((tile[i / 2] >> ((i & 1) * 4)) & 15u);
     }
     set = set_of(pal);
-    if (set != AVATAR_SET_HERO_FRONT && set != AVATAR_SET_HEROINE_FRONT) {
+    if (set >= 0 && walk_page() && (set == g_avatar_game.field[0] || set == g_avatar_game.field[1])) {
+        version = look_now_version(&own);
+        if (g_body >= 0 && avatar_set_spec(set)->body != g_body) {
+            return 0;                   /* somebody else */
+        }
+        return recolor_px(pal, px, 1u << PK_WALK, PK_WALK, &own, version, rgb);
+    }
+    if (set < 0 || (set != g_avatar_game.front[0] && set != g_avatar_game.front[1])) {
         return 0;
     }
-    /* The Wi-Fi Club (overlay 99) and its 2D map (overlay 128) draw the
+    /* The Wi-Fi Club (Black's overlay 99) and its 2D map (overlay 128) draw the
      * front picture for a friend on the friend roster (WIFICLUB_CreateTrainerActor:
      * the friend's own trainer view), never for the player: those keep the
      * game's colours.  (The beacon detail, overlay 216, draws trainer
      * classes 2 and on, never the player's.) */
-    if (bw_overlay_is_loaded != NULL && (bw_overlay_is_loaded(99) || bw_overlay_is_loaded(128))) {
+    if (bw_overlay_is_loaded != NULL && (bw_overlay_is_loaded(GAME_OV_WIFI_CLUB) || bw_overlay_is_loaded(GAME_OV_WIFI_CLUB_MAP))) {
         return 0;
     }
     version = look_now_version(&own);   /* the Hall of Fame's and the intro's: the player's own */
     {
         /* the OBJ's palette entry 0 says which picture it was loaded with */
-        int body = set == AVATAR_SET_HEROINE_FRONT, k;
+        int body = set == g_avatar_game.front[1], k;
 
         for (k = PK_FRONT; k <= PK_INTRO; k++) {
-            Pic2d *p = pic(k, body);
+            AvatarPic *p = pic(k, body);
 
             if (p != NULL && p->entry0 == pal[0] && first < 0) {
                 first = k;
@@ -994,7 +952,8 @@ int avatar_palette_is_player(const u16 pal[16])
         set = set_of(pal);
     }
     unlock_2d();
-    return set == AVATAR_SET_HERO_FRONT || set == AVATAR_SET_HEROINE_FRONT;
+    return set >= 0 && (set == g_avatar_game.front[0] || set == g_avatar_game.front[1] ||
+                        ((set == g_avatar_game.field[0] || set == g_avatar_game.field[1]) && walk_page()));
 }
 
 int avatar_recolor_tile8(const u16 pal[16], const u8 px[64], u8 rgb[64 * 3])

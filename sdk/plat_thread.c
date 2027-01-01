@@ -99,10 +99,7 @@ BwThread *bw_thread_start(void (*fn)(void *arg), void *arg)
 
 BwThread *bw_thread_start_beside(void (*fn)(void *arg), void *arg)
 {
-    BwThread *t = bw_thread_start(fn, arg);
-
-    SetThreadPriority(t->h, THREAD_PRIORITY_BELOW_NORMAL);
-    return t;
+    return bw_thread_start(fn, arg);
 }
 
 int bw_thread_beside(void)
@@ -136,8 +133,6 @@ void bw_shared_unlock(void)
 void bw_thread_join(BwThread *t)
 {
     if (t != NULL) {
-        /* now somebody waits for it: one started beside the game would get no turn on a busy PC */
-        SetThreadPriority(t->h, THREAD_PRIORITY_NORMAL);
         WaitForSingleObject(t->h, INFINITE);
         CloseHandle(t->h);
         free(t);
@@ -147,6 +142,11 @@ void bw_thread_join(BwThread *t)
 unsigned long long bw_thread_self_id(void)
 {
     return (unsigned long long)GetCurrentThreadId() + 1ull;
+}
+
+void bw_beside_nap(unsigned ms)
+{
+    Sleep(ms);
 }
 
 unsigned bw_cpu_count(void)
@@ -501,6 +501,11 @@ void bw_thread_sleep_ns(unsigned long long ns)
     fiber_schedule();
 }
 
+void bw_beside_nap(unsigned ms)
+{
+    bw_host_sleep_ns((unsigned long long)ms * 1000000ull);      /* (the job thread's own: not a fiber's wait) */
+}
+
 unsigned bw_cpu_count(void)
 {
     return 1u;                      /* the fibers take turns on one thread */
@@ -804,6 +809,15 @@ unsigned long long bw_thread_self_id(void)
 {
     /* pthread_t is an integer or a pointer on every POSIX host built */
     return (unsigned long long)(uintptr_t)pthread_self() | 1ull << 63;
+}
+
+void bw_beside_nap(unsigned ms)
+{
+    struct timespec ts;
+
+    ts.tv_sec = (time_t)(ms / 1000u);
+    ts.tv_nsec = (long)(ms % 1000u) * 1000000l;
+    nanosleep(&ts, NULL);
 }
 
 unsigned bw_cpu_count(void)

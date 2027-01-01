@@ -1,0 +1,35 @@
+# Archives the interface reads: Black's, this game's, members, the interface's word for it, reason.
+# `same`: equal member numbers, or the game itself gives them.  `read`: each use has a row in bare.tsv.
+a/0/0/4	a/0/0/4	same	-	Pokemon pictures: 20 a species in both, the forms and palettes counted from other members (lines.tsv, RIG_*)
+a/0/0/7	a/0/0/7	same	UI_ARC_MON	Pokemon icons, one member later than Black's, eggs and forms further on (lines.tsv, MON_*)
+a/0/0/8	a/0/0/8	same	-	map blocks, by the game's map grids
+a/0/0/9	a/0/0/9	same	-	map grids, by the zone table
+a/0/1/6	a/0/1/6	same	UI_ARC_PERSONAL	the species table this game reads, 76 bytes a species (a/3/0/2 is Black's, unused)
+a/0/2/3	a/0/2/3	same	UI_ARC_FONT	fonts, the same bytes
+a/0/2/5	a/0/2/5	same	UI_ARC_ITEM	item icons, by the game's table (item_gfx_member)
+a/0/2/6	a/0/2/6	same	-	the title's logo
+a/0/3/1	a/0/3/0	same	UI_ARC_WALK1	the player walking, 24 members
+a/0/3/2	a/0/3/1	same	UI_ARC_WALK2	people walking, the same bytes
+a/0/3/6	a/0/3/5	same	-	Entralink on the C-Gear
+a/0/4/0	a/0/3/9	read	UI_ARC_CARD	the Trainer Card, members moved
+a/0/4/3	a/0/4/2	same	-	picture words, the same bytes
+a/0/4/5	a/0/4/4	same	UI_ARC_PROPS	Musical props, the same bytes
+a/0/5/6	a/0/5/5	same	-	weather, the same bytes
+a/0/7/1	a/0/7/0	read	UI_ARC_FMENU	the X menu, members moved
+a/0/7/2	a/0/7/1	same	-	Trainer pictures, by the game's function
+a/0/8/3	a/0/8/2	same	UI_ARC_APP	shared menu pictures
+a/0/8/5	a/0/8/4	same	UI_ARC_TOWNMAP	Town Map
+a/0/8/6	a/0/8/5	same	UI_ARC_TOWNINFO	Town Map places
+a/1/4/3	a/1/4/3	same	-	online menus
+a/1/5/9	a/1/5/7	read	-	Pokedex, members moved
+a/1/7/3	a/1/7/1	same	-	battle menus
+a/1/9/5	a/1/9/2	same	-	Dowsing Machine, the same bytes
+a/1/2/5	a/1/2/6	same	-	the zones' event files, by ZONEDATA_GetEventDataId (arc 0x7E)
+a/0/7/8	a/0/7/7	read	UI_ARC_SUMMARY	the summary, members moved
+a/0/1/2	a/0/1/2	same	-	the zone table (ARC_TOOL_CreateHandle(0x0c) in both)
+a/1/1/6	a/1/1/7	same	UI_ARC_PCBOX	the PC boxes: the same members, the wallpapers 17 to 24 and the arrows are this game's
+a/0/8/8	a/0/8/7	same	UI_ARC_BAG	the Bag, 40 members in the same order, its pictures this game's
+a/1/5/5	a/1/5/3	same	UI_ARC_MAIL	the letters' papers, the same bytes
+a/1/1/8	a/1/1/9	same	UI_ARC_NAMEIN	the name entry, 11 members in the same order
+a/0/3/4	a/0/3/3	same	UI_ARC_GIFT	the Wonder Cards, the same members
+a/2/3/1	a/2/2/7	same	-	the Help program's pictures: numbers from its own table

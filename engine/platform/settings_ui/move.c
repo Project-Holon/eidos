@@ -39,9 +39,11 @@ extern void        eidos_settings_net_text_cancel(void);
 extern void bw_mod_restart(u32 flags);
 
 const QuestionText k_sui_questions[] = {
-    { "", "" },                              /* QUESTION_NONE    */
+    { "", "", "", "", 0 },                  /* QUESTION_NONE    */
     { "Restart run?",                    /* QUESTION_RESTART */
-      "Return to title screen." },
+      "Return to title screen.", STR_Q_YES, STR_Q_NO, 0 },
+    { STR_Q_LEAVE, HELP_Q_LEAVE_HOST, STR_SESSION_LEAVE, STR_Q_STAY, 1 },     /* QUESTION_LEAVE_HOST   */
+    { STR_Q_LEAVE, HELP_Q_LEAVE_JOINER, STR_SESSION_LEAVE, STR_Q_STAY, 1 },   /* QUESTION_LEAVE_JOINER */
 };
 
 SuiQuestion g_sui_q;
@@ -82,7 +84,21 @@ int sui_question_close(int yes)
         g_sui_q.restart = 1;
         return EIDOS_SUI_REDRAW | EIDOS_SUI_SFX_SELECT | EIDOS_SUI_EXIT;
     }
+    if (yes && (what == QUESTION_LEAVE_HOST || what == QUESTION_LEAVE_JOINER)) {
+        return sui_session_leave();
+    }
     return EIDOS_SUI_REDRAW | EIDOS_SUI_SFX_BACK;
+}
+
+/* A session that ended by itself takes its Leave question with it (no
+ * answer is given): 1 when it did. */
+int sui_question_gone(void)
+{
+    if ((g_sui_q.asking != QUESTION_LEAVE_HOST && g_sui_q.asking != QUESTION_LEAVE_JOINER) || mp_in_game()) {
+        return 0;
+    }
+    g_sui_q.asking = QUESTION_NONE;
+    return 1;
 }
 
 /* The cursor runs over the rows and then, with the grey bar, one more

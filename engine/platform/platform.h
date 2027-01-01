@@ -307,6 +307,7 @@ typedef struct EidosPlatform EidosPlatform;
  */
 int  eidos_platform_init(EidosPlatform **out, const EidosPlatformConfig *cfg);
 void eidos_platform_quit(EidosPlatform *p);
+void eidos_platform_ask_quit(void);         /* as the window's close button */
 
 /*
  * Drain the event queue, update the button word and the stylus, and hand
@@ -585,6 +586,8 @@ void eidos_platform_show_capture(EidosPlatform *p, int screen, int bmode,
  * -1 failure. */
 int  eidos_platform_read3d_1x(EidosPlatform *p, const struct G3dSnapshot *snap,
                               u8 *out, int async);
+/* Once a frame: the pictures a thread beside the game asks for (engine/g3d/picture.h). */
+void eidos_platform_pictures(EidosPlatform *p);
 /* The 3D screen composed with an opaque black 3D layer (256x192 RGBA), for
  * the 2D layers the game blends over the 3D (plat_gl.c); NULL for none.
  * Call before eidos_platform_set_3d. */

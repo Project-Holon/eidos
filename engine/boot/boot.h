@@ -91,6 +91,7 @@
 #include "mod_catalog.h"
 #include "mod_menu.h"
 #include "avatar.h"
+#include "follow.h"
 #include "ow_sprites.h"
 #include "mod_net.h"
 #include "save.h"
@@ -376,6 +377,8 @@ int boot_write_screens_png(const char *path, const u8 *top, const u8 *bottom);
 void boot_capture_step(BootRun *run);
 void boot_screenshot(BootRun *run, u64 n);
 void boot_scripted_step(BootRun *run);
+void boot_net_test_step(BootRun *run);
+int boot_net_test_held(void);       /* scripted_net.c */
 void boot_report_context(void);
 void boot_finish(int status, const char *why);
 void boot_vblank(void *user);
@@ -418,6 +421,9 @@ const char *boot_switch(BootSwitch *s, const char *name);
 void boot_flash_watch(BootRun *run, u64 frame);
 void boot_slow_log(const char *what, unsigned long long *t);
 
+/* speed.c */
+void boot_speed_step(BootRun *run);
+
 /* audio.c */
 void boot_audio_silent(u32 n, int speed);
 void boot_window_open(BootRun *run);
@@ -447,10 +453,21 @@ extern int g_boot_profile_game;
 void boot_share_reference(const char *name);
 void boot_profile_use(int game);
 void boot_crash_folder(int settled);
+int boot_user_dir(char *out, size_t n);        /* user_dir.c */
 void boot_profile_first(int argc, char **argv);
+/* pairs.c */
+int boot_given_game(int *menu);
+int boot_hand_over(int game, int menu);
+int eidos_boot_came_over(void);
+int boot_menu_coming(void);
+void boot_menu_dark(void);
+int boot_game_of_start(int argc, char **argv, int follow_last);
+/* eidos_boot_game_state's answers (the title's engine/ui/title/title.h has the same) */
+enum { BOOT_GAME_NONE, BOOT_GAME_THERE, BOOT_GAME_MISSING, BOOT_GAME_NOW };
 void boot_game_note(int game);
 void boot_game_switch_now(void);
 void boot_game_add_step(void);
+void boot_game_test_step(u64 frame);
 
 /* test_saves.c */
 void boot_preview_setup(void);
@@ -462,8 +479,6 @@ void boot_test_saves_setup(void);
 /* launcher.c */
 int boot_launcher_arg(int argc, char **argv, int *i, int apply);
 
-/* vita.c */
-char **boot_vita_args(int *argc);
-int boot_vita_kubridge_ok(void);
+#include "vita_start.h"
 
 #endif /* EIDOS_ENGINE_BOOT_H */

@@ -291,6 +291,7 @@ typedef struct UiTagLog {
     /* a style whose profile is a sheet brought in over the list sets sheet_style; `slide` is how far the sheet
      * is in (0 out, 256 in) */
     int sheet_style;            /* out */
+    int strip;                  /* out: the passers-by stand side by side: LEFT and RIGHT step through them */
     int slide;
 } UiTagLog;
 
@@ -365,7 +366,7 @@ enum { UI_GIM_SIDE, UI_GIM_PLATE, UI_GIM_BETWEEN };
 
 /* The picked starter's stage (UiThemeOps.starter_stage). */
 typedef struct UiStarterStage {
-    u32 rgb;                /* in: the Pokemon's colour */
+    u32 rgb;                /* in: its first type's colour */
     int type;               /* in: its first type */
     int pic_w, pic_h;       /* in: its picture's size */
     int x, foot, scale;     /* out: its middle, its feet, its scale (1 to 4) */
@@ -498,7 +499,7 @@ typedef struct UiThemeOps {
      * question (over_case: none is picked yet), 0 for Kosmos's message box;
      * its two answers' places, and an answer.  All, or NULL: Kosmos's. */
     void (*starter_stage)(EidosUiCtx *c, UiStarterStage *s);
-    void (*starter_caption)(EidosUiCtx *c, const char *line, const char *name);
+    void (*starter_caption)(EidosUiCtx *c, const char *line1, const char *line2, const char *name);
     int (*starter_ask)(EidosUiCtx *c, const char *question, int over_case);
     void (*starter_answer_rect)(EidosUiCtx *c, int n, EidosUiRect *r);
     void (*starter_answer)(EidosUiCtx *c, const EidosUiRect *r, const char *label, int lit);
@@ -538,6 +539,9 @@ typedef struct UiThemeOps {
      * words go. */
     void (*battle_ability)(EidosUiCtx *c, const UiBattleLayout *l, int side, int tw, int th, u32 t,
                            int leaving, int *tx, int *ty);
+    /* Its flash, over the plate and its words: a from 255 down (NULL with
+     * battle_ability set: none). */
+    void (*battle_ability_flash)(EidosUiCtx *c, const UiBattleLayout *l, int side, int tw, int th, u32 t, int a);
     void (*panel)(EidosUiCtx *c, int x, int y, int w, int h, int cut, int corner, u32 fill, u32 edge, int a);
     void (*header)(EidosUiCtx *c, int x, int y, int w, const char *title, const char *sub, const char *right, u32 accent);
     int (*hints)(EidosUiCtx *c, int y, int w, const char *const *pairs, int n, const u32 *keys);
@@ -598,6 +602,14 @@ typedef struct UiThemeOps {
     void (*taglog)(EidosUiCtx *c, UiTagLog *m);
     /* The C-Gear's ONLINE page and GAME SYNC's scene.  NULL: eidos's own (engine/ui/menus/). */
     void (*online)(EidosUiCtx *c, UiOnline *m);
+    /* 1: it draws at the window's own pixels (fine.h): the canvas's buffer
+     * has them, where the window leaves 640 x 360 canvas pixels. */
+    int fine;
+    /* The pages it draws whole (theme_pages.h).  NULL: none. */
+    const struct UiThemePages *pages;
+    /* Its version looks' names (Settings shows them after "as the game"),
+     * ended by NULL; NULL: it has one look. */
+    const char *const *looks;
 } UiThemeOps;
 
 /* The default pieces (eidos's look); a theme may call them. */
@@ -661,6 +673,9 @@ const UiThemeOps *ui_theme_at(int i);
 int ui_theme_add(const UiThemeOps *t);
 /* The theme in use; selecting an unknown id selects the default. */
 const UiThemeOps *ui_theme_active(void);
+/* Its version look: 0 or 1 (UiThemeOps.looks), the player's choice or the
+ * game's own version. */
+int ui_theme_look(void);
 void ui_theme_select(const char *id);
 
 /* A theme's screens by name, for its app_frame: a row names a screen (or,

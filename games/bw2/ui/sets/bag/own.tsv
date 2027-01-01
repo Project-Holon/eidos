@@ -1,0 +1,7 @@
+# Functions this game has its own of: file, function, reason.
+engine/ui/recipe_bag.c	bag_pocket_count	this Bag has a sixth pocket, Free Space, and lists to sort and to filter: bag.c
+engine/ui/recipe_bag.c	bag_pocket_slot	this Bag has a sixth pocket, Free Space, and lists to sort and to filter: bag.c
+engine/ui/recipe_bag.c	bag_menu_words	this Bag has a sixth pocket, Free Space, and lists to sort and to filter: bag.c
+engine/ui/recipe_bag.c	bag_menu_of_kinds	this Bag has a sixth pocket, Free Space, and lists to sort and to filter: bag.c
+engine/ui/recipe_bag.c	bag_registrable	this Bag has a sixth pocket, Free Space, and lists to sort and to filter: bag.c
+engine/ui/recipe_bag.c	bag_sorts	this Bag has a sixth pocket, Free Space, and lists to sort and to filter: bag.c

@@ -6,6 +6,8 @@
 
 extern void        bw_mod_menu_open(void) TT_WEAK;
 extern const char *bw_mod_menu_name_at(u32 index) TT_WEAK;
+/* sdk/mod_menu.h */
+extern int eidos_settings_mod_note(unsigned int index, const char *l[2]) TT_WEAK;
 extern const char *bw_mod_menu_about_at(u32 index, int what) TT_WEAK;
 extern int         bw_mod_menu_enabled_at(u32 index) TT_WEAK;
 extern int         bw_mod_menu_present_at(u32 index) TT_WEAK;
@@ -671,6 +673,19 @@ static void mods_draw_list(ModsFrame *mf)
     ui_pop(c, 0, 0, &saved);
 }
 
+/* The reason a mod of the list does not run, or what of it does not, as the
+ * Mods tab of the settings says it. */
+static int mods_note(u32 mod, char *out, size_t size)
+{
+    const char *l[2] = { "", "" };
+    const int kind = eidos_settings_mod_note != NULL ? eidos_settings_mod_note(mod, l) : 0;
+
+    if (kind != 0) {
+        snprintf(out, size, "%s %s", ui_tr(l[0]), kind == 2 ? l[1] : l[1][0] != '\0' ? ui_tr(l[1]) : "");
+    }
+    return kind != 0;
+}
+
 static void mods_draw_chosen(ModsFrame *mf)
 {
     EidosUiCtx *c = mf->c;
@@ -692,7 +707,7 @@ static void mods_draw_chosen(ModsFrame *mf)
         int removable = inst && bw_mod_catalog_can_remove != NULL && bw_mod_catalog_can_remove(bw_mod_menu_root_at(m));
         int mine = busy && ci >= 0 && ci == job_cat;    /* the install is this mod's */
         int ptop = y0 + 4 + 22 + 6, tx = px + 12, ty = ptop + 10, tw = pw - 24, by_y = foot - 34;
-        char buf[160];
+        char buf[160], why[320];
         EidosUiRect saved;
         ModsWrap o;
 
@@ -760,6 +775,12 @@ static void mods_draw_chosen(ModsFrame *mf)
                 o.max_y = by_y - 2;
                 o.ink = UI_PINK;
                 (void)ui_wrap(g_mods_note, tw, UI_FONT_LARGE, mods_wrap_line, &o);
+            } else if (inst && mods_note(m, why, sizeof why)) {
+                /* why it, or a part of its code, does not run here */
+                o.y = by_y - 38;
+                o.max_y = by_y - 2;
+                o.ink = UI_PINK;
+                (void)ui_wrap(why, tw, UI_FONT_LARGE, mods_wrap_line, &o);
             } else if (update) {
                 snprintf(buf, sizeof buf, ui_trf("Version %s is available."), bw_mod_catalog_version_at((u32)ci));
                 ui_text(c, tx, by_y - 22, buf, UI_CYAN, UI_EDGE, UI_FONT_LARGE, 1);
@@ -943,14 +964,15 @@ static int mods_ask(ModsFrame *mf)
 {
     EidosUiCtx *c = mf->c;
     const int W = mf->W, H = mf->H;
-    const u32 k = mf->k;
     const int bar = mf->bar, x0 = mf->x0, y0 = mf->y0, ww = mf->ww, wh = mf->wh;
 
     /* the remove question, over the window */
     if (g_mods_ask) {
         const char *ch[2];
         char q[160];
-        int dw = ww - 80 < 300 ? ww - 80 : 300, dh, dx, dy, ans, chosen = -1;
+        int dw = ww - 80 < 300 ? ww - 80 : 300, dh, dx, dy, ans, chosen = -1, styled;
+        const u32 k = ui_ask_keys(mf->k);
+        UiAskIn ask = { 0 };
 
         ch[0] = ui_tr("REMOVE");
         ch[1] = ui_tr("KEEP");
@@ -963,17 +985,30 @@ static int mods_ask(ModsFrame *mf)
             g_mods_ask_cur = (k & BW_KEY_LEFT) ? 0 : 1;
             eidos_ui_sound(0x548);
         }
-        ui_dialog(c, dx, dy, dw, q, ch, 2, g_mods_ask_cur, UI_CYAN);
-        /* the two buttons ui_dialog draws: 56 wide, right aligned */
-        for (ans = 0; ans < 2; ans++) {
-            EidosUiRect br;
-            int st;
+        mf->hints[0] = "A";
+        mf->hints[1] = "Confirm";
+        mf->hints[2] = "\xE2\x86\x90\xE2\x86\x92";
+        mf->hints[3] = "Choose";
+        mf->hints[4] = "B";
+        mf->hints[5] = "Keep";
+        mf->hint_keys[0] = BW_KEY_A;
+        mf->hint_keys[1] = BW_KEY_RIGHT;
+        mf->hint_keys[2] = BW_KEY_B;
+        ask.words = q;
+        ask.choice = ch;
+        ask.n = 2;
+        ask.cur = g_mods_ask_cur;
+        ask.follow = &g_mods_ask_cur;
+        ask.hint = mf->hints;
+        ask.n_hint = 3;
+        styled = ui_ask(c, &ask, &chosen);
+        if (!styled) {
+            ui_dialog(c, dx, dy, dw, q, ch, 2, g_mods_ask_cur, UI_CYAN);
+        }
+        for (ans = 0; ans < 2 && !styled; ans++) {
+            const EidosUiRect br = ui_dialog_button(ans);
+            const int st = eidos_ui_hit(br);
 
-            br.x = dx + dw - 10 - 62 * (2 - ans) + 6;
-            br.y = dy + dh - 24;
-            br.w = 56;
-            br.h = 18;
-            st = eidos_ui_hit(br);
             if (st & EIDOS_UI_HOVER) {
                 ui_fill(c, br.x, br.y, br.w, br.h, UI_CYAN2, 90);
             }
@@ -997,16 +1032,9 @@ static int mods_ask(ModsFrame *mf)
         if (chosen >= 0) {
             g_mods_ask = 0;
         }
-        mf->hints[0] = "A";
-        mf->hints[1] = "Confirm";
-        mf->hints[2] = "\xE2\x86\x90\xE2\x86\x92";
-        mf->hints[3] = "Choose";
-        mf->hints[4] = "B";
-        mf->hints[5] = "Keep";
-        mf->hint_keys[0] = BW_KEY_A;
-        mf->hint_keys[1] = BW_KEY_RIGHT;
-        mf->hint_keys[2] = BW_KEY_B;
-        ui_hints(c, H - bar, W, mf->hints, 3, mf->hint_keys);
+        if (!styled) {
+            ui_hints(c, H - bar, W, mf->hints, 3, mf->hint_keys);
+        }
         mf->ret = 1;
         return 1;
     }
@@ -1095,7 +1123,7 @@ int title_mods_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, 
     mods_settle(&mf);
     /* on the title's own floor, dimmed, as the style chooser is */
     title_backdrop(mf.c, mf.W, mf.H, (int)mf.in->frame);
-    ui_fill(mf.c, 0, 0, mf.W, mf.H, UI_RAW(0x000000u), 150);
+    ui_fill(mf.c, 0, 0, mf.W, mf.H, UI_RAW(0x000000u), title_dim(150));
     mf.x0 = 10 + mf.c->safe_l;
     mf.y0 = 8;
     mf.ww = mf.W - 20 - mf.c->safe_l - mf.c->safe_r;

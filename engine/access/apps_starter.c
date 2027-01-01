@@ -26,7 +26,6 @@
 #define MSG_YES     22
 
 extern void *bw_dsref_ov223_d_021BC710 __attribute__((weak));   /* the three species */
-extern void *bw_dsref_ov223_d_021BC730 __attribute__((weak));   /* their captions' message numbers */
 extern u8 APP_TASKMENU_GetCursorPos(const void *menu) __attribute__((weak));
 
 static int g_ball, g_answer, g_wait;
@@ -62,16 +61,8 @@ static void ball_part(AccLine *l, const u8 *w, int ball)
     }
     species = (int)rd16(bw_dsref_ov223_d_021BC710, 2u * (u32)ball);
     acc_part(l, "%s", app_species(species));
-    /* "The Fire-type Pokemon": the caption without the name, which is a tag */
-    caption[0] = '\0';
-    if (&bw_dsref_ov223_d_021BC730 != NULL && bw_dsref_ov223_d_021BC730 != NULL) {
-        (void)ui_open_bank_text(rdp(w, PW_MSGBANK), rd32(bw_dsref_ov223_d_021BC730, 4u * (u32)ball), caption,
-                                (int)sizeof caption, 0);
-    }
-    for (t1 = (int)strlen(caption); t1 > 0 && caption[t1 - 1] == ' '; t1--) {
-        caption[t1 - 1] = '\0';
-    }
-    if (caption[0] != '\0') {
+    /* "The Fire-type Pokemon": the caption's line without the name */
+    if (ui_starter_type_line(w, ball, caption, (int)sizeof caption) > 0) {
         acc_part(l, "%s", caption);
     } else {
         ui_species_types(species, &t1, &t2);

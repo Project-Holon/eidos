@@ -89,25 +89,42 @@ const char *eidos_sui_mp_mode_owner(void)
     return g_sui_mode_mod >= 0 ? bw_mod_menu_name_at((u32)g_sui_mode_mod) : "";
 }
 
+int eidos_sui_lobby_question(const char **ask, const char **help, const char *answer[2])
+{
+    const QuestionText *q = &k_sui_questions[g_sui_q.asking];
+
+    if (!sui_question_up()) {
+        return -1;
+    }
+    *ask = ui_tr(q->label);
+    *help = ui_tr(q->help);
+    answer[0] = ui_tr(q->yes);
+    answer[1] = ui_tr(q->no);
+    return g_sui_q.answer ? 0 : 1;
+}
+
 int eidos_sui_mp_rows(void)
 {
-    return eidos_sui_mp_up() && !sui_question_up() ? g_sui.nrows : 0;
+    return eidos_sui_mp_up() ? g_sui.nrows : 0;
 }
 
 int eidos_sui_mp_row(int i, char *label, int nl, char *value, int nv)
 {
-    int keep = g_sui.scroll, kind = EIDOS_SUI_MP_ROW_ACTION;
+    int keep = g_sui.scroll, asking = g_sui_q.asking, kind = EIDOS_SUI_MP_ROW_ACTION;
     const Row *r;
 
     if (nl > 0) label[0] = '\0';
     if (nv > 0) value[0] = '\0';
-    if (!eidos_sui_mp_up() || sui_question_up() || i < 0 || i >= g_sui.nrows) {
+    if (!eidos_sui_mp_up() || i < 0 || i >= g_sui.nrows) {
         return -1;
     }
-    /* the row's text as the list shows it, wherever the list scrolls */
+    /* the row's text as the list shows it, wherever the list scrolls, and
+     * under a question too */
+    g_sui_q.asking = QUESTION_NONE;
     g_sui.scroll = i;
     eidos_sui_row_text(1, label, nl, value, nv);
     g_sui.scroll = keep;
+    g_sui_q.asking = asking;
     r = &g_sui.rows[i];
     if (r->type == ROW_MOD_OPTION) {
         int k2 = bw_mod_menu_option_kind((u32)r->arg, (u32)r->arg2);

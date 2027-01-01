@@ -103,7 +103,7 @@ pub struct Catalog {
 /// The games of a mod this launcher knows; empty for a mod made only for
 /// games of a later one, which is then left out of the list.
 fn known_games(games: Vec<String>) -> Vec<String> {
-    games.into_iter().filter(|g| g == "black" || g == "white").collect()
+    games.into_iter().filter(|g| crate::game::GAMES.iter().any(|k| k.id() == g)).collect()
 }
 
 /// What an installed mod's `katalogos.json` holds.
@@ -349,8 +349,35 @@ mod tests {
     #[test]
     fn a_later_games_name_is_left_out() {
         let k = |g: &[&str]| known_games(g.iter().map(|s| s.to_string()).collect());
-        assert_eq!(k(&["black", "black2"]), vec!["black"]);
-        assert!(k(&["black2", "white2"]).is_empty());
+        assert_eq!(k(&["black", "black2", "red"]), vec!["black", "black2"]);
+        assert!(k(&["red", "blue"]).is_empty());
+    }
+
+    /// A mod for all four games is checked and installed, as `install` does with what it downloaded.
+    #[test]
+    fn a_mod_for_all_four_games_installs() {
+        let t = tempfile::tempdir().unwrap();
+        let (m, out, profile) = (t.path().join("mod"), t.path().join("out"), t.path().join("profile"));
+        fs::create_dir_all(m.join("rules")).unwrap();
+        fs::create_dir_all(&profile).unwrap();
+        fs::write(
+            m.join("eidos_mod.txt"),
+            "name = Four\ndescription = A sample rule.\ngames = black white black2 white2\nrule = battle.faint rules/a.rule\n",
+        )
+        .unwrap();
+        fs::write(
+            m.join("rules/a.rule"),
+            "language 1\nrule a on battle.faint\n    when event.side == 0\n    do message \"Fainted.\"\n",
+        )
+        .unwrap();
+        let j = katalogos::pack(&m, &katalogos::Origin::Repo("a/b".into()), "1.0.0", &out).unwrap();
+        assert_eq!(j.games, vec!["black", "white", "black2", "white2"]);
+        // (through its text, as it comes from the release)
+        let j: ModJson = serde_json::from_str(&serde_json::to_string(&j).unwrap()).unwrap();
+        let bw = out.join(PACKAGE);
+        verify(&j, &fs::read(&bw).unwrap(), None, t.path()).unwrap();
+        let info = Installed { id: j.id.clone(), version: j.version.clone() };
+        mods::install_package(&profile, &bw, &j.name, &info).unwrap();
     }
 
     /// The Official badge: an index mod unless marked unofficial, another

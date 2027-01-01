@@ -1,0 +1,9 @@
+# the party and the summary (ov165, ov207)
+engine/ui/party/common.c
+engine/ui/party/eviv.c
+engine/ui/party/evolution.c
+engine/ui/party/forget.c
+engine/ui/party/list.c
+engine/ui/party/pages.c
+engine/ui/party/summary.c
+engine/ui/party/summary_page.c

@@ -1,0 +1,4 @@
+# The structs of sdk/field_sun.c.
+sdk/field_sun.c	SunClock	arm9/gf_standard.c	RTCTime	hour minute second	the game's clock
+sdk/field_sun.c	SunMapHit	ov012/field_g3d_map_types.h	FieldG3dMapHit	kind index flags attr height	the ground under a place
+sdk/field_sun.c	SunRS	arm9/nns_g3d_anm_calc_types.h	NNSG3dRS	first: c pRenderObj flag cbVecFunc cbVecTiming currentNode currentMat currentNodeDesc dummy_ pMatAnmResult pJntAnmResult pVisAnmResult isMatCached bits nodeDict pResMat	the state of a model's draw, up to its materials

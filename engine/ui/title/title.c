@@ -3,6 +3,7 @@
  */
 
 #include "title.h"
+#include "../theme_pages.h"
 #include "game_addr.h"
 
 /* ------------------------------------------------------------------ */
@@ -57,6 +58,7 @@ static int title_match(void)
 #define TD_STATE 0x00u          /* TitleDemoWork.state: the sprite is there from 2 (the parts are made in 1) */
 #define TD_STATE_MADE 2u
 #define TD_STATE_LAST 6u        /* ... to 6 (7 deletes them, the actor's pointer stays) */
+#define TD_STATE_TAKES 3u       /* START is taken */
 #define TD_ACTOR 0x58u          /* TitleDemoWork.sprites.actor */
 
 extern u16 CLACT_GetActorAnimIndex(void *actor) TT_WEAK;
@@ -183,13 +185,102 @@ static void title_reset(void)
     g_title_seen = 0;
 }
 
+void title_logo_place(int canvas_w, int *x, int *y, int *w)
+{
+    *x = *y = ui_clamp(canvas_w / 28, 6, 22);
+    *w = ui_clamp(canvas_w * 30 / 100, 100, 200);
+}
+
+int title_way(TitleWay *w, EidosUiView *view)
+{
+    static int was;
+
+    if (eidos_title_way == NULL || !eidos_title_way(w)) {
+        memset(w, 0, sizeof *w);
+        w->come = 1.0f;
+        if (was) {
+            eidos_ui_fades_shown();
+        }
+        was = 0;
+        return 0;
+    }
+    was = 1;
+    view->keep_world = w->keep;
+    if (w->bright) {
+        view->no_fade = 1;
+    } else {
+        eidos_ui_fades_shown();
+    }
+    if (w->hold) {
+        view->cap_mix = 16;
+    }
+    return 1;
+}
+
+#define WAY_KEYS_MENU  (BW_KEY_A | BW_KEY_B | BW_KEY_UP | BW_KEY_DOWN | BW_KEY_LEFT | BW_KEY_RIGHT)
+#define WAY_KEYS_TITLE (BW_KEY_A | BW_KEY_START)
+
+void title_way_keys(const TitleWay *w, int ready)
+{
+    static u32 kept[4], last, pressed;
+    static int n, was_ready = 1;
+    const u32 frame = bw_input_frame_number(), seen = eidos_ui_keys_seen(&last) & (w->back ? WAY_KEYS_TITLE : WAY_KEYS_MENU);
+    const int on = w->hold || w->bright || w->back || w->come < 1.0f;
+
+    /* (the game had this frame's keys while it was in the state the last frame saw) */
+    if (seen != 0u && !was_ready && on && n < 4) {
+        kept[n++] = seen;
+    } else if (!on && !ready) {
+        n = 0;
+    }
+    was_ready = ready;
+    if (ready && n > 0 && frame - pressed > 4u) {
+        eidos_ui_hint_press(kept[0]);
+        pressed = frame;
+        memmove(kept, kept + 1, sizeof kept - sizeof kept[0]);
+        n--;
+    }
+}
+
+/* PRESS START in the theme's own shape, 0: it has none.  Pressed, it lights up, and with the game's close-up it goes. */
+#define START_LIT   4           /* frames it only shines                       */
+#define START_GOES  15
+
+static int title_start_page(EidosUiCtx *c, const EidosUiFrame *in, const TitleWay *way, const char *words, int y, int h)
+{
+    static u32 last, went;
+    const UiThemePages *t = ui_theme_pages();
+    UiTitleStart m;
+
+    if (way->foot <= 0.0f || way->back || in->frame - last > 2u) {
+        went = in->frame;
+    }
+    last = in->frame;
+    if (t == NULL || t->title_start == NULL) {
+        return 0;
+    }
+    memset(&m, 0, sizeof m);
+    ui_page_in(c, in, &m.in);
+    m.words = words;
+    m.y = (float)y;
+    m.h = (float)h;
+    m.lit = g_started;
+    m.leave = way->back ? way->foot : ui_clamp((int)(in->frame - went) - START_LIT, 0, START_GOES) / (float)START_GOES;
+    if (m.leave < 1.0f) {
+        t->title_start(c, &m);
+    }
+    return 1;
+}
+
 static void title_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     EidosUiCanvas *cv = c->canvas;
-    int W = cv->w, H = cv->h, m, lw, y, vis, hh;
+    int W = cv->w, H = cv->h, m, lw, y, vis, hh, down;
     static const char *const hints[] = { "START", "Start" };
     static const u32 keys[] = { BW_KEY_START };
-    EidosUiRect all;
+    EidosUiRect all, clip;
+    TitleWay way;
+    TtProc *p = NULL;
     char *dbg;
 
     view->mode = EIDOS_VIEW_WORLD;
@@ -200,12 +291,14 @@ static void title_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     g_title_passed = 1;
 
     title_step();
+    (void)title_way(&way, view);
+    down = (int)(way.foot * (float)(ui_clamp(H / 10, 8, 30) + 34 + ui_max(17, ui_bar_h(c))));
 
     /* the logo, faded as the game fades it */
     title_logo_load();
-    m = ui_clamp(W / 28, 6, 22);
-    lw = ui_clamp(W * 30 / 100, 100, 200);
-    title_logo_draw(c, m, m, lw, g_logo_shown);
+    title_logo_place(W, &m, &m, &lw);
+    title_logo_draw(c, m, m, lw, way.bright ? 255 : g_logo_shown);
+    ui_push(c, 0, down, &clip);
 
     /* PRESS START: the game's blink (visible 64 frames, hidden 32) while the
      * game shows it; after the attract swap it does not, and the same rhythm
@@ -242,11 +335,14 @@ static void title_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         if (on) {
             const char *s = ui_tr("PRESS START");
             int tw = ui_text_w(s, UI_FONT_LARGE), pw = tw + 36, ph = 26;
-            int px = (W - pw) / 2, themed;
+            int px = (W - pw) / 2, themed, own;
 
             hh = 17;
             y = H - hh - ph - ui_clamp(H / 10, 8, 30);
-            themed = ui_box(c, "press-start", px, y, pw, ph, &ui_look_press_start);
+            ui_pop(c, 0, down, &clip);          /* (a theme's own does not go with the bar) */
+            own = title_start_page(c, in, &way, s, y, ph);
+            ui_push(c, 0, down, &clip);
+            themed = own || ui_box(c, "press-start", px, y, pw, ph, &ui_look_press_start);
             if (!themed) {
                 /* the bar's top follows the cut corner, a pixel inside it
                  * (the panel's inside starts where column + row >= 8) */
@@ -258,8 +354,10 @@ static void title_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                     ui_fill(c, px + bx, y + top, 1, ph - 3 - top, UI_CYAN, 255);
                 }
             }
-            ui_text(c, px + (pw - tw) / 2, y + ui_text_y(ph, UI_FONT_LARGE), s,
-                    UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
+            if (!own) {
+                ui_text(c, px + (pw - tw) / 2, y + ui_text_y(ph, UI_FONT_LARGE), s,
+                        UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
+            }
         }
     }
     /* the credit, bottom left (dark ink on White's light floor) */
@@ -271,6 +369,12 @@ static void title_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 UI_FONT_SMALL, 1);
     }
 
+    ui_fill(c, 0, H - ui_bar_h(c), W, ui_bar_h(c), UI_BODY2, 255);   /* the 3D carries its own credit */
+    ui_hints(c, H - ui_bar_h(c), W, hints, 1, keys);
+    ui_pop(c, 0, down, &clip);
+    (void)title_scene(&p);
+    title_way_keys(&way, p != NULL && p->work != NULL && rd8(p->work, TD_STATE) == TD_STATE_TAKES);
+
     /* click anywhere is START */
     all.x = 0;
     all.y = 0;
@@ -281,8 +385,6 @@ static void title_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         g_started = 1;
         g_started_at = in->frame;
     }
-    ui_fill(c, 0, H - ui_bar_h(c), W, ui_bar_h(c), UI_BODY2, 255);   /* the 3D carries its own credit */
-    ui_hints(c, H - ui_bar_h(c), W, hints, 1, keys);
     dbg = getenv("EIDOS_TITLE_DEBUG");
     if (dbg != NULL && ((in->frame % 30) == 0 || dbg[0] == '2')) {
         fprintf(stderr, "title: frame %u ws %d press start %d logo %d\n", in->frame,

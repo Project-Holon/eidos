@@ -72,12 +72,15 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import games     # noqa: E402  (the hand-kept tables of the game built)
+import cartridge # noqa: E402  (symbol_row)
 import gametree  # noqa: E402  (pair_members)
 import alcache   # noqa: E402  (parse cache)
 
 _PARSES = alcache.ParseCache("armdata-sourcefile", [
     os.path.abspath(__file__),
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), "gamecut.py")])
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "gamecut.py"),
+    cartridge.__file__])
 
 EIDOS_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_EXCLUSIONS = os.path.join(EIDOS_ROOT, "tools", "armdata_exclusions.txt")
@@ -85,7 +88,7 @@ DEFAULT_EXCLUSIONS = os.path.join(EIDOS_ROOT, "tools", "armdata_exclusions.txt")
 # override.  The ARM9's rows are the addresses the code entries table
 # carries, so a code pointer stored in the data reaches the registry for
 # them (sdk/armdata.c, bw_arm9_code_entry).
-DECLARED_SET = os.path.join(EIDOS_ROOT, "mod", "declared_set.txt")
+DECLARED_SET = games.table("DECLARED_SET", os.path.join(EIDOS_ROOT, "mod", "declared_set.txt"))
 
 # --------------------------------------------------------------------------
 # Small helpers
@@ -93,9 +96,6 @@ DECLARED_SET = os.path.join(EIDOS_ROOT, "mod", "declared_set.txt")
 
 # The leading `*` is optional: src/game/arm9/gx_load2d.c's header lost it.
 SYMBOLS_HDR = re.compile(r"^\s*\*?\s*symbols:\s*$")
-SYMBOL_ROW = re.compile(
-    r"^\s*\*\s+([A-Za-z_]\w*)\s+(0x[0-9A-Fa-f]{1,8})\s+(thumb|arm|data)\b(.*)$")
-ALIGN_COL = re.compile(r"^a(\d+)$")
 # An address spelled into a name: g_020A6C58, d_0214EA54_hdr, g0209DEA0,
 # tbl_0209DEB0, str_0203C238, func_02005440, ov009_func_0215580C.
 NAME_ADDR = re.compile(r"(?:^|_|[A-Za-z])(0[0-9A-Fa-f]{7})(?:_|$)")
@@ -371,17 +371,9 @@ class SourceFile:
                 continue
             if not in_block:
                 continue
-            m = SYMBOL_ROW.match(line)
-            if m:
-                region, align = None, None
-                for col in m.group(4).split():
-                    am = ALIGN_COL.match(col)
-                    if am:
-                        align = int(am.group(1))
-                    elif region is None:
-                        region = col
-                self.symbols[m.group(1)] = (int(m.group(2), 16), m.group(3),
-                                            region, align)
+            row = cartridge.symbol_row(line)
+            if row:
+                self.symbols[row[0]] = row[1:]
             elif not line.strip().startswith("*") or line.strip().startswith("*/"):
                 in_block = False
             elif line.strip() == "*":
@@ -857,7 +849,7 @@ class Model:
         if getattr(args, "cut_list", None) and os.path.exists(args.cut_list):
             with open(args.cut_list, encoding="utf-8") as fh:
                 for line in fh:
-                    p, _, names = line.rstrip("\n").partition("\t")
+                    p, names = (line.rstrip("\n").split("\t") + [""])[:2]
                     if p:
                         self._game_cuts[os.path.normcase(os.path.abspath(p))] = \
                             set(n for n in names.split(",") if n)
@@ -1204,11 +1196,22 @@ class Model:
                 continue
             relocs[loc] = tgt
             source[loc] = "listing"
-        if self.region == "arm9" and lo == 0x0209D86C:
-            for loc, tgt in self.UNLISTED_DATA_POINTERS.items():
+        unlisted = games.table("UNLISTED_DATA_POINTERS",
+                               self.UNLISTED_DATA_POINTERS if lo == 0x0209D86C else {})
+        if self.region == "arm9":
+            for loc, tgt in unlisted.items():
                 if loc not in relocs:
                     relocs[loc] = tgt
                     source[loc] = "port"
+        # A word of an overlay pointer table that goes into an overlay window
+        # is the run-time scan's, listed or not: a relocation has no function
+        # of this image for it and would write a trap.  (No listed word of
+        # Black's tables does.)
+        self.ovl_tables = games.table("OVERLAY_POINTER_TABLES", self.OVERLAY_POINTER_TABLES)
+        if self.region == "arm9":
+            for loc in [a for a, tgt in relocs.items() if tgt & 1 and self.layout.section(tgt) == "overlay"
+                        and any(s <= a < e for s, e in self.ovl_tables)]:
+                del relocs[loc]
         self.reloc_skipped_port = []
         self.relocs = []
         for loc in sorted(relocs):
@@ -1229,7 +1232,11 @@ class Model:
 
     def is_code(self, tgt: int) -> bool:
         if tgt & 1:
-            return True
+            # An odd address is a Thumb function's, except inside the ARM9's data, where no function lies: there it is
+            # a byte table that starts at an odd place (the order of a country's regions, sNationRecordWords' lists).
+            # As code the word was made to point at a trap, and the game read the program's own bytes as the list.
+            lo, hi = self.data_range or (0, 0)
+            return not (self.region == "arm9" and lo <= tgt < hi and (tgt & ~1) not in self.func_names)
         self._function_name(0)                  # loads self._veneers
         if tgt in self._veneers:
             return True                         # a linker veneer is code
@@ -1653,7 +1660,7 @@ def write_c(m: Model, path: str):
         w("    { 0, 0, 0, 0 }")
     w("};")
     w("")
-    ovl_tables = [t for t in m.OVERLAY_POINTER_TABLES
+    ovl_tables = [t for t in m.ovl_tables
                   if any(s_ <= t[0] and t[1] <= e_ for s_, e_ in m.scan_ranges)]
     w("/* The tables there that hold overlay functions' entries. */")
     w("static const BwDataRange k_ovl_scan[] = {")

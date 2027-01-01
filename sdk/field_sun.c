@@ -137,12 +137,12 @@ static float switched(const char *name, float usual)
 static int style(void)
 {
     if (!g_test.read) {
-        g_test.read = 1;
         g_test.style = (int)switched("EIDOS_SUN", -1.0f);
         g_test.dark = (int)switched("EIDOS_SUN_DARK", -1.0f);
         g_test.moonlight = switched("EIDOS_MOONLIGHT", 0.0f) != 0.0f;
         g_test.trace = getenv("EIDOS_SUN_TRACE") != NULL;
         g_test.longest = switched("EIDOS_SUN_LENGTH", LONGEST);
+        g_test.read = 1;
     }
     if (g_test.style >= 0) {
         return g_test.style == 0 ? ORIGINAL : g_test.style == 2 ? SHARP : SOFT;
@@ -177,6 +177,14 @@ static float fx(uintptr_t p, unsigned at)
 
     memcpy(&v, (const void *)(p + at), sizeof v);
     return (float)v / 4096.0f;
+}
+
+/* `look`, or the setting for one below 0. */
+static int look_of(int look)
+{
+    const int now = style();            /* (always: it reads the switches, the light goes by them) */
+
+    return look == SOFT || look == SHARP || look == ORIGINAL ? look : now;
 }
 
 /* How much of the sun or the moon the weather lets through (the ids of ov021's weather.c). */
@@ -501,33 +509,14 @@ void eidos_sun_begin(void *fieldMap)
     }
 }
 
-/* A battle on the real map (sdk/battle_view.c, every frame): its light, with the directions in the battle's space, where
- * the map is turned by `turn` (BmapScene.place_a), and its lengths in the map's units.  l->eye and l->target are the
- * battle camera's.  hour below 0: by the clock.  `weather` is the field's; `spell` the one a move or an ability made
- * (BTL_WEATHER_*: 0 none, 1 sun, 2 rain, 3 hail, 4 sand), which goes before it.  `begins`: the battle's first frame.
- * No l->valid: the frame has no light, and the battle the game's own shadows. */
-void eidos_sun_battle(G3dSun *l, unsigned zone, unsigned season, float hour, float turn, int weather, unsigned spell,
-                      int begins)
+/* A battle's light from the hour, the season and what the weather lets through: everything but the camera. */
+static int battle_light(G3dSun *l, int look, unsigned zone, unsigned season, float hour, float turn, float let, float *share)
 {
-    static float let = -1.0f;           /* what the weather lets through; below 0: no light yet */
-    static float at;                    /* the battle's hour: its light stays where it is */
-    const int look = style();
-    float north[2], share, clear, *v[2];
+    float north[2], *v[2];
     int i, moon;
 
-    l->valid = 0;
-    if (look == ORIGINAL || !g3d_hw_gpu_draws(G3D_SNAP_SUN | G3D_SNAP_SUNMAP) || GF_STANDARD_GetCachedTime == NULL || TIMEZONE_GetLight == NULL) {
-        let = -1.0f;
-        return;
-    }
-    if (begins || let < 0.0f) {         /* (or the setting has just been turned on) */
-        let = -1.0f;
-        at = hour < 0.0f ? clock_hour() : hour;
-    }
-    clear = weather_share(weather < 0 || weather == 0xFFFF ? 0u : (unsigned)weather);
-    weather_step(&let, spell == 1u ? 1.0f : spell != 0u ? 0.0f : clear);
     north_of(zone, NULL, NULL, north);
-    moon = set_light(l, season & 3u, at, north, let, look, &share);
+    moon = set_light(l, season & 3u, hour, north, let, look, share);
     if (look == SHARP) {
         l->edge[0] = BATTLE_SHARP;
     }
@@ -542,6 +531,57 @@ void eidos_sun_battle(G3dSun *l, unsigned zone, unsigned season, float hour, flo
         v[i][2] = sinf(turn) * x + cosf(turn) * z;
     }
     l->valid = 1;
+    return moon;
+}
+
+/* The light of a picture that is not the game's frame (engine/world/card.c), in clear weather: a battle turned by `turn`,
+ * or with battle 0 the field, whose camera and heights (eye, target, world, stand) are the caller's to give.  look: the
+ * style of the shadows (EIDOS_OPT_SHADOWS), below 0 the setting.  It keeps nothing and changes nothing: not the
+ * setting, nor the light of the game.  No l->valid: there is no light, as for the game's frames.  On any thread. */
+void eidos_sun_picture(G3dSun *l, int look, unsigned zone, unsigned season, float hour, int battle, float turn)
+{
+    float north[2], share;
+
+    l->valid = 0;
+    look = look_of(look);
+    if (look == ORIGINAL || TIMEZONE_GetLight == NULL || !g3d_hw_gpu_draws(G3D_SNAP_SUN | (battle ? G3D_SNAP_SUNMAP : 0u))) {
+        return;
+    }
+    if (battle) {
+        (void)battle_light(l, look, zone, season, hour, turn, 1.0f, &share);
+        return;
+    }
+    north_of(zone, l->eye, l->target, north);
+    (void)set_light(l, season & 3u, hour, north, 1.0f, look, &share);
+    l->valid = 1;
+}
+
+/* A battle on the real map (sdk/battle_view.c, every frame): its light, with the directions in the battle's space, where
+ * the map is turned by `turn` (BmapScene.place_a), and its lengths in the map's units.  l->eye and l->target are the
+ * battle camera's.  hour below 0: by the clock.  `weather` is the field's; `spell` the one a move or an ability made
+ * (BTL_WEATHER_*: 0 none, 1 sun, 2 rain, 3 hail, 4 sand), which goes before it.  `begins`: the battle's first frame.
+ * No l->valid: the frame has no light, and the battle the game's own shadows. */
+void eidos_sun_battle(G3dSun *l, unsigned zone, unsigned season, float hour, float turn, int weather, unsigned spell,
+                      int begins)
+{
+    static float let = -1.0f;           /* what the weather lets through; below 0: no light yet */
+    static float at;                    /* the battle's hour: its light stays where it is */
+    const int look = style();
+    float share, clear;
+    int moon;
+
+    l->valid = 0;
+    if (look == ORIGINAL || !g3d_hw_gpu_draws(G3D_SNAP_SUN | G3D_SNAP_SUNMAP) || GF_STANDARD_GetCachedTime == NULL || TIMEZONE_GetLight == NULL) {
+        let = -1.0f;
+        return;
+    }
+    if (begins || let < 0.0f) {         /* (or the setting has just been turned on) */
+        let = -1.0f;
+        at = hour < 0.0f ? clock_hour() : hour;
+    }
+    clear = weather_share(weather < 0 || weather == 0xFFFF ? 0u : (unsigned)weather);
+    weather_step(&let, spell == 1u ? 1.0f : spell != 0u ? 0.0f : clear);
+    moon = battle_light(l, look, zone, season, at, turn, let, &share);
     if (g_test.trace) {
         static unsigned frames;
 

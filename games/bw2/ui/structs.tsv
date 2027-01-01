@@ -1,0 +1,31 @@
+# The structs of the taken sdk/ files: the port's own, or copies of the game's (compared by the compiler).
+sdk/map_edges.c	EdgeFill	own	the port's
+sdk/map_edges.c	BuiltCell	own	the port's
+sdk/map_edges.c	OutsideCell	own	the port's
+sdk/map_edges.c	CameraStop	own	the port's
+sdk/map_edges.c	TestCell	own	the port's
+sdk/map_edges.c	Outside	own	the port's
+sdk/map_blocks.c	BVtx	own	the port's
+sdk/map_blocks.c	BTris	own	the port's
+sdk/map_blocks.c	BBuf	own	the port's
+sdk/map_blocks.c	BSrc	own	the port's
+sdk/map_blocks.c	GxPack	own	the port's
+sdk/map_blocks.c	PatchCopy	own	the port's
+sdk/zone_people.c	Copy	own	the port's
+sdk/zone_people.c	ZoneFile	own	the port's
+sdk/scene_walks.c	Row	own	the port's
+sdk/scene_walks.c	File	own	the port's
+sdk/scene_walks.c	Code	own	the port's
+sdk/scene_walks.c	Walk	own	the port's
+sdk/scene_walks.c	Wait	own	the port's
+sdk/field_time.c	Spread	own	the port's
+sdk/field_time.c	Clock	own	the port's
+sdk/field_time.c	Person	own	the port's
+sdk/field_time.c	Ride	own	the port's
+sdk/map_edges.c	EdgeVec	ov012/fldmmdl_types.h	VecFx32	x y z	a position
+sdk/zone_people.c	Vec	ov012/fldmmdl_types.h	VecFx32	x y z	a position
+sdk/scene_walks.c	Vec	ov012/fldmmdl_types.h	VecFx32	x y z	a position
+sdk/map_edges.c	EdgeCell	ov036/field_g3d_mapper_types.h	FieldG3dMapperCell	gridIndex	the grid index, then the position
+sdk/field_time.c	AnmObj	arm9/nns_g3d_anm_types.h	NNSG3dAnmObj	first: frame res=resAnm	its first members
+sdk/scene_walks.c	SceneVm	arm9/script_vm_types.h	ScriptVm	depth state cmp_flag=cmpFlag wait pc stack ring user hook data	the script machine
+sdk/ui_text.c	TalkTarget	own	the port's

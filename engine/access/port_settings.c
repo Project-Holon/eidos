@@ -143,7 +143,7 @@ static void row_help(int i, AccLine *l)
 
         /* (the screen says "A: type", the DS's name for the button) */
         acc_part(l, "%s: %s", port_key_for(EIDOS_PAD_A, key, (int)sizeof key),
-                 r->type == ROW_SESSION_CODE ? ui_tr("Copy") : ui_tr("Type"));
+                 r->type == ROW_SESSION_CODE ? ui_tr("Copy") : ui_tr_type_key());
         return;
     }
     eidos_sui_help_line(0, a, (int)sizeof a);
@@ -347,7 +347,7 @@ static int match(void)
     return bw_mod_title_in_settings() || eidos_ui_options_proc_up;
 }
 
-static void say_question(int title)
+void port_say_question(int title)
 {
     AccLine l;
     char key[64];
@@ -357,7 +357,7 @@ static void say_question(int title)
         acc_part(&l, "%s", ui_tr(k_sui_questions[g_sui_q.asking].label));
         port_text(&l, ui_tr(k_sui_questions[g_sui_q.asking].help));
     }
-    acc_part(&l, "%s", g_sui_q.answer ? ui_tr(STR_Q_YES) : ui_tr(STR_Q_NO));
+    acc_part(&l, "%s", ui_tr(g_sui_q.answer ? k_sui_questions[g_sui_q.asking].yes : k_sui_questions[g_sui_q.asking].no));
     if (title) {
         /* (the screen's help names the DS's A and B, not the keys they are on) */
         acc_part(&l, "%s", acc_keys(ui_tr("{LEFT} and {RIGHT}: choose")));
@@ -410,9 +410,9 @@ static void poll(int entering)
     acc_line_start(&l);
     if (sui_question_up()) {
         if (entering || g_was.question != g_sui_q.asking) {
-            say_question(1);
+            port_say_question(1);
         } else if (g_was.answer != g_sui_q.answer) {
-            say_question(0);
+            port_say_question(0);
         }
         g_was.done = done;
         remember("");

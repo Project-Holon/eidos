@@ -408,6 +408,18 @@ int sui_lookup_step(void)
     return EIDOS_SUI_REDRAW;
 }
 
+/* Leave, answered with yes.  The service's leave does not block. */
+int sui_session_leave(void)
+{
+    bw_port_session_leave();
+    g_sui_mp_view = MP_VIEW_CHOOSE;
+    g_sui_sess.have = 0;
+    sui_build_rows();
+    g_sui.cursor = 0;
+    g_sui.scroll = 0;
+    return EIDOS_SUI_REDRAW | EIDOS_SUI_SFX_SELECT;
+}
+
 /*
  * The Session section's own rows.  Hosting and joining do not block the
  * frame thread: the port's own worker asks the relay and the screen
@@ -520,14 +532,8 @@ int sui_session_action(int type)
         return EIDOS_SUI_REDRAW | EIDOS_SUI_SFX_BACK;
     }
     case ROW_SESSION_LEAVE:
-        /* The service's leave does not block. */
-        bw_port_session_leave();
-        g_sui_mp_view = MP_VIEW_CHOOSE;
-        g_sui_sess.have = 0;
-        sui_build_rows();
-        g_sui.cursor = 0;
-        g_sui.scroll = 0;
-        return EIDOS_SUI_REDRAW | EIDOS_SUI_SFX_SELECT;
+        /* The player is asked first. */
+        return sui_question_ask(bw_mp_is_host() ? QUESTION_LEAVE_HOST : QUESTION_LEAVE_JOINER);
     case ROW_MP_START:
         /* The host starts the game when everyone is ready. */
         if (bw_mp_start() == 0) {

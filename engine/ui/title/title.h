@@ -44,10 +44,12 @@
 #include "input.h"
 #include "../choice_list.h"
 #include "../textbox.h"
+#include "../theme_pages.h"
 #include "g2d.h"
 #include "port.h"
 #include "settings.h"
 #include "avatar.h"
+#include "way.h"
 
 #define TT_WEAK __attribute__((weak))
 
@@ -87,6 +89,7 @@ typedef struct TtProc {
 
 /* The menu's states (docs/unified-view-recipes.md section 15). */
 #define SM_STATE_SELECT 5
+#define SM_STATE_READY 4        /* the rows are there, no key is taken yet */
 
 static inline TtProc *root_proc(void)
 {
@@ -137,8 +140,11 @@ static inline float title_zoom(const EidosUiFrame *in)
 
 typedef struct SaveInfo {
     int ok;
+    int zone;                       /* where it was saved, or -1           */
+    int saved[5];                   /* month, day, year of the century, hour, minute; month 0: not known */
     char name[40];
     int hours, minutes, badges, seen, seen_on, sex;
+    int nkey, key[3];               /* UI_TITLE_KEY_* (pages/title.h)       */
     int nmon;
     struct { u16 species; u8 form, gender, egg; } mon[6];
 } SaveInfo;
@@ -173,26 +179,46 @@ static inline int mods_on(void)
 }
 
 extern int  eidos_boot_game(void) TT_WEAK;
+extern int  eidos_boot_came_over(void) TT_WEAK;      /* this module began because the player changed the game */
 
-extern int  eidos_boot_other_game(void) TT_WEAK;
+extern int  eidos_boot_game_state(int game) TT_WEAK;
 
-extern int  eidos_boot_game_switch(void) TT_WEAK;
+extern int  eidos_boot_game_switch(int game) TT_WEAK;
 
-extern int  eidos_boot_game_add(void) TT_WEAK;
+extern int  eidos_boot_game_add(int game) TT_WEAK;
 
 extern int  eidos_boot_game_add_state(int *permille, const char **text) TT_WEAK;
 
 extern void eidos_boot_game_add_cancel(void) TT_WEAK;
 
-#define VER_WHITE 2             /* install.h's BW_GAME_WHITE (1 is Black) */
+/* install.h's BW_GAME_*, and engine/boot/boot.h's answers of eidos_boot_game_state */
+enum { VER_BLACK = 1, VER_WHITE, VER_BLACK2, VER_WHITE2, VER_GAMES };
+enum { VER_NONE, VER_THERE, VER_MISSING, VER_NOW };
 
 #define VER_FLAG_W 86
 
+/* The other games this run offers, in their order; how many. */
+static inline int ver_others(int game[VER_GAMES])
+{
+    int g, n = 0;
+
+    for (g = VER_BLACK; g < VER_GAMES; g++) {
+        const int state = eidos_boot_game_state(g);
+
+        if (state == VER_THERE || state == VER_MISSING) {
+            game[n++] = g;
+        }
+    }
+    return n;
+}
+
 static inline int ver_on(void)
 {
-    return eidos_boot_other_game != NULL && eidos_boot_game != NULL && eidos_boot_game_switch != NULL
+    int game[VER_GAMES];
+
+    return eidos_boot_game_state != NULL && eidos_boot_game != NULL && eidos_boot_game_switch != NULL
            && eidos_boot_game_add != NULL && eidos_boot_game_add_state != NULL
-           && eidos_boot_game_add_cancel != NULL && eidos_boot_other_game() != 0;
+           && eidos_boot_game_add_cancel != NULL && ver_others(game) != 0;
 }
 
 /* The flag's box: at the menu's top, in the middle, or at the window's
@@ -235,8 +261,55 @@ extern int g_title_passed;
 extern u8 *g_title_logo_px;
 extern int g_title_logo_have;
 void title_logo_load(void);
+extern int bw_logo_edge(u32 key, UiLogoEdge *out) TT_WEAK;      /* the game's answer (pages/title.h) */
+u8 *title_logo_edge(const u8 *px, const int box[4], const char *outline, const char *exact, int ground);
+const UiImage *title_logo_fine(void);       /* NULL: only the logo as it is */
 int title_logo_bounds(int *x0, int *y0, int *x1, int *y1);
 int title_logo_draw(EidosUiCtx *c, int x, int y, int w, int alpha);
+
+/* The title menu as a theme's page (menu_page.c). */
+typedef struct TitleMenuNow {
+    int n, kinds[9];                /* the game's rows, by kind (kind_label)   */
+    int cursor, state, card;        /* card: the row that is the save's, or -1 */
+    const SaveInfo *info;
+    int slots;
+    const char *slot;               /* "< 1/3 >"                               */
+    const EidosUiFrame *in;
+    const TitleWay *way;            /* NULL: the page stands                   */
+    int still;                      /* a picture of the page (the chooser's cards): nothing moves, nothing can be pressed */
+} TitleMenuNow;
+void title_menu_page(EidosUiCtx *c, const TitleMenuNow *now);
+/* The save files as a theme's page: `now` names the save as for the menu (card: 0, or -1 without one), `m` holds its
+ * rows, its words and its cursor.  What was pressed: 'A' on m->cur, 'L' or 'R' for the save before or after, or 0. */
+struct UiSavesPage;
+int title_saves_page(EidosUiCtx *c, struct UiSavesPage *m, const TitleMenuNow *now);
+/* The theme draws the title menu: how it wants the arrows (UiTitlePage.one_list). */
+int title_menu_page_list(void);
+/* The menu's ground is the last picture of the title's scene. */
+int title_scene_behind(void);
+/* The game has such a scene: the floor (title_backdrop) is not its title's, and nothing stands in for the scene. */
+int title_has_scene(void);
+/* How dark the ground behind a window is: `floor` on the floor. */
+int title_dim(int floor);
+/* The heading of a chooser over a title's scene (title_has_scene): a plate whose foot is at `foot`. */
+void title_heading(EidosUiCtx *c, int x, int foot, int w, const char *head, const char *sub);
+
+/* The way now, and what it asks of the view. */
+int title_way(TitleWay *w, EidosUiView *view);
+/* The player's keys while neither the title nor the menu takes them: kept, and pressed when `ready`. */
+void title_way_keys(const TitleWay *w, int ready);
+/* The logo's place on the title. */
+void title_logo_place(int canvas_w, int *x, int *y, int *w);
+
+/* A game with a key system: the settings of the save that are not the plain ones, three at most, and the words for
+ * them (kind -1: the key system's own name). */
+extern int title_keys_read(const void *menu, int kind[3]) TT_WEAK;
+extern const char *title_key_name(int kind) TT_WEAK;
+
+/* The Trainer Card's picture of the player (engine/ui/menus/trainer_picture.c); NULL: not there. */
+extern const UiImage *menu_player_picture(int sex) TT_WEAK;
+
+/* title.c */
 
 /* menu.c */
 extern SaveInfo g_title_info;
@@ -248,9 +321,17 @@ extern int g_title_ver_open, g_title_ver_cool;
 extern const EidosUiRecipe title_recipe_menu;
 extern int g_title_keys;
 const char *title_menu_label(int kind);
+int title_quit_on(void);        /* the menu has its Quit button */
+int title_quit_asked(void);     /* ... and asks */
+int title_quit_keys(const EidosUiFrame *in, int state);     /* the button and the question by their keys alone */
 
-/* backdrop.c */
+/* backdrop.c: the title's ground behind a window (a game with a scene there: the scene, which is in the view) */
 void title_backdrop(EidosUiCtx *c, int W, int H, int frame);
+/* The same with black over it, `dim` of 255 (what ui_fill makes of it), in one go. */
+void title_backdrop_dim(EidosUiCtx *c, int W, int H, int frame, int dim);
+/* The same floor as it was last drawn, at w x h pixels with its corner at (x, y): the style cards' title menus. */
+void title_backdrop_small(EidosUiCtx *c, int x, int y, int w, int h);
+void title_backdrop_small_drop(void);
 void title_row_draw(EidosUiCtx *c, int x, int y, int w, int h, const char *label,
                      int selected, int hover);
 extern int g_title_card_lr;
@@ -262,6 +343,11 @@ void title_yes_no(EidosUiCtx *c, const EidosUiFrame *in, const u8 *menu, int rig
 
 /* style.c */
 int title_style_now(void);
+/* menu.c: the menu's page in the style in use, drawn on `c` for that style's card.  1: done, 0: not yet, -1: there is
+ * no such page. */
+int title_menu_card(EidosUiCtx *c);
+/* A zone's place name, from the game's files (menu_page.c). */
+const char *title_place_name(int zone, int white);
 EidosUiRect title_style_flag(EidosUiCtx *c, int W, int hot);
 extern int g_title_style_open, g_title_style_first, g_title_style_before, g_title_style_cool, g_title_style_asked, g_title_style_demo, g_title_style_go;
 void title_style_show(void);
@@ -306,6 +392,7 @@ int title_upd_screen(EidosUiCtx *c, const EidosUiFrame *in, int W, int H, int re
 /* version.c */
 EidosUiRect title_ver_flag(EidosUiCtx *c, int W, int H, int hot);
 void title_ver_press(void);
+const char *title_ver_name(int game);      /* "BLACK 2", for the flag */
 int title_ver_screen(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, int W, int H, int ready);
 
 /* saves.c */

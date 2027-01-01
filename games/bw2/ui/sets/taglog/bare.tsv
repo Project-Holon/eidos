@@ -1,0 +1,21 @@
+# BeaconViewWork (ov084/beacon_view_types.h) and GameBeaconInfo (arm9/game_beacon_types.h).
+engine/ui/menus/taglog.c	rdp(w, 0x3C	rdp(w, 0x48	BeaconViewWork.recordLog
+engine/ui/menus/taglog.c	rd8(w, 0x7B	rd8(w, 0x8C	recordCount
+engine/ui/menus/taglog.c	rd8(w, 0x7C	rd8(w, 0x8D	scrollTop
+engine/ui/menus/taglog.c	rd8(w, 0x7D	rd8(w, 0x8E	visibleRows
+engine/ui/menus/taglog.c	rd32(w, 0x68	rd32(w, 0x74	mode
+engine/ui/menus/taglog.c	rd32(w, 0x6C	rd32(w, 0x78	step
+engine/ui/menus/taglog.c	rd16(w, 0x70	rd16(w, 0x80	eventFlags
+engine/ui/menus/taglog.c	rd16(w, 0x72	rd16(w, 0x82	endRequest
+engine/ui/menus/taglog.c	rd32(w, 0xA8	rd32(w, 0xF4	busyCount
+engine/ui/menus/taglog.c	rdp(w, 0x120	=	stringList
+engine/ui/menus/taglog.c	rd32(w, 0x2D4	rd32(w, 0x3AC	passByTotal
+engine/ui/menus/taglog.c	rdp(w, 0x08	=	sessionInfo, the FieldMap
+engine/ui/menus/taglog.c	rdp(w, 0x04	=	saveInfo, the GameData
+engine/ui/menus/taglog.c	info[0x10]	=	GameBeaconInfo.trainerId
+engine/ui/menus/taglog.c	info[0x11]	=	GameBeaconInfo.trainerId
+engine/ui/menus/taglog.c	info[0x48]	=	GameBeaconInfo.detailsPms
+engine/ui/menus/taglog.c	info[0x49]	=	GameBeaconInfo.detailsPms
+engine/ui/menus/taglog.c	r->info + 0x4A	=	GameBeaconInfo.pmsWord
+engine/ui/menus/taglog.c	rdp(w, 0x10C	=	taskMenu, in lines.tsv
+engine/ui/menus/taglog.c	rd8(rdp(w, 0x10C), 0x0D	=	BeaconViewMenu.buttonCount

@@ -10,6 +10,7 @@
 #include "front.h"
 #include "offsets.h"
 #include "title/title.h"
+#include "title/light_page.h"
 #include "platform.h"
 #include "settings.h"
 
@@ -97,12 +98,56 @@ static int style_match(void)
     return g_title_style_open && menu_work(&state) != NULL && state <= SM_STATE_SELECT;
 }
 
+/* The page after it: the shadows and the Glow switch. */
+static void light_poll(int entering)
+{
+    static int last = -1, was;
+    const char *name;
+    int glow;
+    const int cur = light_page_now(&name, &glow);
+    AccLine l;
+
+    if (!entering && cur == last && glow == was) {
+        return;
+    }
+    acc_line_start(&l);
+    if (entering) {
+        acc_part(&l, "%s", ui_tr("Choose the shadows"));
+        acc_part(&l, "%s", ui_tr("You can change this later in Settings, under Display."));
+    }
+    if (entering || cur != last) {
+        acc_part(&l, "%s", ui_tr(name));
+        acc_position(&l, cur + 1, 3);
+    }
+    if (glow >= 0 && (entering || glow != was)) {
+        acc_part(&l, "%s: %s", ui_tr("Glow"), ui_tr(glow ? "On" : "Off"));
+    }
+    if (entering) {
+        acc_part(&l, "%s", acc_keys(ui_tr("{LEFT} and {RIGHT} to change, {A} to choose")));
+        if (glow >= 0) {
+            acc_part(&l, "%s: %s", acc_keys("{Y}"), ui_tr("Glow"));
+        }
+    }
+    last = cur;
+    was = glow;
+    acc_line_say(&l, ACC_NOW);
+}
+
 static void style_poll(int entering)
 {
+    static int lights;
     static int last;
     const int cur = title_style_now();
     AccLine l;
 
+    if (light_page_up() != lights) {
+        lights = !lights;
+        entering = 1;
+    }
+    if (lights) {
+        light_poll(entering);
+        return;
+    }
     if (!entering && cur == last) {
         return;
     }
@@ -250,6 +295,21 @@ static const char *card_hint(int slots)
     return slots > 1 ? acc_keys(ui_tr("{LEFT} and {RIGHT} for other saves")) : "";
 }
 
+/* The menu's Quit button: its question, once as it comes up. */
+static void quit_poll(void)
+{
+    static int was;
+    const int now = title_quit_asked();
+
+    if (now && !was) {
+        char yes[48];
+
+        (void)snprintf(yes, sizeof yes, "%s", acc_keys("{A}"));
+        acc_sayf(ACC_NOW, "%s %s: %s, %s: %s", ui_tr("Quit the game?"), yes, ui_tr("Quit"), acc_keys("{B}"), ui_tr("Cancel"));
+    }
+    was = now;
+}
+
 static void menu_poll(int entering)
 {
     static int wait, last_cur, last_n, last_slot;
@@ -257,6 +317,7 @@ static void menu_poll(int entering)
     const void *work = menu_work(&state);
     AccLine l;
 
+    quit_poll();
     if (work == NULL || state != SM_STATE_SELECT) {
         if (entering) {
             wait = 6;
@@ -339,6 +400,11 @@ const char *acc_title_help(void)
     }
     /* (Saves, Mods and Version: port.c, by their keys) */
     (void)snprintf(out, sizeof out, "%s", acc_keys(ui_tr("In this menu, {SELECT}: style.")));
+    if (title_quit_on()) {
+        const size_t n = strlen(out);
+
+        (void)snprintf(out + n, sizeof out - n, " %s: %s.", acc_keys("{START}"), ui_tr("Quit"));
+    }
     return out;
 }
 

@@ -5,13 +5,85 @@
 
 #include "map.h"
 #include "game_addr.h"
+#include "overlay_image.h"
 
 static float shade_dot(const float a[3], const float b[3])
 {
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
-void bmap_shade(const Lights *l, const Mat *m, const float n[3], float out[3])
+static void shade_in(const Lights *l, const Mat *m, const float n[3], float out[3]);
+static void shade_ds(const Lights *l, const Mat *m, const float n[3], float out[3]);
+
+/* The light on a surface.  It is summed too, for bmap_hour: [0] the surfaces that face the main light, [1] those turned
+ * away from it, each by the hour's lights and by plain daylight.  The sums are the build's own: a model that is being
+ * remade (bmap_remade_make) is lit by no light, and would make the hour's colour weaker. */
+void bmap_shade(Lights *l, const Mat *m, const float n[3], float out[3])
+{
+    /* (the light of the places without a time of day: a/0/6/1 member 28) */
+    static const float k_day[4][3] = {
+        { 22.0f / 31.0f, 22.0f / 31.0f, 20.0f / 31.0f }, { 5.0f / 31.0f, 6.0f / 31.0f, 7.0f / 31.0f },
+        { 16.0f / 31.0f, 24.0f / 31.0f, 30.0f / 31.0f }, { 0.0f, 0.0f, 0.0f }
+    };
+    const float d = -shade_dot(l->dir[0], n);
+    const int side = d > 0.5f ? 0 : d <= 0.0f ? 1 : -1;
+    Lights day;
+    float lit[3], plain[3];
+    int k;
+
+    shade_in(l, m, n, lit);
+    if (l->game) {
+        shade_ds(l, m, n, out);
+    } else {
+        memcpy(out, lit, sizeof lit);
+    }
+    if (side < 0 || (m->light_mask & 1u) == 0u) {
+        return;
+    }
+    day = *l;
+    memcpy(day.col, k_day, sizeof day.col);
+    shade_in(&day, m, n, plain);
+    for (k = 0; k < 3; k++) {
+        l->hour[side][k][0] += (double)lit[k];
+        l->hour[side][k][1] += (double)plain[k];
+    }
+}
+
+void bmap_hour(const Lights *l, float ratio[2][3])
+{
+    int f, k;
+
+    for (f = 0; f < 2; f++) {
+        for (k = 0; k < 3; k++) {
+            ratio[f][k] = l->hour[f][k][1] > 0.0 ? (float)(l->hour[f][k][0] / l->hour[f][k][1]) : 1.0f;
+        }
+    }
+}
+
+/* As the DS sums it, and the field shows it (engine/g3d/light.c, g3d_light_normal): five bits a colour, a product counted
+ * in parts of 32, not 31, and what is over a whole step left away.  A texture is then multiplied by that in six bits and
+ * one more, of 64 (mod6 in the renderers). */
+static void shade_ds(const Lights *l, const Mat *m, const float n[3], float out[3])
+{
+    int i, k;
+
+    for (k = 0; k < 3; k++) {
+        float sum = floorf(m->emission[k] * 31.0f + 0.5f);
+        int c5;
+
+        for (i = 0; i < 4; i++) {
+            const float d = -shade_dot(l->dir[i], n), c = floorf(l->col[i][k] * 31.0f + 0.5f);
+
+            if (((m->light_mask >> i) & 1u) != 0u) {
+                sum += c * (floorf(m->diffuse[k] * 31.0f + 0.5f) * (d > 0.0f ? d : 0.0f) + floorf(m->ambient[k] * 31.0f + 0.5f)) / 32.0f;
+            }
+        }
+        c5 = sum >= 31.0f ? 31 : (int)sum;
+        out[k] = c5 == 0 ? 0.0f : (float)((c5 * 255 / 31 >> 2) + 1) / 64.0f;
+    }
+}
+
+static void shade_in(const Lights *l, const Mat *m, const float n[3], float out[3])
 {
     int i, k;
 
@@ -117,6 +189,7 @@ int bmap_load_light_table(Ctx *c, const char *arc, unsigned member, int hour, in
             vnorm(c->lights.dir[i]);
             rgb555(rd16(r, 8u + (size_t)i * 2u), c->lights.col[i]);
         }
+        c->lights.game = 1;
     }
     blob_free(&t);
     return keys > 0u ? 0 : -1;
@@ -164,30 +237,19 @@ int bmap_weather_look(int id, unsigned setting, unsigned *slope, unsigned *offse
         }
     }
     if (id == 10 || id == 11 || id == 13 || id == 14) {
-        static const char *const dirs[] = { "overlays_dec", "overlays" };
         const unsigned at_slope = GA_OV028_FOG_SLOPE - GA_WEATHER_BASE, at_offset = GA_OV028_FOG_OFFSET - GA_WEATHER_BASE;
-        int d, ok = 0;
+        u32 n = 0;
+        u8 *f = bw_ovl_file_copy(28u, &n);
+        /* (the slope table is one byte a camera setting, up to the offset table: 36 settings) */
+        const int ok = f != NULL && setting < at_offset - at_slope && at_offset + setting * 4u + 4u <= n;
 
-        for (d = 0; d < 2 && !ok; d++) {
-            char path[1024];
-            unsigned char b[4];
-            FILE *f;
+        if (ok) {
+            const u8 *b = f + at_offset + setting * 4u;
 
-            snprintf(path, sizeof path, "%s/../%s/y9_0028.bin", bw_data_root(), dirs[d]);
-            f = fopen(path, "rb");
-            if (f == NULL) {
-                continue;
-            }
-            /* (the slope table is one byte a camera setting, up to the offset table: 36 settings) */
-            if (setting < at_offset - at_slope && fseek(f, (long)(at_slope + setting), SEEK_SET) == 0 && fread(b, 1, 1, f) == 1) {
-                *slope = b[0];
-                if (fseek(f, (long)(at_offset + setting * 4u), SEEK_SET) == 0 && fread(b, 1, 4, f) == 4) {
-                    *offset = (unsigned)b[0] | ((unsigned)b[1] << 8) | ((unsigned)b[2] << 16) | ((unsigned)b[3] << 24);
-                    ok = 1;
-                }
-            }
-            fclose(f);
+            *slope = f[at_slope + setting];
+            *offset = (unsigned)b[0] | ((unsigned)b[1] << 8) | ((unsigned)b[2] << 16) | ((unsigned)b[3] << 24);
         }
+        free(f);
         *light = (unsigned)id;
         return ok;
     }

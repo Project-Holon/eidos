@@ -1,0 +1,10 @@
+# Names the other game spells in another way.
+bw_dsref_ov010_d_021EFDAC	bw_dsref_ov012_gBtlProcData	the battle's ProcData
+bw_dsref_ov010_ov093_id	bw_dsref_ov012_ov167_id	the battle's overlay
+bw_dsref_ov021_d_021EF78C	-	only in ui_debug_open, which is cut
+bw_dsref_ov010_gLocalTvtSysProcData	-	only in ui_debug_open, which is cut
+MAIL_SetGender	-	only in debug_mails, which is cut
+GA_OV010_FLY_WARPS	ov012_sWarpData	WarpDataEntry, laid out as Black's rows
+ov029_C_GEAR_HitTestTile	-	no tiles on this C-Gear; only the functions of own.tsv ask
+CLACT_AddActorSurfacePos	CLACT_SetActorSurfacePos	the same function: it adds the place to the surface's
+SCREENTEX_CameraBlockTemplate	SCREENTEX_ObjStatusTemplate	the same record: translation, scale, rotation

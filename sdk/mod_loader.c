@@ -121,6 +121,7 @@
 #include "battle_code.h"
 #include "mod_api.h"
 #include "mod_avatar.h"
+#include "mod_check.h"
 #include "mod_event.h"
 #include "mod_export.h"
 #include "mod_frame.h"
@@ -192,6 +193,7 @@ extern const char *bw_mod_manifest_name(const void *manifest);
 extern const char *bw_mod_manifest_code(const void *manifest);
 extern const char *bw_mod_manifest_state(const void *manifest);
 extern int         bw_mod_manifest_has_api(const void *manifest);
+extern u32         bw_mod_manifest_api(const void *manifest);
 extern void        bw_mod_manifest_applied_clear(void);
 
 /*
@@ -327,6 +329,7 @@ typedef struct BwModLoaderMod {
     void         *state;       /* the state the start returned */
     int           started;     /* the start ran and returned 0 */
     u32           api;         /* the api in force for the mod */
+    u32           stated;      /* the api its manifest states; without one, the last that did not ask for it (7) */
     BwModHost     host;
     BwModServices services;
     BwModLoaderBinding bindings[BW_MOD_LOADER_BINDINGS_MAX];
@@ -631,6 +634,7 @@ static void loader_register_kind(BwModLoaderMod *m, BwModLoaderKind *k)
     }
     bw_mod_event_set_registering_state(m->state);
     bw_mod_event_set_registering_owner(m->slot + 1u);
+    bw_mod_event_set_registering_api(m->stated);
     /* a multiplayer mod's handlers take the other players' events too */
     bw_mod_event_set_registering_remote(
         m->manifest != NULL &&
@@ -644,6 +648,7 @@ static void loader_register_kind(BwModLoaderMod *m, BwModLoaderKind *k)
     }
     bw_mod_event_set_registering_state(NULL);
     bw_mod_event_set_registering_owner(0);
+    bw_mod_event_set_registering_api(0);
     bw_mod_event_set_registering_remote(0);
 }
 
@@ -885,6 +890,11 @@ static void loader_install_overrides(BwModLoaderMod *m)
         if (o == NULL || o->symbol == NULL || *o->symbol == '\0') {
             continue;
         }
+        if (m->wasm != NULL) {
+            fprintf(stderr, "eidos: mod %s: `override = %s` is for a native library: code built for wasm calls "
+                    "eidos_override\n", m->name, o->symbol);
+            continue;
+        }
         fn = library_symbol(m->library, o->symbol);
         if (fn == NULL) {
             fprintf(stderr, "eidos: mod %s: the library exports no %s\n",
@@ -962,9 +972,8 @@ static void loader_ui_text(u32 slot, const char *label, const char *base, const 
     char *buf = NULL;
     long len = -1;
     int there;
-    int n = snprintf(path, sizeof path, "%s/%s", base, rel);
 
-    if (n <= 0 || (size_t)n >= sizeof path) {
+    if (bw_mod_own_path(path, sizeof path, base, rel) != 0) {
         return;
     }
     f = fopen(path, "rb");
@@ -1071,17 +1080,11 @@ static int loader_load(u32 index)
             const BwModRule *table =
                 (const BwModRule *)bw_mod_manifest_table_at(manifest, t);
             char path[1024];
-            int n;
 
             if (table == NULL || table->event == NULL || table->path == NULL) {
                 continue;
             }
-            if (root != NULL && *root != '\0') {
-                n = snprintf(path, sizeof path, "%s/%s", root, table->path);
-            } else {
-                n = snprintf(path, sizeof path, "%s/%s", dir_name, table->path);
-            }
-            if (n > 0 && (size_t)n < sizeof path) {
+            if (bw_mod_own_path(path, sizeof path, *root != '\0' ? root : dir_name, table->path) == 0) {
                 (void)bw_mod_table_load(m->ns, table->event, path, m->name);
             }
         }
@@ -1127,18 +1130,22 @@ static int loader_load(u32 index)
          * none, and its cells (a Nuzlocke's dead, its lock) were never
          * saved. */
         bw_mod_rule_set_cells_io(loader_cells_load, loader_cells_store);
+        m->stated = bw_mod_manifest_api(manifest);
 
         for (r = 0; r < rcount; r++) {
             const BwModRule *rule =
                 (const BwModRule *)bw_mod_manifest_rule_at(manifest, r);
 
             if (rule != NULL && rule->event != NULL && rule->path != NULL) {
+                bw_mod_event_set_registering_api(m->stated);
                 bw_mod_rule_bind_manifest(root, dir_name, rule->event,
                                          rule->path, m->ns, m->name);
+                bw_mod_event_set_registering_api(0);
             }
         }
     }
     m->api = BW_MOD_API_VERSION;
+    m->stated = bw_mod_manifest_api(manifest);
     if (code == NULL || *code == '\0') {
         /* A mod without a `code` key runs no native code; its rules and
          * its data are the manifest layer's business. */
@@ -1156,7 +1163,7 @@ static int loader_load(u32 index)
         return 0;
     }
     if (root != NULL && *root != '\0') {
-        snprintf(m->path, sizeof(m->path), "%s/%s", root, code);
+        (void)bw_mod_own_path(m->path, sizeof(m->path), root, code);
     } else {
         snprintf(m->path, sizeof(m->path), "%s", code);
     }
@@ -1415,6 +1422,7 @@ static void loader_stop(BwModLoaderMod *m)
                            m->overrides[i - 1].fn, m->name);
     }
     m->override_count = 0;
+    bw_mod_wasm_unhook(m->wasm);
     /* The stored code pointers that reached this mod's hook must reach the
      * game's own function again: the library is unloaded below, and a word
      * left holding the hook's address would jump into it. */
@@ -1505,6 +1513,9 @@ int bw_mod_loader_load_all(void)
     for (i = 0; i < count; i++) {
         loaded += loader_load(i);
     }
+    for (i = 0; i < count; i++) {
+        bw_mod_check_say(bw_mod_root_at(i), bw_mod_name_at(i));
+    }
     return loaded;
 }
 
@@ -1549,6 +1560,18 @@ int bw_mod_loader_stop(u32 index)
         seen++;
     }
     return -1;
+}
+
+const char *bw_mod_loader_hooks_off(const char *name)
+{
+    u32 i;
+
+    for (i = 0; i < BW_MOD_LOADER_MAX; i++) {
+        if (g_mods[i].loaded && name != NULL && strcmp(g_mods[i].name, name) == 0) {
+            return bw_mod_wasm_hooks_off(g_mods[i].wasm);
+        }
+    }
+    return "";
 }
 
 /* How many mods are loaded. */

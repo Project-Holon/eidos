@@ -1,0 +1,16 @@
+# Addresses in the port's sources that no name joins to Black 2's
+# (tools/portcopy.py).  BLACK  BLACK2  # reason
+#
+# The console's memory map: the same in every game.
+0x01FF8000 0x01FF8000 # the ITCM
+0x02000000 0x02000000 # main RAM
+0x02300000 0x02300000 # main RAM, inside the arena
+0x02FE0000 0x02FE0000 # the DTCM
+0x02FE3F80 0x02FE3F80 # the DTCM's stack end
+0x02FE4000 0x02FE4000 # the end of the DTCM
+0x02700000 0x02700000 # the DSi half of main RAM
+0x02004000 0x02004000 # the ARM9 program's load address (layout.json has the same in both)
+0x023E0000 0x023E0000 # the end of the main arena on a DS
+0x02FE3FF8 0x02FE3FF8 # the DTCM's interrupt check flag
+0x02014B50 0x02014B50 # no address: the mark of a zip's directory (sdk/save_move.c)
+0x020A5CD4 0x02098858 # sOsDeviceTypes: the table arm9/os_emulator.c reads in both games

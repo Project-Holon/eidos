@@ -107,6 +107,7 @@ static const char *k_vs_es2 =
     "        vec3 zx = texel(zero, c);\n" \
     "        if (!same(zt, zx)) {\n" \
     "            float zw = min(max((zt.g - zx.g) / sent.g, 0.0), 1.0);\n" \
+    "            if (bmode > 0.5 && bmode < 1.5) { d = max(d - vec3(bfac, bfac, bfac), vec3(0.0, 0.0, 0.0)); }\n" \
     "            d = min(vec3(1.0, 1.0, 1.0), sharp(zero, at, dstsize) + zw * d);\n" \
     "        }\n" \
     "    }\n" \
@@ -148,7 +149,7 @@ static const char *k_fsw_es2 =
     "    vec2 fc = vec2(uv.x, 1.0 - uv.y) * win;\n"
     "    vec2 f = uv * win;\n"
     "    vec2 duv = (f - dsr.xy) / dsr.zw;\n"
-    "    vec4 g = texture2D(g3d, crop > 0.5 ? vec2(duv.x, 1.0 - duv.y) : fc / win);\n"
+    "    vec4 g = texture2D(g3d, crop > 0.5 && crop < 1.5 ? vec2(duv.x, 1.0 - duv.y) : fc / win);\n"
     "    vec3 P = g.rgb;\n"
     "    float A = g.a;\n"
     "    if (bmode > 0.5 && bmode < 1.5) { P = (1.0 - bfac) * P + bfac * A; }\n"
@@ -198,7 +199,7 @@ static const char *k_fsw_es2 =
     "                    bool xflat = same(ex, texel(zero, eo)) && same(ex, texel(zero, ec));\n"
     "                    if (!same(et, ex) && (max(ex.r, max(ex.g, ex.b)) < 0.03 || xflat)) {\n"
     "                        float ew = min(max((et.g - ex.g) / sent.g, 0.0), 1.0);\n"
-    "                        res = ex + ew * P;\n"
+    "                        res = ex + ew * (bmode > 0.5 && bmode < 1.5 ? P - bfac * A : P);\n"
     "                    }\n"
     "                }\n"
     "            }\n"

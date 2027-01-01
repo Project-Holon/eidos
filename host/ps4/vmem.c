@@ -20,6 +20,7 @@
 
 static uint8_t *g_base;
 static size_t g_size, g_mapped;
+static int g_free;              /* the module it was for has ended (host/main.c, "The modules") */
 
 void *ps4_mmap(void *addr, size_t size, int prot, int flags, int fd, off_t offset)
 {
@@ -27,6 +28,10 @@ void *ps4_mmap(void *addr, size_t size, int prot, int flags, int fd, off_t offse
     int rc;
 
     (void)addr; (void)prot; (void)flags; (void)fd; (void)offset;
+    if (g_free && size <= g_size) {
+        g_free = 0;
+        return g_base;
+    }
     rc = g_base == NULL ? sceKernelReserveVirtualRange(&p, size, 0, STEP) : -1;
     if (rc != 0) {
         fprintf(stderr, "eidos: cannot reserve %zu MiB of addresses (0x%08x)\n", size >> 20, (unsigned)rc);
@@ -78,6 +83,12 @@ int ps4_mprotect(void *addr, size_t size, int prot)
 
 int ps4_munmap(void *addr, size_t size)
 {
-    (void)addr; (void)size;             /* the program is ending */
+    (void)size;
+    /* the program is ending, or the next module takes the same addresses with the memory that is behind them: it has to be
+     * empty, as new memory is */
+    if (g_base != NULL && addr == g_base) {
+        memset(g_base, 0, g_mapped);
+        g_free = 1;
+    }
     return 0;
 }

@@ -36,7 +36,7 @@ static int lower_match(void)
     {
         u8 *l, *w;
 
-        if (ui_textbox_field_active(f.fm) || f.mode == 9 || field_choices_now(&f, &l, &w)) {
+        if (ui_textbox_field_active(f.fm) || (f.mode == 9 && !field_power_want()) || field_choices_now(&f, &l, &w)) {
             /* with room for the lower screen's sheet (the bar, 192 rows, a margin): at the plain
              * DS scale a 1440 or 1600 row window left 205 or 199 rows and the scene fell back
              * to the two screens (the Dowsing Machine finding an item, #33) */
@@ -44,6 +44,14 @@ static int lower_match(void)
         }
     }
     return 1;
+}
+
+/* Another game's own lower screens (games/bw2/ui/tournament.c): 1 when it is shown, or needs no showing. */
+int field_lower_own(EidosUiCtx *c, const FieldNow *f)
+{
+    (void)c;
+    (void)f;
+    return 0;
 }
 
 static void lower_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
@@ -93,9 +101,13 @@ static void lower_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     own = plain_field() ? 0 : (f.mode == 2 && field_union_card(c, in, &f)) || (f.mode == 3 && field_entralink_card(c, in, f.panel))
           || (f.mode == 9 && field_power_card(c, &f)) || (f.mode == 6 && field_dowsing_card(c, in, f.panel))
           || (f.mode == 4 && eidos_ui_taglog(c, view, in, f.panel));
+    own = own || field_lower_own(c, &f);
     if (own && f.mode == 9) {
         /* the game's banner on the top screen points at the lower one */
         view->hide_2d = 1;
+        if (field_power_want()) {
+            view->no_fade = 1;      /* the game darkens its upper screen for it (FIELD_SUBSCREEN_LoadBackdrop): not the page */
+        }
     }
     if (own && f.mode == 6 && g_field_text_up) {
         /* a message while the Dowsing Machine is out (the item it found):
@@ -105,6 +117,10 @@ static void lower_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 
         if (!field_choices_now(&f, &l, &w)) {
             (void)field_text(c, &f);
+            if (UI_THEME_PAGE(field_talk)) {
+                field_talk_page(c, in, 1);
+                field_note_page(c, in, field_talk_top(c));
+            }
         }
     }
     if (!own && field_lower_sheet(c, in, c->canvas->w, c->canvas->h, 16) < 0) {

@@ -36,6 +36,8 @@
  *   STARTMENU_BuildRowList  0x021BB4B4  thumb  ov088
  *   STARTMENU_LoadRowBuffers  0x021BB544  thumb  ov088
  *   STARTMENU_CreateRowWindows  0x021BAD08  thumb  ov088
+ *   STARTMENU_DeleteActors  0x021BB328  thumb  ov088
+ *   STARTMENU_CreateActors  0x021BB184  thumb  ov088
  *   STARTMENU_CreateFrameManager  0x021BB380  thumb  ov088
  *   STARTMENU_LayoutRows  0x021BB608  thumb  ov088
   */
@@ -62,6 +64,8 @@ extern void STARTMENU_FreeRowBuffers(char *p);
 extern void STARTMENU_BuildRowList(char *p);
 extern void STARTMENU_LoadRowBuffers(char *p);
 extern void STARTMENU_CreateRowWindows(char *p);
+extern void STARTMENU_DeleteActors(char *p);
+extern void STARTMENU_CreateActors(char *p);
 extern void STARTMENU_CreateFrameManager(char *p);
 extern void STARTMENU_LayoutRows(char *p);
 #define BW_TITLE_ROW_SETTINGS 5
@@ -111,7 +115,8 @@ static int settings_state(char *p)
     return 5;
 }
 
-/* The menu's rows again (the Continue card's text changed). */
+/* The menu's rows again (the Continue card's text changed), and the sprites:
+ * the player's is the boy's or the girl's, by the save. */
 static int rebuild(char *p)
 {
     STARTMENU_DeleteFrameManager(p);
@@ -120,6 +125,8 @@ static int rebuild(char *p)
     STARTMENU_BuildRowList(p);
     STARTMENU_LoadRowBuffers(p);
     STARTMENU_CreateRowWindows(p);
+    STARTMENU_DeleteActors(p);
+    STARTMENU_CreateActors(p);
     STARTMENU_CreateFrameManager(p);
     STARTMENU_LayoutRows(p);
     bw_mod_title_set_rebuild();

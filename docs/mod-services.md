@@ -274,7 +274,8 @@ the checksum), the game's own record checksum (the sum of the record's block
 area has to be the checksum word the record carries, the game's own rule),
 and the species, the moves and the item: a record the game does not know is
 refused, because the game would not be able to read it. The last species of
-the game's table is 493 and the last item is 626.
+the game's table is 649 and the last item is 626; what enabled mods add is known
+too.
 
 **The record.** The game's own record is a box part of 0x88 bytes and a party
 part of 0x54 bytes, and the two areas are masked with the game's own stream
@@ -494,9 +495,13 @@ session message may carry (4 KB less a 20-byte head), each piece with its own
 number and the length of the whole, so a piece that never arrives is seen.
 The pieces go out over the frames, a few a frame, because the peer session
 keeps what it read in a queue of 64 KB and drops the oldest records when it
-is full. The handoff is the port's own traffic, so the pieces travel under
-the port's own key and the port's own session handler takes them in; a mod's
-own messages keep their own key.
+is full. The handoff is the port's own traffic, so the pieces travel under a
+key no mod can have (`BW_MOD_NET_SAVE_KEY`, `sdk/mod_net.h`); a mod's own
+messages keep their own key. In eidos 0.3.0 the pieces had no key, the session
+refused them, and `save_send` answered 7 (a bad argument).
+**Still open:** between two running games the receiver's queue overflows and
+the save is dropped (tested 2026-12-31 over a local relay). Four pieces a
+frame are too many for it; the sender has to wait for the receiver.
 
 **On the other side.** The blob is put back together, the port's own
 confirmation is asked for, and the save is installed: the game save written,

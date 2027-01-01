@@ -148,6 +148,86 @@ void bw_sdat_decl_free(BwSdatDecl *decl)
     }
 }
 
+static int kind_of_word(const char *w, BwSdatMKind *kind)
+{
+    if (strcmp(w, "wavarc") == 0) {
+        *kind = BW_SDATM_WAVARC;
+    } else if (strcmp(w, "bank") == 0) {
+        *kind = BW_SDATM_BANK;
+    } else if (strcmp(w, "seq") == 0) {
+        *kind = BW_SDATM_SEQ;
+    } else {
+        return 0;
+    }
+    return 1;
+}
+
+/* `replace <kind> <original> = <file>`, `replace wave <original>:<index> = <file>` */
+static int parse_replace(char **tok, int n, int lineno, BwSdatEntry *e, char *err, size_t en)
+{
+    if (n != 5 || strcmp(tok[3], "=") != 0) {
+        set_err(err, en, lineno, "expected `replace <kind> <original> = <file>`", "");
+        return -1;
+    }
+    e->replace = 1;
+    if (strcmp(tok[1], "wave") == 0) {
+        char *colon = strrchr(tok[2], ':');
+
+        if (colon == NULL || !num_in(colon + 1, 0xFFFFFFu, &e->wave_index)) {
+            set_err(err, en, lineno, "expected `replace wave <wavarc>:<index> = <file>`", tok[2]);
+            return -1;
+        }
+        *colon = '\0';
+        e->kind = BW_SDATM_WAVARC;
+        e->one_wave = 1;
+    } else if (!kind_of_word(tok[1], &e->kind)) {
+        set_err(err, en, lineno, "unknown kind", tok[1]);
+        return -1;
+    }
+    if (tok[2][0] == '\0' || strlen(tok[2]) >= BW_SDATM_REF_MAX) {
+        set_err(err, en, lineno, "bad name", tok[2]);
+        return -1;
+    }
+    strcpy(e->refs[0], tok[2]);
+    e->nrefs = 1;
+    if (strlen(tok[4]) >= BW_SDATM_FILE_MAX) {
+        set_err(err, en, lineno, "file name too long", tok[4]);
+        return -1;
+    }
+    strcpy(e->file, tok[4]);
+    return 0;
+}
+
+/* Where the comment of a line starts: a '#' at the line's start or after
+ * white space.  The third word of a replace line can be a number (`replace
+ * seq #1351 = a.sseq`): a '#' with a digit after it is no comment there. */
+static size_t comment_at(const char *line)
+{
+    const char *p = line, *ref = NULL;
+    size_t i;
+    int w;
+
+    for (w = 0; w < 3; w++) {
+        size_t len;
+
+        p += strspn(p, " \t");
+        len = strcspn(p, " \t");
+        if (w == 0 && (len != 7 || strncmp(p, "replace", 7) != 0)) {
+            break;
+        }
+        if (w == 2 && p[0] == '#' && p[1] >= '0' && p[1] <= '9') {
+            ref = p;
+        }
+        p += len;
+    }
+    for (i = 0; line[i] != '\0'; i++) {
+        if (line[i] == '#' && (i == 0 || line[i - 1] == ' ' || line[i - 1] == '\t') && line + i != ref) {
+            break;
+        }
+    }
+    return i;
+}
+
 /* Parse one line (already cut at the comment, trimmed, non-empty). */
 static int parse_line(char *line, int lineno, BwSdatEntry *e, char *err, size_t en)
 {
@@ -176,17 +256,14 @@ static int parse_line(char *line, int lineno, BwSdatEntry *e, char *err, size_t 
     e->cpr = 64;
     e->ppr = 64;
     e->player = 0;
+    if (n > 0 && strcmp(tok[0], "replace") == 0) {
+        return parse_replace(tok, n, lineno, e, err, en);
+    }
     if (n < 4 || strcmp(tok[2], "=") != 0) {
         set_err(err, en, lineno, "expected `<kind> <name> = <file>`", "");
         return -1;
     }
-    if (strcmp(tok[0], "wavarc") == 0) {
-        e->kind = BW_SDATM_WAVARC;
-    } else if (strcmp(tok[0], "bank") == 0) {
-        e->kind = BW_SDATM_BANK;
-    } else if (strcmp(tok[0], "seq") == 0) {
-        e->kind = BW_SDATM_SEQ;
-    } else {
+    if (!kind_of_word(tok[0], &e->kind)) {
         set_err(err, en, lineno, "unknown kind", tok[0]);
         return -1;
     }
@@ -302,14 +379,8 @@ int bw_sdat_parse_decl(const char *text, BwSdatDecl *out, char *err, size_t err_
         if (*p == '\n') {
             p++;
         }
-        /* A '#' starts a comment at the line start or after white space. */
-        for (i = 0; line[i] != '\0'; i++) {
-            if (line[i] == '#' && (i == 0 || line[i - 1] == ' ' || line[i - 1] == '\t')) {
-                line[i] = '\0';
-                break;
-            }
-        }
-        i = strlen(line);
+        i = comment_at(line);
+        line[i] = '\0';
         while (i > 0 && (line[i - 1] == ' ' || line[i - 1] == '\t' || line[i - 1] == '\r')) {
             line[--i] = '\0';
         }
@@ -325,9 +396,11 @@ int bw_sdat_parse_decl(const char *text, BwSdatDecl *out, char *err, size_t err_
             bw_sdat_decl_free(out);
             return -1;
         }
+        e.line = lineno;
         free(line);
         for (j = 0; j < out->count; j++) {
-            if (out->entries[j].kind == e.kind && strcmp(out->entries[j].name, e.name) == 0) {
+            if (!e.replace && !out->entries[j].replace && out->entries[j].kind == e.kind
+                && strcmp(out->entries[j].name, e.name) == 0) {
                 set_err(err, err_size, lineno, "duplicate name", e.name);
                 bw_sdat_decl_free(out);
                 return -1;
@@ -481,6 +554,93 @@ int bw_sdat_lookup(const u8 *sdat, u32 size, BwSdatMKind kind,
     return symb_find(&im, (u32)kind, key, id);
 }
 
+/* `n` bytes at `off` of a file `size` long. */
+static int read_at(FILE *f, u32 size, u32 off, void *out, u32 n)
+{
+    return off <= size && n <= size - off && fseek(f, (long)off, SEEK_SET) == 0
+           && fread(out, 1, n, f) == n ? 0 : -1;
+}
+
+int bw_sdat_names_read(const char *path, BwSdatMKind kind, BwSdatNames *out)
+{
+    FILE *f = fopen(path, "rb");
+    u8 head[0x20], info[0x28], symb[0x28], word[4];
+    u32 size, info_off, info_size, symb_off, tab;
+    long end;
+    int rc = -1;
+
+    memset(out, 0, sizeof(*out));
+    if (f == NULL) {
+        return -1;
+    }
+    if (fseek(f, 0, SEEK_END) != 0 || (end = ftell(f)) < 0 || (unsigned long)end > 0x7FFFFFFFul) {
+        goto done;
+    }
+    size = (u32)end;
+    if (read_at(f, size, 0, head, sizeof(head)) != 0 || memcmp(head, "SDAT", 4) != 0
+        || rd32(head + 0x14) == 0) {
+        goto done;
+    }
+    symb_off = rd32(head + 0x10);
+    info_off = rd32(head + 0x18);
+    if (read_at(f, size, symb_off, symb, sizeof(symb)) != 0 || memcmp(symb, "SYMB", 4) != 0
+        || read_at(f, size, info_off, info, sizeof(info)) != 0 || memcmp(info, "INFO", 4) != 0) {
+        goto done;
+    }
+    out->size = rd32(symb + 4);
+    info_size = rd32(info + 4);
+    if (out->size < sizeof(symb) || out->size > size - symb_off || info_size < sizeof(info) || info_size > size - info_off) {
+        goto done;
+    }
+    /* the count of the kind's entries, and the name table that has as many */
+    tab = rd32(info + 8 + (u32)kind * 4);
+    out->table = rd32(symb + 8 + (u32)kind * 4);
+    if (tab == 0 || tab > info_size - 4 || read_at(f, size, info_off + tab, word, 4) != 0
+        || out->table == 0 || out->table > out->size - 4) {
+        goto done;
+    }
+    out->count = rd32(word);
+    if (out->count > (out->size - 4 - out->table) / 4) {
+        goto done;
+    }
+    out->symb = (u8 *)malloc(out->size);
+    if (out->symb == NULL || read_at(f, size, symb_off, out->symb, out->size) != 0
+        || rd32(out->symb + out->table) != out->count) {
+        goto done;
+    }
+    rc = 0;
+
+done:
+    fclose(f);
+    if (rc != 0) {
+        bw_sdat_names_free(out);
+    }
+    return rc;
+}
+
+int bw_sdat_names_find(const BwSdatNames *names, const char *name, u32 *id)
+{
+    size_t len = strlen(name) + 1;
+    u32 i;
+
+    for (i = 0; i < names->count; i++) {
+        u32 at = rd32(names->symb + names->table + 4 + i * 4);
+
+        if (at != 0 && at < names->size && len <= names->size - at
+            && memcmp(names->symb + at, name, len) == 0) {
+            *id = i;
+            return 0;
+        }
+    }
+    return -1;
+}
+
+void bw_sdat_names_free(BwSdatNames *names)
+{
+    free(names->symb);
+    memset(names, 0, sizeof(*names));
+}
+
 /* ------------------------------------------------------------------ */
 /* The merge                                                           */
 /* ------------------------------------------------------------------ */
@@ -496,6 +656,38 @@ typedef struct {
     u32 ref_id[BW_SDATM_REFS_MAX];
     char qname[2 * BW_SDATM_NAME_MAX + 2];
 } Item;
+
+/* One wave put in the place of a wave of an archive. */
+typedef struct {
+    u32 index;
+    u32 mod;
+    const u8 *data;     /* the wave's head and samples */
+    u32 size;
+} Wave;
+
+/* An original entry with a mod's file in its place. */
+typedef struct {
+    BwSdatMKind kind;
+    u32 id;
+    u32 mod;            /* whose whole file it is */
+    u32 file_id;
+    u32 file_off;
+    const u8 *data;     /* NULL: the game's file, with waves to put in */
+    u32 size;
+    u8 *own;            /* the archive built again */
+    Wave *waves;
+    u32 nwaves;
+    int effect;         /* a sound effect uses it */
+} Repl;
+
+/* What the merge makes of the archive. */
+typedef struct {
+    const Image *im;
+    const Item *items;
+    u32 nitems;
+    const Repl *reps;
+    u32 nreps;
+} Sounds;
 
 typedef struct {
     u8 *p;
@@ -647,7 +839,16 @@ static u32 rec_size(BwSdatMKind k)
  * which NNS_SndArcInit loads into it, each raised player's extra bytes and
  * a mod's music past the largest the game has on that player.  The room
  * the game leaves for its music stays what it was.
+ *
+ * Replaced files that are larger than the game's need room in the places the
+ * game's have.  A sound effect's files can lie in the sound heap itself, all
+ * at once: group 0, which GFL_USE_ResetSound loads, and the sets of
+ * GFL_USE_LoadSeqSet.  So each counts with all it grows.  Of the music only
+ * the top of gfl_use.c's stack of SND_SLOTS has its waves loaded, and the
+ * ones below keep their sequence and bank: the largest growth of one piece,
+ * and for each slot below the largest growth of a sequence and bank.
  */
+#define SND_SLOTS        6u
 #define FILE_COST(size)  ((((size) + 0x20u + 0x1Fu) & ~0x1Fu) + 0x40u)
 #define PLAYER_HEAD      0x100u
 #define PLAYER_KIND      4u     /* the PLAYER record table */
@@ -682,51 +883,84 @@ static u32 base_file_size(const Image *im, u32 fid)
     return fid < im->fat_count ? rd32(im->d + im->fat_off + 12 + fid * 16 + 4) : 0;
 }
 
-static const Item *added_item(const Item *items, u32 nitems, BwSdatMKind kind, u32 id)
+static const Item *added_item(const Sounds *s, BwSdatMKind kind, u32 id)
 {
     u32 i;
 
-    for (i = 0; i < nitems; i++) {
-        if (items[i].e->kind == kind && items[i].id == id) {
-            return &items[i];
+    for (i = 0; i < s->nitems; i++) {
+        if (s->items[i].e->kind == kind && s->items[i].id == id) {
+            return &s->items[i];
         }
     }
     return NULL;
 }
 
-static u32 wavarc_cost(const Image *im, const Item *items, u32 nitems, u32 id)
+static const Repl *replaced_entry(const Sounds *s, BwSdatMKind kind, u32 id)
 {
-    const Item *it = added_item(items, nitems, BW_SDATM_WAVARC, id);
+    u32 i;
+
+    for (i = 0; i < s->nreps; i++) {
+        if (s->reps[i].kind == kind && s->reps[i].id == id) {
+            return &s->reps[i];
+        }
+    }
+    return NULL;
+}
+
+/* The size of an original entry's file, a mod's in its place or the game's;
+ * `rec` is its record. */
+static u32 entry_file_size(const Sounds *s, BwSdatMKind kind, u32 id, const u8 *rec)
+{
+    const Repl *r = replaced_entry(s, kind, id);
+
+    if (r != NULL) {
+        return r->size;
+    }
+    return base_file_size(s->im, kind == BW_SDATM_WAVARC ? rd32(rec) & 0xFFFFFFu : rd32(rec));
+}
+
+static u32 rec_bank(const u8 *rec)
+{
+    return (u32)rec[4] | (u32)rec[5] << 8;
+}
+
+static u32 rec_wavarc(const u8 *rec, u32 i)
+{
+    return (u32)rec[4 + i * 2] | (u32)rec[5 + i * 2] << 8;
+}
+
+static u32 wavarc_cost(const Sounds *s, u32 id)
+{
+    const Item *it = added_item(s, BW_SDATM_WAVARC, id);
     const u8 *rec;
 
     if (it != NULL) {
         return FILE_COST(it->size);
     }
-    rec = base_record(im, BW_SDATM_WAVARC, id, 4);
-    return rec != NULL ? FILE_COST(base_file_size(im, rd32(rec) & 0xFFFFFFu)) : 0;
+    rec = base_record(s->im, BW_SDATM_WAVARC, id, 4);
+    return rec != NULL ? FILE_COST(entry_file_size(s, BW_SDATM_WAVARC, id, rec)) : 0;
 }
 
 /* What a sequence on bank `bank` with a `seq_size`-byte file needs of a
- * player heap. */
-static u32 seq_need(const Image *im, const Item *items, u32 nitems, u32 seq_size, u32 bank)
+ * player heap, the wave archives only with `waves`. */
+static u32 seq_need(const Sounds *s, u32 seq_size, u32 bank, int waves)
 {
-    const Item *it = added_item(items, nitems, BW_SDATM_BANK, bank);
+    const Item *it = added_item(s, BW_SDATM_BANK, bank);
     u32 need = PLAYER_HEAD + FILE_COST(seq_size), r;
 
     if (it != NULL) {
         need += FILE_COST(it->size);
-        for (r = 0; r < it->e->nrefs; r++) {
-            need += wavarc_cost(im, items, nitems, it->ref_id[r]);
+        for (r = 0; waves && r < it->e->nrefs; r++) {
+            need += wavarc_cost(s, it->ref_id[r]);
         }
     } else {
-        const u8 *rec = base_record(im, BW_SDATM_BANK, bank, 12);
+        const u8 *rec = base_record(s->im, BW_SDATM_BANK, bank, 12);
 
         if (rec != NULL) {
-            need += FILE_COST(base_file_size(im, rd32(rec)));
-            for (r = 0; r < 4; r++) {
-                u32 w = (u32)rec[4 + r * 2] | (u32)rec[5 + r * 2] << 8;
-                if (w != 0xFFFFu) {
-                    need += wavarc_cost(im, items, nitems, w);
+            need += FILE_COST(entry_file_size(s, BW_SDATM_BANK, bank, rec));
+            for (r = 0; waves && r < 4; r++) {
+                if (rec_wavarc(rec, r) != 0xFFFFu) {
+                    need += wavarc_cost(s, rec_wavarc(rec, r));
                 }
             }
         }
@@ -734,9 +968,16 @@ static u32 seq_need(const Image *im, const Item *items, u32 nitems, u32 seq_size
     return need;
 }
 
+/* The same of the game's sequence `id`, whose record is `rec`. */
+static u32 game_seq_need(const Sounds *s, u32 id, const u8 *rec, int waves)
+{
+    return seq_need(s, entry_file_size(s, BW_SDATM_SEQ, id, rec), rec_bank(rec), waves);
+}
+
 /* The largest need of the game's own sequences on `player`. */
 static u32 base_player_need(const Image *im, u32 player)
 {
+    const Sounds game = { im, NULL, 0, NULL, 0 };
     u32 i, best = 0;
 
     for (i = 0; i < im->count[BW_SDATM_SEQ]; i++) {
@@ -746,12 +987,402 @@ static u32 base_player_need(const Image *im, u32 player)
         if (rec == NULL || rec[9] != player) {
             continue;
         }
-        need = seq_need(im, NULL, 0, base_file_size(im, rd32(rec)), (u32)rec[4] | (u32)rec[5] << 8);
+        need = game_seq_need(&game, i, rec, 1);
         if (need > best) {
             best = need;
         }
     }
     return best;
+}
+
+/* The replaced entries the game's sequence `id` plays from, into `used` (6
+ * at most: the sequence, its bank, four wave archives); returns how many. */
+static u32 seq_replaced(const Sounds *s, u32 id, const u8 *rec, const Repl **used)
+{
+    const u8 *bank = base_record(s->im, BW_SDATM_BANK, rec_bank(rec), 12);
+    u32 n = 0, r;
+
+    if ((used[n] = replaced_entry(s, BW_SDATM_SEQ, id)) != NULL) {
+        n++;
+    }
+    if (bank != NULL) {
+        if ((used[n] = replaced_entry(s, BW_SDATM_BANK, rec_bank(rec))) != NULL) {
+            n++;
+        }
+        for (r = 0; r < 4; r++) {
+            if ((used[n] = replaced_entry(s, BW_SDATM_WAVARC, rec_wavarc(bank, r))) != NULL) {
+                n++;
+            }
+        }
+    }
+    return n;
+}
+
+/* The players the game's own sequences need larger with the replaced files,
+ * into `raise`; returns what those files add to the sound heap. */
+static u32 replaced_need(const Sounds *s, Repl *reps, u32 *raise)
+{
+    const Sounds game = { s->im, NULL, 0, NULL, 0 };
+    u32 i, k, music = 0, music_below = 0, extra = 0;
+
+    if (s->nreps == 0) {
+        return 0;
+    }
+    for (i = 0; i < s->im->count[BW_SDATM_SEQ]; i++) {
+        const u8 *rec = base_record(s->im, BW_SDATM_SEQ, i, 12), *player;
+        const Repl *used[7];
+        u32 n, was, now;
+
+        if (rec == NULL || (n = seq_replaced(s, i, rec, used)) == 0 || rec[9] >= PLAYERS_MAX
+            || (player = base_record(s->im, PLAYER_KIND, rec[9], PLAYER_REC)) == NULL) {
+            continue;
+        }
+        was = game_seq_need(&game, i, rec, 1);
+        now = game_seq_need(s, i, rec, 1);
+        if (rd32(player + 4) != 0) {
+            if (now > was && now > rd32(player + 4) && now > raise[rec[9]]) {
+                raise[rec[9]] = now;
+            }
+            for (k = 0; k < n; k++) {
+                reps[used[k] - s->reps].effect = 1;
+            }
+            continue;
+        }
+        if (now > was && now - was > music) {
+            music = now - was;
+        }
+        was = game_seq_need(&game, i, rec, 0);
+        now = game_seq_need(s, i, rec, 0);
+        if (now > was && now - was > music_below) {
+            music_below = now - was;
+        }
+    }
+    for (i = 0; i < s->nreps; i++) {
+        const Repl *r = &s->reps[i];
+        u32 was, now = FILE_COST(r->size);
+
+        if (r->effect) {
+            was = FILE_COST(entry_file_size(&game, r->kind, r->id, base_record(s->im, (u32)r->kind, r->id, 4)));
+            extra += now > was ? now - was : 0;
+        }
+    }
+    return extra + music + (SND_SLOTS - 1u) * music_below;
+}
+
+/* ------------------------------------------------------------------ */
+/* Replaced entries                                                    */
+/* ------------------------------------------------------------------ */
+
+#define SWAR_COUNT  0x38u   /* the count of waves; their offsets follow */
+#define SWAR_TABLE  0x3Cu
+#define SWAV_WAVE   0x18u   /* a SWAV's wave, after its file and block heads */
+#define WAVE_HEAD   12u     /* format, loop flag, rate, timer, loop start, loop length */
+
+static const u8 *file_of(const BwSdatAdd *a, const char *name, u32 *size)
+{
+    u32 i;
+
+    for (i = 0; i < a->file_count; i++) {
+        if (strcmp(a->files[i].name, name) == 0) {
+            *size = a->files[i].size;
+            return a->files[i].data;
+        }
+    }
+    return NULL;
+}
+
+static int file_ok(BwSdatMKind kind, const u8 *data, u32 size)
+{
+    return size >= 16 && size <= FILE_MAX && memcmp(data, kind_magic(kind), 4) == 0;
+}
+
+/* The length of the wave at `w`, which its head gives (the samples up to the
+ * loop and the loop, in words), or 0 when it does not lie in `room` bytes. */
+static u32 wave_length(const u8 *w, u32 room)
+{
+    u32 start, loop;
+
+    if (room < WAVE_HEAD || w[0] > 2) {
+        return 0;
+    }
+    start = (u32)w[6] | (u32)w[7] << 8;
+    loop = rd32(w + 8);
+    room = (room - WAVE_HEAD) / 4;
+    return start <= room && loop <= room - start ? WAVE_HEAD + (start + loop) * 4 : 0;
+}
+
+/* Wave `i` of the archive `d`: its bytes, and its length in *len. */
+static const u8 *swar_wave(const u8 *d, u32 size, u32 i, u32 *len)
+{
+    u32 at = rd32(d + SWAR_TABLE + i * 4);
+
+    if (at < SWAR_TABLE || at >= size || (*len = wave_length(d + at, size - at)) == 0) {
+        return NULL;
+    }
+    return d + at;
+}
+
+/* The count of waves of an archive, or -1 when its table is not in it. */
+static long swar_count(const u8 *d, u32 size)
+{
+    u32 n;
+
+    if (size < SWAR_TABLE || memcmp(d, "SWAR", 4) != 0) {
+        return -1;
+    }
+    n = rd32(d + SWAR_COUNT);
+    return n <= (size - SWAR_TABLE) / 4 ? (long)n : -1;
+}
+
+/* Wave `i` of a replaced archive: a mod's in its place, or its own. */
+static const u8 *repl_wave(const Repl *r, u32 i, u32 *len)
+{
+    u32 k;
+
+    for (k = 0; k < r->nwaves; k++) {
+        if (r->waves[k].index == i) {
+            *len = r->waves[k].size;
+            return r->waves[k].data;
+        }
+    }
+    return swar_wave(r->data, r->size, i, len);
+}
+
+/* The size of the archive with `size` bytes for its wave `index`, or 0 when
+ * a wave of it is not whole. */
+static u32 size_with(const Repl *r, u32 index, u32 size)
+{
+    const u32 count = rd32(r->data + SWAR_COUNT);
+    u32 total = SWAR_TABLE + count * 4, i, len;
+
+    for (i = 0; i < count; i++) {
+        len = size;
+        if (i != index && repl_wave(r, i, &len) == NULL) {
+            return 0;
+        }
+        if (len > FILE_MAX || total > FILE_MAX) {
+            return FILE_MAX + 1u;
+        }
+        total += len;
+    }
+    return total;
+}
+
+/* Whether a wave has the two values the game divides by for a cry. */
+static int has_rate(const u8 *w)
+{
+    return (w[2] | w[3]) != 0 && (w[4] | w[5]) != 0;
+}
+
+/* The archive built again with its new waves.  0, or -1 without memory. */
+static int put_waves(Repl *r)
+{
+    const u32 count = rd32(r->data + SWAR_COUNT);
+    Buf b;
+    u32 i;
+
+    memset(&b, 0, sizeof(b));
+    buf_put(&b, r->data, SWAR_TABLE);
+    buf_zero(&b, count * 4);
+    for (i = 0; i < count; i++) {
+        u32 len = 0;
+        const u8 *w = repl_wave(r, i, &len);    /* (whole: size_with looked) */
+
+        buf_set32(&b, SWAR_TABLE + i * 4, b.len);
+        buf_put(&b, w, len);
+    }
+    buf_set32(&b, 0x08, b.len);             /* the file's size */
+    buf_set32(&b, 0x14, b.len - 0x10);      /* the DATA block's */
+    if (b.failed) {
+        free(b.p);
+        return -1;
+    }
+    r->own = b.p;
+    r->data = b.p;
+    r->size = b.len;
+    return 0;
+}
+
+static const char *mod_of(const BwSdatAdd *a)
+{
+    return a->mod_name != NULL ? a->mod_name : "";
+}
+
+/* The entry (kind, id) in the list, added to it when it is not there. */
+static Repl *repl_get(Repl **reps, u32 *n, BwSdatMKind kind, u32 id)
+{
+    Repl *grown;
+    u32 i;
+
+    for (i = 0; i < *n; i++) {
+        if ((*reps)[i].kind == kind && (*reps)[i].id == id) {
+            return &(*reps)[i];
+        }
+    }
+    grown = (Repl *)realloc(*reps, (*n + 1) * sizeof(Repl));
+    if (grown == NULL) {
+        return NULL;
+    }
+    *reps = grown;
+    memset(&grown[*n], 0, sizeof(Repl));
+    grown[*n].kind = kind;
+    grown[*n].id = id;
+    return &grown[(*n)++];
+}
+
+static void free_replaced(Repl *reps, u32 n)
+{
+    u32 i;
+
+    for (i = 0; i < n; i++) {
+        free(reps[i].own);
+        free(reps[i].waves);
+    }
+    free(reps);
+}
+
+static const char k_cry_large[] = "the game's cries hold 23600 bytes at most";
+static const char k_cry_rate[] = "a cry needs a whole wave with a rate";
+
+/* One replace line.  0 when it is taken or left out, -1 without memory. */
+static int take_line(const Image *im, const BwSdatAdd *adds, u32 mod, const BwSdatEntry *e, Repl **reps, u32 *n)
+{
+    const BwSdatAdd *a = &adds[mod];
+    const char *why = NULL;
+    const u8 *data, *rec = NULL;
+    char what[BW_SDATM_REF_MAX + 40];
+    u32 size = 0, id = 0, k, len;
+    int cry;
+    Repl *r;
+
+    if (e->one_wave) {
+        snprintf(what, sizeof(what), "wave %s:%u", e->refs[0], (unsigned)e->wave_index);
+    } else {
+        snprintf(what, sizeof(what), "%s %s", kind_word(e->kind), e->refs[0]);
+    }
+    data = file_of(a, e->file, &size);
+    if (strchr(e->refs[0], ':') != NULL) {
+        why = "only the game's own entries can be replaced";
+    } else if (resolve_ref(im, NULL, 0, e->kind, 0, e->refs[0], im->count[e->kind], &id) != 0
+               || (rec = base_record(im, (u32)e->kind, id, rec_size(e->kind))) == NULL) {
+        why = "the game has no such entry";
+    } else if (data == NULL) {
+        why = "its file cannot be read";
+    } else if (e->one_wave) {
+        if (size < SWAV_WAVE || memcmp(data, "SWAV", 4) != 0
+            || (size = wave_length(data + SWAV_WAVE, size - SWAV_WAVE)) == 0) {
+            why = "its file is not a whole SWAV";
+        }
+    } else if (!file_ok(e->kind, data, size)) {
+        why = "its file is not of that kind (or too big)";
+    }
+    cry = e->kind == BW_SDATM_WAVARC && id >= 1 && id <= BW_SDATM_CRY_LAST;
+    if (why == NULL && cry && !e->one_wave) {
+        const u8 *w = swar_count(data, size) > 0 ? swar_wave(data, size, 0, &len) : NULL;
+
+        if (size > BW_SDATM_CRY_BYTES) {
+            why = k_cry_large;
+        } else if (w == NULL || !has_rate(w)) {
+            why = k_cry_rate;
+        }
+    }
+    if (why == NULL && (r = repl_get(reps, n, e->kind, id)) == NULL) {
+        return -1;
+    }
+    if (why == NULL && !e->one_wave) {
+        if (r->data != NULL) {
+            fprintf(stderr, "sdat merge: mod `%s`: replace %s takes the place of mod `%s`'s\n", mod_of(a), what,
+                    mod_of(&adds[r->mod]));
+        }
+        r->data = data;
+        r->size = size;
+        r->mod = mod;
+        return 0;
+    }
+    if (why == NULL && r->data == NULL) {       /* the game's archive, as it is */
+        const u32 fid = rd32(rec) & 0xFFFFFFu;
+        const u32 at = fid < im->fat_count ? rd32(im->d + im->fat_off + 12 + fid * 16) : 0;
+
+        r->size = base_file_size(im, fid);
+        r->data = at <= im->size && r->size <= im->size - at ? im->d + at : NULL;
+        r->size = r->data != NULL ? r->size : 0;
+    }
+    if (why == NULL && (long)e->wave_index >= swar_count(r->data, r->size)) {
+        why = "the wave archive has no such wave";
+    }
+    if (why == NULL) {
+        len = size_with(r, e->wave_index, size);
+        if (len == 0) {
+            why = "a wave of the archive is not whole";
+        } else if (len > FILE_MAX) {
+            why = "the wave archive is too big with it";
+        } else if (cry && len > BW_SDATM_CRY_BYTES) {
+            why = k_cry_large;
+        } else if (cry && e->wave_index == 0 && !has_rate(data + SWAV_WAVE)) {
+            why = k_cry_rate;
+        }
+    }
+    if (why == NULL) {
+        const Wave w = { e->wave_index, mod, data + SWAV_WAVE, size };
+        Wave *grown;
+
+        for (k = 0; k < r->nwaves; k++) {
+            if (r->waves[k].index == w.index) {
+                fprintf(stderr, "sdat merge: mod `%s`: replace %s takes the place of mod `%s`'s\n", mod_of(a), what,
+                        mod_of(&adds[r->waves[k].mod]));
+                r->waves[k] = w;
+                return 0;
+            }
+        }
+        grown = (Wave *)realloc(r->waves, (r->nwaves + 1) * sizeof(Wave));
+        if (grown == NULL) {
+            return -1;
+        }
+        r->waves = grown;
+        r->waves[r->nwaves++] = w;
+        return 0;
+    }
+    fprintf(stderr, "sdat merge: mod `%s`: sdat.txt line %d: replace %s = %s: %s, the line is left out\n", mod_of(a),
+            e->line, what, e->file, why);
+    return 0;
+}
+
+/* The mods' replace lines: whole files first, then single waves, each in
+ * load order.  0, or -1 without memory. */
+static int take_replaced(const Image *im, const BwSdatAdd *adds, u32 count, Repl **reps, u32 *n)
+{
+    u32 m, i, kept = 0;
+    int waves;
+
+    for (waves = 0; waves < 2; waves++) {
+        for (m = 0; m < count; m++) {
+            for (i = 0; i < adds[m].decl->count; i++) {
+                const BwSdatEntry *e = &adds[m].decl->entries[i];
+
+                if (e->replace && e->one_wave == waves && take_line(im, adds, m, e, reps, n) != 0) {
+                    return -1;
+                }
+            }
+        }
+    }
+    for (i = 0; i < *n; i++) {
+        Repl *r = &(*reps)[i];
+        if (r->nwaves != 0 && put_waves(r) != 0) {
+            return -1;
+        }
+    }
+    /* an entry whose lines were all left out stays the game's */
+    for (i = 0; i < *n; i++) {
+        Repl *r = &(*reps)[i];
+
+        if (r->own == NULL && (r->data == NULL || (r->data >= im->d && r->data < im->d + im->size))) {
+            free(r->waves);
+        } else {
+            (*reps)[kept++] = *r;
+        }
+    }
+    *n = kept;
+    return 0;
 }
 
 int bw_vfs_sdat_merge(const u8 *base, u32 base_size, const BwSdatAdd *adds,
@@ -760,9 +1391,11 @@ int bw_vfs_sdat_merge(const u8 *base, u32 base_size, const BwSdatAdd *adds,
     static const BwSdatMKind order[3] = { BW_SDATM_WAVARC, BW_SDATM_BANK, BW_SDATM_SEQ };
     Image im;
     Item *items = NULL;
+    Repl *reps = NULL;
+    Sounds snd;
     Buf b;
-    u32 nitems = 0, n = 0, m, k, o, i, j;
-    u32 next_id[KINDS], added[KINDS], next_file;
+    u32 nitems = 0, nreps = 0, n = 0, m, k, o, i, j;
+    u32 next_id[KINDS], added[KINDS], replaced[KINDS], next_file;
     u32 info_new, fat_new, symb_new;
     const char *why;
     const char *msg = NULL;
@@ -781,7 +1414,9 @@ int bw_vfs_sdat_merge(const u8 *base, u32 base_size, const BwSdatAdd *adds,
         return -1;
     }
     for (m = 0; m < count; m++) {
-        nitems += adds[m].decl->count;
+        for (i = 0; i < adds[m].decl->count; i++) {
+            nitems += adds[m].decl->entries[i].replace ? 0u : 1u;
+        }
     }
     keys = (char *)calloc(count + 1, BW_SDATM_NAME_MAX);
     if (keys == NULL) {
@@ -799,6 +1434,7 @@ int bw_vfs_sdat_merge(const u8 *base, u32 base_size, const BwSdatAdd *adds,
     for (k = 0; k < KINDS; k++) {
         next_id[k] = im.count[k];
         added[k] = 0;
+        replaced[k] = 0;
     }
     next_file = im.fat_count;
 
@@ -827,7 +1463,7 @@ int bw_vfs_sdat_merge(const u8 *base, u32 base_size, const BwSdatAdd *adds,
                 const BwSdatEntry *e = &a->decl->entries[i];
                 Item *it;
 
-                if (e->kind != order[o]) {
+                if (e->replace || e->kind != order[o]) {
                     continue;
                 }
                 it = &items[n++];
@@ -837,20 +1473,13 @@ int bw_vfs_sdat_merge(const u8 *base, u32 base_size, const BwSdatAdd *adds,
                 it->file_id = next_file++;
                 added[e->kind]++;
                 snprintf(it->qname, sizeof(it->qname), "%s:%s", key, e->name);
-                for (j = 0; j < a->file_count; j++) {
-                    if (strcmp(a->files[j].name, e->file) == 0) {
-                        it->data = a->files[j].data;
-                        it->size = a->files[j].size;
-                        break;
-                    }
-                }
+                it->data = file_of(a, e->file, &it->size);
                 if (it->data == NULL) {
                     fprintf(stderr, "sdat merge: %s: file %s not supplied\n",
                             it->qname, e->file);
                     goto fail;
                 }
-                if (it->size < 16 || it->size > FILE_MAX
-                    || memcmp(it->data, kind_magic(e->kind), 4) != 0) {
+                if (!file_ok(e->kind, it->data, it->size)) {
                     fprintf(stderr, "sdat merge: %s: %s is not a %s file (or too big)\n",
                             it->qname, e->file, kind_word(e->kind));
                     goto fail;
@@ -884,6 +1513,21 @@ int bw_vfs_sdat_merge(const u8 *base, u32 base_size, const BwSdatAdd *adds,
         }
     }
 
+    /* The original entries with a mod's file in their place. */
+    if (take_replaced(&im, adds, count, &reps, &nreps) != 0) {
+        msg = "out of memory";
+        goto fail;
+    }
+    for (i = 0; i < nreps; i++) {
+        reps[i].file_id = next_file++;
+        replaced[reps[i].kind]++;
+    }
+    snd.im = &im;
+    snd.items = items;
+    snd.nitems = nitems;
+    snd.reps = reps;
+    snd.nreps = nreps;
+
     /* The players' heaps (see bw_sdat_sound_heap_extra). */
     for (i = 0; i < nitems; i++) {
         const Item *it = &items[i];
@@ -894,7 +1538,7 @@ int bw_vfs_sdat_merge(const u8 *base, u32 base_size, const BwSdatAdd *adds,
             || (rec = base_record(&im, PLAYER_KIND, p, PLAYER_REC)) == NULL) {
             continue;
         }
-        need = seq_need(&im, items, nitems, it->size, it->ref_id[0]);
+        need = seq_need(&snd, it->size, it->ref_id[0], 1);
         if (rd32(rec + 4) == 0) {
             bgm[p] = need > bgm[p] ? need : bgm[p];
         } else if (need > rd32(rec + 4) && need > raise[p]) {
@@ -909,9 +1553,14 @@ int bw_vfs_sdat_merge(const u8 *base, u32 base_size, const BwSdatAdd *adds,
         }
     }
 
+    heap_extra += replaced_need(&snd, reps, raise);
+    for (k = 0; k < PLAYERS_MAX; k++) {
+        raised |= raise[k] != 0;
+    }
+
     /* Emit.  Start with every original byte. */
     buf_put(&b, base, base_size);
-    if (nitems == 0) {
+    if (nitems == 0 && nreps == 0) {
         goto done;
     }
 
@@ -920,6 +1569,11 @@ int bw_vfs_sdat_merge(const u8 *base, u32 base_size, const BwSdatAdd *adds,
         buf_align(&b, ALIGN_FILE);
         items[i].file_off = b.len;
         buf_put(&b, items[i].data, items[i].size);
+    }
+    for (i = 0; i < nreps; i++) {
+        buf_align(&b, ALIGN_FILE);
+        reps[i].file_off = b.len;
+        buf_put(&b, reps[i].data, reps[i].size);
     }
 
     /* 2. INFO: the old block, then new tables and records. */
@@ -930,7 +1584,7 @@ int bw_vfs_sdat_merge(const u8 *base, u32 base_size, const BwSdatAdd *adds,
         BwSdatMKind kind = order[o];
         u32 tab_rel, slot0;
 
-        if (added[kind] == 0) {
+        if (added[kind] == 0 && replaced[kind] == 0) {
             continue;
         }
         buf_align(&b, 4);
@@ -970,6 +1624,21 @@ int bw_vfs_sdat_merge(const u8 *base, u32 base_size, const BwSdatAdd *adds,
             buf_set32(&b, slot0 + (it->id - im.count[kind]) * 4, b.len - info_new);
             buf_put(&b, rec, rec_size(kind));
         }
+        /* a replaced entry: its record again with the new file */
+        for (i = 0; i < nreps; i++) {
+            const Repl *r = &reps[i];
+            u8 rec[12];
+
+            if (r->kind != kind) {
+                continue;
+            }
+            memcpy(rec, base_record(&im, (u32)kind, r->id, rec_size(kind)), rec_size(kind));
+            /* (a wave archive's file id has 24 bits, its flags the other 8) */
+            wr32(rec, kind == BW_SDATM_WAVARC ? (rd32(rec) & 0xFF000000u) | r->file_id : r->file_id);
+            buf_align(&b, 4);
+            buf_set32(&b, info_new + tab_rel + 4 + r->id * 4, b.len - info_new);
+            buf_put(&b, rec, rec_size(kind));
+        }
     }
     if (raised) {
         /* A copy of the PLAYER table, each raised player on a new record. */
@@ -1005,12 +1674,18 @@ int bw_vfs_sdat_merge(const u8 *base, u32 base_size, const BwSdatAdd *adds,
     buf_align(&b, ALIGN_FILE);
     fat_new = b.len;
     buf_put(&b, "FAT ", 4);
-    buf_put32(&b, 12 + (im.fat_count + nitems) * 16);
-    buf_put32(&b, im.fat_count + nitems);
+    buf_put32(&b, 12 + (im.fat_count + nitems + nreps) * 16);
+    buf_put32(&b, im.fat_count + nitems + nreps);
     buf_put(&b, base + im.fat_off + 12, im.fat_count * 16);
     for (i = 0; i < nitems; i++) {
         buf_put32(&b, items[i].file_off);
         buf_put32(&b, items[i].size);
+        buf_put32(&b, 0);
+        buf_put32(&b, 0);
+    }
+    for (i = 0; i < nreps; i++) {
+        buf_put32(&b, reps[i].file_off);
+        buf_put32(&b, reps[i].size);
         buf_put32(&b, 0);
         buf_put32(&b, 0);
     }
@@ -1074,6 +1749,7 @@ done:
         goto fail;
     }
     g_heap_extra = heap_extra;
+    free_replaced(reps, nreps);
     free(items);
     free(keys);
     *out = b.p;
@@ -1084,6 +1760,7 @@ fail:
     if (msg != NULL) {
         fprintf(stderr, "sdat merge: %s\n", msg);
     }
+    free_replaced(reps, nreps);
     free(items);
     free(keys);
     free(b.p);

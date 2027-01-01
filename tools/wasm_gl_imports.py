@@ -384,6 +384,13 @@ void w2c_env_glColorMaski(struct w2c_env *env, u32 buf, u32 r, u32 g, u32 b, u32
  * back on unmap when it was mapped for writing. */
 static struct { u32 target, access, addr; void *host; GLint size; } g_map[4];
 
+/* The module ends and another one comes (host/main.c): its context is gone
+ * and its memory with it. */
+void host_gl_leave(void)
+{
+    memset(g_map, 0, sizeof g_map);
+}
+
 u32 w2c_env_glMapBuffer(struct w2c_env *env, u32 target, u32 access)
 {
     static void *(APIENTRY *fn)(GLenum, GLenum);

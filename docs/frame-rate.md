@@ -7,8 +7,8 @@ other number, and the player answers a direction key at the next picture. The
 speeds and the times stay the game's: a step takes the time it took.
 
 Without a frame rate the game runs in its own order, and nothing here does
-anything. The setting is `Settings > Display > Frame rate`: Original, or
-Display for the rate of the screen. `EIDOS_FRAME_RATE=N` sets one for a test
+anything. The setting is `Settings > Display > Frame rate`: Display,
+the rate of the screen and the default, or Original. `EIDOS_FRAME_RATE=N` sets one for a test
 ([test-switches.md](test-switches.md)).
 
 Code: `sdk/field_time.c`, `engine/boot/refresh.c`,
@@ -57,7 +57,7 @@ exactly where the person is shown, on the player's clock too.
 Drawing code must not count or move anything. It can run once in two ticks or
 eight times. These places of the game's field drawing do both:
 
-- the particles (`FLD_PARTICLE_Exit`) are split: drawn for each picture, moved
+- the particles (`FLD_PARTICLE_Main`) are split: drawn for each picture, moved
   once in two ticks;
 - a hidden trainer's cover (`FLDEFF_HIDE_Draw`) and the electric rocks' spark
   (`FLDEFF_D06DENKI_SparkDraw`) count only when `eidos_field_draw_counts()`

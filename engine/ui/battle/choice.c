@@ -14,11 +14,73 @@ static int choice_match(void)
     return bt_read(&b) && b.in != NULL && b.screen == 4;
 }
 
+static const int tap_y[2] = { 56, 104 };
+
+/* The question for a theme that draws the battle whole. */
+static void choice_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, const Bt *b, char (*text)[64],
+                        const char *question)
+{
+    static const int en[2] = { 1, 1 };
+    UiBattle *m = bt_page_begin(c, in, b, UI_BTL_CHOICE);
+    const UiBattle *was = bt_page_was();
+    EidosUiRect at[2];
+    int i, cur, to, hovered = -1;
+
+    keys_live(b);
+    cur = bt_input_cursor(b);
+    bt_note_key_choice(b, cur);
+    m->n_row = 2;
+    for (i = 0; i < 2; i++) {
+        const int st = ui_spot_hit(&was->row[i].spot);
+
+        at[i] = bt_page_box(&was->row[i].spot);
+        m->row[i].words = bt_page_keep(text[i]);
+        m->row[i].right = "";
+        m->row[i].type = UI_NO_VALUE;
+        if (st & EIDOS_UI_HOVER) {
+            hovered = i;
+        }
+        if (st & EIDOS_UI_CLICK) {
+            bt_note_click(b, i);
+            bt_tap_request(127, tap_y[i], bt_sig(b, 4), in->frame);
+            cur = i;
+        }
+    }
+    /* (the game's own two answers stand one over the other: its cursor moves by its own keys) */
+    to = bt_page_step(at, en, 2, cur);
+    if (to >= 0 && to != cur) {
+        eidos_ui_press(to > cur ? BW_KEY_DOWN : BW_KEY_UP, 2);
+    }
+    if (g_bt_click_cur < 0 && hovered >= 0 && !eidos_ui_keys_lit()) {
+        cur = hovered;
+    }
+    bt_page_cursor(m, cur, g_bt_click_cur >= 0);
+    bt_tap_service(bt_sig(b, 4), in->frame);
+    m->can_back = 1;
+    if (eidos_ui_right_click()) {
+        eidos_ui_press(BW_KEY_B, 2);
+    }
+    if (question[0] != '\0') {
+        char line[160];
+        size_t n;
+
+        m->say.letters = NULL;
+        snprintf(line, sizeof line, "%s", question);
+        for (n = 0; line[n] != '\0'; n++) {
+            line[n] = line[n] == '\n' ? ' ' : line[n];
+        }
+        m->say.words = bt_page_keep(line);
+    }
+    bt_page_hint(m, "A", "Choose");
+    bt_page_hint(m, "B", "Back");
+    bt_page_hint(m, "Arrows", "Move");
+    bt_page_draw(c, view, m, ui_theme_pages()->battle);
+}
+
 static void choice_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     static const char *const hints[] = { "A", "Select", "B", "No" };
     static const u32 keys[] = { BW_KEY_A, BW_KEY_B };
-    static const int tap_y[2] = { 56, 104 };
     Bt b;
     Shell sh;
     char text[2][64], question[160];
@@ -43,6 +105,10 @@ static void choice_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         /* (the mod's text) */
     } else if (!strbuf_text_of(rdp(b.core, 0xAC), question, sizeof(question), UI_TEXT_LAST_PAGE)) {
         question[0] = '\0';
+    }
+    if (UI_THEME_PAGE(battle)) {
+        choice_page(c, view, in, &b, text, question);
+        return;
     }
     bt_shell_layout(c, &b, &sh);
     cw = sh.pw;

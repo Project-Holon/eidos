@@ -284,6 +284,10 @@ void bw_os_set_halt_hook(BwOsHaltHook hook, void *user);
  */
 int  bw_os_frame_delegate(BwOsHaltHook hook, void *user);
 
+/* The frame thread, after a hook it ran itself: when the frame reset the game, it waits here until the new game's
+ * scheduler gives it the run token.  No lock held. */
+void bw_os_frame_done(void);
+
 /* HW_INTR_CHECK_BUF in the DS address space.                              */
 volatile u32 *bw_os_irq_check_flag(void);
 

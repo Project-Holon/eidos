@@ -13,6 +13,9 @@
  * The port owns every struct here.  A payload is filled by the port when the
  * event fires; the game's own structs are never exposed, because aletheia
  * restructures them (docs/mod-payloads.md, section 0).
+ *
+ * This file is under the MIT License (LICENSE-MIT), so that a mod may have any
+ * license (LEGAL.md).
  */
 
 #ifndef BW_PORT_MOD_API_H
@@ -56,8 +59,12 @@ extern "C" {
  * Version 7 appended the state table's national_dex, national_dex_set
  * and mystery_card_add (the Pokedex's National mode, a Wonder Card from
  * a mod).  Nothing moved, so version 3 to 6 mods still load.
+ *
+ * Version 8: move.known also asks for the party screen's field moves
+ * (BW_MOVE_SITE_PARTY_MENU), of mods that state version 8 alone.  Nothing
+ * moved, so version 3 to 7 mods still load.
  */
-#define BW_MOD_API_VERSION 7
+#define BW_MOD_API_VERSION 8
 /* The oldest interface a mod may state: version 3 mods see the same table
  * without the entries version 4 appended. */
 #define BW_MOD_API_MIN 3
@@ -74,7 +81,7 @@ extern "C" {
  * and the hash follows it; the test carries the other width's number, so a
  * change fails on every width the port is built at.
  */
-#define BW_MOD_API_HASH 0x6051DDC7u
+#define BW_MOD_API_HASH 0x8C0C2DA7u
 
 /* ------------------------------------------------------------------ */
 /* The event header                                                    */
@@ -111,8 +118,9 @@ typedef struct BwMonRef {
     u32 handle;   /* opaque; passed back to the state calls, never read */
     u8  place;    /* BW_MON_PARTY, BW_MON_BOX, BW_MON_BATTLE, BW_MON_WILD */
     u8  side;     /* in battle: 0 the player's side, 1 the opponent's */
-    u8  box;      /* in a box: the box number */
-    u8  slot;     /* the position in the party, the box or the battle side */
+    u8  box;      /* in a box: the box number; in battle: the trainer the Pokemon belongs to (0 the player, 1 the
+                   * opponent, 2 the player's partner, 3 the opponent's) */
+    u8  slot;     /* the position in the party, the box or, in battle, that trainer's team */
 } BwMonRef;
 
 /* An empty reference: no Pokemon. */
@@ -254,7 +262,7 @@ enum {
     BW_MOVE_SITE_FRONT_TILE = 0,     /* A on the field (Surf's water, Waterfall) */
     BW_MOVE_SITE_SCRIPT     = 1,     /* a script (Cut's tree, Strength's boulder,
                                       * the people who ask about a move) */
-    BW_MOVE_SITE_PARTY_MENU = 2      /* the party screen's field moves (later) */
+    BW_MOVE_SITE_PARTY_MENU = 2      /* the party screen's field moves (version 8) */
 };
 
 /* ------------------------------------------------------------------ */
@@ -560,7 +568,9 @@ typedef struct BwMapWarp {
 } BwMapWarp;
 
 /*
- * player.step: the player finished a step on the field.
+ * player.step: the player stands or walks on the field.  It fires every
+ * frame the player has control, not once a step: compare the cell with the
+ * one before to count steps.
  */
 typedef struct BwPlayerStep {
     BwEvent h;
@@ -656,7 +666,8 @@ typedef struct BwEncounterWild {
 
 /*
  * encounter.static: a story or fixed battle with a wild Pokemon is about to
- * start (a legendary, a gift battle); species and level can be changed.
+ * start (a legendary, a gift battle); species, level and the battle's song
+ * can be changed.
  */
 typedef struct BwEncounterStatic {
     BwEvent h;
@@ -664,16 +675,21 @@ typedef struct BwEncounterStatic {
     u16 species;    /* *mod */
     u8  level;      /* *mod */
     u8  kind;       /* static, legendary, scripted */
+    /* Version 7. */
+    u16 music;      /* *mod: the battle's song, a sequence id */
 } BwEncounterStatic;
 
 /*
- * encounter.trainer: a trainer battle is about to be set up.
+ * encounter.trainer: a trainer battle is about to be set up; the battle's
+ * song can be changed.
  */
 typedef struct BwEncounterTrainer {
     BwEvent h;
     u16 trainer_id;
     u16 partner_id; /* the second trainer, or 0 */
     u8  format;     /* BW_FORMAT_* */
+    /* Version 7. */
+    u16 music;      /* *mod: the battle's song, a sequence id */
 } BwEncounterTrainer;
 
 /* pokemon */
@@ -946,7 +962,8 @@ typedef struct BwBattleEscape {
 } BwBattleEscape;
 
 /*
- * battle.move: a Pokemon used a move.
+ * battle.move: a move is about to deal its damage.  A move that deals none
+ * (Growl, Toxic) does not fire it.
  */
 typedef struct BwBattleMove {
     BwEvent h;
@@ -1210,6 +1227,10 @@ typedef struct BwBattleTrainerMon {
 
 /*
  * item.add: an item is about to go into the bag; the count can be changed.
+ * It also fires for an item that goes back: the game takes an item chosen in
+ * battle out of the bag at once and puts it back before the turn uses it
+ * (BW_ITEM_FROM_BATTLE), and a held item it cannot give returns
+ * (BW_ITEM_FROM_RETURN).  Leave the count of those alone.
  */
 typedef struct BwItemAdd {
     BwEvent h;

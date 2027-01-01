@@ -1,0 +1,6 @@
+# Functions this game has its own of: file, function, reason.
+sdk/mod_title.c	bw_mod_title_settings_on	this game has its own settings process (games/bw2/settings_proc.c)
+sdk/mod_title.c	bw_ingame_settings_on	this game has its own settings process (games/bw2/settings_proc.c)
+sdk/mod_title.c	bw_ingame_settings_begin	this game has its own settings process (games/bw2/settings_proc.c)
+sdk/mod_title.c	bw_ingame_settings_end	this game has its own settings process (games/bw2/settings_proc.c)
+sdk/mod_title.c	bw_settings_in_game	this game has its own settings process (games/bw2/settings_proc.c)

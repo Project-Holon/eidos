@@ -62,6 +62,8 @@ typedef struct UiFontData {
     int  has_ugrave;
     u8   extra[4][64];      /* the port's own marks and o-tilde, made      */
     int  has_extra[4];
+    u8   sign[0x28 + 8][32]; /* the small font's signs, made (small_signs) */
+    u8   has_sign[0x28 + 8];
 } UiFontData;
 
 static UiFontData g_font[3];
@@ -219,6 +221,107 @@ static void small_fix(UiFontData *f, int cartridge)
             }
         }
         f->has_ugrave = 1;
+    }
+}
+
+/*
+ * The game's texts write their own signs with the codes U+2460 to U+2487
+ * (a face, the French "er" and "re", the male and female sign, PK and MN)
+ * and the sky's and the cards' signs with U+2600 to U+2603 and U+2660 to
+ * U+2666.  The large and the medium font have them there.  The small font
+ * has lines for tables, circled numbers and marks of set theory in these
+ * slots ("1er" was a 1 and a lying T).  Each one is made from the medium
+ * font's: its letter pixels, at the height of the small capitals, with the small
+ * font's shadow, right of and under the letter.
+ */
+static int sign_slot(u32 code)
+{
+    static const u16 more[8] = { 0x2600, 0x2601, 0x2602, 0x2603, 0x2660, 0x2663, 0x2665, 0x2666 };
+    int i;
+
+    if (code >= 0x2460u && code <= 0x2487u) {
+        return (int)(code - 0x2460u);
+    }
+    for (i = 0; i < 8; i++) {
+        if (more[i] == code) {
+            return 0x28 + i;
+        }
+    }
+    return -1;
+}
+
+static int px_get(const UiFontData *f, const u8 *bm, int x, int y);
+static void px_set(const UiFontData *f, u8 *bm, int x, int y, int v);
+static const u8 *glyph_rec(const UiFontData *f, u32 code);
+static void ink_rows(const UiFontData *f, const u8 *bm, int *y0, int *y1);
+static void font_ensure(int font);
+
+static void small_signs(UiFontData *f)
+{
+    const UiFontData *from = &g_font[2];
+    const u8 *cap, *own;
+    int cap0, own0, last;
+    u32 code;
+
+    font_ensure(2);
+    if (!from->ok || (u32)f->cell_size > sizeof f->sign[0]) {
+        return;
+    }
+    cap = glyph_rec(from, 'H');
+    own = glyph_rec(f, 'H');
+    if (cap == NULL || own == NULL) {
+        return;
+    }
+    ink_rows(from, cap + 3, &cap0, &last);
+    ink_rows(f, own + 3, &own0, &last);
+    for (code = 0x2460u; code <= 0x2666u; code++) {
+        int k = sign_slot(code), x, y, x0 = -1, x1 = -1, y0, y1, up;
+        const u8 *src;
+        u8 *r;
+
+        if (k < 0) {
+            continue;
+        }
+        src = glyph_rec(from, code);
+        if (src == NULL) {
+            continue;
+        }
+        ink_rows(from, src + 3, &y0, &y1);
+        for (x = 0; x < from->cell_w; x++) {
+            for (y = 0; y < from->cell_h; y++) {
+                if (px_get(from, src + 3, x, y) == 1) {
+                    x0 = x0 < 0 ? x : x0;
+                    x1 = x;
+                }
+            }
+        }
+        if (x0 < 0) {
+            continue;
+        }
+        up = cap0 - own0;                       /* a capital's top on a capital's top, */
+        up = up > y0 ? y0 : up;                 /* nothing cut off above */
+        r = f->sign[k];
+        memset(r, 0, sizeof f->sign[k]);
+        r[0] = own[0];
+        r[1] = (u8)(x1 - x0 + 2);
+        r[2] = (u8)(own[2] - own[1] + r[1]);
+        for (y = y0; y <= y1; y++) {
+            for (x = x0; x <= x1; x++) {
+                if (px_get(from, src + 3, x, y) == 1) {
+                    px_set(f, r + 3, x - x0, y - up, 1);
+                }
+            }
+        }
+        for (y = f->cell_h - 1; y >= 0; y--) {
+            for (x = f->cell_w - 1; x >= 0; x--) {
+                if (px_get(f, r + 3, x, y) == 0
+                    && (px_get(f, r + 3, x - 1, y) == 1 || px_get(f, r + 3, x, y - 1) == 1
+                        || px_get(f, r + 3, x - 1, y - 1) == 1)) {
+                    px_set(f, r + 3, x, y, 2);
+                }
+            }
+        }
+        f->has_sign[k] = 1;
     }
 }
 
@@ -481,7 +584,12 @@ static void font_ensure(int font)
         f->size = size;
         f->ok = 1;
         if (font == 1) {
-            small_fix(f, bw_vfs_member_overrides == NULL || bw_vfs_member_overrides("a/0/2/3") == 0);
+            int cartridge = bw_vfs_member_overrides == NULL || bw_vfs_member_overrides("a/0/2/3") == 0;
+
+            small_fix(f, cartridge);
+            if (cartridge) {
+                small_signs(f);
+            }
             small_otilde(f);
         }
         port_marks(f);
@@ -529,6 +637,13 @@ int ui_font_glyph(int font, u32 code, UiGlyph *out)
     if (code == 0xF9u && f->has_ugrave) {
         rec = f->ugrave;
     }
+    if (font == 1) {
+        int k = sign_slot(code);
+
+        if (k >= 0 && f->has_sign[k]) {
+            rec = f->sign[k];
+        }
+    }
     /* (only where small_fix stood the plain letter in: a mod's font may have its own) */
     if (((code == 0xF5u && g == f->map['o']) || (code == 0xD5u && g == f->map['O'])) && f->has_extra[MARK_OTILDE]) {
         rec = f->extra[MARK_OTILDE];
@@ -563,6 +678,12 @@ static const char *const k_arc_path[UI_ARC_COUNT] = {
     "a/0/8/5",              /* UI_ARC_TOWNMAP  */
     "a/0/8/6",              /* UI_ARC_TOWNINFO */
     "a/0/4/5",              /* UI_ARC_PROPS    */
+    "a/0/7/8",              /* UI_ARC_SUMMARY  */
+    "a/1/1/6",              /* UI_ARC_PCBOX    */
+    "a/0/8/8",              /* UI_ARC_BAG      */
+    "a/1/5/5",              /* UI_ARC_MAIL     */
+    "a/1/1/8",              /* UI_ARC_NAMEIN   */
+    "a/0/3/4",              /* UI_ARC_GIFT     */
 };
 
 static BwArcFile g_arc[UI_ARC_COUNT];

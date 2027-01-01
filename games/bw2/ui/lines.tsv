@@ -1,0 +1,32 @@
+# Single lines that differ: file, Black's line, this game's, reason.
+engine/ui/core/debug_game.c	1 of 2: for (i = 0; i < 17; i++) {	for (i = 0; i < 82; i++) {	the fly table has 82 rows (MAP_REPLACE_FindFlyTargetIndex)
+engine/ui/field/field.c	if (phase >= 1 && phase <= 5) {	if (0) {	the C-Gear's start-up is one short flash here and runs out by itself (C_GEAR_FlashPanels)
+engine/ui/field/field.c	u8 phase = f.panel[0x455];	u8 phase = 0;	the same
+engine/ui/field/field.c	f.panel[0x455] = 7;	;	the same
+engine/ui/field/menu.c	static MenuIcon g_icons[8]; /* by button id */	static MenuIcon g_icons[9];	one more button, 8: leaving the Black Tower or White Treehollow
+engine/ui/field/menu.c	if (rd32(it, 0) != 0 && id >= 1 && id <= 6) {	if (rd32(it, 0) != 0 && id >= 1 && (id <= 6 || id == 8)) {	the same
+engine/ui/field/menu.c	static const u8 msg_of[7] = { 7, 2, 1, 3, 4, 5, 6 };	static const u8 msg_of[9] = { 7, 2, 1, 3, 4, 5, 6, 9, 10 };	gFieldMenuMsgIds
+engine/ui/field/menu.c	static const char *const dflt[7] = { "", "POKeMON", "POKeDEX", "BAG", "",	static const char *const dflt[9] = { "", "POKeMON", "POKeDEX", "BAG", "",	the same
+engine/ui/field/menu.c	static const u8 chr[7] = { 0, 8, 11, 6, 10, 9, 5 };	static const u8 chr[7] = { 0, 9, 13, 7, 12, 10, 6 };	gFieldMenuIconRes
+engine/ui/field/menu.c	const int of = girl && id == 3 ? 7 : girl && id == 2 ? 12 : chr[id];	const int of = girl && id == 3 ? 8 : girl && id == 2 ? 14 : chr[id];	FIELD_MENU_CreateItems, a girl's Bag and Trainer Card
+engine/ui/field/menu.c	const UiSheet sheet = { "a/0/7/1", of, 1, of + 15, of + 25 };	const UiSheet sheet = { "a/0/7/0", of, 2, of + 16, of + 27 };	the same
+engine/ui/field/cards.c	return seq == 2 ? 0 : (seq >= 4 && seq <= 10) ? seq - 3 : seq == 45 ? 3 : -1;	(void)seq; return -1;	the badges' cut-ins have other numbers, not read yet: no card after them
+engine/ui/field/cards.c	if (step >= 2u && step <= 8u) {	if (step >= 2u && step <= 11u) {	FLD3D_CI_EventMain has three steps more
+engine/ui/field/cards.c	view->held_backdrop = (step >= 5u && work != NULL && rd32(work, 0x34) != 0u) ? 1 : 2;	view->held_backdrop = (step >= 7u && work != NULL && rd16(work, 0x34) != 0u) ? 1 : 2;	the same; Fld3dCiSeq.darkenScreen is 16 bits
+engine/ui/field/cards.c	if (step == 9u || step == 10u) {	if (step == 12u || step == 13u) {	the same
+engine/ui/core/debug_game.c	for (i = 0; i < 17; i++) {	for (i = 0; i < 31; i++) {	gFld3dCiKeyTable has 31 rows (SCRCMD_StartFld3dCiByTable)
+sdk/scene_walks.c	u32 cmd_count;	u32 cmd_count; const void *extra_cmds; u32 extra_count, extra_start;	ScriptVmParams has a second command table
+sdk/scene_walks.c	#define FIELD_COMMANDS 609	#define FIELD_COMMANDS 0xFFFFFFFFu	no row of this game yet: the script commands are left alone (their numbers are not read either)
+sdk/scene_walks.c	#define SCRIPT_FILES   0x39             /* the archive of the script files (SCRIPT_SYS_LoadScriptFile) */	#define SCRIPT_FILES   0x38	SCRIPT_SYS_LoadScriptFile
+engine/ui/assets_icons.c	#define MON_ICON_FIRST      7u      /* the member of slot 0 */	#define MON_ICON_FIRST      8u	POKE_TOOL_CalcGraphicIndex: species * 2 + 8
+engine/ui/assets_icons.c	#define MON_ICON_LAST       651u    /* the last species number with an icon (650, 651: the eggs) */	#define MON_ICON_LAST       684u	the actors of Pokestar Studios are species 652 to 684
+engine/ui/assets_icons.c	#define MON_ICON_EGG        650u    /* the slot of the Egg, Manaphy's Egg behind it */	#define MON_ICON_EGG        683u	the same function
+engine/ui/assets_icons.c	#define MON_ICON_FORMS      652u    /* the slot of the game's first form */	#define MON_ICON_FORMS      685u	the same function: 1378 is 685 * 2 + 8
+engine/ui/assets_icons.c	#define MON_PALETTE_EGG     650u    /* the palette rows of the same */	#define MON_PALETTE_EGG     685u	POKE_TOOL_CalcIconPalette
+engine/ui/assets_icons.c	#define MON_PALETTE_FORMS   652u	#define MON_PALETTE_FORMS   687u	the same function: first + form + 686
+engine/ui/assets_icons.c	#define RIG_FORMS    0x32F0u        /* the game's first form picture: slot 652 */	#define RIG_FORMS    0x3584u	POKEGRA_CalcArcIndex: slot 685
+engine/ui/assets_icons.c	#define RIG_FORM_PAL 0x37ADu        /* the game's palettes of colour-only forms */	#define RIG_FORM_PAL 0x3AB9u	the same function
+engine/ui/assets_icons.c	*block = (u32)species * RIG_BLOCK;	*block = (u32)(species >= (int)GAME_FIRST_SLOT || species < 650 ? species : species > 651 ? species - 2 : species + 33) * RIG_BLOCK;	the same function: the eggs 650 and 651 have the slots 683 and 684
+engine/ui/assets_icons.c	#define RIBBON_COLOURS 6        /* the summary's archive: the ribbons' palette */	#define RIBBON_COLOURS 8	P_STATUS_LoadObjResource, PLTT 7
+engine/ui/core/debug_battle.c	extern void *ov021_FIELD_ENCOUNT_StartScriptedWild(void *encount, u16 species, u8 level, u32 flags) __attribute__((weak));	extern void *ov021_FIELD_ENCOUNT_StartScriptedWild(void *encount, u16 species, u8 level, u8 form, u16 flags) __attribute__((weak));	the form is an argument of its own here (field_encount.c)
+engine/ui/core/debug_battle.c	ev = ov021_FIELD_ENCOUNT_StartScriptedWild(enc, (u16)a1, (u8)a2, wform < 32u ? wform << 9 : 0u);	ev = ov021_FIELD_ENCOUNT_StartScriptedWild(enc, (u16)a1, (u8)a2, (u8)(wform < 32u ? wform : 0u), 0);	the same

@@ -158,12 +158,14 @@ static int room(void **p, unsigned *cap, unsigned need, size_t elem)
 }
 
 /* A polygon that stops the light: opaque, whatever its texture leaves out. */
+/* (A tree's root is a level plate on the ground, and hangs some units over it at many trees (Route 19): its shadow lay
+ * beside the trunk, on the side of the light.  On the ground it would lie under the plate.) */
 static int casts(const G3dPoly *p)
 {
     const u32 kind = p->tag & G3D_TAG_KIND;
 
     return (kind == G3D_TAG_MAP || kind == G3D_TAG_OBJECT || kind == G3D_TAG_BOARD)
-           && (p->tag & G3D_TAG_ALOFT) == 0u && gpu_poly_drawn(p)
+           && (p->tag & (G3D_TAG_ALOFT | G3D_TAG_ROOTED)) == 0u && gpu_poly_drawn(p)
            && (p->attr == 0u || G3D_ATTR_ALPHA(p->attr) >= 31u);
 }
 
@@ -797,6 +799,16 @@ static const float k_right[2] = { 0.932f, -0.361f };
 /* The sheet that casts it lies this high over the feet, along the light, and only ground less than twice that far under the
  * sheet has the shadow (k_fsb's sun_laid): not the bottom of the water they stand on, nor what lies under a ledge. */
 #define LAID_HIGH 12.0f
+/* A sprite is one flat picture, so the edge of a shadow on it would be a straight line right across it.  All of it has the
+ * light of the ground at its slot, but for what is lower than this: the tall grass, pebbles and fences it stands in or beside.
+ * It is looked up on the light's way to that ground, this high up: what is higher shades both alike, what is lower the ground
+ * alone.  The slot's, as the camera at rest sees it, so neither a lunge past the edge of a house's shadow nor the camera's
+ * moves switch it on and off. */
+#define SHADE_HIGH 16.0f
+/* ... and it stands on half a tile each way of the ground (k_fs3's sun_stood).  The feet are seen 8 units behind the slot and are
+ * the front of that ground, so its middle lies this far behind the slot.  At the edge of a shadow the sprite is as much in it
+ * as the ground it stands on. */
+#define STOOD_BACK 16.0f
 #define BOX_BELOW 64.0f
 #define BOX_ABOVE 128.0f
 #define SEEN 512.0f
@@ -843,6 +855,7 @@ typedef struct {
     V3 place;
     float drop;                         /* how much lower the ground under it is drawn */
     float cx, cy, ux, uy;               /* its place on the screen, and a unit there */
+    V3 shade;                           /* where it takes the map's shade (its own shadow is not in there) */
 } Stand;
 
 static void corner(const Stand *t, const G3dVertex *q, float *x, float *y)
@@ -918,11 +931,35 @@ static Laid lay(const V3 dir, const V3 flat)
     return o;
 }
 
-static void stand_up(SunFrame *f, Stand stand[G3D_BACKDROP_SPRITES], const G3dSnapshot *s, const float (*bound)[4], float k, V3 flat)
+/* How much lower the ground under a place is drawn, looked for again only when the place or the scene is another. */
+static float lower(SunGround *g, const G3dBackdrop *b, const float (*bound)[4], float x, float y, float z)
+{
+    const float at[3] = { x, y, z };
+
+    if (g->scene_gen != b->scene_gen || memcmp(g->at, at, sizeof g->at) != 0) {
+        g->scene_gen = b->scene_gen;
+        memcpy(g->at, at, sizeof g->at);
+        g->drop = under((const BmapScene *)b->scene, bound, x, y, z);
+    }
+    return g->drop;
+}
+
+/* Where a place is seen to stand: on the ground as it is drawn, `drop` units lower, along the line of sight (as on_ground). */
+static V3 seen_at(V3 place, float drop, V3 eye)
+{
+    const V3 ray = sub(place, eye);
+
+    return drop > 0.0f && ray.y < 0.0f ? add(place, mul(ray, drop / -ray.y)) : place;
+}
+
+static void stand_up(SunFrame *f, Stand stand[G3D_BACKDROP_SPRITES], const G3dSnapshot *s, const float (*bound)[4], float k, V3 flat,
+                     V3 light)
 {
     const G3dBackdrop *b = &s->backdrop;
     float r[4][4], kx, ky;
-    V3 away;
+    const V3 eye = mul(v3(b->eye[0], b->eye[1], b->eye[2]), 1.0f / k);
+    const V3 rest_eye = mul(v3(b->rest_eye[0], b->rest_eye[1], b->rest_eye[2]), 1.0f / k);
+    V3 away, home;
     unsigned i, j;
 
     bd_matrix(b, r);
@@ -945,27 +982,17 @@ static void stand_up(SunFrame *f, Stand stand[G3D_BACKDROP_SPRITES], const G3dSn
         }
         t->on = 1;
         t->place = add(mul(v3(b->poke[i][0], b->poke[i][1], b->poke[i][2]), 1.0f / k), mul(away, FEET_BACK + FEET_TURN * dot(away, flat)));
+        home = mul(v3(b->home[i][0], b->home[i][1], b->home[i][2]), 1.0f / k);
+        home = seen_at(home, lower(&f->home[i], b, bound, b->home[i][0], b->home[i][1], b->home[i][2]), rest_eye);
+        home = add(home, mul(unit(v3(home.x - rest_eye.x, 0.0f, home.z - rest_eye.z)), STOOD_BACK));
+        t->shade = add(home, mul(light, SHADE_HIGH / fmaxf(light.y, 0.01f)));
         t->cx = c[0] / c[3];
         t->cy = c[1] / c[3];
         t->ux = kx / c[3] * k;
         t->uy = ky / c[3] * k;
-        /* the feet on the ground as it is drawn, along the line of sight (as on_ground); a jump stays one */
-        c[0] = b->poke[i][0];
-        c[1] = b->rest[i];
-        c[2] = b->poke[i][2];
-        if (f->ground[i].scene_gen != b->scene_gen || memcmp(f->ground[i].at, c, sizeof f->ground[i].at) != 0) {
-            f->ground[i].scene_gen = b->scene_gen;
-            memcpy(f->ground[i].at, c, sizeof f->ground[i].at);
-            f->ground[i].drop = under((const BmapScene *)b->scene, bound, c[0], c[1], c[2]);
-        }
-        t->drop = f->ground[i].drop;
-        if (t->drop > 0.0f) {
-            const V3 ray = sub(t->place, mul(v3(b->eye[0], b->eye[1], b->eye[2]), 1.0f / k));
-
-            if (ray.y < 0.0f) {
-                t->place = add(t->place, mul(ray, t->drop / -ray.y));
-            }
-        }
+        /* (a jump stays one) */
+        t->drop = lower(&f->ground[i], b, bound, b->poke[i][0], b->rest[i], b->poke[i][2]);
+        t->place = seen_at(t->place, t->drop, eye);
     }
 }
 
@@ -1234,7 +1261,7 @@ int sun_battle_frame(SunFrame *f, const G3dSnapshot *s, const float (*bound)[4],
     f->to_map[1][2] = fmodf(sc->place_z, 1.0f) - ca * BMAP_SLOT_Z / k;
 
     flat = unit(v3(sun->dir[0], 0.0f, sun->dir[2]));
-    stand_up(f, stand, s, bound, k, flat);
+    stand_up(f, stand, s, bound, k, flat, l[0].light);
     side = board_side(flat, v3(k_right[0], 0.0f, k_right[1]));
     laid = lay(l[0].light, flat);
     over = mul(l[0].light, LAID_HIGH / fmaxf(l[0].light.y, 0.01f));
@@ -1262,16 +1289,15 @@ int sun_battle_frame(SunFrame *f, const G3dSnapshot *s, const float (*bound)[4],
             take = 1.0f;
             for (j = 0; j < p->count; j++) {
                 const G3dVertex *q = &s->verts[s->idx[p->first + j]];
-                float x, y, up;
+                float x, y;
 
                 if (q->w <= 0) {
                     take = 0.0f;
                     break;
                 }
                 corner(t, q, &x, &y);
-                up = fmaxf(y, 0.0f);
                 at[j] = add(add(t->place, over), add(mul(laid.across, x), mul(laid.up, y)));
-                look[j] = add(t->place, v3(0.0f, up, 0.0f));     /* the map's shade where it stands (its own is not in there) */
+                look[j] = t->shade;
                 in_view(&l[0], look[j], uv[j]);
             }
             {
@@ -1307,7 +1333,7 @@ int sun_battle_frame(SunFrame *f, const G3dSnapshot *s, const float (*bound)[4],
             ball_cast(f, s, i, &l[0], at);
         }
         for (j = 0; j < n; j++) {
-            put_recv(f, uv[fan[j]], take, look[fan[j]]);
+            put_recv(f, uv[fan[j]], take > 0.0f ? take + 8.0f : take, look[fan[j]]);
         }
     }
     f->on = 1;

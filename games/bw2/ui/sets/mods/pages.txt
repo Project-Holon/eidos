@@ -1,0 +1,9 @@
+# What a mod's tables add to battles (docs/bw2.md, "Mods"): the files of the
+# port that call an overlay's functions or read its data.  The others are in
+# games/bw2/port_sources.txt.
+sdk/battle_code.c
+sdk/battle_terrain.c
+sdk/battle_held_bg.c
+sdk/move_anims.c
+sdk/type_chart.c
+sdk/type_icons.c

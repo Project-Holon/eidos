@@ -51,6 +51,8 @@
 
 #define CUT_DEF (UI_CUT_TL | UI_CUT_BR)
 
+extern void g2d_hw_hide_main_bgs(u32 mask) MN_WEAK;
+extern u32 g_ui_hidden_bgs;     /* core/frame.c: the layers it left out */
 extern void  *GAMESYSTEM_GetGameData(const void *gs) MN_WEAK;
 
 #define PARAM_SPECIES 0x05u
@@ -264,6 +266,7 @@ void menu_pend_press(u32 keys, u32 delay);
 void menu_pend_pump(void);
 void menu_press_key(u32 keys);
 int menu_outside_click(const EidosUiCtx *c, Modal m);
+int menu_sheet_tile_hit(EidosUiCtx *c, int x, int y, int w, int h, const char *label, int lit);
 
 /* options.c */
 extern const EidosUiRecipe menu_recipe_options;
@@ -294,7 +297,6 @@ extern const EidosUiRecipe menu_recipe_cghelp;
 extern const EidosUiRecipe menu_recipe_geonet;
 
 /* entree.c */
-int menu_sheet_tile_hit(EidosUiCtx *c, int x, int y, int w, int h, const char *label, int lit);
 /* (app: the screen's name for the theme) */
 void menu_in_window(EidosUiCtx *c, const char *app, int x, int y, int w, int h, const void *title_bmp);
 int menu_in_tile(EidosUiCtx *c, int x, int y, int w, int h, int lit, int *dy);
@@ -310,6 +312,16 @@ extern const EidosUiRecipe menu_recipe_survey;
 /* townmap.c */
 extern const EidosUiRecipe menu_recipe_townmap;
 
+/* diploma.c */
+extern const EidosUiRecipe menu_recipe_diploma;
+
+/* manual.c */
+extern const EidosUiRecipe menu_recipe_manual;
+extern const EidosUiRecipe menu_recipe_hall;
+
+/* mail.c */
+extern const EidosUiRecipe menu_recipe_mail;
+
 /* catch.c */
 extern const EidosUiRecipe menu_recipe_catch;
 
@@ -321,15 +333,21 @@ extern const EidosUiRecipe menu_recipe_tvt;
 
 /* ending.c */
 extern const EidosUiRecipe menu_recipe_ending;
+int  ending_own(int ov);
+void ending_own_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in);
+/* A pixel of a DS picture under its engine's MASTER_BRIGHT `mb`. */
+u32  ending_lit(const u8 *p, u32 mb);
 
 /* demo3d.c */
 extern const EidosUiRecipe menu_recipe_demo3d;
+void demo3d_own(EidosUiCtx *c);
 
 /* egg.c */
 extern const EidosUiRecipe menu_recipe_egg;
 
 /* trade.c */
 const u8 *menu_trade_event_work(void);
+int menu_trade_backdrop_dark(void);     /* trade.c: the scene has darkened its backdrop alone */
 void menu_trade_mon(EidosUiCtx *c, void *mon, int x, int y, u32 frame);
 extern const EidosUiRecipe menu_recipe_trade;
 

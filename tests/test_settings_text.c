@@ -17,6 +17,7 @@
 #include "port_test.h"
 #include "settings.h"
 #include "settings_ui.h"
+#include "mp.h"
 #include "ui_lang.h"
 
 void bw_set_save_dir(const char *path);   /* sdk/save.h */
@@ -27,7 +28,11 @@ void bw_mod_title_open_multiplayer(void);
 #define A 0x1u
 #define B 0x2u
 #define DOWN 0x80u
+#define UP 0x40u
+#define LEFT 0x20u
 #define R 0x100u
+
+static char g_value[64];
 
 static int g_miss;
 
@@ -212,6 +217,26 @@ int main(int argc, char **argv)
     eidos_sui_enter();
     walk_tab("Multiplayer");
     eidos_sui_leave();
+    /* a lobby's Leave question, the host's and a joiner's */
+    for (tab = 0; tab < 2; tab++) {
+        int i;
+
+        bw_mp_attach(tab == 0, "ABC123");
+        bw_mod_title_open_multiplayer();
+        eidos_sui_enter();
+        /* up from the first row: Leave is the list's last */
+        press(UP);
+        press(A);
+        eidos_sui_row_text(0, where, sizeof where, g_value, sizeof g_value);
+        BW_CHECK_EQ("Leave asks", strcmp(where, "[Leave this co-op game?]"), 0);
+        for (i = 0; i < 2; i++) {
+            walk_tab("the Leave question");
+            press(LEFT);
+        }
+        press(B);
+        bw_mp_leave();
+        eidos_sui_leave();
+    }
     remove(INI);
     printf("  %d texts not in the template\n", g_miss);
     BW_CHECK_EQ("every settings text is in the template", g_miss, 0);

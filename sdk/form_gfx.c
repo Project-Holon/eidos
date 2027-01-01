@@ -21,6 +21,8 @@
  * palettes (0x37AD + k * 2 + shiny), a mod's from its slot's own palettes
  * (slot * 20 + 18 + shiny).
  *
+ * The numbers are Black's; sdk/game_numbers.h has them, and another game's.
+ *
  * The three functions are the game's own (arm9 pokegra.c,
  * poke_tool_ext.c), with that one case added.
  */
@@ -28,6 +30,7 @@
 #include <stddef.h>
 
 #include "bw_limits.h"
+#include "game_numbers.h"
 #include "types.h"
 
 #if defined(__GNUC__) || defined(__clang__)
@@ -43,9 +46,9 @@ extern u32 ARC_TOOL_GetMemberSize(u32 archiveID, u32 memberIdx) GAME_FN;
 #define PARAM_FORM_COUNT   0x20u
 #define PARAM_FORM_SHARED  0x23u
 
-#define FIRST_SLOT 715u          /* the first id past the game's pictures */
+#define FIRST_SLOT GAME_FIRST_SLOT       /* the first id past the game's pictures */
 
-/* A form's slot when it is a mod's (formSpriteIndex from 715), else 0. */
+/* A form's slot when it is a mod's (formSpriteIndex from FIRST_SLOT), else 0. */
 static u32 mod_slot(u32 first, u32 form)
 {
     return first >= FIRST_SLOT ? first + form - 1u : 0u;
@@ -65,7 +68,7 @@ void POKEGRA_CalcArcIndex(u32 arcId, u32 monsNo, s32 formNo, s32 sex, u32 rare, 
         sexFileOffset = dir == 0 ? 2 : 0xb;
     }
     if (egg != 0) {
-        index = ((monsNo == 0x1ea ? 1 : 0) + 0x28a) * 0x14;
+        index = ((monsNo == 0x1ea ? 1 : 0) + (s32)GAME_EGG_SET) * 0x14;
     } else if (formNo != 0) {
         formStart = (s32)POKE_TOOL_GetPersonalParam((u16)monsNo, 0, PARAM_FORM_SPRITE);
         palOnlyForms = (s32)POKE_TOOL_GetPersonalParam((u16)monsNo, 0, PARAM_FORM_SHARED);
@@ -78,14 +81,19 @@ void POKEGRA_CalcArcIndex(u32 arcId, u32 monsNo, s32 formNo, s32 sex, u32 rare, 
                 u32 slot = mod_slot((u32)formStart, (u32)formNo);
 
                 *outFormPalIndex = slot != 0 ? slot * 0x14u + 0x12u + rare
-                                             : rare + (u32)((formStart + formNo - 1) * 2 + 0x37ad);
+                                             : rare + (u32)((formStart + formNo - 1) * 2 + (s32)GAME_FORM_PALETTES);
             }
         } else if (formNo != 0) {
             u32 slot = mod_slot((u32)formStart, (u32)formNo);
 
-            index = slot != 0 ? (s32)(slot * 0x14u) : (formStart + formNo - 1) * 0x14 + 0x32f0;
+            index = slot != 0 ? (s32)(slot * 0x14u) : (formStart + formNo - 1 + (s32)GAME_FORM_SET) * 0x14;
         }
     }
+#ifdef GAME_FIRST_ACTOR
+    else if (monsNo >= GAME_FIRST_ACTOR && monsNo < FIRST_SLOT) {
+        index = (s32)((monsNo - 2u) * 0x14u);
+    }
+#endif
     switch (sex) {
     case 0:
         break;
@@ -117,9 +125,9 @@ u32 POKE_TOOL_CalcGraphicIndex(u32 species, u32 form, u32 gender, u32 isEgg)
 {
     u32 firstFormIndex, formsShared, formCount, index, hasFemale;
 
-    index = species * 2 + 7;
+    index = species * 2 + GAME_ICON_FIRST;
     if (isEgg != 0) {
-        index = (u32)((species == 490 ? 1 : 0) + 650) * 2 + 7;
+        index = ((species == 490 ? 1u : 0u) + GAME_EGG_SET) * 2 + GAME_ICON_FIRST;
     } else if (form != 0) {
         firstFormIndex = POKE_TOOL_GetPersonalParam((u16)species, 0, PARAM_FORM_SPRITE);
         formsShared = POKE_TOOL_GetPersonalParam((u16)species, 0, PARAM_FORM_SHARED);
@@ -130,7 +138,7 @@ u32 POKE_TOOL_CalcGraphicIndex(u32 species, u32 form, u32 gender, u32 isEgg)
         if (formsShared == 0 && form != 0) {
             u32 slot = mod_slot(firstFormIndex, form);
 
-            index = slot != 0 ? slot * 2 + 7 : (firstFormIndex + form - 1) * 2 + 1311;
+            index = (slot != 0 ? slot : firstFormIndex + form - 1 + GAME_FORM_SET) * 2 + GAME_ICON_FIRST;
         }
     }
     switch (gender) {
@@ -154,7 +162,7 @@ u32 POKE_TOOL_CalcIconPalette(u32 species, u32 form, u32 female, u32 isEgg)
 
     index = species;
     if (isEgg != 0) {
-        index = (species == 490 ? 1 : 0) + 650;
+        index = (species == 490 ? 1u : 0u) + GAME_EGG_ROW;
     } else if (form != 0) {
         firstFormIndex = POKE_TOOL_GetPersonalParam((u16)species, 0, PARAM_FORM_SPRITE);
         formsShared = POKE_TOOL_GetPersonalParam((u16)species, 0, PARAM_FORM_SHARED);
@@ -165,7 +173,7 @@ u32 POKE_TOOL_CalcIconPalette(u32 species, u32 form, u32 female, u32 isEgg)
         if (formsShared == 0 && form != 0) {
             u32 slot = mod_slot(firstFormIndex, form);
 
-            index = slot != 0 ? slot : firstFormIndex + form + 651;
+            index = slot != 0 ? slot : firstFormIndex + form - 1 + GAME_FORM_ROW;
         }
     }
     if (table == NULL || index >= rows) {

@@ -74,6 +74,7 @@
 #define GA_OV170_UPDATE_SLOTS      0x021DD530u   /* BOX2_MAIN_UpdateBoxSlots ov170: a function */
 #define GA_OV170_STATE_USE_ITEM    0x021E9010u   /* BOX2_SEQ_StateUseItem ov170: a function */
 #define GA_OV194_PROC_NAME         0x021F5580u   /* gNameInProcData ov194 */
+#define GA_OV219_PROC_GEONET       0x02185F0Cu   /* d_02185F0C ov219: ProcData: the Geonet globe */
 #define GA_OV221_PROC_AWARD        0x021BA1A4u   /* gChihouZukanAwardProcData ov221 */
 #define GA_OV222_PROC_AWARD        0x021BA250u   /* gZenkokuZukanAwardProcData ov222 */
 #define GA_OV223_PROC_STARTER      0x021BC8C4u   /* gPselProcData ov223 */
@@ -89,6 +90,7 @@
 #define GA_OV094_SLOT_DOUBLE       0x0220A080u   /* gBtlvMcssSlotPosDouble ov094 */
 #define GA_OV094_SLOT_TRAINER      0x0220A110u   /* gBtlvMcssSlotPosTrainer ov094 */
 #define GA_OV094_SLOT_TRIPLE       0x0220A158u   /* gBtlvMcssSlotPosTriple ov094 */
+#define GA_OV094_SLOT_ROTATION     0x0220A1A0u   /* gBtlvMcssSlotPosRotation ov094 */
 #define GA_OV094_INTRO_PICK_B      0x0220AC78u   /* gBtlvIntroPickTableB ov094 */
 #define GA_OV094_CAM_CLOSE         0x0220ACA0u   /* d_0220ACA0 ov094: six VecFx32 (btlv_effvm.c, as all below) */
 #define GA_OV094_CAM_EYE           0x0220ACE8u   /* d_0220ACE8 ov094 */

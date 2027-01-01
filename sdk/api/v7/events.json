@@ -338,8 +338,8 @@
       "struct": "EidosPlayerStep",
       "c_struct": "BwPlayerStep",
       "size": 20,
-      "doc": "The player finished a step on the field.",
-      "details": "",
+      "doc": "The player stands or walks on the field.",
+      "details": "It fires every frame the player has control, not once a step: compare the cell with the one before to count steps.",
       "where": "`FIELD_EVENT_CHECK_CheckStepEvents` 0x0218A9B0",
       "refuse": null,
       "modify": null,
@@ -747,11 +747,11 @@
       "struct": "EidosEncounterStatic",
       "c_struct": "BwEncounterStatic",
       "size": 16,
-      "doc": "A story or fixed battle with a wild Pokemon is about to start (a legendary, a gift battle); species and level can be changed.",
+      "doc": "A story or fixed battle with a wild Pokemon is about to start (a legendary, a gift battle); species, level and the battle's song can be changed.",
       "details": "",
       "where": "`EVENT_BATTLE_CreateScriptedBattle` 0x0216E7C8 when a script starts the battle (`FIELD_ENCOUNT_StartScriptedWild`, the one caller that passes 1 as the fourth argument); the walking, fishing and Entree Forest wild battles go through the same function and fire `encounter.wild` only",
       "refuse": null,
-      "modify": "species, level",
+      "modify": "species, level, the battle's song",
       "fields": [
         {
           "name": "zone",
@@ -796,6 +796,17 @@
           "rule_name": "kind",
           "doc": "static, legendary, scripted",
           "c_type": "u8"
+        },
+        {
+          "name": "music",
+          "type": "uint16_t",
+          "offset": 14,
+          "size": 2,
+          "count": null,
+          "writable": true,
+          "rule_name": "music",
+          "doc": "the battle's song, a sequence id (below)",
+          "c_type": "u16"
         }
       ]
     },
@@ -808,11 +819,11 @@
       "struct": "EidosEncounterTrainer",
       "c_struct": "BwEncounterTrainer",
       "size": 16,
-      "doc": "A trainer battle is about to be set up.",
+      "doc": "A trainer battle is about to be set up; the battle's song can be changed.",
       "details": "",
       "where": "`FIELD_ENCOUNT_SetupTrainerBattle` 0x021AA5CC",
       "refuse": null,
-      "modify": null,
+      "modify": "the battle's song",
       "fields": [
         {
           "name": "trainer_id",
@@ -846,6 +857,17 @@
           "rule_name": "format",
           "doc": "single, double, triple, rotation, multi",
           "c_type": "u8"
+        },
+        {
+          "name": "music",
+          "type": "uint16_t",
+          "offset": 14,
+          "size": 2,
+          "count": null,
+          "writable": true,
+          "rule_name": "music",
+          "doc": "the battle's song, a sequence id (below)",
+          "c_type": "u16"
         }
       ]
     },
@@ -2178,8 +2200,8 @@
       "struct": "EidosBattleMove",
       "c_struct": "BwBattleMove",
       "size": 32,
-      "doc": "A Pokemon used a move.",
-      "details": "",
+      "doc": "A move is about to deal its damage.",
+      "details": "A move that deals none (Growl, Toxic) does not fire it.",
       "where": "`BTL_SERVER_FLOW_RunMoveUsedEvent` 0x021C1A10",
       "refuse": null,
       "modify": null,
@@ -3358,7 +3380,7 @@
       "c_struct": "BwItemAdd",
       "size": 16,
       "doc": "An item is about to go into the bag; the count can be changed.",
-      "details": "",
+      "details": "It also fires for an item that goes back: the game takes an item chosen in battle out of the bag at once and puts it back before the turn uses it (EIDOS_ITEM_FROM_BATTLE), and a held item it cannot give returns (EIDOS_ITEM_FROM_RETURN).  Leave the count of those alone.",
       "where": "`MYITEM_SAVEDATA_AddItem` 0x02007E50",
       "refuse": null,
       "modify": "count",

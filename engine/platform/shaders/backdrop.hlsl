@@ -72,6 +72,8 @@ cbuffer FragmentUniforms : register(b0, space3)
     float4 skyu;        // ... the picture's u of a layer point (x, z, 1)
     float4 skyv;        // ... and its v
     float4 fog2;        // research: a second fog measure (the thicker of the two is taken); zeros: none
+    float4 dark;        // a dark cave's light: its middle (x, z), where it begins to fade, where it ends (0: none)
+    float4 least;       // ... and what is left of the light beyond (x)
 };
 
 struct FSOut
@@ -163,7 +165,8 @@ FSOut fs_main(VSOut i)
         between = between || abs(dot(nf, normalize(feye.xyz - i.wpos))) < 0.35 * ln;
         bool top = ln > 1e-9 && abs(nf.y) / ln >= 0.7 && i.wpos.y > mid.y + 1.5
                    && abs(dot(nf, normalize(feye.xyz - i.wpos))) < 0.35 * ln;
-        if ((between && ln > 1e-9 && abs(nf.y) / ln < 0.7) || top) {
+        // (feye.w: outdoors a hillside stays, BMAP_STEEP)
+        if ((between && ln > 1e-9 && abs(nf.y) / ln < feye.w) || top) {
             for (int q = 0; q < flags.w; q++) {
                 if (clr[q].w > 0.0 && length(i.wpos - clr[q].xyz) < clr[q].w) discard;
             }
@@ -211,6 +214,10 @@ FSOut fs_main(VSOut i)
             }
         }
         c.rgb = lerp(c.rgb, fogc.rgb, ff);
+    }
+    if (dark.w > 0.0) {
+        float lit = 1.0 - smoothstep(dark.z, dark.w, length(i.wpos.xz - dark.xy));
+        c.rgb *= lerp(least.x, 1.0, lit * (1.0 - smoothstep(1.2, 4.0, i.wpos.y)));
     }
     o.color = float4(c.rgb * a, a);
     o.id = 0.0;

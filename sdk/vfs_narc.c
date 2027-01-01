@@ -916,8 +916,7 @@ static int collect(const char *rel, int layer, Collect *c)
         const char *root = bw_mod_root_at(i);
         u32 k;
 
-        if ((int)i > layer && strlen(root) + 1 + strlen(rel) + 1 <= sizeof(dir) &&
-            snprintf(dir, sizeof(dir), "%s/%s", root, rel) < (int)sizeof(dir) &&
+        if ((int)i > layer && bw_mod_game_path(dir, sizeof(dir), root, rel) == 0 &&
             bw_plat_path_kind(dir) == BW_PATH_DIR) {
             c->mod = i * 2u;
             c->dir = dir;
@@ -1152,6 +1151,30 @@ static int apply_msg(const char *rel, const Collect *c, const u8 **data,
  * (sdk/vfs_sdat.h); the merge keeps every original byte and appends.
  * Returns 1 with *out set, 0 when no mod adds anything, or -1.
  */
+/* What a mod under a whole archive loses, said once for a mod list: only
+ * the sdat.txt of a mod after the last whole archive is merged into it. */
+static int g_sdat_lost_told;
+
+static void tell_lost_sounds(const char *rel, int layer)
+{
+    char path[1400], decl[256];
+    int i;
+
+    if (g_sdat_lost_told) {
+        return;
+    }
+    g_sdat_lost_told = 1;
+    for (i = 0; i < layer; i++) {
+        if (snprintf(decl, sizeof(decl), "%s/sdat.txt", rel) < (int)sizeof(decl)
+            && bw_mod_game_path(path, sizeof(path), bw_mod_root_at((u32)i), decl) == 0
+            && bw_plat_path_kind(path) == BW_PATH_FILE) {
+            fprintf(stderr, "eidos: mod %s: its sounds (%s/sdat.txt) are left out: mod %s, which loads after it, "
+                            "brings a whole %s\n",
+                    bw_mod_name_at((u32)i), rel, bw_mod_name_at((u32)layer), rel);
+        }
+    }
+}
+
 static int build_sdat(const char *rel, int layer, u8 **out, u32 *out_size)
 {
     char dir[1200], path[1400], base_path[1200];
@@ -1166,6 +1189,7 @@ static int build_sdat(const char *rel, int layer, u8 **out, u32 *out_size)
 
     memset(decls, 0, sizeof(decls));
     memset(files, 0, sizeof(files));
+    tell_lost_sounds(rel, layer);
     for (i = (u32)(layer + 1); i < n && nadd < SDAT_MODS_MAX; i++) {
         const char *root = bw_mod_root_at(i);
         u8 *text;
@@ -1175,7 +1199,7 @@ static int build_sdat(const char *rel, int layer, u8 **out, u32 *out_size)
         if (strlen(root) + 1 + strlen(rel) + 16 > sizeof(dir)) {
             continue;
         }
-        if (snprintf(dir, sizeof(dir), "%s/%s", root, rel) >= (int)sizeof(dir) ||
+        if (bw_mod_game_path(dir, sizeof(dir), root, rel) != 0 ||
             snprintf(path, sizeof(path), "%s/sdat.txt", dir) >= (int)sizeof(path)) {
             continue;
         }
@@ -1215,7 +1239,7 @@ static int build_sdat(const char *rel, int layer, u8 **out, u32 *out_size)
             files[nadd][k].name = decls[nadd].entries[k].file;
             files[nadd][k].data = read_whole(fp, &sz);
             files[nadd][k].size = sz;
-            if (files[nadd][k].data == NULL) {
+            if (files[nadd][k].data == NULL && !decls[nadd].entries[k].replace) {   /* (the merge tells of those) */
                 fprintf(stderr, "vfs: %s: cannot read\n", fp);
                 nadd++;
                 goto done;
@@ -1486,6 +1510,7 @@ static void flush_where(const char *rel)
 
 void bw_vfs_flush(void)
 {
+    g_sdat_lost_told = 0;
     flush_where(NULL);
 }
 
@@ -1630,4 +1655,61 @@ void bw_vfs_release(u32 handle)
         }
     }
     bw_shared_unlock();
+}
+
+struct BwSoundNames {
+    const u8      *img;     /* the merged archive, held by `handle` */
+    u32            size;
+    u32            handle;
+    int            tried;   /* no merged archive: the file was read */
+    BwSdatNames    file;    /* and its names */
+    BwSdatMKind    kind;
+};
+
+/* The same choice as an open of the archive makes (sdk/fs.c): the merged
+ * image, else the file bw_data_path names, and none when the merge fails. */
+struct BwSoundNames *bw_vfs_sound_names_open(u32 kind)
+{
+    struct BwSoundNames *names = (struct BwSoundNames *)calloc(1, sizeof(*names));
+
+    if (names != NULL && bw_vfs_acquire(GAME_SOUND_ARCHIVE, &names->img, &names->size, &names->handle) < 0) {
+        free(names);
+        return NULL;
+    }
+    if (names != NULL) {
+        names->kind = (BwSdatMKind)kind;
+    }
+    return names;
+}
+
+int bw_vfs_sound_names_find(struct BwSoundNames *names, const char *name)
+{
+    char path[1200];
+    u32 id;
+
+    if (names == NULL) {
+        return -1;
+    }
+    if (names->img != NULL) {
+        return bw_sdat_lookup(names->img, names->size, names->kind, name, &id) == 0 ? (int)id : -1;
+    }
+    if (strchr(name, ':') != NULL) {
+        return -1;              /* no mod adds a sound */
+    }
+    if (!names->tried) {
+        names->tried = 1;
+        if (bw_data_path(path, sizeof(path), GAME_SOUND_ARCHIVE) == 0) {
+            (void)bw_sdat_names_read(path, names->kind, &names->file);
+        }
+    }
+    return bw_sdat_names_find(&names->file, name, &id) == 0 ? (int)id : -1;
+}
+
+void bw_vfs_sound_names_close(struct BwSoundNames *names)
+{
+    if (names != NULL) {
+        bw_vfs_release(names->handle);
+        bw_sdat_names_free(&names->file);
+        free(names);
+    }
 }

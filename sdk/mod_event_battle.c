@@ -49,6 +49,7 @@
  *   BTL_MAIN_GetTrainerSlotOfPoke        0x021B8D8C  thumb  ov093
  *   BTL_MAIN_IsMultiMode                 0x021B86C8  thumb  ov093
  *   BTL_MAIN_PokeIdToClientId            0x021B8D08  thumb  ov093
+ *   BTL_SIDE_FindPokeIndexInClient       0x021B9864  thumb  ov093
  *   BTL_POKEPARAM_GetMon                 0x021D5844  thumb  ov093
  *   BTL_POKEPARAM_GetPokeId              0x021D5440  thumb  ov093
  *   BTL_POKEPARAM_GetSpecies             0x021D5444  thumb  ov093
@@ -151,6 +152,8 @@ extern u8  BTL_MAIN_PokeIdToClientId(u32 pokeId)
     BW_PORT_WEAK;
 extern u8  BTL_MAIN_GetTrainerSlotOfPoke(struct BtlMain *main,
                                           struct BtlSide *side, u32 pokeId)
+    BW_PORT_WEAK;
+extern int BTL_SIDE_FindPokeIndexInClient(struct BtlSide *side, int clientId, int pokeId)
     BW_PORT_WEAK;
 extern u8  BTL_MAIN_DecodeMessageCode(struct BtlMain *main, int code, u8 *out)
     BW_PORT_WEAK;                                        /* 0x021B8778 */
@@ -578,8 +581,9 @@ BW_PORT_STATIC_ASSERT(battle_end_size, sizeof(BwPortBattleEndCtx) ==
  */
 #define BW_PORT_CATCH_RATE_ONE 0x1000
 
-/* The declared row of the game's own catch rate (ov093). */
-#define BW_PORT_CATCH_RATE_ADDR 0x021CBD48u
+/* The declared row of the game's own catch rate (ov093): region and
+ * address on one line, as the event rows have them. */
+#define BW_PORT_CATCH_RATE_ROW BW_MOD_REGION_OVL(93), 0x021CBD48u
 
 /* The item record's own fields the port reads (the game's party screen
  * names them PLIST_ITEM_REVIVES and PLIST_ITEM_REVIVES_FULL). */
@@ -822,6 +826,14 @@ static void feed_turn_weather(struct BtlServerFlow *flow)
  * does not fit in it; the state layer (sdk/mod_state.c) owns what the
  * handle means, and the place and the slot name the Pokemon either way.
  */
+/*
+ * A Pokemon in battle as the state calls read it (sdk/mod_state.c,
+ * battle_record_in): `box` the client that owns it (0 the player, 1 the
+ * opponent, 2 and 3 their partners), `slot` its place in that client's team,
+ * in the order the server's copy holds it.  The battle position
+ * (BTL_MAIN_GetTrainerSlotOfPoke) is another number: the opponent's first
+ * Pokemon stands at position 1 and is number 0 of its team.
+ */
 static void fill_battle_ref(BwMonRef *ref, struct BtlPokeParam *record,
                              struct BtlMain *main, void *sideBlock)
 {
@@ -841,12 +853,16 @@ static void fill_battle_ref(BwMonRef *ref, struct BtlPokeParam *record,
     if (BTL_MAIN_PokeIdToClientId != NULL) {
         clientId = BTL_MAIN_PokeIdToClientId(pokeId);
         ref->side = (u8)(clientId & 1u);
-    }
-    if (main != NULL && sideBlock != NULL &&
-        BTL_MAIN_GetTrainerSlotOfPoke != NULL) {
-        ref->slot = BTL_MAIN_GetTrainerSlotOfPoke(main,
-                                                  (struct BtlSide *)sideBlock,
-                                                  pokeId);
+        ref->box = clientId;
+        if (BTL_SIDE_FindPokeIndexInClient != NULL) {
+            struct BtlSide *server = (struct BtlSide *)bw_battle_server_side(main);
+            int place = server != NULL ? BTL_SIDE_FindPokeIndexInClient(server, clientId, (int)pokeId) : -1;
+
+            if (place < 0 && sideBlock != NULL) {
+                place = BTL_SIDE_FindPokeIndexInClient((struct BtlSide *)sideBlock, clientId, (int)pokeId);
+            }
+            ref->slot = (u8)(place >= 0 ? place : 0);
+        }
     }
 }
 
@@ -1020,8 +1036,7 @@ static int port_catch_rate(struct BtlServerFlow *flow, void *unused,
     void *next;
     int own;
 
-    next = bw_mod_slot_original(BW_MOD_REGION_OVL(93),
-                                BW_PORT_CATCH_RATE_ADDR);
+    next = bw_mod_slot_original(BW_PORT_CATCH_RATE_ROW);
     inner = (int (*)(struct BtlServerFlow *, void *, struct BtlPokeParam *,
                      int))next;
     if (inner != NULL) {
@@ -1047,8 +1062,7 @@ static void install_catch_rate_hook(void)
     if (g_catch_rate_hook != 0) {
         return;
     }
-    if (bw_mod_slot_install_mode(BW_MOD_REGION_OVL(93),
-                                  BW_PORT_CATCH_RATE_ADDR,
+    if (bw_mod_slot_install_mode(BW_PORT_CATCH_RATE_ROW,
                                   (void *)(uintptr_t)port_catch_rate, "eidos",
                                   BW_MOD_OVERRIDE_WRAP) == 0) {
         g_catch_rate_hook = 1;
@@ -2407,11 +2421,12 @@ static void apply_battle_ai_switch(const BwEventPayload *in, BwEventCall *call)
     if (member == NULL) {
         return;
     }
+    ref = in->battle_ai.mon;            /* (the same client's team: a partner has one of its own) */
+    ref.slot = to;
     /* a Pokemon that can battle, not one already out: the battle keeps
      * the side's Pokemon on the field at the front of its order */
-    if (state != NULL && state->battle_ref != NULL && state->battle_get != NULL &&
-        (state->battle_ref(in->battle_ai.mon.side, to, &ref) != 0 ||
-         state->battle_get(ref, BW_MON_FIELD_HP, &hp) != 0 || hp == 0u)) {
+    if (state != NULL && state->battle_get != NULL &&
+        (state->battle_get(ref, BW_MON_FIELD_HP, &hp) != 0 || hp == 0u)) {
         return;
     }
     if (to == in->battle_ai.mon.slot) {

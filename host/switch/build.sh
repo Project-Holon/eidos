@@ -6,8 +6,9 @@
 #   sh host/switch/build.sh <host build dir> <wabt source> <SDL3 include dir> <out dir>
 #
 # <host build dir> is a 64-bit host build made with EIDOS_HOST_BOUNDS_CHECKS
-# (tools/build64.py's stage two): its game_*.c, game.h and gl_imports.c are
-# the game.  SDL3's headers give the host its types (host/switch/sw2.h).
+# (tools/build64.py's stage two): its game_*.c, game.h, gl_imports.c and
+# sun_words.c (the numbers for the light on the battle's Pokemon) are the
+# game.  SDL3's headers give the host its types (host/switch/sw2.h).
 set -e
 SRC=$1
 WABT=$2/wasm2c
@@ -36,6 +37,11 @@ COMMON="-O2 -pipe $ARCH -ffunction-sections -fdata-sections -D__SWITCH__ \
  -DWASM_RT_TRAP_HANDLER=host_trap \
  -I$HERE/include -include $HERE/include/switch_compat.h -I$SRC -I$WABT"
 HOSTF="$COMMON -DHOST_GL_ES_FALLBACK=1 -I$ROOT/host -I$ROOT/install -I$ROOT/sdk -I$SDL3 -I$HERE"
+MODULES=game
+if [ -f $SRC/bw2.h ]; then            # Black 2 and White 2 are in the program too
+    MODULES="game bw2"
+    HOSTF="$HOSTF -DHOST_TWO_MODULES=1"
+fi
 export DKA COMMON HOSTF OUT
 
 # 1. SDL2 with its names moved aside (S2_SDL_*), so the host's SDL3 names
@@ -54,19 +60,22 @@ if [ "$(cat $OUT/game/flags.txt 2>/dev/null)" != "$COMMON" ]; then
     rm -f $OUT/game/*.o
     printf '%s' "$COMMON" > $OUT/game/flags.txt
 fi
-ls $SRC/game_*.c | xargs -P $JOBS -I{} sh -c '
+for m in $MODULES; do ls $SRC/${m}_*.c; done | xargs -P $JOBS -I{} sh -c '
   o=$OUT/game/$(basename {} .c).o
   [ $o -nt {} ] || $DKA-gcc $COMMON -c {} -o $o || echo "FAIL {}"'
 echo "game: $(( $(date +%s) - start )) s"
 
 # 3. the runtime, the host and the layer
-for f in $SRC/gl_imports.c $WABT/wasm-rt-impl.c $WABT/wasm-rt-mem-impl.c \
+for f in $SRC/gl_imports.c $SRC/sun_words.c $WABT/wasm-rt-impl.c $WABT/wasm-rt-mem-impl.c \
          $WABT/wasm-rt-exceptions-impl.c \
          $ROOT/host/main.c $ROOT/host/fiber.c $ROOT/host/par.c $ROOT/host/net.c \
          $ROOT/host/wasi.c $ROOT/host/sdl.c $ROOT/host/sdl_gpu.c $ROOT/host/speech.c $ROOT/host/pick_switch.c \
          $ROOT/install/location.c $ROOT/sdk/plat_save.c $ROOT/sdk/plat_dir.c $ROOT/sdk/crash_log.c $ROOT/sdk/discord_ipc.c \
          $HERE/sdl3_on_sdl2.c $HERE/sdl3_gpu_stubs.c $HERE/vmem.c $HERE/gl_read.c $HERE/nx_audio.c; do
     $DKA-gcc $HOSTF -c $f -o $OUT/host/$(basename $f .c).o
+done
+for m in $MODULES; do
+    $DKA-gcc $HOSTF -DHOST_MODULE=$m "-DHOST_MODULE_HEADER=\"$m.h\"" -c $ROOT/host/module.c -o $OUT/host/module_$m.o
 done
 $DKA-gcc $COMMON -I$HERE -include $OUT/sdl2_rename.h -c $HERE/sdl2_side.c -o $OUT/host/sdl2_side.o
 

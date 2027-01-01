@@ -11,7 +11,7 @@
  * PARTICLE_AllocTexVramTracked and PARTICLE_AllocPlttVramTracked with no
  * check of the end: a file with a 65th texture writes over the palette
  * handles.  Every system takes 24 emitters and 200 particles
- * (SPL_EMITTER_AllocNodeFromHeap(.., 0x18, 0xC8, ..)).
+ * (SPL_EMITTER_CreateManager(.., 0x18, 0xC8, ..)).
  *
  * This file defines the game's own names for the functions that touch those
  * arrays, so they are cut from the game's unit (docs/game-tree.md, "Cuts")
@@ -106,7 +106,7 @@ extern void MI_CpuFill8(void *dst, u8 value, u32 size) GAME_FN;
 extern void PARTICLE_InitCamera(ParticleSys *sys, void *params, u16 angle, const PtcVec *pos, const PtcVec *target,
                                 const PtcVec *up, u16 heapId) GAME_FN;
 extern void PARTICLE_KillAllEffects(ParticleSys *sys) GAME_FN;
-extern void *SPL_EMITTER_AllocNodeFromHeap(PtcAllocFn alloc, u16 emitters, u16 particles, u16 limitA, u16 limitB,
+extern void *SPL_EMITTER_CreateManager(PtcAllocFn alloc, u16 emitters, u16 particles, u16 limitA, u16 limitB,
                                            u16 maxResIndex) GAME_FN;
 extern void NNS_GfdLoadVramManager(u32 *table) GAME_FN;
 extern u32 NNS_GfdFreeTexVram(u32 handle) GAME_FN;
@@ -510,7 +510,7 @@ void *bw_particle_create(void *workBuf, u32 workSize, u32 withCamera, u32 emitte
     if (withCamera == 1) {
         PARTICLE_InitCamera(sys, NULL, 0x2000, NULL, NULL, NULL, (u16)heapId);
     }
-    sys->engine = SPL_EMITTER_AllocNodeFromHeap(alloc, (u16)emitters, (u16)particles, (u16)limitA, (u16)limitB,
+    sys->engine = SPL_EMITTER_CreateManager(alloc, (u16)emitters, (u16)particles, (u16)limitA, (u16)limitB,
                                                 (u16)maxResIndex);
     return sys;
 }
@@ -617,6 +617,15 @@ int PARTICLE_CountSystems(void)
     return n;
 }
 
+void *bw_particle_drawn;
+
+static void draw_system(ParticleSys *sys)
+{
+    bw_particle_drawn = sys;
+    PARTICLE_DrawSystem(sys);
+    bw_particle_drawn = NULL;
+}
+
 int PARTICLE_DrawAllSystems(void)
 {
     ParticleMan *man = MANAGER();
@@ -625,13 +634,13 @@ int PARTICLE_DrawAllSystems(void)
 
     for (i = 0; i < GAME_SYSTEMS; i++) {
         if (man->systems[i] != NULL) {
-            PARTICLE_DrawSystem(man->systems[i]);
+            draw_system(man->systems[i]);
             n++;
         }
     }
     for (i = 0; i < BW_PARTICLE_MORE_SYSTEMS; i++) {
         if (s_more[i] != NULL) {
-            PARTICLE_DrawSystem(s_more[i]);
+            draw_system(s_more[i]);
             n++;
         }
     }

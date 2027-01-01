@@ -160,6 +160,10 @@ typedef struct BmapScene {
     BmapDraw *d; unsigned nd;
     BmapTexture *t; unsigned nt;
     unsigned char clear[3]; /* the light keyframe's clear (sky) colour           */
+    /* what the hour and the weather make of the map's colours: red, green and blue against plain daylight, [0] on the
+     * surfaces that face its main light, [1] on those turned away from it.  The battle's sprites take the same
+     * (engine/world/shade) */
+    float hour[2][3];
     unsigned char fog[3]; int fog_on;
     float fog_pitch, fog_yaw; /* fog_on: the zone's field camera (radians): the game fogs by depth
                                  along that camera's line of sight, so the fog is measured along it */
@@ -183,6 +187,9 @@ typedef struct BmapScene {
     int weather;              /* the weather the scene was built with (the game's weather id), -1 none */
     float fog_dist;           /* fog_on: the field camera's distance from the player (map units): fog_start +
                                  fog_dist is the depth from that camera where the fog begins */
+    float dark[4];            /* a dark cave (Flash not used): the light round the Pokemon, in battle units: its
+                                 middle (x, z), where it begins to fade and where only dark_least is left; [3] 0: none */
+    float dark_least;
     int fog_sprites;          /* the battle's own sprites (the Pokemon, the trainers) take the fog of their
                                  place (bmap_fog_at): the setting Extras > Weather haze, a weather's fog only */
     int fog_two;              /* a weather's fog: measured from the battle's own camera too, along its line of
@@ -263,6 +270,12 @@ typedef struct BmapScene {
                                this scene, copied by bmap_copy                 */
     unsigned prep_nd0, prep_ntri;
 } BmapScene;
+
+/* The camera's clearance (sdk/battle_view.c, camera_clearance) leaves out the upright faces near the camera that stand
+ * between it and the battle: a face counts as upright when the height of its normal is under this.  Outdoors a
+ * hillside (0.25 to 0.7) stays: what lies under the ground showed through it as a dark wedge.  In rooms and caves the
+ * sloped faces are pillars and rocks, and go. */
+#define BMAP_STEEP(s) ((s)->outdoors ? 0.25f : 0.7f)
 
 /* A sphere around each draw of a placed scene, into out[nd][4]: its middle (x, y, z; a billboard's pivot, so it
  * holds the triangles whichever way they turn) and its radius, battle units; the radius 1e30 for a draw with no
@@ -438,6 +451,9 @@ void  bmap_set_ref(BmapScene *s, float y);
 float bmap_ground_below(const BmapScene *s, float x, float z, float y, int *hit);
 /* The same, the floors of placed models counted too (White Forest's floor is one). */
 float bmap_floor_below(const BmapScene *s, float x, float z, float y, int *hit);
+/* The same for the feet of a Pokemon: a see-through floor (mirrored glass) counts where the map's tile is open there, at
+ * that height, and no water. */
+float bmap_feet_floor(const BmapScene *s, float x, float z, float y, int *hit);
 /* Back to no player height: the lowest surface (with a step up allowed). */
 void  bmap_clear_ref(BmapScene *s);
 
@@ -451,6 +467,9 @@ int   bmap_tile_encounter(const BmapScene *s, float x, float z);
  * bridge over a path), the one where wild Pokemon appear, else the first.  Returns 0 when it is not known (no
  * tile there, or the game's two plane tables could not be read: they come from the extract's overlay 21). */
 int   bmap_tile_height(const BmapScene *s, float x, float z, float *y);
+/* Whether the level of the tile nearest to the height y is water (the class of bmap_tile is the higher level's, as of
+ * a bridge over the sea). */
+int   bmap_water_at(const BmapScene *s, float x, float z, float y);
 /* Every height the game has for the tile under (x, z): its plane sections' (one, or two where floors lie over one
  * another), into y[0..1].  Returns their count (0: not known, as bmap_tile_height). */
 int   bmap_tile_planes(const BmapScene *s, float x, float z, float y[2]);
@@ -489,6 +508,10 @@ typedef struct BmapFieldMatrix {
     unsigned nout;
     int out_cx[8], out_cz[8];
     unsigned out_block[8];
+    unsigned nswap;                     /* the areas the game shows in place of a zone's own now (Black 2's */
+    struct {                            /* ZONEDATA_GetAreaId): in this zone (0xFFFF: any) area `from` (any) is `to` */
+        unsigned short zone, from, to;
+    } swap[4];
 } BmapFieldMatrix;
 /* The next bmap_build takes its maps from this when it is the build zone's matrix (the same zone, or the zone's own
  * matrix id); NULL or none set: the zone's matrix from the files.  Taken by that build. */

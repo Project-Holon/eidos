@@ -91,6 +91,16 @@ pub fn eidos_args(
     args
 }
 
+/// The ROM too, while the profile's game has no data folder made yet: eidos
+/// makes it then.  Not later, for it checks a ROM it is given from end to end,
+/// seconds at each start.
+pub fn rom_args(data_root: &str, rom: &Path) -> Vec<OsString> {
+    if Path::new(data_root).join("eidos_manifest.json").is_file() {
+        return Vec::new();
+    }
+    vec!["--rom".into(), rom.into()]
+}
+
 /// Variables an AppImage's start script sets for its own program, whatever
 /// their value was before.
 const APPIMAGE_VARS: [&str; 6] =
@@ -355,5 +365,15 @@ mod tests {
         let status = spawn(Path::new(&exe), &args, None, None).unwrap().wait().unwrap();
         println!("exit: {status}");
         assert!(dir.join("saves").is_dir() && dir.join("mods").is_dir());
+    }
+
+    #[test]
+    fn the_rom_goes_along_until_the_game_has_its_data() {
+        let t = tempfile::tempdir().unwrap();
+        let data = t.path().to_string_lossy().into_owned();
+        let has = || rom_args(&data, Path::new("R.nds")).contains(&"--rom".into());
+        assert!(has());
+        std::fs::write(t.path().join("eidos_manifest.json"), "{}").unwrap();
+        assert!(!has());
     }
 }

@@ -225,8 +225,9 @@ static void owners(void)
             }
         }
         w.file = file_named(ns);
-        snprintf(path, sizeof path, "%s/a/0/2/4", root);
-        (void)bw_plat_list_dir(path, owner_entry, &w);
+        if (bw_mod_game_path(path, sizeof path, root, "a/0/2/4") == 0) {
+            (void)bw_plat_list_dir(path, owner_entry, &w);
+        }
     }
 }
 

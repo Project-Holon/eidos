@@ -235,6 +235,25 @@ def route13_sea():
     return ["c 0 0", "g 271 0 0 32 32 0 0"]
 
 
+# What is seen past a gate.  Behind it lies a town whose blocks have textures of their own, and the route does not load
+# them: they stay white.  From the route's zone alone the block takes the route's textures in place of its own ("n"),
+# loses what the route has nothing like ("d"), or is the filler forest, with grass where the gate's house stands.
+# note, cell, the route's zone, recipe
+GATES = [
+    ("Route 9, Opelucid City's road behind the gate", (12, 5), 348, "p 75;n c8_michi02b michi02b"),
+    ("Route 11, the same road from the east", (13, 5), 365, "p 77;n c8_michi02b michi02b"),
+    ("Route 10, the same road from the north", (13, 4), 355, "p 76;n c8_michi02b michi02b"),
+    ("Route 1, Route 17's currents", (22, 23), 317, "p 23;d sea_nagare01;d nagare_iwa.1;d sea_asase02"),
+    ("Route 2, Accumula Town behind the gate: the route's own ground goes on over it", (23, 20), 319,
+     "p 6;" + ";".join("g 6 30 0 32 32 %d 0 1" % x for x in range(32, 48, 2))),
+    ("Route 3, Nacrene City behind the gate: the same", (21, 18), 321,
+     "p 15;" + ";".join("g 15 0 0 2 32 %d 0 1" % x for x in range(-16, 0, 2))),
+    ("Route 5, Nimbasa City behind the gate: forest round the gate's house", (12, 13), 329, "g 104 0 0 32 18 0 0;g 104 6 18 32 28 6 18;g 104 0 28 32 32 0 28;f grass01ax;g 104 0 18 6 28 0 18"),
+    ("Route 5, the forest south of that", (12, 14), 329, "g 104 0 0 32 32 0 0"),
+    ("Route 16, Nimbasa City from the east", (13, 13), 383, "g 104 0 0 32 18 0 0;g 104 0 18 24 32 0 18;f grass01ax;g 104 24 18 32 32 24 18"),
+    ("Route 16, the forest south of that", (13, 14), 383, "g 104 0 0 32 32 0 0"),
+]
+
 # name, cell of the overworld's grid, replaces one of the game's filler blocks there, recipe
 TABLE = [
     ("route4_nw", (11, 16), False, route4_nw),
@@ -297,6 +316,12 @@ def c_rows():
         out.append("    { 0, %d, %d, %d," % (cx, cz, 1 if repl else 0))
         for i, p in enumerate(parts):
             out.append('      "%s"%s' % (p, " }," if i == len(parts) - 1 else ""))
+    for note, (cx, cz), zone, text in GATES:
+        out += ["    /* %s */" % note, "    { 0, %d, %d, 1," % (cx, cz)]
+        while text:
+            n = len(text) if len(text) <= 96 else text.rfind(";", 0, 96) + 1
+            out.append('      "%s"%s' % (text[:n], ", %d }," % zone if n == len(text) else ""))
+            text = text[n:]
     return "\n".join(out) + "\n"
 
 

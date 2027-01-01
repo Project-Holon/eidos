@@ -88,6 +88,21 @@ game asks as usual.
   redrawn art: their masks are the front's where the art is the same and
   the front's rules with the card's own hand-made cuts elsewhere
   (engine/avatar/avatar_mask.c).
+- In Black 2 and White 2 the player is Nate or Rosa, and a look has a fifth
+  choice, the visor and the shoes (Outfit is Nate's jacket and Rosa's
+  sleeves).  Which dot of a picture belongs to which part stands in lists we
+  made by hand, frame by frame: every field form, the battle's backs and
+  fronts (games/bw2/avatar/).  A list holds part numbers only and is found by
+  a check number over the picture's dots, so a picture it was not made for
+  keeps the game's colours.  The World Tournament's screen and its table
+  show the player too, in the look.
+- A picture of a hero that stands for somebody else is not in the player's
+  look: the battle's front (the player is seen from the back there) and any
+  picture of the body the player does not have.  It has the game's colours,
+  or, while the console is linked with a player of the session, that
+  player's look (engine/avatar/avatar.c, look_of_scene).  Not told apart: a
+  walking figure of the player's own body that the game itself makes for
+  another player, in the Colosseum and in the Battle Subway with a friend.
 
 ## The lobby and the start (built)
 
@@ -221,6 +236,11 @@ use multiplayer for now (SPEC section 17).
   saves to the multiplayer file. Before this, Leave switched the file at
   once, and the game still running wrote its multiplayer progress into the
   player's single-player slot. Code: `bw_mp_leave_saving` in `sdk/mp.c`.
+  Leave asks first, with Stay chosen, and says what it means for this
+  player: the host ends the game for everyone, a joiner can come back with
+  the same code. A session that ends takes the question with it. Code:
+  `QUESTION_LEAVE_HOST` and `QUESTION_LEAVE_JOINER` in
+  `engine/platform/settings_ui/move.c`.
 - Restore From Your Save (a card on the Multiplayer screen): a copy of the
   save on the title's Continue card becomes a chosen game's `host.sav`, then
   that game is hosted. The player's save is only read; the game's own

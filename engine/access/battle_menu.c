@@ -115,7 +115,7 @@ void ab_move_facts(AccLine *l, int id, int pp, int maxpp)
     }
     if (WAZA_TOOL_GetParam != NULL) {
         acc_move_strength(l, (int)WAZA_TOOL_GetParam((u32)id, 2), (int)WAZA_TOOL_GetParam((u32)id, 3),
-                          (int)WAZA_TOOL_GetParam((u32)id, 4));
+                          ui_move_accuracy((u32)id));
     }
 }
 

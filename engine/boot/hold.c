@@ -165,8 +165,7 @@ void boot_mp_hold(BootRun *run)
             if (!eidos_platform_pump(run->plat)) {
                 boot_finish(0, "window closed");
             }
-            if (bw_mp_is_host() &&
-                (eidos_platform_buttons_pressed(run->plat) & EIDOS_PAD_START)) {
+            if (bw_mp_is_host() && ((eidos_platform_buttons_pressed(run->plat) & EIDOS_PAD_START) || boot_net_test_held())) {
                 (void)bw_mp_start();
             }
             ACC_HOOK(acc_port_held);

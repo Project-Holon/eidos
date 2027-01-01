@@ -1853,7 +1853,7 @@ typedef struct {
     u8 value;
 } HandExSetCounter;
 
-struct HandExMessageAnim {
+struct HandExForceMemberOut {
     u32 header;
     BtlStrParam message;
     u8 pad28[0x24];
@@ -1861,11 +1861,11 @@ struct HandExMessageAnim {
     u8 animMode;
 };
 
-struct HandExSwitchOut {
+struct HandExPlayEffect {
     u32 header;
-    u16 messageId;
-    u8 position;
-    u8 replacementSlot;
+    u16 effectId;
+    u8 fromPos;
+    u8 toPos;
 };
 
 struct HandWazaCmdForceSwitch {
@@ -1891,11 +1891,11 @@ struct PledgeCombo {
 };
 
 #define HANDEX_KIND_SET_COUNTER        0x26
-#define HAND_WAZA_KIND_MESSAGE_ANIM    0x29
-#define HAND_WAZA_KIND_SWITCH_OUT      0x37
+#define HAND_WAZA_KIND_FORCE_MEMBER_OUT 0x29
+#define HANDEX_KIND_PLAY_EFFECT        0x37
 #define HAND_WAZA_KIND_FORCE_SWITCH    0x2e
 #define BTL_CMD_KIND_REPLACE_MOVE      0x25
-#define HANDEX_FLAG_NO_WAIT            (1u << 24)
+#define HANDEX_FLAG_AFTER_SUCCESS      (1u << 24)
 #define BTL_SLOT_NONE                  6
 #define BTL_COUNTER_PROTECT_STREAK     3
 #define BTL_SICK_TRAP                  8
@@ -2048,24 +2048,24 @@ void HAND_WAZA_TrapOnAddSickMessage(struct BtlEventFactor *factor, struct BtlSer
 /* U-turn and Volt Switch: announce the switch, then send the user back to its ball. */
 void HAND_WAZA_UTurnSwitchOut(struct BtlEventFactor *factor, struct BtlServerFlow *flow, int pokeId)
 {
-    struct HandExMessageAnim *messageAnim;
-    struct HandExSwitchOut *switchOut;
+    struct HandExForceMemberOut *messageAnim;
+    struct HandExPlayEffect *switchOut;
     int trainerId;
 
     if (pokeId == BTL_EVENT_GetVar(BTL_EVAR_ATTACKER_ID) && BTL_SERVER_FLOW_CheckClientHasBackupPoke(flow, pokeId) != 0 &&
         BTL_SERVER_FLOW_TrySetOnceFlag((void *)flow) != 0) {
         trainerId = BTL_MAIN_PokeIdToClientIdThunk(pokeId);
-        messageAnim = (struct HandExMessageAnim *)BTL_SERVER_FLOW_AllocCmdRecord(flow, HAND_WAZA_KIND_MESSAGE_ANIM, pokeId);
+        messageAnim = (struct HandExForceMemberOut *)BTL_SERVER_FLOW_AllocCmdRecord(flow, HAND_WAZA_KIND_FORCE_MEMBER_OUT, pokeId);
         messageAnim->pokeId = (u8)pokeId;
         BTL_SERVER_FLOW_InitMsgRecord(&messageAnim->message, BTL_STRTYPE_SET, 0x302);
         BTL_SERVER_FLOW_AppendMsgRecordArg(&messageAnim->message, (u32)pokeId);
         BTL_SERVER_FLOW_AppendMsgRecordArg(&messageAnim->message, (u32)trainerId);
         BTL_SERVER_FLOW_CommitCmdRecord(flow, messageAnim);
-        switchOut = (struct HandExSwitchOut *)BTL_SERVER_FLOW_AllocCmdRecord(flow, HAND_WAZA_KIND_SWITCH_OUT, pokeId);
-        switchOut->messageId = bw_bh_move_is(BTL_EVENT_GetFactorKey(factor), BTL_MOVE_U_TURN) ? 0x283 : 0x284;
-        switchOut->position = BTL_SERVER_FLOW_GetPokeViewPos(flow, pokeId);
-        switchOut->replacementSlot = BTL_SLOT_NONE;
-        switchOut->header |= HANDEX_FLAG_NO_WAIT;
+        switchOut = (struct HandExPlayEffect *)BTL_SERVER_FLOW_AllocCmdRecord(flow, HANDEX_KIND_PLAY_EFFECT, pokeId);
+        switchOut->effectId = bw_bh_move_is(BTL_EVENT_GetFactorKey(factor), BTL_MOVE_U_TURN) ? 0x283 : 0x284;
+        switchOut->fromPos = BTL_SERVER_FLOW_GetPokeViewPos(flow, pokeId);
+        switchOut->toPos = BTL_SLOT_NONE;
+        switchOut->header |= HANDEX_FLAG_AFTER_SUCCESS;
         BTL_SERVER_FLOW_CommitCmdRecord(flow, switchOut);
     }
 }

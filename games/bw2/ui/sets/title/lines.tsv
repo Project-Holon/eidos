@@ -1,0 +1,10 @@
+# Single lines of the title that differ: file, Black's line, this game's, reason.
+engine/ui/title/menu.c	case 7: return "RELOCATOR";	case 7: return "RELOCATOR"; case 8: return "UNOVA LINK";	one more row
+engine/ui/title/menu.c	if (k == 8) {	if (k == 9) {	STARTMENU_ROW_NONE
+engine/ui/title/menu.c	for (i = 0; i < 8; i++) {	for (i = 0; i < 9; i++) {	STARTMENU_ROW_COUNT
+engine/ui/title/menu.c	int kinds[8];                       /* its rows, by kind */	int kinds[9];	the same
+engine/ui/title/menu.c	#define FLAG_NEXT_PLACE 0x966	#define FLAG_NEXT_PLACE 0x965	STARTMENU_PrintSaveInfo
+engine/ui/title/menu_page.c	#define NAME_BLACK "BLACK"	#define NAME_BLACK "BLACK 2"	the name
+engine/ui/title/menu_page.c	#define NAME_WHITE "WHITE"	#define NAME_WHITE "WHITE 2"	the name
+engine/ui/title/title.h	return code != NULL && code[0] != '\0' && code[1] != '\0' && code[2] == 'A';	return code != NULL && code[0] != '\0' && code[1] != '\0' && code[2] == 'D';	White 2 is IRD, Black 2 IRE
+engine/ui/title/menu_page.c	#define PLACE_TEXTS 0x59	#define PLACE_TEXTS (109 | 0x4000)  /* OWN_BANK */	the places' names, by this game's own number

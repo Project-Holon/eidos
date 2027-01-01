@@ -1,0 +1,22 @@
+# Offsets without a name in the title: file, as the source writes the read, this game's, the member.
+engine/ui/title/title.h	*(TtProc **)((char *)sys + 0x08)	=	ProcSys: the top proc
+engine/ui/title/backdrop.c	menu[0x2D]	menu[0x29]	BmpMenu.selected (arm9/bmp_menu_types.h: the header is 4 shorter)
+engine/ui/title/backdrop.c	*(const u8 *const *)(items + 8 * i)	=	BmpMenuItem
+engine/ui/title/boot.c	*(u8 **)(ngw + 0x30)	*(u8 **)(ngw + 0x34)	NewGameIntroWork.procSys
+engine/ui/title/boot.c	*(TtProc **)(sys + 0x08)	=	ProcSys: the top proc
+engine/ui/title/boot.c	*(u8 **)(gw + 0x14)	=	IntroGraphicWork.cmdWork
+engine/ui/title/boot.c	*(const u32 **)(cmd + 0x20 + 4 * i)	=	IntroCmdWork.commands
+engine/ui/title/boot.c	cmd + 0x40 + 12 * i	=	IntroCmdWork.slots
+engine/ui/title/boot.c	*(u8 **)(cmd + 0x18)	=	IntroCmdWork.msg
+engine/ui/title/boot.c	*(const u8 **)(msg + 0x1C)	=	IntroMsgWork.textWin
+engine/ui/title/boot.c	*(const u8 **)(msg + 0x38)	=	IntroMsgWork.menuWin
+engine/ui/title/boot.c	*(void **)(msg + 0x24)	=	IntroMsgWork.menu
+engine/ui/title/boot.c	*(void **)(msg + 0x38)	=	IntroMsgWork.menuWin
+engine/ui/title/boot.c	*(u32 *)((u8 *)gs + 0x20)	=	GameSystem.fieldMap
+engine/ui/title/menu.c	*(const u8 *const *)((const char *)work + 0xE8)	*(const u8 *const *)((const char *)work + 0xE4)	StartMenuWork.windows[STARTMENU_WINDOW_MESSAGE]
+engine/ui/title/menu.c	*(const u8 *const *)((const char *)work + 0xF0)	*(const u8 *const *)((const char *)work + 0x13C)	StartMenuWork.descWindow
+engine/ui/title/menu.c	*(const u8 *const *)((const char *)work + 0x7C)	*(const u8 *const *)((const char *)work + 0x98)	StartMenuWork.yesNoMenu
+engine/ui/title/menu.c	work + 0x12A	work + 0x17B	StartMenuWork.subState
+engine/ui/title/menu.c	rd16(PLAYER_LOCATION_GetLocationA(PLAYER_LOCATION_GetData(save)), 4	=	Location.zoneId
+engine/ui/title/menu.c	rd16(record, 0	=	LocationRecord.zone_id
+engine/ui/title/menu_page.c	rd16(all, (u32)zone * ZONE_BYTES + ZONE_NAME	=	ZoneHeader.placeNameId, 0x30 bytes a zone in both

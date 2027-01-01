@@ -46,6 +46,7 @@
 #include "mod_strings.h"
 #include "plat_thread.h"
 #include "types.h"
+#include "vfs.h"
 
 extern int bw_lang_language(void) __attribute__((weak));   /* sdk/langmap.c */
 extern const char *bw_mod_savedata_namespace(void);         /* sdk/mod_savedata.c */
@@ -301,7 +302,7 @@ static StrTable *table_of(const char *root)
 {
     const char *lang = bw_mod_lang_code();
     StrTable *t = NULL;
-    char path[STRINGS_ROOT_MAX + 32];
+    char path[STRINGS_ROOT_MAX + 32], name[32];
     u32 i;
 
     if (g_tables == NULL &&
@@ -328,10 +329,13 @@ static StrTable *table_of(const char *root)
      * on a screen. */
     snprintf(t->lang, sizeof t->lang, "%s", lang);
     t->epoch = g_epoch;
-    snprintf(path, sizeof path, "%s/strings.%s.txt", root, lang);
-    (void)file_read(path, &t->local);
-    snprintf(path, sizeof path, "%s/strings.txt", root);
-    (void)file_read(path, &t->plain);
+    snprintf(name, sizeof name, "strings.%s.txt", lang);
+    if (bw_mod_own_path(path, sizeof path, root, name) == 0) {
+        (void)file_read(path, &t->local);
+    }
+    if (bw_mod_own_path(path, sizeof path, root, "strings.txt") == 0) {
+        (void)file_read(path, &t->plain);
+    }
     return t;
 }
 

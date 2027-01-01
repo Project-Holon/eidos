@@ -62,6 +62,11 @@ STANDALONE = [
      "`ux0:data/eidos/extract/`. The fast "
      "renderer needs `libshacccg.suprx` extracted from your own Vita "
      "(`ur0:data/`). Early: tested in an emulator only."),
+    ("eidos-ps4.pkg",
+     "PlayStation 4 (homebrew, a console that runs unsigned packages): "
+     "install it with the Package Installer and put your ROM, the only `.nds` "
+     "file there, at the root of a USB drive or in `/data/eidos`. By "
+     "trampitax. Played on a PS4 Slim with firmware 13.52."),
 ]
 
 NOTICE = (

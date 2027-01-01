@@ -111,7 +111,7 @@ field map.
 | `prev_zone_id` | u16 | Context, section 1 | The zone left behind |
 | `save_block` | handle | `MOVE_POKEMON_SAVE_GetBlock(GAME_DATA_GetSaveControl(a))`, `ov010_func_021643AC.c:38` | The save block the header seeds |
 | `event_work` | handle | `GAME_DATA_GetEventWork(a)`, `ov010_func_021643AC.c:38` | The work reset at flag 0x964 |
-| `effect_encount` | u32 | `FIELD_ENCOUNT_ST_GetEffectEncount((int)b)`, `ov010_func_021643AC.c:38` | The zone's effect-encounter state, useful to an encounter mod |
+| `effect_encount` | u32 | `FIELD_ENCOUNT_ST_LoadEffectEncount((int)b)`, `ov010_func_021643AC.c:38` | The zone's effect-encounter state, useful to an encounter mod |
 | `owner` | handle | The game data `a`; `GAME_DATA_GetMyStatus`, `ov021_func_021D2B54.c:102` | Attributes the header to the local player |
 
 ### `field.map.event`
@@ -799,7 +799,7 @@ the map attribute, `d` is the heap tag.
 
 ### `field.move.dive`
 
-`MOVE_POKEMON_CreateDiveEvent` (0x0215EC40, ov010), `void *MOVE_POKEMON_CreateDiveEvent(u16 *a, void *b)`
+`MOVE_POKEMON_CreateDiveEvent` (0x0215EC40, ov010; `MOVE_POKEMON_CreateSweetScentEvent` in aletheia), `void *MOVE_POKEMON_CreateDiveEvent(u16 *a, void *b)`
 (`ov010_func_0215EC40.c:31`). It tail-calls
 `SWEET_SCENT_CreateEvent(b->f8, b->f10, *a)` (`ov010_func_0215EC40.c:33`).
 
@@ -887,14 +887,25 @@ the map attribute, `d` is the heap tag.
 
 ### `field.move.waterfall.check`
 
-`MOVE_POKEMON_CheckWaterfall` (0x0215EC6C, ov010), a state entry,
-`int MOVE_POKEMON_CheckWaterfall(void *p)` (`ov010_func_0215EC6C.c:15`).
+`MOVE_POKEMON_CheckWaterfall` (0x0215EB4C, ov010), a state entry,
+`int MOVE_POKEMON_CheckWaterfall(void *p)` (`ov010_func_0215EB4C.c:16`).
 
 | Field | Type | Where it comes from | Why |
 |---|---|---|---|
-| `skill_index` | int | The literal `4`, `ov010_func_0215EC6C.c:17` | The skill index Waterfall tests |
+| `skill_index` | int | The literal `2`, `ov010_func_0215EB4C.c:18` | The skill index Waterfall tests |
+| `context` | handle | Argument `p`, `ov010_func_0215EB4C.c:18` | The skill context the test reads |
+| `usable` | bool | `MOVE_POKEMON_IsSkillUsable(p, 2) != 0`, `ov010_func_0215EB4C.c:18` | Whether Waterfall is usable |
+
+### `field.move.fly.check`
+
+`MOVE_POKEMON_CheckFly` (0x0215EC6C, ov010), a state entry,
+`int MOVE_POKEMON_CheckFly(void *p)` (`ov010_func_0215EC6C.c:15`).
+
+| Field | Type | Where it comes from | Why |
+|---|---|---|---|
+| `skill_index` | int | The literal `4`, `ov010_func_0215EC6C.c:17` | The skill index Fly tests |
 | `context` | handle | Argument `p`, `ov010_func_0215EC6C.c:17` | The skill context the test reads |
-| `usable` | bool | `MOVE_POKEMON_IsSkillUsable(p, 4) != 0`, `ov010_func_0215EC6C.c:17` | Whether Waterfall is usable |
+| `usable` | bool | `MOVE_POKEMON_IsSkillUsable(p, 4) != 0`, `ov010_func_0215EC6C.c:17` | Whether Fly is usable |
 
 ### `field.move.iaigiri`
 

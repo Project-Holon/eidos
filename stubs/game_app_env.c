@@ -27,6 +27,7 @@ extern const void *OS_GetParentalControlInfoPtr(void);
 extern int OS_IsAgreeEULA(void);
 extern void OS_GetOwnerInfo(void *info);
 extern int bw_link_wireless_on(void);
+extern void bw_arm7_wm_needed(void);
 
 u32 APP_ENV_IsRunOnTwl(void)
 {
@@ -46,7 +47,11 @@ int APP_ENV_HasParentalControlBits(void)
 
 int APP_ENV_IsWirelessAvailable(void)
 {
-    return bw_link_wireless_on();
+    if (!bw_link_wireless_on()) {
+        return 0;
+    }
+    bw_arm7_wm_needed();                /* the radio stays there when the session goes */
+    return 1;
 }
 
 u32 APP_ENV_IsEulaAgreed(void)
@@ -58,7 +63,7 @@ u32 APP_ENV_IsEulaAgreed(void)
 }
 
 /* OSOwnerInfo (0x54 bytes): the birthday's month and day at 2 and 3. */
-void APP_ENV_GetOwnerColorAndBirthMonth(u8 *outBirthMonth, u8 *outBirthDay)
+void APP_ENV_GetOwnerBirthday(u8 *outBirthMonth, u8 *outBirthDay)
 {
     u8 info[0x54];
 

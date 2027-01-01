@@ -19,6 +19,7 @@
  * game's fallback, row 10, as any other unknown code.
  */
 #include "stubs.h"
+#include "../sdk/game_numbers.h"
 #include "../sdk/ow_sprites.h"
 
 /* engine/avatar/avatar_field.c: where the private rows start and how many */
@@ -29,14 +30,14 @@ u32 g_bw_objcode_extra_count;
 
 u32 FLDMMDL_ObjCodeToTableIndex(u32 x)
 {
-    if (x < 0xdf) {
+    if (x < GAME_OBJCODE_END_0) {
         return x;
     }
-    if (x >= 0x1000 && x < 0x1236) {
-        return (u16)(x - 0xf21);
+    if (x >= 0x1000u && x < GAME_OBJCODE_END_1000) {
+        return (u16)(x - 0x1000u + GAME_OBJCODE_END_0);
     }
-    if (x >= 0x2000 && x < 0x200a) {
-        return (u16)(x - 0x1ceb);
+    if (x >= 0x2000u && x < GAME_OBJCODE_END_2000) {
+        return (u16)(x - 0x2000u + (GAME_OBJCODE_END_1000 - 0x1000u) + GAME_OBJCODE_END_0);
     }
     if (x >= BW_OBJCODE_PRIVATE && x < BW_OBJCODE_PRIVATE + g_bw_objcode_extra_count) {
         return (u16)(g_bw_objcode_extra_base + (x - BW_OBJCODE_PRIVATE));

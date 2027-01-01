@@ -20,6 +20,10 @@
 //! a/0/0/2  text                 a/0/2/3  fonts
 //! a/0/0/4  battle sprites       a/0/0/7  party icons
 //! ```
+//!
+//! Black 2 and White 2 keep the same archives and record fields (epigonoi,
+//! the same files); their text banks, limits and picture places are others
+//! (`Numbers`, as eidos's games/bw2/game_numbers.h).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
@@ -36,6 +40,8 @@ use nds::nclr::Palette;
 use nds::rom::Rom;
 use serde::Serialize;
 
+use crate::game::Game;
+
 const TEXT: &str = "a/0/0/2";
 const SPRITES: &str = "a/0/0/4";
 const ICONS: &str = "a/0/0/7";
@@ -47,21 +53,97 @@ const FONTS: &str = "a/0/2/3";
 const ITEMS: &str = "a/0/2/4";
 const ITEM_ICONS: &str = "a/0/2/5";
 const ZONES: &str = "a/0/1/2";
-const DEX: &str = "a/0/9/8";
 
-const TEXT_ITEMS: usize = 54;
-const TEXT_SPECIES: usize = 70;
-const TEXT_PLACES: usize = 89;
-const TEXT_PLACES_EGG: usize = 90;
-const TEXT_PLACES_PEOPLE: usize = 91;
-const TEXT_PLACES_FAR: usize = 92;
-const TEXT_ABILITIES: usize = 182;
-const TEXT_TYPES: usize = 199;
-const TEXT_FORMS: usize = 244;
+/// What differs between Black and White, and Black 2 and White 2.
+struct Numbers {
+    items: u16,
+    moves: u16,
+    /// The first id a mod's own species or form takes (sdk/dex_data.c).
+    mod_slot: u16,
+    /// The Pokedex's archive, and its records.
+    dex: &'static str,
+    dex_records: usize,
+    /// The picture sets of the Egg and of the first form, and the first
+    /// palette of the forms that only change colour.
+    egg_set: usize,
+    form_set: usize,
+    form_palettes: usize,
+    /// The first icon's member, the rows of the icon palette table for the
+    /// Egg and for the first form, and how many rows it has.
+    icon_first: usize,
+    egg_row: usize,
+    form_row: usize,
+    icon_rows: usize,
+    text: Banks,
+}
+
+/// Text banks (a/0/0/2).
+struct Banks {
+    items: usize,
+    species: usize,
+    moves: usize,
+    abilities: usize,
+    natures: usize,
+    types: usize,
+    forms: usize,
+    trainers: usize,
+    /// The place ids from 0, 30001, 40001 and 60001.
+    places: [usize; 4],
+}
+
+static BLACK: Numbers = Numbers {
+    items: 626,
+    moves: 559,
+    mod_slot: 715,
+    dex: "a/0/9/8",
+    dex_records: 727,
+    egg_set: 650,
+    form_set: 652,
+    form_palettes: 0x37AD,
+    icon_first: 7,
+    egg_row: 650,
+    form_row: 652,
+    icon_rows: 715,
+    text: Banks {
+        items: 54,
+        species: 70,
+        moves: 203,
+        abilities: 182,
+        natures: 24,
+        types: 199,
+        forms: 244,
+        trainers: 11,
+        places: [89, 92, 90, 91],
+    },
+};
+
+static BLACK2: Numbers = Numbers {
+    items: 638,
+    moves: 559,
+    mod_slot: 754,
+    dex: "a/0/9/7",
+    dex_records: 733,
+    egg_set: 683,
+    form_set: 685,
+    form_palettes: 0x3AB9,
+    icon_first: 8,
+    egg_row: 685,
+    form_row: 687,
+    icon_rows: 756,
+    text: Banks {
+        items: 64,
+        species: 90,
+        moves: 403,
+        abilities: 374,
+        natures: 27,
+        types: 398,
+        forms: 450,
+        trainers: 15,
+        places: [109, 112, 110, 111],
+    },
+};
 
 pub const SPECIES_LAST: u16 = 649;
-/// The first id a mod's own species or form takes (sdk/dex_data.c).
-pub const MOD_SLOT: u16 = 715;
 const UNOWN: u16 = 201;
 const MANAPHY: u16 = 490;
 const ARCEUS: u16 = 493;
@@ -71,6 +153,9 @@ const EGG_NAME: usize = 650;
 const FIRST_DRIVE: usize = 116;
 /// An item id the game never used: its name marks the unused ones.
 const UNUSED_ITEM: usize = 113;
+/// Black 2's DNA Splicers while Kyurem is fused: the same item to the player
+/// as the ones that fuse it (save_edit.rs swaps the two as the game does).
+pub const DNA_SPLICERS: [u16; 2] = [628, 629];
 const ARM9: u32 = 0x0200_4000;
 
 /// Tables in each cartridge's ARM9 image: the party icons' palettes, the
@@ -109,6 +194,9 @@ const ADDRESSES: &[Addresses] = &[
     at("IRAS", [0x0209_E45C, 0x0209_E8EC, 0x0209_EA88, 0x0209_EB54, 0x0209_DE34]),
     at("IRBJ", [0x0209_E380, 0x0209_E7AC, 0x0209_E948, 0x0209_EA14, 0x0209_DD58]),
     at("IRAJ", [0x0209_E398, 0x0209_E7C4, 0x0209_E960, 0x0209_EA2C, 0x0209_DD70]),
+    // (epigonoi layout/black2 and layout/white2, symbols.tsv)
+    at("IREO", [0x0209_054C, 0x0209_0AE8, 0x0209_0C84, 0x0209_0D50, 0x0208_F91C]),
+    at("IRDO", [0x0209_0578, 0x0209_0B14, 0x0209_0CB0, 0x0209_0D7C, 0x0208_F948]),
 ];
 
 fn u16_at(b: &[u8], o: usize) -> u16 {
@@ -413,8 +501,20 @@ pub struct ItemEntryBall {
     pub name: String,
 }
 
+/// Where a form's pictures are.
+struct FormPlace {
+    at: usize,
+    /// A mod's own form.
+    added: bool,
+    /// It has the species' sheet, in other colours.
+    shared: bool,
+}
+
 pub struct GameData {
     rom: Rom,
+    /// The ROM's game.
+    pub game: Game,
+    num: &'static Numbers,
     pub layers: Vec<Layer>,
     lang: &'static str,
     arm9: Vec<u8>,
@@ -453,18 +553,22 @@ impl GameData {
         let addr = ADDRESSES
             .iter()
             .find(|a| a.code == code)
-            .ok_or("The save editor requires a Pokémon Black or White ROM.")?;
+            .ok_or("The save editor cannot read this ROM.")?;
+        let game = Game::from_code(&code).unwrap_or(Game::Black);
+        let num = if game.sequel() { &BLACK2 } else { &BLACK };
         let arm9 = rom.arm9().map_err(|e| format!("Could not read the ROM: {e}"))?;
         let mut g = GameData {
             rom,
+            game,
+            num,
             layers,
             lang,
             arm9,
             addr,
             archives: Mutex::new(HashMap::new()),
             species_limit: SPECIES_LAST,
-            item_limit: 626,
-            move_limit: 559,
+            item_limit: num.items,
+            move_limit: num.moves,
             species_names: Vec::new(),
             egg_name: Vec::new(),
             items: Vec::new(),
@@ -555,22 +659,23 @@ impl GameData {
 
     fn read_text(&mut self, japanese: bool) {
         let t = self.archive(TEXT);
+        let b = &self.num.text;
         let extra = usize::from(japanese); // one more bank before these
-        self.species_names = bank_lines(&t, TEXT_SPECIES);
+        self.species_names = bank_lines(&t, b.species);
         self.egg_name = self.species_names.get(EGG_NAME).cloned().unwrap_or_default();
-        self.items = names(&bank_lines(&t, TEXT_ITEMS));
-        self.moves = names(&bank_lines(&t, 203 + extra));
-        self.abilities = names(&bank_lines(&t, TEXT_ABILITIES));
-        self.natures = names(&bank_lines(&t, 24 + extra));
-        self.types = names(&bank_lines(&t, TEXT_TYPES));
-        self.forms = names(&bank_lines(&t, TEXT_FORMS));
-        // the Battle Subway partners: the player's character that was not
-        // chosen, under its own name
-        let trainers = names(&bank_lines(&t, if japanese { 14 } else { 11 }));
-        self.players = [(300, "Hilbert"), (303, "Hilda")]
+        self.items = names(&bank_lines(&t, b.items));
+        self.moves = names(&bank_lines(&t, b.moves + extra));
+        self.abilities = names(&bank_lines(&t, b.abilities));
+        self.natures = names(&bank_lines(&t, b.natures + extra));
+        self.types = names(&bank_lines(&t, b.types));
+        self.forms = names(&bank_lines(&t, b.forms));
+        // the partners of the Battle Subway and of the World Tournament: the
+        // player's character that was not chosen, under its own name
+        let trainers = names(&bank_lines(&t, b.trainers + 3 * extra));
+        let players = if self.game.sequel() { ["Nate", "Rosa"] } else { ["Hilbert", "Hilda"] };
+        self.players = [(300, players[0]), (303, players[1])]
             .map(|(i, name)| trainers.get(i).filter(|n| !n.is_empty()).cloned().unwrap_or(name.into()));
-        self.places = [TEXT_PLACES, TEXT_PLACES_FAR, TEXT_PLACES_EGG, TEXT_PLACES_PEOPLE]
-            .map(|b| names(&bank_lines(&t, b)));
+        self.places = b.places.map(|b| names(&bank_lines(&t, b)));
     }
 
     fn read_records(&mut self) -> Result<(), String> {
@@ -587,7 +692,7 @@ impl GameData {
         if self.growth.is_empty() || self.growth[0].len() < 101 {
             return Err("Could not read the ROM's growth tables.".into());
         }
-        // the game's species, then each slot from 715 a mod gives stats,
+        // the game's species, then each slot a mod gives stats,
         // unless it is a form of another species
         let stats = self.archive(STATS);
         let mut set: BTreeSet<u16> = (1..=SPECIES_LAST).collect();
@@ -596,12 +701,12 @@ impl GameData {
                 .over
                 .keys()
                 .map(|&i| i as u16)
-                .filter(|&i| i >= MOD_SLOT && i <= self.species_limit),
+                .filter(|&i| i >= self.num.mod_slot && i <= self.species_limit),
         );
         let mut slots = BTreeSet::new();
         for &s in &set {
             let r = Stats(stats.data(s as usize).unwrap_or_default());
-            if r.form_stats() >= MOD_SLOT && r.form_count() > 1 {
+            if r.form_stats() >= self.num.mod_slot && r.form_count() > 1 {
                 slots.extend((0..r.form_count() as u16 - 1).map(|k| r.form_stats() + k));
             }
         }
@@ -613,7 +718,7 @@ impl GameData {
             .take_while(|r| r.0 != 0)
             .collect();
         self.dex_forms = rows;
-        self.dex_chain = self.archive(DEX).data(0).unwrap_or_default();
+        self.dex_chain = self.archive(self.num.dex).data(0).unwrap_or_default();
         self.glyphs = font_glyphs(&self.archive(FONTS));
         Ok(())
     }
@@ -859,12 +964,13 @@ impl GameData {
 
     /// The record of the Pokedex data a form is (its name's line).
     fn dex_record(&self, species: u16, form: u8) -> usize {
-        let slot = |id: u16| if id < MOD_SLOT { id as usize } else { 727 + (id - MOD_SLOT) as usize };
+        let first = self.num.mod_slot;
+        let slot = |id: u16| if id < first { id as usize } else { self.num.dex_records + (id - first) as usize };
         let own = self.stats(species, 0);
         if form == 0 {
             return slot(species);
         }
-        if own.form_stats() >= MOD_SLOT && own.form_count() > 1 {
+        if own.form_stats() >= first && own.form_count() > 1 {
             return slot(own.form_stats() + form as u16 - 1);
         }
         let mut at = species as usize;
@@ -904,7 +1010,7 @@ impl GameData {
     pub fn dex_form_count(&self, species: u16) -> u16 {
         let own = self.stats(species, 0);
         let table = self.dex_forms.iter().find(|r| r.0 == species).map_or(0, |r| r.1);
-        let added = if own.form_stats() >= MOD_SLOT { own.form_count() as u16 } else { 0 };
+        let added = if own.form_stats() >= self.num.mod_slot { own.form_count() as u16 } else { 0 };
         table.max(added).max(1)
     }
 
@@ -935,7 +1041,7 @@ impl GameData {
         Lists {
             species: self.species.iter().map(|&id| Named { id, name: self.species_name(id) }).collect(),
             items: (1..=self.item_limit)
-                .filter(|&id| self.is_item(id))
+                .filter(|&id| self.is_item(id) && !(self.game.sequel() && id == DNA_SPLICERS[1]))
                 .filter_map(|id| {
                     let pocket = self.pocket(id)?;
                     let mut name = self.item_name(id);
@@ -968,35 +1074,42 @@ impl GameData {
     // Pictures
     // ------------------------------------------------------------------
 
-    fn slot(&self, species: u16, form: u8) -> Option<(usize, bool)> {
-        // (the picture slot, the form keeps the species' sheet)
+    /// The place of a form's own pictures: the form's number among the
+    /// game's, or the slot of a mod's.
+    fn form_place(&self, species: u16, form: u8) -> Option<FormPlace> {
         let own = self.stats(species, 0);
         if form == 0 || form >= own.form_count() {
             return None;
         }
-        let first = own.form_sprite() as usize;
-        let k = first + form as usize - 1;
-        Some((if first >= MOD_SLOT as usize { k } else { 652 + k }, own.form_shared()))
+        let first = own.form_sprite();
+        let at = first as usize + form as usize - 1;
+        Some(FormPlace { at, added: first >= self.num.mod_slot, shared: own.form_shared() })
     }
 
     /// The party icon, the 32x32 first picture (poke_tool_ext.c).
     pub fn icon(&self, species: u16, form: u8, female: bool, egg: bool) -> Option<Rgba> {
         let a = self.archive(ICONS);
-        let index = if egg {
-            650 + usize::from(species == MANAPHY)
+        let n = self.num;
+        // the picture's place, and its row in the table of palettes
+        let (index, row) = if egg {
+            let m = usize::from(species == MANAPHY);
+            (n.egg_set + m, n.egg_row + m)
         } else {
-            self.slot(species, form).filter(|s| !s.1).map_or(species as usize, |s| s.0)
+            match self.form_place(species, form).filter(|f| !f.shared) {
+                None => (species as usize, species as usize),
+                Some(f) if f.added => (f.at, f.at),
+                Some(f) => (n.form_set + f.at, n.form_row + f.at),
+            }
         };
-        let member = index * 2 + 7;
+        let member = index * 2 + n.icon_first;
         let female = female && !egg && a.has(member + 1);
         let tiles = Ncgr::parse(&a.data(member + usize::from(female))?).ok()?;
         let palette = Palette::parse(&a.data(0)?).ok()?;
-        let row = self.icon_rows.get(&index).copied().unwrap_or_else(|| {
-            let b = self.table(self.addr.icon_palette + index as u32, 1).first().copied().unwrap_or(0);
-            let game = index < 715;
-            if game { (b & 15, b >> 4) } else { (0, 0) }
+        let banks = self.icon_rows.get(&row).copied().unwrap_or_else(|| {
+            let b = self.table(self.addr.icon_palette + row as u32, 1).first().copied().unwrap_or(0);
+            if row < n.icon_rows { (b & 15, b >> 4) } else { (0, 0) }
         });
-        let bank = if female { row.1 } else { row.0 } as usize;
+        let bank = if female { banks.1 } else { banks.0 } as usize;
         let mut img = Rgba::new(32, 32);
         for t in 0..16 {
             for (i, &c) in tiles.tile(t, false, false).iter().enumerate().filter(|(_, &c)| c != 0) {
@@ -1011,19 +1124,17 @@ impl GameData {
     /// The front battle sprite (pokegra.c), 96x96.
     pub fn front(&self, species: u16, form: u8, female: bool, shiny: bool, egg: bool) -> Option<Rgba> {
         let a = self.archive(SPRITES);
-        let own = species as usize * 20;
+        let set = |n: usize| (n * 20, n * 20 + 18);
+        let own = species as usize;
         let (sheet, palette) = if egg {
-            let b = (650 + usize::from(species == MANAPHY)) * 20;
-            (b, b + 18)
+            set(self.num.egg_set + usize::from(species == MANAPHY))
         } else {
-            match self.slot(species, form) {
-                None => (own, own + 18),
-                Some((s, false)) => (s * 20, s * 20 + 18),
+            match self.form_place(species, form) {
+                None => set(own),
+                Some(f) if !f.shared => set(if f.added { f.at } else { self.num.form_set + f.at }),
                 // the species' sheet in the form's own colours
-                Some((s, true)) if s >= MOD_SLOT as usize && self.stats(species, 0).form_sprite() >= MOD_SLOT => {
-                    (own, s * 20 + 18)
-                }
-                Some((s, true)) => (own, 0x37AD + (s - 652) * 2),
+                Some(f) if f.added => (own * 20, f.at * 20 + 18),
+                Some(f) => (own * 20, self.num.form_palettes + f.at * 2),
             }
         };
         let female = female && !egg && a.has(sheet + 1);
@@ -1036,7 +1147,7 @@ impl GameData {
     pub fn item_icon(&self, item: u16) -> Option<Rgba> {
         let (chr, pal) = self.item_icon_rows.get(&item).copied().or_else(|| {
             let r = self.table(self.addr.item_icons + item as u32 * 4, 4);
-            (item < 627).then(|| (u16_at(r, 0) as usize, u16_at(r, 2) as usize))
+            (item <= self.num.items).then(|| (u16_at(r, 0) as usize, u16_at(r, 2) as usize))
         })?;
         let a = self.archive(ITEM_ICONS);
         let tiles = Ncgr::parse(&a.data(chr)?).ok()?;

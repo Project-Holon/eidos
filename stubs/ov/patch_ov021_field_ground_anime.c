@@ -20,7 +20,10 @@
  * stops the delay at once (FIELD_CAMERA_StopDelay, the camera's own way to
  * drop it) and goes on; the picture that fades in is the one the drained
  * camera would show.  It also goes on in the same frame after a state
- * that moved on (0x21, as the "B" task does with chainSteps).
+ * that moved on (0x21, as the "B" task does with chainSteps).  The first
+ * state hides the player, and the field must update once for that to show:
+ * at seamless the fade-in is the cross-fade, which stops the field's
+ * updates, so there the next state waits a frame.
  *
  * symbols:
  *   EVENT_MAPCHANGE_SetPlayerVanish  0x02185B88  thumb  ov020
@@ -41,7 +44,7 @@
  *   ENTRANCE_CAMERA_Delete  0x021BDCB8  thumb  ov021
  *   FIELD_SOUND_SYSTEM_PostFadeIn  0x02029D7C  thumb
  *   EVENT_FIELD_PROCLINK_StartObjAnim  0x021618E0  thumb  ov010
- *   EVENT_FIELD_PROCLINK_IsSlotIndexOutOfRange  0x02162370  thumb  ov010
+ *   EVENT_FIELD_PROCLINK_IsRecordEntranceType  0x02162370  thumb  ov010
  *   GAME_EVENT_Create  0x020122C0  thumb
  *   GAME_EVENT_GetWork  0x020124E8  thumb
  *   GAME_EVENT_CallEvent  0x02012374  thumb
@@ -88,7 +91,7 @@ typedef struct GroundAnimeWork {
     void *entrance;
     EntranceCameraRequest entranceRequest;
     u16 frameCounter;
-    u8 playerMoveMode;
+    u8 playerDir;
     u8 reserved1B;
     VecFx32 entryPos;
     void *buildModel;
@@ -120,6 +123,8 @@ _Static_assert(__builtin_offsetof(GroundAnimeWork, chainSteps) == 0x38, "GroundA
 /* GAME_EVENT_Control: run the current event again in this frame */
 #define GAME_EVENT_RESULT_AGAIN 0x21
 
+#define TRANSITION_SEAMLESS 2       /* the "Map transitions" setting */
+
 extern int eidos_field_transition(void);
 
 extern void EVENT_MAPCHANGE_SetPlayerVanish(void *fieldMap, int vanish);   /* overlay 20's */
@@ -140,7 +145,7 @@ extern void ENTRANCE_CAMERA_Restore(void *entrance);
 extern void ENTRANCE_CAMERA_Delete(void *entrance);
 extern void FIELD_SOUND_SYSTEM_PostFadeIn(void *bgmInfo, void *gameData);
 extern void *EVENT_FIELD_PROCLINK_StartObjAnim(void *gameSystem, void *fieldMap);   /* overlay 10's */
-extern int EVENT_FIELD_PROCLINK_IsSlotIndexOutOfRange(int entranceParam);         /* overlay 10's */
+extern int EVENT_FIELD_PROCLINK_IsRecordEntranceType(int entranceParam);         /* overlay 10's */
 extern struct GameEvent *GAME_EVENT_Create(void *gameSystem, struct GameEvent *parent,
                                            int (*func)(struct GameEvent *, int *, void *), unsigned int workSize);
 extern void *GAME_EVENT_GetWork(struct GameEvent *event);
@@ -154,10 +159,10 @@ extern unsigned char FIELD_GROUND_ANIME_GetCurrentStep(GroundAnimeWork *work);
 extern void FIELD_GROUND_ANIME_AdvanceStep(GroundAnimeWork *work);
 extern void FIELD_GROUND_ANIME_CallEnterEvent(void *task, GroundAnimeWork *work);
 extern void FIELD_GROUND_ANIME_PlayBuildModelForward(GroundAnimeWork *work);
-extern void FIELD_GROUND_ANIME_PlayBuildModelReverse(GroundAnimeWork *work);
+extern void FIELD_GROUND_ANIME_PlayBuildModelSecond(GroundAnimeWork *work);
 extern int FIELD_GROUND_ANIME_IsBuildModelDone(GroundAnimeWork *work);
 extern void FIELD_GROUND_ANIME_DeleteBuildModel(GroundAnimeWork *work);
-extern int FIELD_GROUND_ANIME_GetPlayerMoveMode(void *fieldMap);
+extern int FIELD_GROUND_ANIME_GetPlayerDir(void *fieldMap);
 extern void FIELD_GROUND_ANIME_GetEntryPosByMapKind(void *fieldMap, VecFx32 *out);
 extern void FIELD_GROUND_ANIME_CreateBuildModel(GroundAnimeWork *work);
 extern void FIELD_GROUND_ANIME_SetupStepsB(GroundAnimeWork *work);
@@ -235,7 +240,7 @@ int FIELD_GROUND_ANIME_MainA(struct GameEvent *task, int *state, void *workPtr)
         }
         break;
     case GROUND_A_PLAY_MODEL_REVERSE:
-        FIELD_GROUND_ANIME_PlayBuildModelReverse(work);
+        FIELD_GROUND_ANIME_PlayBuildModelSecond(work);
         *state = FIELD_GROUND_ANIME_GetNextStep(work);
         FIELD_GROUND_ANIME_AdvanceStep(work);
         break;
@@ -267,6 +272,9 @@ int FIELD_GROUND_ANIME_MainA(struct GameEvent *task, int *state, void *workPtr)
         FIELD_GROUND_ANIME_DeleteBuildModel(work);
         return 1;
     }
+    if (before == GROUND_A_LOCK_CAMERA && eidos_field_transition() == TRANSITION_SEAMLESS) {
+        return 0;
+    }
     if (*state != before && eidos_field_transition() != 0) {
         return GAME_EVENT_RESULT_AGAIN;     /* the next state, or the event it called, now */
     }
@@ -284,7 +292,7 @@ void *FIELD_GROUND_ANIME_CreateB(ArgsHead *args)
     work->bgmInfo = GAME_DATA_GetBgmInfo(args->gameData);
     work->buildModel = 0;
     work->frameCounter = 0;
-    work->playerMoveMode = (u8)FIELD_GROUND_ANIME_GetPlayerMoveMode(args->fieldMap);
+    work->playerDir = (u8)FIELD_GROUND_ANIME_GetPlayerDir(args->fieldMap);
     work->stepIndex = 0;
     work->entrance = ENTRANCE_CAMERA_Create(args->fieldMap);
     work->entranceRequest.entranceType = args->exitEntranceParam;
@@ -293,7 +301,7 @@ void *FIELD_GROUND_ANIME_CreateB(ArgsHead *args)
     FIELD_GROUND_ANIME_GetEntryPosByMapKind(args->fieldMap, &work->entryPos);
     FIELD_GROUND_ANIME_CreateBuildModel(work);
     FIELD_GROUND_ANIME_SetupStepsB(work);
-    if (EVENT_FIELD_PROCLINK_IsSlotIndexOutOfRange(args->exitEntranceParam) != 0
+    if (EVENT_FIELD_PROCLINK_IsRecordEntranceType(args->exitEntranceParam) != 0
         || eidos_field_transition() != 0) {
         work->chainSteps = 1;   /* the port: every entrance, at fast and seamless */
     } else {

@@ -271,6 +271,157 @@ static void test_shiny_mode(void)
     bw_mod_event_reset();
 }
 
+/*
+ * encounter.trainer's and encounter.static's song.  The game's own functions
+ * are stood in for here: the choice of the song, which the builders ask
+ * before the event, and the sound archive's record of a sequence.
+ */
+struct FieldMap;
+struct BwPortSeqInfo;
+
+static struct {
+    u32 head[2];
+    u32 situation[4];
+    u16 bgmBattle, bgmWin;
+} g_setup, g_other_setup;       /* the head of the game's BattleSetupParam */
+
+static int g_map;               /* stands for the field map */
+static int g_asked;             /* how often the game's choice was asked for */
+static u16 g_music_seen, g_music_set;
+
+void ENCEFF_SelectEffectAndBgmForTrainer(int trainerId, struct FieldMap *fieldMap, int *outEffectKind, u16 *outBgmId);
+void ENCEFF_SelectEffectAndBgm(int species, int effectId, int hasWildOpponent, struct FieldMap *fieldMap,
+                               u32 *outEffectKind, u16 *outBgmId);
+struct BwPortSeqInfo *NNS_SndArcGetSeqInfo(int entryNo);
+
+void ENCEFF_SelectEffectAndBgmForTrainer(int trainerId, struct FieldMap *fieldMap, int *outEffectKind, u16 *outBgmId)
+{
+    g_asked++;
+    *outEffectKind = 5;
+    *outBgmId = (void *)fieldMap == (void *)&g_map && trainerId == 9 ? 0x46Cu : 0x46Au;
+}
+
+void ENCEFF_SelectEffectAndBgm(int species, int effectId, int hasWildOpponent, struct FieldMap *fieldMap,
+                               u32 *outEffectKind, u16 *outBgmId)
+{
+    (void)species;
+    g_asked++;
+    *outEffectKind = 1;
+    *outBgmId = (void *)fieldMap == (void *)&g_map && effectId == 0 && hasWildOpponent ? 0x469u : 0x468u;
+}
+
+/* Sequences 1000 to 1200 are there, and 2076, one a mod added. */
+struct BwPortSeqInfo *NNS_SndArcGetSeqInfo(int entryNo)
+{
+    return (entryNo >= 1000 && entryNo <= 1200) || entryNo == 2076 ? (struct BwPortSeqInfo *)&g_map : NULL;
+}
+
+static int handler_music(void *mod_state, BwEvent *event)
+{
+    u16 *music = event->kind == BW_EVENT_ENCOUNTER_TRAINER ? &((BwEncounterTrainer *)event)->music
+                                                           : &((BwEncounterStatic *)event)->music;
+
+    (void)mod_state;
+    g_music_seen = *music;
+    if (g_music_set != 0xFFFFu) {
+        *music = g_music_set;
+    }
+    return BW_EVENT_CONTINUE;
+}
+
+/* A battle as the game starts one: the setup is created, the event fires at
+ * `where`, and the game's own choice goes into `into`'s bgmBattle. */
+static u16 music_battle(int trainer, int create, u16 *into)
+{
+    void *encount[3];
+    BwEventCall call;
+    BwEventPayload payload;
+
+    encount[0] = &g_map;
+    memset(&call, 0, sizeof call);
+    if (create) {
+        (void)bw_mod_event_enter(BW_MOD_REGION_ARM9, 0x02013090u, &call, &payload);
+        bw_mod_event_leave(BW_MOD_REGION_ARM9, 0x02013090u, &call, &payload);
+    }
+    memset(&call, 0, sizeof call);
+    if (trainer) {
+        call.nargs = 7;
+        call.a[0] = (uintptr_t)encount;
+        call.a[1] = (uintptr_t)&g_setup;
+        call.a[4] = 9u;
+        call.a[5] = 10u;
+        (void)bw_mod_event_enter(BW_MOD_REGION_OVL(21), 0x021AA5CCu, &call, &payload);
+        memset(&call, 0, sizeof call);
+        call.nargs = 4;
+        call.a[3] = (uintptr_t)into;
+        *into = 0x46Cu;
+        bw_mod_event_leave(BW_MOD_REGION_OVL(21), 0x021CF748u, &call, &payload);
+    } else {
+        call.nargs = 5;
+        call.a[1] = (uintptr_t)&g_map;
+        call.a[2] = (uintptr_t)&g_setup;
+        call.a[3] = 1u;
+        g_setup.head[1] = 1u;
+        (void)bw_mod_event_enter(BW_MOD_REGION_OVL(10), 0x0216E7C8u, &call, &payload);
+        memset(&call, 0, sizeof call);
+        call.nargs = 6;
+        call.a[5] = (uintptr_t)into;
+        *into = 0x469u;
+        bw_mod_event_leave(BW_MOD_REGION_OVL(21), 0x021CF5D8u, &call, &payload);
+    }
+    return *into;
+}
+
+static void test_music(void)
+{
+    BwEventCall call;
+    BwEventPayload payload;
+
+    printf("the song of a battle\n");
+    bw_mod_event_reset();
+    bw_mod_event_bind_all();
+    BW_CHECK_EQ("no handler: the game's song", (long)music_battle(1, 1, &g_setup.bgmBattle), 0x46CL);
+    (void)bw_mod_event_register(BW_EVENT_ENCOUNTER_TRAINER, handler_music);
+    (void)bw_mod_event_register(BW_EVENT_ENCOUNTER_STATIC, handler_music);
+
+    g_music_set = 0xFFFFu;
+    g_asked = 0;
+    BW_CHECK_EQ("a handler that only reads: the game's song", (long)music_battle(1, 1, &g_setup.bgmBattle), 0x46CL);
+    BW_CHECK_EQ("it saw the first trainer's song", (long)g_music_seen, 0x46CL);
+    BW_CHECK_EQ("the game was asked once", g_asked, 1);
+    BW_CHECK_EQ("a static battle: the game's song", (long)music_battle(0, 1, &g_setup.bgmBattle), 0x469L);
+    BW_CHECK_EQ("seen as the game picks it", (long)g_music_seen, 0x469L);
+
+    g_music_set = 1137u;
+    BW_CHECK_EQ("a trainer's song changed", (long)music_battle(1, 1, &g_setup.bgmBattle), 1137L);
+    BW_CHECK_EQ("a static battle's changed", (long)music_battle(0, 1, &g_setup.bgmBattle), 1137L);
+    g_music_set = 2076u;
+    BW_CHECK_EQ("a song a mod added", (long)music_battle(1, 1, &g_setup.bgmBattle), 2076L);
+    g_music_set = 5u;
+    BW_CHECK_EQ("a song that is not there: the game's", (long)music_battle(1, 1, &g_setup.bgmBattle), 0x46CL);
+    g_music_set = 2077u;
+    BW_CHECK_EQ("one past the last song: the game's", (long)music_battle(1, 1, &g_setup.bgmBattle), 0x46CL);
+    g_music_set = 0u;
+    BW_CHECK_EQ("0: the game's", (long)music_battle(1, 1, &g_setup.bgmBattle), 0x46CL);
+
+    /* the song goes to its own battle only, once */
+    g_music_set = 1137u;
+    BW_CHECK_EQ("another setup keeps its song", (long)music_battle(1, 1, &g_other_setup.bgmBattle), 0x46CL);
+    memset(&call, 0, sizeof call);
+    call.nargs = 4;
+    (void)bw_mod_event_enter(BW_MOD_REGION_ARM9, 0x02013090u, &call, &payload);
+    bw_mod_event_leave(BW_MOD_REGION_ARM9, 0x02013090u, &call, &payload);
+    call.a[3] = (uintptr_t)&g_setup.bgmBattle;
+    g_setup.bgmBattle = 0x46Cu;
+    bw_mod_event_leave(BW_MOD_REGION_OVL(21), 0x021CF748u, &call, &payload);
+    BW_CHECK_EQ("a new setup in the same place starts with the game's", (long)g_setup.bgmBattle, 0x46CL);
+    (void)music_battle(1, 1, &g_setup.bgmBattle);
+    g_setup.bgmBattle = 0x46Cu;
+    bw_mod_event_leave(BW_MOD_REGION_OVL(21), 0x021CF748u, &call, &payload);
+    BW_CHECK_EQ("written once", (long)g_setup.bgmBattle, 0x46CL);
+    bw_mod_event_reset();
+}
+
 /* The port's own handler (a rule's): it sees the namespace the event is for. */
 static const char *g_owner_ns_seen;
 static int g_port_seen;
@@ -296,6 +447,28 @@ static int handler_nested(void *mod_state, BwEvent *event)
     memset(&p, 0, sizeof p);
     (void)bw_mod_event_fire(BW_EVENT_MONEY_CHANGE, &p);
     return BW_EVENT_CONTINUE;
+}
+
+/* An event a later version fires from one more place: the mods made before it do not see it from there. */
+static void test_since(void)
+{
+    BwEventPayload p;
+
+    printf("an event for newer mods\n");
+    bw_mod_event_reset();
+    bw_mod_event_set_registering_api(7);
+    (void)bw_mod_event_register(BW_EVENT_MOVE_KNOWN, handler_local);
+    bw_mod_event_set_registering_api(8);
+    (void)bw_mod_event_register(BW_EVENT_MOVE_KNOWN, handler_remote);
+    bw_mod_event_set_registering_api(0);
+    memset(&p, 0, sizeof p);
+    g_seen_count[0] = g_seen_count[1] = 0;
+    (void)bw_mod_event_fire_since(8, BW_EVENT_MOVE_KNOWN, &p);
+    BW_CHECK_EQ("not the mod of version 7", g_seen_count[0], 0);
+    BW_CHECK_EQ("the mod of version 8", g_seen_count[1], 1);
+    (void)bw_mod_event_fire(BW_EVENT_MOVE_KNOWN, &p);
+    BW_CHECK_EQ("both where it always was", g_seen_count[0] == 1 && g_seen_count[1] == 2, 1);
+    BW_CHECK_EQ("no limit once it is done", bw_mod_event_api(), 0);
 }
 
 static void test_owner(void)
@@ -569,6 +742,8 @@ int main(void)
 
     test_multiplayer();
     test_shiny_mode();
+    test_music();
+    test_since();
     test_owner();
     BW_REPORT("test_mod_event");
 }

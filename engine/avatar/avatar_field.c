@@ -5,9 +5,11 @@
  * The field keys a sprite's texture and palette by object code: every
  * figure with the player's code (1 Hilbert, 4 Hilda) shares one texture
  * and one palette, so all of them would show this game's own look.  So the
- * port adds private codes, 0x3F00 and up, each with a sprite of its own:
+ * port adds private codes, 0x3F00 and up, each with a sprite of its own
+ * (the archives' numbers are Black's; a look has GAME_AVATAR_FORMS figures,
+ * in Black and White only the walking one):
  *
- *   - a/0/4/9 gets copies of the walking sprite (member 6 Hilbert, 9 Hilda)
+ *   - a/0/4/9 gets copies of the figure's sprite (walking: member 6 Hilbert, 9 Hilda)
  *     past its last member, each with its palette's entry 0 set to a tag.
  *     Entry 0 is the see-through colour: it is never drawn, so the copy
  *     looks the same, and the tag tells the recolour whose look it is;
@@ -29,12 +31,14 @@
 
 #include "avatar.h"
 #include "avatar_int.h"
+#include "game_numbers.h"
 #include "ow_sprites.h"
 #include "port.h"
 #include "vfs.h"
 
 #define SLOTS_PER_BODY 8
 #define SLOTS (2 * SLOTS_PER_BODY)
+#define FIGURES (SLOTS * GAME_AVATAR_FORMS)   /* a code each: PRIVATE_CODE + look * GAME_AVATAR_FORMS + form */
 #define PRIVATE_CODE 0x3F00u            /* (past the codes mods add, sdk/ow_sprites.h) */
 #define TAG_BASE 0x7FE0u            /* entry 0 of a copy: TAG_BASE + slot   */
 #define ROW 0x1Cu
@@ -116,8 +120,7 @@ static u32 btx_palette_at(const u8 *d, u32 n)
 
 int avatar_field_register(void)
 {
-    static const u32 walk_member[2] = { 6, 9 };     /* Hilbert, Hilda */
-    static const u32 walk_code[2] = { 1, 4 };
+    static const u16 code_of[2][GAME_AVATAR_FORMS] = GAME_AVATAR_CODES;
     static u32 seen;
     u32 tsize = 0, sprites = 0, rows, k;
     u8 *table, *grown;
@@ -140,13 +143,13 @@ int avatar_field_register(void)
         return g_registered > 0 ? 0 : -1;
     }
     g_registered = -1;
-    table = read_member("a/0/4/8", 0, &tsize, NULL);
-    if (table == NULL || tsize < 4 + ROW * 5) {
+    table = read_member(GAME_ARC_MMDL_TABLE, 0, &tsize, NULL);
+    if (table == NULL || tsize < 4 + ROW * (GAME_AVATAR_CODE_LAST + 1u)) {
         free(table);
         return -1;
     }
     rows = (tsize - 4) / ROW;
-    grown = (u8 *)malloc(tsize + ROW * SLOTS);
+    grown = (u8 *)malloc(tsize + ROW * FIGURES);
     if (grown == NULL) {
         free(table);
         return -1;
@@ -154,14 +157,15 @@ int avatar_field_register(void)
     memcpy(grown, table, tsize);
     {
         u32 dummy = 0;
-        u8 *probe = read_member("a/0/4/9", 0, &dummy, &sprites);
+        u8 *probe = read_member(GAME_ARC_MMDL_PICTURES, 0, &dummy, &sprites);
 
         free(probe);
     }
-    for (k = 0; k < SLOTS; k++) {
-        int body = k >= SLOTS_PER_BODY;
-        u32 size = 0, pal, member = sprites + k;
-        u8 *copy = read_member("a/0/4/9", walk_member[body], &size, NULL);
+    for (k = 0; k < FIGURES; k++) {
+        u32 look = k / GAME_AVATAR_FORMS, size = 0, pal, member = sprites + k;
+        /* the player's own row of this figure (its code is the row's number) */
+        const u8 *game = table + 4 + code_of[look >= SLOTS_PER_BODY][k % GAME_AVATAR_FORMS] * ROW;
+        u8 *copy = read_member(GAME_ARC_MMDL_PICTURES, rd16(game + 0x10), &size, NULL);
         u8 *row = grown + tsize + k * ROW;
 
         if (copy == NULL || (pal = btx_palette_at(copy, size)) == 0) {
@@ -171,52 +175,52 @@ int avatar_field_register(void)
             return -1;
         }
         /* the see-through colour carries the slot's tag */
-        wr16(copy + pal, TAG_BASE + k);
-        (void)bw_vfs_mem_set("", "a/0/4/9", member, copy, size);
+        wr16(copy + pal, TAG_BASE + look);
+        (void)bw_vfs_mem_set("", GAME_ARC_MMDL_PICTURES, member, copy, size);
         free(copy);
-        /* the walking player's row, with this code and this sprite */
-        memcpy(row, table + 4 + walk_code[body] * ROW, ROW);
+        memcpy(row, game, ROW);     /* with this code and this sprite */
         wr16(row + 0x00, PRIVATE_CODE + k);
         wr16(row + 0x10, member);
     }
     /* the table's first word is its row count */
     if (rd32(grown) == rows) {
-        u32 n = rows + SLOTS;
+        u32 n = rows + FIGURES;
 
         grown[0] = (u8)n;
         grown[1] = (u8)(n >> 8);
         grown[2] = (u8)(n >> 16);
         grown[3] = (u8)(n >> 24);
     }
-    (void)bw_vfs_mem_set("", "a/0/4/8", 0, grown, tsize + ROW * SLOTS);
-    bw_vfs_flush_path("a/0/4/8");
-    bw_vfs_flush_path("a/0/4/9");
+    (void)bw_vfs_mem_set("", GAME_ARC_MMDL_TABLE, 0, grown, tsize + ROW * FIGURES);
+    bw_vfs_flush_path(GAME_ARC_MMDL_TABLE);
+    bw_vfs_flush_path(GAME_ARC_MMDL_PICTURES);
     free(table);
     free(grown);
     g_bw_objcode_extra_base = rows;
-    g_bw_objcode_extra_count = SLOTS;
+    g_bw_objcode_extra_count = FIGURES;
     g_registered = 1;
     if (getenv("EIDOS_AVATAR_LOG") != NULL) {
         fprintf(stderr, "eidos: avatar: %u private codes from 0x%X: rows %u.., sprites a/0/4/9 %u..\n",
-                (unsigned)SLOTS, PRIVATE_CODE, (unsigned)rows, (unsigned)sprites);
+                (unsigned)FIGURES, PRIVATE_CODE, (unsigned)rows, (unsigned)sprites);
     }
     return 0;
 }
 
-u32 avatar_field_code(const u8 look_bytes[5])
+/* The place of a look in g_slot, or -1: the figures are not there. */
+static int slot_of(const u8 look_bytes[AVATAR_LOOK_BYTES])
 {
     AvatarLook look;
     int base, k, best = -1;
 
     avatar_look_from_bytes(look_bytes, &look);
     if (avatar_field_register() != 0) {
-        return look.body ? 4u : 1u;         /* the game's own code */
+        return -1;
     }
     base = look.body ? SLOTS_PER_BODY : 0;
     for (k = base; k < base + SLOTS_PER_BODY; k++) {
         if (g_slot[k].used && memcmp(&g_slot[k].look, &look, sizeof look) == 0) {
             g_slot[k].age = ++g_age;
-            return PRIVATE_CODE + (u32)k;
+            return k;
         }
     }
     /* a free slot, else the one asked for longest ago */
@@ -233,12 +237,43 @@ u32 avatar_field_code(const u8 look_bytes[5])
     g_slot[best].look = look;
     g_slot[best].age = ++g_age;
     avatar_bump_version();                  /* its pictures are made again */
-    return PRIVATE_CODE + (u32)best;
+    return best;
+}
+
+u32 avatar_field_code_slot(const u8 look_bytes[AVATAR_LOOK_BYTES], int slot)
+{
+    static const u8 form_of[] = GAME_AVATAR_FORM_OF_SLOT;
+    int k;
+
+    if (slot < 0 || slot >= (int)sizeof form_of || form_of[slot] >= GAME_AVATAR_FORMS) {
+        return 0;
+    }
+    k = slot_of(look_bytes);
+    return k < 0 ? 0u : PRIVATE_CODE + (u32)k * GAME_AVATAR_FORMS + form_of[slot];
+}
+
+u32 avatar_field_code(const u8 look_bytes[AVATAR_LOOK_BYTES])
+{
+    static const u16 code_of[2][GAME_AVATAR_FORMS] = GAME_AVATAR_CODES;
+    u32 code = avatar_field_code_slot(look_bytes, 0);
+
+    return code != 0 ? code : code_of[look_bytes[0] == 1][0];   /* the game's own */
 }
 
 int avatar_field_is_code(u32 code)
 {
-    return code >= PRIVATE_CODE && code < PRIVATE_CODE + SLOTS;
+    return code >= PRIVATE_CODE && code < PRIVATE_CODE + FIGURES;
+}
+
+u32 avatar_field_game_code(u32 code)
+{
+    static const u16 code_of[2][GAME_AVATAR_FORMS] = GAME_AVATAR_CODES;
+    u32 k = code - PRIVATE_CODE;
+
+    if (!avatar_field_is_code(code)) {
+        return code;
+    }
+    return code_of[k / GAME_AVATAR_FORMS >= SLOTS_PER_BODY][k % GAME_AVATAR_FORMS];
 }
 
 int avatar_field_tag_look(u16 entry0, AvatarLook *out)

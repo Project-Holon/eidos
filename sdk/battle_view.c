@@ -36,6 +36,8 @@
 
 #include "../engine/world/sunk/rule.h"
 #include "../engine/world/sunk/sunk.h"
+#include "battle_shade.h"
+#include "battle_sprites.h"
 #include "battle_view.h"
 #include "battle_held_bg.h"
 #if defined(__vita__)
@@ -46,7 +48,9 @@
 #include "bweather.h"
 #include "bmap_place.h"
 #include "bmap_spots.h"
+#include "bmap_views.h"
 #include "dsmem.h"
+#include "game_addr.h"
 #include "hw3d.h"
 #include "input.h"
 #include "mcss_pages.h"
@@ -62,7 +66,7 @@ extern void *bw_dsref__GameSystemGlobal WEAK;
 
 void __real_G3D_SYSTEM_DrawObject(void *obj, void *status);
 
-#define DS_GBTLVEFF 0x0220AF20u     /* ov094: the battle effect work        */
+#define DS_GBTLVEFF GA_OV094_EFF    /* ov094: the battle effect work        */
 
 /* gBtlvEff (BtlvEff) */
 #define EFF_MCSS    0x190u          /* BtlvMcssWork *                       */
@@ -124,11 +128,11 @@ static const struct {
     uint32_t addr;
     uint32_t count;
 } k_slot_tables[] = {
-    { 0x0220A050u, 2u },            /* single: positions 0, 1               */
-    { 0x0220A080u, 4u },            /* double: 2 to 5                       */
-    { 0x0220A158u, 6u },            /* triple: 2 to 7                       */
-    { 0x0220A1A0u, 6u },            /* rotation: 2 to 7                     */
-    { 0x0220A110u, 6u },            /* the trainers: 8 to 13                */
+    { GA_OV094_SLOT_SINGLE, 2u },   /* single: positions 0, 1               */
+    { GA_OV094_SLOT_DOUBLE, 4u },   /* double: 2 to 5                       */
+    { GA_OV094_SLOT_TRIPLE, 6u },   /* triple: 2 to 7                       */
+    { GA_OV094_SLOT_ROTATION, 6u }, /* rotation: 2 to 7                     */
+    { GA_OV094_SLOT_TRAINER, 6u },  /* the trainers: 8 to 13                */
 };
 #define SLOT_TABLES (sizeof k_slot_tables / sizeof k_slot_tables[0])
 #define SLOT_TRAINERS 4u            /* the trainers' table above */
@@ -143,6 +147,7 @@ typedef struct BvBase {
     BmapScene s;
     unsigned zone;
     float cx, cz;                   /* built around (map units)            */
+    float hour[2][3];               /* what the hour makes of its colours (bmap_hour) */
     int refs;
 } BvBase;
 
@@ -170,6 +175,7 @@ typedef struct BvJob {
     int lesson;                     /* the catching lesson (competitor 4) */
     int trainer_id;                 /* the opponent's trainer number, 0 unknown */
     BmapPlaceSpec spec;
+    int row;                        /* the spot table's row, -1: none */
     int rc;
     volatile int done;
     BwThread *thread;
@@ -185,11 +191,12 @@ typedef struct BvJob {
 
 typedef struct BvFrame {
     int valid;                      /* the field was drawn this frame      */
-    float eye[3], up[3], target[3];
-    float fsin, fcos, aspect, znear, zfar;
+    BwBattleLens lens;              /* the battle's camera */
+    float rest_eye[3];              /* where the camera is at rest */
     float poke[G3D_BACKDROP_SPRITES][4]; /* the Pokemon's and trainers' sprites:
                                        where, and their box's height       */
     float rest[G3D_BACKDROP_SPRITES];   /* ... their slots' heights */
+    float home[G3D_BACKDROP_SPRITES][3];        /* ... and places */
     uint32_t key[G3D_BACKDROP_SPRITES][2];  /* their texture and palette (G3dBackdrop.key) */
     uint32_t n_poke;
 } BvFrame;
@@ -347,87 +354,8 @@ int bw_battle_view_weather(void)
     return bw_battle_view_ready() ? g_cur->s.weather : -1;
 }
 
-/*
- * The part of a sprite polygon its texture fills (alpha above 0), on screen
- * (NDC): the texels' box in s, t, carried to the screen by the affine map
- * the polygon's first three corners give (a sprite cell is a parallelogram,
- * so the map is exact).  0 when the polygon shows no texel.
- */
-static int poly_opaque(const G3dSnapshot *s, uint32_t pi, float *x0, float *y0, float *x1, float *y1)
-{
-    const G3dPoly *p = &s->polys[pi];
-    const G3dVertex *v[4];
-    const G3dSnapTex *t;
-    float px[3], py[3], ps[3], pt[3], det, ax, bx, ay, by;
-    int smin, smax, tmin, tmax, os0 = 1 << 30, os1 = -1, ot0 = 1 << 30, ot1 = -1, x, y, k;
-    uint32_t j;
-
-    if (p->count < 3 || s->poly_tex == NULL || s->poly_tex[pi] < 0) {
-        return 0;
-    }
-    t = &s->tex[s->poly_tex[pi]];
-    for (j = 0; j < p->count && j < 4u; j++) {
-        v[j] = &s->verts[s->idx[p->first + j]];
-        if (v[j]->w <= 0) {
-            return 0;
-        }
-    }
-    for (k = 0; k < 3; k++) {
-        px[k] = (float)v[k]->x / (float)v[k]->w;
-        py[k] = (float)v[k]->y / (float)v[k]->w;
-        ps[k] = (float)v[k]->s / 16.0f;
-        pt[k] = (float)v[k]->t / 16.0f;
-    }
-    det = (ps[1] - ps[0]) * (pt[2] - pt[0]) - (ps[2] - ps[0]) * (pt[1] - pt[0]);
-    if (det > -1e-6f && det < 1e-6f) {
-        return 0;
-    }
-    smin = smax = (int)ps[0];
-    tmin = tmax = (int)pt[0];
-    for (j = 0; j < p->count && j < 4u; j++) {
-        int sv = v[j]->s / 16, tv = v[j]->t / 16;
-
-        smin = sv < smin ? sv : smin;
-        smax = sv > smax ? sv : smax;
-        tmin = tv < tmin ? tv : tmin;
-        tmax = tv > tmax ? tv : tmax;
-    }
-    if (smin < 0 || tmin < 0 || smax > (int)t->w || tmax > (int)t->h || t->rgba == NULL) {
-        return 0;
-    }
-    for (y = tmin; y < tmax; y++) {
-        for (x = smin; x < smax; x++) {
-            if (t->rgba[((size_t)y * t->w + (size_t)x) * 4u + 3u] != 0) {
-                os0 = x < os0 ? x : os0;
-                os1 = x > os1 ? x : os1;
-                ot0 = y < ot0 ? y : ot0;
-                ot1 = y > ot1 ? y : ot1;
-            }
-        }
-    }
-    if (os1 < 0) {
-        return 0;
-    }
-    /* screen = P0 + a (s - s0) + b (t - t0), per axis */
-    ax = ((px[1] - px[0]) * (pt[2] - pt[0]) - (px[2] - px[0]) * (pt[1] - pt[0])) / det;
-    bx = ((ps[1] - ps[0]) * (px[2] - px[0]) - (ps[2] - ps[0]) * (px[1] - px[0])) / det;
-    ay = ((py[1] - py[0]) * (pt[2] - pt[0]) - (py[2] - py[0]) * (pt[1] - pt[0])) / det;
-    by = ((ps[1] - ps[0]) * (py[2] - py[0]) - (ps[2] - ps[0]) * (py[1] - py[0])) / det;
-    for (k = 0; k < 4; k++) {
-        float cs = (float)((k & 1) ? os1 + 1 : os0) - ps[0], ct = (float)((k & 2) ? ot1 + 1 : ot0) - pt[0];
-        float sx = px[0] + ax * cs + bx * ct, sy = py[0] + ay * cs + by * ct;
-
-        *x0 = sx < *x0 ? sx : *x0;
-        *x1 = sx > *x1 ? sx : *x1;
-        *y0 = sy < *y0 ? sy : *y0;
-        *y1 = sy > *y1 ? sy : *y1;
-    }
-    return 1;
-}
-
 static void field_maps_frame(void);
 
-static void project_clip(const float p[3], float kx, float ky, float out[4]);
 
 /* The rows under the eye in the part of the picture that blinks: the texture has the closed eye right under the open one
  * (MCSS_Draw, rec->eye.t + rec->eye.h), so what differs between the two is the eye; a fish that never blinks has the
@@ -628,7 +556,7 @@ static void sunk_measure(const G3dSnapshot *s)
     float kx, ky;
     int n;
 
-    if (f->n_line == 0 || g_frame.fcos <= 0.0f || (w == NULL && (w = (SunkWork *)malloc(sizeof *w)) == NULL)) {
+    if (f->n_line == 0 || g_frame.lens.fcos <= 0.0f || (w == NULL && (w = (SunkWork *)malloc(sizeof *w)) == NULL)) {
         return;
     }
     g3d_mtx_view_scale(&kxf, &kyf);
@@ -642,7 +570,7 @@ static void sunk_measure(const G3dSnapshot *s)
         uint32_t i;
         int k, n_span = 0, from = -1, gap = 0, n_part = 0, low = 0;
 
-        project_clip(l->at, kx, ky, c);
+        bw_battle_lens_project(&g_frame.lens, l->at, kx, ky, c);
         if (c[3] <= 0.05f) {
             continue;
         }
@@ -650,8 +578,8 @@ static void sunk_measure(const G3dSnapshot *s)
         memset(w->pic, 0, sizeof w->pic);
         memset(at, 0, sizeof at);
         sunk_rows(l, w->row);
-        uy = l->unit * g_frame.fcos / g_frame.fsin * ky / c[3];
-        ux = l->unit * g_frame.fcos / g_frame.fsin / g_frame.aspect * kx / c[3];
+        uy = l->unit * g_frame.lens.fcos / g_frame.lens.fsin * ky / c[3];
+        ux = l->unit * g_frame.lens.fcos / g_frame.lens.fsin / g_frame.lens.aspect * kx / c[3];
         for (i = 0; i < s->n_polys; i++) {
             const G3dPoly *p = &s->polys[i];
             const G3dVertex *v[4];
@@ -676,7 +604,7 @@ static void sunk_measure(const G3dSnapshot *s)
             if (j < 4) {
                 continue;               /* (a corner of it is behind the camera) */
             }
-            /* (MCSS_DrawShadow's corners: top left, bottom left, bottom right, top right) */
+            /* (MCSS_DrawCell's corners: top left, bottom left, bottom right, top right) */
             s0 = v[0]->s / 16; t0 = v[0]->t / 16;
             s1 = v[2]->s / 16; t1 = v[2]->t / 16;
             if (t->rgba == NULL || s0 == s1 || t0 == t1 || s0 < 0 || t0 < 0 || s1 < 0 || t1 < 0 || s0 > (int)t->w
@@ -769,7 +697,7 @@ static void sunk_measure(const G3dSnapshot *s)
 
 static void snapshot_hook(const G3dSnapshot *s)
 {
-    uint32_t k, i, now = bw_input_frame_number();
+    uint32_t k, now = bw_input_frame_number();
 
     sunk_measure(s);
     sunk_ready();
@@ -778,26 +706,8 @@ static void snapshot_hook(const G3dSnapshot *s)
 
     for (k = 0; k < g_n_sprites; k++) {
         const BvSprite *sp = &g_sprites[k];
-        uint32_t tex = (sp->tex >> 3) & 0xFFFFu;
-        float x0 = 2.0f, y0 = 2.0f, x1 = -2.0f, y1 = -2.0f;
 
-        if (sp->tex == 0xFFFFFFFFu) {
-            continue;
-        }
-        for (i = 0; i < s->n_polys; i++) {
-            const G3dPoly *p = &s->polys[i];
-
-            if ((p->teximage & 0xFFFFu) != tex ||
-                (p->pltt_base != (sp->pltt >> 4) && p->pltt_base != (sp->pltt >> 3))) {
-                continue;
-            }
-            (void)poly_opaque(s, i, &x0, &y0, &x1, &y1);
-        }
-        if (x1 > x0 && y1 > y0) {
-            g_box[sp->pos][0] = (x0 + 1.0f) * 0.5f;
-            g_box[sp->pos][1] = (1.0f - y1) * 0.5f;
-            g_box[sp->pos][2] = (x1 + 1.0f) * 0.5f;
-            g_box[sp->pos][3] = (1.0f - y0) * 0.5f;
+        if (bw_battle_sprite_box(s, sp->tex, sp->pltt, g_box[sp->pos])) {
             g_box_frame[sp->pos] = now;
         }
     }
@@ -826,47 +736,11 @@ int bw_battle_view_mon_box(int pos, float box[4])
 #define CLACT_SLOT0        0x08u    /* BtlvClact.slot[7], the ClactActor first */
 #define CLACT_SLOT_STRIDE  0x10u
 #define CLACT_SLOT_COUNT   7u
-#define EFFECT_SPRITE_BOX  32       /* the part of the OBJs taken around one  */
 
 typedef struct BvPt16 { int16_t x, y; } BvPt16;
 extern void CLACT_GetActorPos(const void *actor, BvPt16 *out) __attribute__((weak));
 /* engine/g2d/hwcompose.c: a screen's OBJs alone, 256 x 192 RGBA */
 int g2d_hw_objs_dsmem(int screen, uint8_t *out);
-
-/* A point's clip coordinates under the frame's camera (the game's own
- * projection, the view's widening on x and y). */
-static void project_clip(const float p[3], float kx, float ky, float out[4])
-{
-    float f[3], sd[3], u[3], d[3], l, cot, xv, yv, zf, n = g_frame.znear, fr = g_frame.zfar;
-    int i;
-
-    for (i = 0; i < 3; i++) {
-        f[i] = g_frame.target[i] - g_frame.eye[i];
-        d[i] = p[i] - g_frame.eye[i];
-    }
-    l = sqrtf(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
-    for (i = 0; i < 3; i++) {
-        f[i] /= l > 1e-6f ? l : 1.0f;
-    }
-    sd[0] = f[1] * g_frame.up[2] - f[2] * g_frame.up[1];
-    sd[1] = f[2] * g_frame.up[0] - f[0] * g_frame.up[2];
-    sd[2] = f[0] * g_frame.up[1] - f[1] * g_frame.up[0];
-    l = sqrtf(sd[0] * sd[0] + sd[1] * sd[1] + sd[2] * sd[2]);
-    for (i = 0; i < 3; i++) {
-        sd[i] /= l > 1e-6f ? l : 1.0f;
-    }
-    u[0] = sd[1] * f[2] - sd[2] * f[1];
-    u[1] = sd[2] * f[0] - sd[0] * f[2];
-    u[2] = sd[0] * f[1] - sd[1] * f[0];
-    xv = d[0] * sd[0] + d[1] * sd[1] + d[2] * sd[2];
-    yv = d[0] * u[0] + d[1] * u[1] + d[2] * u[2];
-    zf = d[0] * f[0] + d[1] * f[1] + d[2] * f[2];
-    cot = g_frame.fcos / g_frame.fsin;
-    out[0] = cot / g_frame.aspect * xv * kx;
-    out[1] = cot * yv * ky;
-    out[2] = (fr + n) / (fr - n) * zf - 2.0f * fr * n / (fr - n);
-    out[3] = zf;
-}
 
 /*
  * The ball of a throw and its shadow under the light of the sun or the moon.  What is the ball is what the game says:
@@ -921,11 +795,9 @@ static void ball_particles(uintptr_t eff)
 
 static void effect_sprites(void)
 {
-    static uint8_t objs[256 * 192 * 4], img[EFFECT_SPRITE_BOX * EFFECT_SPRITE_BOX * 4];
+    static uint8_t objs[256 * 192 * 4];
     uint32_t *eslot = (uint32_t *)bw_ds_try_ptr(DS_GBTLVEFF);
     uintptr_t eff = eslot != NULL ? *eslot : 0, cl;
-    s32 kxf, kyf;
-    float kx, ky;
     int have = 0;
     const int sun = !g_sprites_only && g_sun.valid;
     uint32_t i;
@@ -937,19 +809,13 @@ static void effect_sprites(void)
     if (!gptr_ok(cl)) {
         return;
     }
-    g3d_hw_view_scale(&kxf, &kyf);
-    kx = (float)kxf / 4096.0f;
-    ky = (float)kyf / 4096.0f;
     if (sun) {
         ball_particles(eff);
     }
     for (i = 0; i < CLACT_SLOT_COUNT; i++) {
         uintptr_t actor = rd32(cl, CLACT_SLOT0 + CLACT_SLOT_STRIDE * i);
         BvPt16 pt;
-        float sx, sy, best = 1e30f, at[4] = { 0, 0, 0, 1 };
-        int x, y, any = 0, low = 0, x0, y0;
-        uint32_t k, beside = 0;
-        s32 q[4][4];
+        BwEffectSprite on;
 
         if (!gptr_ok(actor)) {
             continue;
@@ -964,57 +830,7 @@ static void effect_sprites(void)
             have = 1;
         }
         CLACT_GetActorPos((const void *)actor, &pt);
-        x0 = pt.x - EFFECT_SPRITE_BOX / 2;
-        y0 = pt.y - EFFECT_SPRITE_BOX / 2;
-        for (y = 0; y < EFFECT_SPRITE_BOX; y++) {
-            for (x = 0; x < EFFECT_SPRITE_BOX; x++) {
-                uint8_t *o = img + (y * EFFECT_SPRITE_BOX + x) * 4;
-                int X = x0 + x, Y = y0 + y;
-
-                if (X < 0 || Y < 0 || X >= 256 || Y >= 192 || objs[(Y * 256 + X) * 4 + 3] == 0) {
-                    memset(o, 0, 4);
-                    continue;
-                }
-                memcpy(o, objs + (Y * 256 + X) * 4, 4);
-                o[3] = 255;
-                any = 1;
-                low = y + 1;
-            }
-        }
-        if (!any) {
-            continue;
-        }
-        /* the depth: the Pokemon whose place is nearest on screen */
-        sx = ((float)pt.x - 128.0f) / 128.0f * kx;
-        sy = (96.0f - (float)pt.y) / 96.0f * ky;
-        for (k = 0; k < g_frame.n_poke; k++) {
-            float c[4], dx, dy;
-
-            project_clip(g_frame.poke[k], kx, ky, c);
-            if (c[3] <= 0.05f) {
-                continue;
-            }
-            dx = c[0] / c[3] - sx;
-            dy = c[1] / c[3] - sy;
-            if (dx * dx + dy * dy < best) {
-                best = dx * dx + dy * dy;
-                beside = k;
-                memcpy(at, c, sizeof at);
-            }
-        }
-        if (best >= 1e30f) {
-            continue;
-        }
-        for (k = 0; k < 4; k++) {
-            float nx = ((float)(x0 + ((k == 1 || k == 2) ? EFFECT_SPRITE_BOX : 0)) - 128.0f) / 128.0f * kx;
-            float ny = (96.0f - (float)(y0 + (k >= 2 ? EFFECT_SPRITE_BOX : 0))) / 96.0f * ky;
-
-            q[k][0] = (s32)(nx * at[3] * 4096.0f);
-            q[k][1] = (s32)(ny * at[3] * 4096.0f);
-            q[k][2] = (s32)(at[2] * 4096.0f);
-            q[k][3] = (s32)(at[3] * 4096.0f);
-        }
-        if (g3d_hw_snapshot_add_quad(q, img, EFFECT_SPRITE_BOX, EFFECT_SPRITE_BOX) == 0 && sun && bw_anim_ball[i].ball) {
+        if (bw_battle_effect_sprite(&g_frame.lens, g_frame.poke, g_frame.n_poke, pt.x, pt.y, objs, &on) && sun && bw_anim_ball[i].ball) {
             const int fall = bw_anim_ball[i].fall;
 
             if (fall == 0) {
@@ -1023,9 +839,9 @@ static void effect_sprites(void)
             }
             g_ball_lies[i] |= fall > 0 && pt.y >= g_ball_from[i] + fall;
             g_sun.ball.on = 1;
-            g_sun.ball.poke = beside;
-            g_sun.ball.lies[0] = sx;
-            g_sun.ball.lies[1] = (96.0f - (float)(g_ball_from[i] + fall + low - EFFECT_SPRITE_BOX / 2)) / 96.0f * ky;
+            g_sun.ball.poke = on.beside;
+            g_sun.ball.lies[0] = on.x;
+            g_sun.ball.lies[1] = (96.0f - (float)(g_ball_from[i] + fall + on.low)) / 96.0f * on.ky;
             g_sun.ball.fallen = g_ball_lies[i] ? 1.0f : fall > 0 ? (float)(pt.y - g_ball_from[i]) / (float)fall : 0.0f;
             g3d_hw_snapshot_tag_last(G3D_TAG_BALL | 1u << G3D_TAG_NTH);
             g3d_hw_snapshot_set_sun(&g_sun);
@@ -1104,14 +920,15 @@ static void backdrop_hook(G3dBackdrop *out)
         return;
     }
     out->valid = 1;
-    memcpy(out->eye, g_frame.eye, sizeof(out->eye));
-    memcpy(out->up, g_frame.up, sizeof(out->up));
-    memcpy(out->target, g_frame.target, sizeof(out->target));
-    out->fovy_sin = g_frame.fsin;
-    out->fovy_cos = g_frame.fcos;
-    out->aspect = g_frame.aspect;
-    out->znear = g_frame.znear;
-    out->zfar = g_frame.zfar;
+    memcpy(out->eye, g_frame.lens.eye, sizeof(out->eye));
+    memcpy(out->rest_eye, g_frame.rest_eye, sizeof(out->rest_eye));
+    memcpy(out->up, g_frame.lens.up, sizeof(out->up));
+    memcpy(out->target, g_frame.lens.target, sizeof(out->target));
+    out->fovy_sin = g_frame.lens.fsin;
+    out->fovy_cos = g_frame.lens.fcos;
+    out->aspect = g_frame.lens.aspect;
+    out->znear = g_frame.lens.znear;
+    out->zfar = g_frame.lens.zfar;
     out->scene = g_cur != NULL ? &g_cur->s : NULL;
     out->scene_gen = g_cur != NULL ? g_cur->gen : 0u;
     if (!g_show && out->scene != NULL) {
@@ -1131,11 +948,19 @@ static void backdrop_hook(G3dBackdrop *out)
     }
     memcpy(out->poke, g_frame.poke, sizeof(out->poke));
     memcpy(out->rest, g_frame.rest, sizeof(out->rest));
+    memcpy(out->home, g_frame.home, sizeof(out->home));
     memcpy(out->key, g_frame.key, sizeof(out->key));
     out->n_poke = g_frame.n_poke;
     camera_clearance(out);
     if (g_cur != NULL && out->scene != NULL) {
         memcpy(out->sky, g_cur->s.clear, sizeof(out->sky));
+        if (g_cur->s.dark[3] > 0.0f) {      /* (what lies beyond a dark cave's walls is as dark) */
+            unsigned c;
+
+            for (c = 0; c < 3u; c++) {
+                out->sky[c] = (unsigned char)((float)out->sky[c] * g_cur->s.dark_least);
+            }
+        }
         if (g_sun.valid) {
             sky_disc(out);
             g3d_hw_snapshot_set_sun(&g_sun);
@@ -1311,12 +1136,20 @@ static void heap_note(const char *what)
 #endif
 }
 
+/* The measured views ask the map which side of the waterline a place is on. */
+static int water_at(const void *map, float x, float z, float y)
+{
+    return bmap_water_at((const BmapScene *)map, x, z, y);
+}
+
 static void job_main(void *arg)
 {
     BvJob *j = (BvJob *)arg;
+    BmapPlaceSpec spec = j->spec;       /* (j->spec stays as it was asked for: job_same) */
     BvBase *b;
     BvPlaced *p;
     clock_t t_job = clock();       /* research: how long the battle waits for its map */
+    const unsigned long long t_real = bw_clock_ns();
 
     j->rc = 0;
     heap_note("before the map");
@@ -1336,6 +1169,7 @@ static void job_main(void *arg)
      * map is built and its tall grass is not, engine/world/place/grass.c) */
     j->rc = getenv("EIDOS_BMAP_FAIL") != NULL && strcmp(getenv("EIDOS_BMAP_FAIL"), "grass") != 0
                 ? -1 : bmap_build(&b->s, j->zone, j->px, j->pz, j->season, j->hour, j->minute);
+    memcpy(b->hour, b->s.hour, sizeof b->hour);
     if (j->rc == 0 && b->s.weather >= 0 && eidos_settings_get(EIDOS_OPT_WEATHER_HAZE) != 0) {
         b->s.fog_sprites = 1;
     }
@@ -1386,7 +1220,14 @@ static void job_main(void *arg)
     bmap_take(&p->s, &b->s);
     p->base = b;
     p->gen = ++g_placed_n;
-    bmap_place_spec(&p->s, &j->spec);
+    if (j->reach == 0 && j->doubles == 0) {     /* (the views were measured with two Pokemon) */
+        const int m = bmap_views_apply(bmap_spots_get(j->row), j->px, j->has_py, j->py, j->pz, j->facing, water_at, &b->s, &spec);
+
+        if (getenv("BMAP_PLACE_LOG") != NULL) {
+            fprintf(stderr, "bmap: measured view %d of %d\n", m, bmap_views_count());
+        }
+    }
+    bmap_place_spec(&p->s, &spec);
     if (p->s.grass_lost) {
         /* The place has tall grass and the memory for it was not there (a console): the map without it is bare
          * ground with the grass tiles' marks, not the place.  No map then, and the battle keeps the game's own
@@ -1408,6 +1249,7 @@ static void job_main(void *arg)
         p->s.n_bound = p->s.nd;
     }
     j->placed = p;
+    eidos_shade_slow(t_real);
     heap_note("with the map placed");
     if (getenv("BMAP_PLACE_LOG") != NULL) {
         fprintf(stderr, "bmap: ready in %.0f ms\n", 1000.0 * (double)(clock() - t_job) / CLOCKS_PER_SEC);
@@ -1466,14 +1308,16 @@ static int read_wfbc(uintptr_t gd, unsigned zone, BmapWfbc *out)
 
 /* The maps the field draws, noted each field frame (field_note) for the battle: its mapper's grid (FIELDMAP_GetG3dMapper:
  * aletheia ov021 FieldG3dMapper, gridWidth +0x14, gridDepth +0x16, blockCount +0x18, blockGrid +0x1C, a map index a
- * cell), the copy the field made of its matrix when it was set up.  The matrix (GAME_DATA_GetFieldWork: ov010
+ * cell), the copy the field made of its matrix when it was set up.  The matrix (GAME_DATA_GetMapMatrix: ov010
  * MapMatrix, zoneId +0x02, matrixId +0x04, width +0x08, height +0x0A) can be ahead of it: a story script swaps the
  * matrix in before a battle (the bedroom, MAP_REPLACE flag 9, before the first battle) and the field shows the new
  * maps only when it is set up again after it.  The grid is what the player saw; the matrix names the file the
  * build reads the rest from (its zone grid), when it is the grid's size. */
-extern void *GAME_DATA_GetFieldWork(const void *gd) WEAK;
+extern void *GAME_DATA_GetMapMatrix(const void *gd) WEAK;
 extern void *ov021_FIELDMAP_GetG3dMapper(void *fieldMap) WEAK;
 extern unsigned eidos_map_edges_outside(unsigned matrix, int *cx, int *cz, unsigned *block, unsigned max) WEAK;
+
+extern void eidos_field_area_swaps(BmapFieldMatrix *m) WEAK;    /* fills nswap and swap (Black 2, White 2) */
 
 static BmapFieldMatrix g_fmap;         /* the last field frame's maps */
 static int g_fmap_ok;
@@ -1489,7 +1333,7 @@ static void note_field_maps(uintptr_t gd, uintptr_t fm, unsigned zone)
     }
     g_fmap_frame = bw_input_frame_number();
     g_fmap_ok = 0;
-    if (ov021_FIELDMAP_GetG3dMapper == NULL || GAME_DATA_GetFieldWork == NULL || !gptr_ok(gd)) {
+    if (ov021_FIELDMAP_GetG3dMapper == NULL || GAME_DATA_GetMapMatrix == NULL || !gptr_ok(gd)) {
         return;
     }
     mp = (uintptr_t)ov021_FIELDMAP_GetG3dMapper((void *)fm);
@@ -1503,7 +1347,7 @@ static void note_field_maps(uintptr_t gd, uintptr_t fm, unsigned zone)
     if (w == 0u || h == 0u || n != w * h || n > 900u || !gptr_ok(grid)) {
         return;                         /* (no grid, or a layered one: the files) */
     }
-    mx = (uintptr_t)GAME_DATA_GetFieldWork((const void *)gd);
+    mx = (uintptr_t)GAME_DATA_GetMapMatrix((const void *)gd);
     g_fmap.zone = zone;
     g_fmap.matrix = 0xFFFFFFFFu;
     if (gptr_ok(mx) && rd16(mx, 0x08) == w && rd16(mx, 0x0A) == h && rd32(mx, 0x04) <= 0xFFFFu) {
@@ -1511,6 +1355,10 @@ static void note_field_maps(uintptr_t gd, uintptr_t fm, unsigned zone)
     }
     g_fmap.w = w;
     g_fmap.h = h;
+    g_fmap.nswap = 0;
+    if (eidos_field_area_swaps != NULL) {
+        eidos_field_area_swaps(&g_fmap);
+    }
     for (i = 0; i < n; i++) {
         g_fmap.grid[i] = rd32(grid, 4u * i);
     }
@@ -1569,9 +1417,16 @@ static void field_maps_frame(void)
 /* Where the battle began, from GameData (the player's work) and the setup (the battle's BattleSetupParam; 0: none
  * known).  It changes nothing: it is read at the battle's first frame, and ahead of it when the encounter starts
  * (ahead_field). */
+extern int eidos_battle_has_scene(const void *setup) WEAK;
+
 static int read_place(uintptr_t setup, BvJob *j)
 {
     uintptr_t gs = 0, gd = 0, pw = 0;
+
+    /* (a battle on a stage of its own, never the place around the player: a Pokestar Studios film, games/bw2) */
+    if (eidos_battle_has_scene != NULL && gptr_ok(setup) && eidos_battle_has_scene((const void *)setup)) {
+        return -1;
+    }
 
     /* the player's place: the game system's; a battle with none (the spot
      * editor's battle only, engine/ui/core/) has its place in
@@ -1647,11 +1502,11 @@ static int read_place(uintptr_t setup, BvJob *j)
         /* The spot editor's Preview in game (and tests): EIDOS_DEBUG_BMAP_AT="zone x z facing season hour
          * [reach [y]]" stages the backdrop at another place */
         const char *at = getenv("EIDOS_DEBUG_BMAP_AT");
-        unsigned z, f, se, h, re = 0;
-        float x, zz, y = 0.0f;
+        unsigned z, f, se, re = 0;
+        float x, zz, h, y = 0.0f;
         int n;
 
-        if (at != NULL && (n = sscanf(at, "%u %f %f %u %u %u %u %f", &z, &x, &zz, &f, &se, &h, &re, &y)) >= 6) {
+        if (at != NULL && (n = sscanf(at, "%u %f %f %u %u %f %u %f", &z, &x, &zz, &f, &se, &h, &re, &y)) >= 6) {
             j->reach = (int)re;
             j->py = y;
             j->has_py = n >= 8;
@@ -1660,7 +1515,8 @@ static int read_place(uintptr_t setup, BvJob *j)
             j->pz = zz;
             j->facing = (int)f;
             j->season = (int)se;
-            j->hour = (int)h;
+            j->hour = (int)h;                   /* (14.5: half past two) */
+            j->minute = (int)((h - floorf(h)) * 60.0f + 0.5f) % 60;
         }
     }
     return 0;
@@ -1912,27 +1768,22 @@ static int slot_game_point(int pos, uintptr_t w, float q[3])
  * A rotation battle's rotate buttons, one-screen layout (#75): the player's
  * three Pokemon turn to the order the move screen shows, with the game's own
  * turn (BTLV_MCSS_StartRotation, side 0), one step at a time, instead of the
- * game's camera swing (stubs/ov/patch_ov094_btlv_input.c).  The move
- * screen's count (BtlvInput +0x68 bits 19-20: 0 the battle's order, 1 Rotate
- * right's in front, 2 Rotate left's) is followed while the move screen is up
- * or closed (a move chosen: the turn plays it); on any other screen (back to
- * the commands, the Bag) they turn back.  The turn the battle then plays is
+ * game's camera swing (stubs/ov/patch_ov094_btlv_input.c).  Which way:
+ * sdk/ui_text.c, bw_rotation_preview_step, from the move screen's count
+ * (BtlvInput +0x68 bits 19-20: 0 the battle's order, 1 Rotate right's in
+ * front, 2 Rotate left's).  The turn the battle then plays is
  * the one shown (sdk/ui_text.c bw_rotation_preview_take, patch_ov094_btlv_effect.c):
  * not played again.  Run each frame from the sprites' draw.
  */
 extern void ov094_BTLV_MCSS_StartRotation(void *w, int side, int dir, int playSound) __attribute__((weak));
 extern int bw_rotation_preview_on(void);
-extern int bw_rotation_preview_shown(void);
-extern int bw_rotation_preview_taken(void);
-extern void bw_rotation_preview_set(int shown, int taken);
-extern int bw_rotation_preview_dir(int step);
+extern int bw_rotation_preview_step(uintptr_t battle, int count, int screen, int turning);
 
 static void rotation_preview_step(void)
 {
-    static uintptr_t battle_mcss;
     uint32_t *slot = (uint32_t *)bw_ds_try_ptr(DS_GBTLVEFF);
     uintptr_t eff = slot != NULL ? *slot : 0, mw, main, core, aux, in;
-    int shown, count, screen, target, step;
+    int dir;
 
     if (!gptr_ok(eff) || rd32(eff, EFF_MODE) != 3u || ov094_BTLV_MCSS_StartRotation == NULL || !bw_rotation_preview_on()) {
         return;
@@ -1945,26 +1796,10 @@ static void rotation_preview_step(void)
     if (!gptr_ok(mw) || !gptr_ok(in)) {
         return;
     }
-    if (mw != battle_mcss) {
-        battle_mcss = mw;                                   /* another battle */
-        bw_rotation_preview_set(0, 0);
+    dir = bw_rotation_preview_step(mw, (int)((rd32(in, 0x68) >> 19) & 3u), (int)rd32(in, 0x58), (rd32(mw, 0x510u) & 4u) != 0);
+    if (dir >= 0) {
+        ov094_BTLV_MCSS_StartRotation((void *)mw, 0, dir, 1);
     }
-    count = (int)((rd32(in, 0x68) >> 19) & 3u);
-    screen = (int)rd32(in, 0x58);
-    if (bw_rotation_preview_taken()) {
-        if (count == 0) {
-            bw_rotation_preview_set(bw_rotation_preview_shown(), 0);
-        }
-        return;
-    }
-    shown = bw_rotation_preview_shown();
-    target = (screen == 5 || screen == 0) && count <= 2 ? count : 0;
-    if (target == shown || (rd32(mw, 0x510u) & 4u) != 0) {
-        return;                                             /* there, or a turn under way */
-    }
-    step = (target - shown + 3) % 3;                        /* 1: Rotate right's way, 2: Rotate left's */
-    ov094_BTLV_MCSS_StartRotation((void *)mw, 0, bw_rotation_preview_dir(step), 1);
-    bw_rotation_preview_set((shown + step) % 3, 0);
 }
 
 /* A rotation's turn under way (BtlvMcssWork.flags.rotating, +0x510 bit 2):
@@ -1977,6 +1812,21 @@ static int sprites_rotating(void)
     uintptr_t eff = slot != NULL ? *slot : 0, mw = gptr_ok(eff) ? rd32(eff, EFF_MCSS) : 0;
 
     return gptr_ok(mw) && (rd32(mw, 0x510u) & 4u) != 0;
+}
+
+/* The move of the place (fx32) for a Pokemon on the rotation's circle, which goes round where the game put it; 0 for one
+ * at its slot, which has the move already, and when nothing turns. */
+static int turning_move(int pos, uintptr_t w, int32_t d[3])
+{
+    SlotMove m;
+    float q[3];
+
+    if (pos < 0 || pos > 7 || g_cur == NULL || !sprites_rotating() || slot_game_point(pos, w, q)) {
+        return 0;
+    }
+    slot_move_of(&g_cur->s, &m);
+    slot_delta(&m, 0, (uint32_t)pos, d);
+    return 1;
 }
 
 /* The player's own trainer (positions 8, 10, 12) in the room: at its slot
@@ -2133,12 +1983,20 @@ typedef struct BvWarm {
     float px, pz;
     int season;
     int map;                        /* the battle's map too, not N's close-up alone */
+    void (*fn)(void *arg);          /* bw_battle_beside: this alone */
+    void *arg;
     volatile int done;
     BwThread *thread;
     BmapScene sc;                   /* what was built: its pictures alone once done */
     int have;
 } BvWarm;
 static BvWarm *g_warm;
+static struct {                     /* all the models made ahead (bw_battle_prepare_*, below) */
+    BwThread *thread;
+    volatile int done, total, stop, ended;
+    int state, rc;
+} g_prep;
+static void spots_user_file(void);
 static unsigned g_warm_zone = 0xFFFFFFFFu;
 
 /* sdk/map_edges.c: the map blocks built ahead at the start of the run, on the same thread beside the game (one job
@@ -2151,6 +2009,11 @@ static void warm_main(void *arg)
     BvWarm *w = (BvWarm *)arg;
     clock_t t0 = clock();
 
+    if (w->fn != NULL) {
+        w->fn(w->arg);
+        w->done = 1;
+        return;
+    }
     bmap_set_wfbc(NULL);
     bmap_set_field_matrix(NULL);
     bmap_set_rider(0.0f, 0.0f, 0.0f, 0);
@@ -2206,6 +2069,26 @@ static void warm_wait(void)
     }
 }
 
+int bw_battle_beside(void (*fn)(void *arg), void *arg)
+{
+    if (g_warm != NULL && g_warm->done) {
+        warm_wait();
+    }
+    if (g_warm != NULL || g_job != NULL || g_prep.thread != NULL || !bw_thread_beside()
+        || (eidos_map_edges_ahead_frame != NULL && eidos_map_edges_ahead_frame(0))) {
+        return 0;
+    }
+    spots_user_file();                  /* (where the models are kept) */
+    g_warm = (BvWarm *)calloc(1, sizeof *g_warm);
+    if (g_warm == NULL) {
+        return 0;
+    }
+    g_warm->fn = fn;
+    g_warm->arg = arg;
+    g_warm->thread = bw_thread_start_beside(warm_main, g_warm);
+    return 1;
+}
+
 /* A zone with N's close-up: its background is made there if it is missing (warm_main). */
 static int closeup_zone(unsigned zone)
 {
@@ -2258,13 +2141,11 @@ static void warm_field(uintptr_t gd, unsigned zone)
 }
 
 /* ---- All the models made ahead, from the title menu (bw_battle_prepare_*) ---- */
-static struct {
-    BwThread *thread;
-    volatile int done, total, stop, ended;
-    int state, rc;
-} g_prep;
 
-static void spots_user_file(void);
+static int g_prep_shade;            /* the sheets are made beside them */
+static unsigned long long g_prep_from;  /* when it started (bw_clock_ns) */
+
+static int shading(void);
 
 static void prep_main(void *arg)
 {
@@ -2294,15 +2175,34 @@ void bw_battle_prepare_start(void)
     g_prep.done = g_prep.total = 0;
     g_prep.stop = g_prep.ended = 0;
     g_prep.state = 1;
+    g_prep_from = bw_clock_ns();
+    g_prep_shade = shading();
+    if (g_prep_shade) {
+        eidos_shade_prepare_begin();
+    }
     g_prep.thread = bw_thread_start_beside(prep_main, NULL);
 }
 
 int bw_battle_prepare_state(int *done, int *total)
 {
+    if (g_prep_shade && g_prep.thread != NULL && !g_prep.stop && eidos_shade_prepare_frame(g_prep.ended)) {
+        /* (the sheets beside the models; a few seconds after them at most) */
+        *done = g_prep.done;
+        *total = g_prep.total;
+        return g_prep.state;
+    }
     if (g_prep.thread != NULL && g_prep.ended) {
         bw_thread_join(g_prep.thread);
         g_prep.thread = NULL;
         g_prep.state = g_prep.rc == 0 ? 2 : 3;
+        if (getenv("BMAP_PLACE_LOG") != NULL) {
+            fprintf(stderr, "bmap: the models made ahead: %d of %d, %.1f s\n", g_prep.done, g_prep.total,
+                    (double)(bw_clock_ns() - g_prep_from) / 1e9);
+        }
+        if (g_prep_shade) {
+            eidos_shade_prepare_end();
+            g_prep_shade = 0;
+        }
     }
     *done = g_prep.done;
     *total = g_prep.total;
@@ -2342,13 +2242,55 @@ static int prep_give_way(int wait)
  * battle's own when an encounter starts (ahead_field). */
 static void ahead_field(uintptr_t gs, uintptr_t gd, uintptr_t fm);
 static uintptr_t battle_task(uintptr_t gs, int *seq);
+#define TASK_CALLS_BATTLE 3         /* the task's step that calls the battle */
 
 void bw_battle_view_game_frame(void);
+
+/* The battle's sprites are drawn in light and shade: the real map, with shadows of the sun (sdk/battle_shade.c). */
+static int shading(void)
+{
+    return real_map() && eidos_settings_get(EIDOS_OPT_SHADOWS) != EIDOS_SHADOWS_ORIGINAL
+           && g3d_hw_gpu_draws(G3D_SNAP_SUN | G3D_SNAP_SUNMAP);
+}
+
+/* An encounter's first frame: the field's maps noted, whatever else is at work.  They are noted when the field draws
+ * an object or the 3D's hook is on; in a place with no object, before the first battle, neither is, and the battle
+ * that finds the build ahead still running (a busy machine) then built its map from the files alone.  Not later: the
+ * field closes under the effect. */
+static void encounter_maps(void)
+{
+    static uintptr_t noted;
+    uintptr_t gs, fm, gd, setup;
+    int seq = 0;
+
+    if (&bw_dsref__GameSystemGlobal == NULL || bw_dsref__GameSystemGlobal == NULL || battle_on()) {
+        return;
+    }
+    gs = (uintptr_t)*(void **)bw_dsref__GameSystemGlobal;
+    fm = gs != 0 ? (uintptr_t)*(void **)(gs + 0x20) : 0;
+    gd = gs != 0 ? (uintptr_t)*(void **)(gs + 0x1C) : 0;
+    if (fm == 0 || !gptr_ok(gd)) {
+        return;
+    }
+    setup = battle_task(gs, &seq);
+    if (setup == 0) {
+        noted = 0;
+    } else if (setup != noted && seq < TASK_CALLS_BATTLE) {
+        noted = setup;
+        g_fmap_frame = 0xFFFFFFFFu;
+        note_field_maps(gd, fm, rd16(gd + GD_PLAYER, PW_ZONE));
+        g_fmap_frame = 0xFFFFFFFFu;     /* (this frame's own note still comes) */
+    }
+}
 
 void bw_battle_view_game_frame(void)
 {
     uintptr_t gs, fm, gd;
 
+    spots_user_file();                  /* (where the models and the sheets are kept) */
+    if (g_prep.thread == NULL) {
+        eidos_shade_frame(shading(), g_battle_eff != 0, battle_on() || g_job != NULL || g_warm != NULL || g_battle_eff != 0);
+    }
     if (g_battle_eff != 0) {
         /* (the game frees the effect work when the battle ends: the next battle's may lie at the same address) */
         const uint32_t *slot = (const uint32_t *)bw_ds_try_ptr(DS_GBTLVEFF);
@@ -2357,6 +2299,7 @@ void bw_battle_view_game_frame(void)
             g_battle_eff = g_battle_setup = 0;
         }
     }
+    encounter_maps();
     if (eidos_map_edges_ahead_frame != NULL &&
         eidos_map_edges_ahead_frame(g_warm == NULL && g_job == NULL && g_prep.thread == NULL)) {
         return;                         /* (the thread beside the game is taken: the next frame asks again) */
@@ -2392,6 +2335,9 @@ void bw_battle_view_game_frame(void)
     }
     warm_field(gd, rd16(gd + GD_PLAYER, PW_ZONE));
     ahead_field(gs, gd, fm);
+    if (shading()) {
+        eidos_shade_field(gd, rd16(gd + GD_PLAYER, PW_ZONE));
+    }
 }
 
 /* A job that is running: wait for it and take what it made. */
@@ -2475,6 +2421,7 @@ static void job_spec(BvJob *j)
     }
     bmap_spots_spec(bmap_spots_get(row), j->px, j->pz, j->facing, &j->spec);
     j->spec.doubles = j->doubles;
+    j->row = row;                       /* (the measured views: job_main, once the map can say what is water) */
     if (getenv("BMAP_PLACE_LOG") != NULL) {
         const BmapSpot *r = bmap_spots_get(row);
 
@@ -2537,7 +2484,6 @@ extern int ov010_EVENT_BATTLE_ProcBattleTask(void *event, int *state, void *work
 #define EV_SEQ    0x08u
 #define EV_WORK   0x0Cu
 #define TASK_SETUP 0x08u            /* BattleTask.btlSetup (the game's event_battle.c) */
-#define TASK_CALLS_BATTLE 3         /* the task's step that calls the battle */
 
 /* The game's battle task among the running events: its setup, and the step it is at; 0 when there is none. */
 static uintptr_t battle_task(uintptr_t gs, int *seq)
@@ -2607,7 +2553,7 @@ static unsigned enc_objects(BmapLive *list, unsigned zone)
 static void ahead_field(uintptr_t gs, uintptr_t gd, uintptr_t fm)
 {
     static int off = -1;
-    static uintptr_t seen;
+    static uintptr_t seen, shade_seen;
     uintptr_t setup;
     BvJob *j;
     int seq = 0;
@@ -2617,7 +2563,7 @@ static void ahead_field(uintptr_t gs, uintptr_t gd, uintptr_t fm)
     }
     setup = battle_task(gs, &seq);
     if (setup == 0) {
-        seen = 0;
+        seen = shade_seen = 0;
         g_enc_setup = 0;
         if (g_job != NULL && g_job->ahead) {
             job_discard();              /* (its battle never came) */
@@ -2630,6 +2576,10 @@ static void ahead_field(uintptr_t gs, uintptr_t gd, uintptr_t fm)
         g_enc_n = field_list(g_enc_live, g_enc_zone);
         g_enc_setup = setup;
         g_enc_used = 0;
+    }
+    if (setup != shade_seen && shading()) {
+        shade_seen = setup;
+        eidos_shade_battle(setup);
     }
     if (off || setup == seen || seq >= TASK_CALLS_BATTLE || g_job != NULL || !real_map() || !bw_thread_beside()) {
         return;
@@ -2692,6 +2642,9 @@ static void battle_begin(uintptr_t eff)
     }
     (void)prep_give_way(1);
     sprite_size_reset();
+    if (shading()) {
+        eidos_shade_battle(setup);      /* (again, or now for a battle with no encounter in the field) */
+    }
     j = (BvJob *)calloc(1, sizeof(*j));
     ok = j != NULL && read_place(setup, j) == 0;
     n = ok ? enc_objects(list, j->zone) : 0u;
@@ -2810,20 +2763,54 @@ static int sun_battle_same(uintptr_t eff)
     return g_sun_battle[0] != 0 && eff == g_sun_battle[0] && gptr_ok(bm) && rd32(bm, 0) == g_sun_battle[1];
 }
 
+static int g_dark;      /* the field is a dark cave and Flash was not used (dark_mask) ... */
+static unsigned g_dark_zone;    /* ... in this zone */
+
+/* The zone the player stands in; 0xFFFFFFFF: no game runs. */
+static unsigned player_zone(void)
+{
+    const uintptr_t gs = &bw_dsref__GameSystemGlobal != NULL ? (uintptr_t)*(void **)bw_dsref__GameSystemGlobal : 0;
+    const uint8_t *pw = gs != 0 ? *(uint8_t **)(gs + 0x1C) : NULL;
+
+    return pw != NULL ? (unsigned)(pw[4 + 4 * 0x44] | (pw[5 + 4 * 0x44] << 8)) : 0xFFFFFFFFu;
+}
+
+/* A battle in a dark cave: the ground is lit round the Pokemon and the cave goes dark beyond (the DS's battle knew no
+ * darkness: its arena is no part of the cave). */
+static void battle_dark(void)
+{
+    if (g_cur != NULL) {
+        const char *e = getenv("BMAP_DARK");
+        float v[3] = { 6.0f, 15.0f, 0.03f };
+
+        if (e != NULL) {
+            sscanf(e, "%f:%f:%f", &v[0], &v[1], &v[2]);
+        }
+        g_cur->s.dark[0] = 0.0f;
+        g_cur->s.dark[1] = -1.5f;
+        g_cur->s.dark[2] = v[0];
+        g_cur->s.dark[3] = g_dark && player_zone() == g_dark_zone ? v[1] : 0.0f;
+        g_cur->s.dark_least = v[2];
+    }
+}
+
 /* The light of the sun or the moon over this frame of the battle: outdoors on the real map alone. */
 static void battle_sun(uintptr_t eff)
 {
     const uintptr_t bm = rd32(eff, EFF_MAIN);
 
+    battle_dark();
     memset(&g_sun, 0, sizeof g_sun);
     if (g_cur == NULL || !g_cur->s.outdoors || !g_sky_at.have || eidos_sun_battle == NULL) {
+        eidos_shade_light(NULL, 0.0f, NULL, g_show);
         return;
     }
-    memcpy(g_sun.eye, g_frame.eye, sizeof g_sun.eye);
-    memcpy(g_sun.target, g_frame.target, sizeof g_sun.target);
+    memcpy(g_sun.eye, g_frame.lens.eye, sizeof g_sun.eye);
+    memcpy(g_sun.target, g_frame.lens.target, sizeof g_sun.target);
     eidos_sun_battle(&g_sun, g_sky_at.zone, (unsigned)g_sky_at.season, g_sky_at.hour, g_cur->s.place_a, g_sky_at.weather,
                      battle_spell(eff), g_sky_at.begins && !sun_battle_same(eff));
     g_sky_at.begins = 0;
+    eidos_shade_light(g_sun.valid ? g_sun.dir : NULL, g_sun.strength, g_cur->base->hour, g_show);
     if (g_sun.valid) {
         g_sun_battle[0] = eff;
         g_sun_battle[1] = gptr_ok(bm) ? rd32(bm, 0) : 0;
@@ -2855,6 +2842,30 @@ static float slot_height(uintptr_t eff, int pos, const float at[3])
     return q[1];
 }
 
+/* The slot of a sprite at position `pos`, wherever it is now (`at`; a lunge, a slide) and as it stands on this map. */
+static void slot_home(uintptr_t eff, int pos, const float at[3], float out[3])
+{
+    const int e = pos >= 8 ? 18 + pos - 8 : slot_entry(rd32(eff, EFF_MODE), pos);
+    int32_t d[3] = { 0, 0, 0 };
+    SlotMove m;
+    int k;
+
+    memcpy(out, at, 3 * sizeof out[0]);
+    if (!g_slot_base_have || g_cur == NULL || e < 0 || e >= (int)SLOT_ENTRIES) {
+        return;
+    }
+    if (pos >= 8) {
+        slot_move_of(&g_cur->s, &m);
+        slot_delta(&m, 1, (uint32_t)(pos - 8), d);
+    }
+    for (k = 0; k < 3; k++) {
+        out[k] = (float)(g_slot_base[e][k] + d[k]) / 4096.0f;
+    }
+    if (pos < 8) {
+        bmap_battle_warp(out, g_cur->s.foe_dy, g_cur->s.foe_dz);
+    }
+}
+
 static void capture(uintptr_t eff, int warp)
 {
     uintptr_t cam = rd32(eff, EFF_CAMERA), gc;
@@ -2868,21 +2879,30 @@ static void capture(uintptr_t eff, int warp)
         return;                         /* not a perspective projection     */
     }
     for (i = 0; i < 3; i++) {
-        g_frame.eye[i] = rdfx(gc, G3C_EYE + 4u * i);
-        g_frame.up[i] = rdfx(gc, G3C_UP + 4u * i);
-        g_frame.target[i] = rdfx(gc, G3C_TARGET + 4u * i);
+        g_frame.lens.eye[i] = rdfx(gc, G3C_EYE + 4u * i);
+        g_frame.lens.up[i] = rdfx(gc, G3C_UP + 4u * i);
+        g_frame.lens.target[i] = rdfx(gc, G3C_TARGET + 4u * i);
     }
     record_camera(eff, gc);
     if (warp && g_cur != NULL) {
-        bmap_battle_camera(g_frame.eye, g_frame.target, &g_cur->s);     /* as the game drew */
-        g_frame.eye[1] -= g_cam_low;
-        g_frame.target[1] -= g_cam_low;
+        bmap_battle_camera(g_frame.lens.eye, g_frame.lens.target, &g_cur->s);     /* as the game drew */
+        g_frame.lens.eye[1] -= g_cam_low;
+        g_frame.lens.target[1] -= g_cam_low;
     }
-    g_frame.fsin = rdfx(gc, G3C_SIN);
-    g_frame.fcos = rdfx(gc, G3C_COS);
-    g_frame.aspect = rdfx(gc, G3C_ASPECT);
-    g_frame.znear = rdfx(gc, G3C_NEAR);
-    g_frame.zfar = rdfx(gc, G3C_FAR);
+    {
+        float target[3] = { 0.0f, 2.6f, 0.0f };         /* (BTLV_CAMERA_GetDefaultEyeAndTarget) */
+
+        g_frame.rest_eye[0] = g_frame.rest_eye[1] = 6.7f;
+        g_frame.rest_eye[2] = 17.3f;
+        if (warp && g_cur != NULL) {
+            bmap_battle_camera(g_frame.rest_eye, target, &g_cur->s);
+        }
+    }
+    g_frame.lens.fsin = rdfx(gc, G3C_SIN);
+    g_frame.lens.fcos = rdfx(gc, G3C_COS);
+    g_frame.lens.aspect = rdfx(gc, G3C_ASPECT);
+    g_frame.lens.znear = rdfx(gc, G3C_NEAR);
+    g_frame.lens.zfar = rdfx(gc, G3C_FAR);
     g_frame.n_poke = 0;
     g_n_sprites = 0;
     {
@@ -2892,12 +2912,19 @@ static void capture(uintptr_t eff, int warp)
             uintptr_t sp = mw + MCSS_SPRITES + MCSS_STRIDE * i;
             uintptr_t mc = rd32(sp, 0);
             uint32_t k, pos = gptr_ok(mc) ? rd32(sp, MSPR_POS) : 0xFFu;
+            int32_t turn[3];
 
             if (pos > 13u) {
                 continue;
             }
             for (k = 0; k < 3; k++) {
                 g_frame.poke[g_frame.n_poke][k] = rdfx(mc, MCSSW_POS + 4u * k);
+            }
+            if (turning_move((int)pos, mc, turn)) {
+                /* (where it is drawn: the map in front of it is what is nearer than that) */
+                for (k = 0; k < 3; k++) {
+                    g_frame.poke[g_frame.n_poke][k] += (float)turn[k] / 4096.0f;
+                }
             }
             if (getenv("EIDOS_BATTLE_SPRITE_LOG") != NULL && pos <= 7u) {
                 /* (research: a Pokemon's sprite each frame: its place, its scale and its offset) */
@@ -2910,6 +2937,7 @@ static void capture(uintptr_t eff, int warp)
              * box may be loose: twice a Pokemon's size, a trainer taller */
             g_frame.poke[g_frame.n_poke][3] = pos <= 7u ? 12.0f : 18.0f;
             g_frame.rest[g_frame.n_poke] = slot_height(eff, (int)pos, g_frame.poke[g_frame.n_poke]);
+            slot_home(eff, (int)pos, g_frame.poke[g_frame.n_poke], g_frame.home[g_frame.n_poke]);
             g_frame.key[g_frame.n_poke][0] = rd32(mc, MCSSW_TEX);
             g_frame.key[g_frame.n_poke][1] = rd32(mc, MCSSW_PLTT);
             if (pos <= 7u && g_n_sprites < 8u) {
@@ -2934,7 +2962,7 @@ static void capture(uintptr_t eff, int warp)
         }
     }
     battle_sun(eff);
-    g_frame.valid = g_frame.fcos > 0.0f && g_frame.zfar > g_frame.znear;
+    g_frame.valid = g_frame.lens.fcos > 0.0f && g_frame.lens.zfar > g_frame.lens.znear;
     if (log_on()) {
         static uint32_t n;
 
@@ -2942,13 +2970,13 @@ static void capture(uintptr_t eff, int warp)
             fprintf(stderr, "battle_view: eye (%.2f %.2f %.2f) target "
                     "(%.2f %.2f %.2f) up (%.2f %.2f %.2f) fov %.3f/%.3f "
                     "aspect %.3f near %.1f far %.1f\n",
-                    (double)g_frame.eye[0], (double)g_frame.eye[1],
-                    (double)g_frame.eye[2], (double)g_frame.target[0],
-                    (double)g_frame.target[1], (double)g_frame.target[2],
-                    (double)g_frame.up[0], (double)g_frame.up[1],
-                    (double)g_frame.up[2], (double)g_frame.fsin,
-                    (double)g_frame.fcos, (double)g_frame.aspect,
-                    (double)g_frame.znear, (double)g_frame.zfar);
+                    (double)g_frame.lens.eye[0], (double)g_frame.lens.eye[1],
+                    (double)g_frame.lens.eye[2], (double)g_frame.lens.target[0],
+                    (double)g_frame.lens.target[1], (double)g_frame.lens.target[2],
+                    (double)g_frame.lens.up[0], (double)g_frame.lens.up[1],
+                    (double)g_frame.lens.up[2], (double)g_frame.lens.fsin,
+                    (double)g_frame.lens.fcos, (double)g_frame.lens.aspect,
+                    (double)g_frame.lens.znear, (double)g_frame.lens.zfar);
             for (i = 0; i < g_frame.n_poke; i++) {
                 fprintf(stderr, "battle_view: pokemon %u at (%.2f %.2f %.2f)\n", (unsigned)i,
                         (double)g_frame.poke[i][0], (double)g_frame.poke[i][1], (double)g_frame.poke[i][2]);
@@ -3010,6 +3038,7 @@ static void spots_user_file(void)
         /* the remade models' store, beside the settings too */
         snprintf(path, sizeof path, "%.*s/remade", (int)(slash - set), set);
         bmap_set_remade_store(path, "eidos");
+        eidos_shade_store(path);
     }
 }
 
@@ -3379,7 +3408,7 @@ static float sink(uintptr_t w, int pos, const float p[3], float unit, float grow
     float q[3], up[3], f[3], l;
     uint32_t i, k;
 
-    if (!sunk_on() || !real_map() || !gptr_ok(bm) || !gptr_ok(head) || g_frame.fcos <= 0.0f) {
+    if (!sunk_on() || !real_map() || !gptr_ok(bm) || !gptr_ok(head) || g_frame.lens.fcos <= 0.0f) {
         return 0.0f;
     }
     memset(&in, 0, sizeof in);
@@ -3554,14 +3583,9 @@ static void draw_sized(void *sys)
         if (pos < 8) {
             /* where the game's battle has it: a slot; on the rotation's circle, where the game put it (drawn moved
              * as the slots are, the move put back after the draw); else (a move under way) the warp taken back */
-            int at_slot = slot_game_point(pos, w, q);
+            int32_t d[3];
 
-            if (!at_slot && sprites_rotating()) {
-                SlotMove m;
-                int32_t d[3];
-
-                slot_move_of(&g_cur->s, &m);
-                slot_delta(&m, 0, (uint32_t)pos, d);
+            if (turning_move(pos, w, d)) {
                 if (!pinned[i]) {
                     for (k = 0; k < 3; k++) {
                         keep_pos[i][k] = (int32_t)rd32(w, MCSSW_POS + 4u * k);
@@ -3573,7 +3597,7 @@ static void draw_sized(void *sys)
                     memcpy((void *)(w + MCSSW_POS + 4u * k), &v, 4);
                     p[k] += (float)d[k] / 4096.0f;
                 }
-            } else if (!at_slot) {
+            } else if (!slot_game_point(pos, w, q)) {
                 bmap_battle_unwarp(q, g_cur->s.foe_dy, g_cur->s.foe_dz);
             }
         } else {
@@ -3623,7 +3647,7 @@ static void draw_sized(void *sys)
             const float size = fabsf(rdfx(w, MCSSW_SCALE + 4u) * rdfx(w, MCSSW_SHADOWSCALE + 4u)) / 16.0f;
 
             /* lower by what is under the surface: its own offset, for this draw */
-            keep_low[i] = sink_low(w, pos, p, size / 96.0f * dd * g_frame.fsin / g_frame.fcos, fabsf(rdfx(w, MCSSW_SHADOWSCALE + 4u)) / (rest > 0.05f ? rest : 1.0f));
+            keep_low[i] = sink_low(w, pos, p, size / 96.0f * dd * g_frame.lens.fsin / g_frame.lens.fcos, fabsf(rdfx(w, MCSSW_SHADOWSCALE + 4u)) / (rest > 0.05f ? rest : 1.0f));
         }
     }
     sunk_done();
@@ -3665,6 +3689,81 @@ typedef struct { const void *src; unsigned n; uint32_t sum; unsigned char *copy;
 static FileCopy g_fc[96];
 static unsigned g_nfc;
 
+/* The texture files the game cuts.  After the upload to VRAM G3D_SYSTEM_TransVramTextureAndCut shrinks the file's memory
+ * to where its pictures begin (aletheia arm9 g3d_system.c, G3D_SYSTEM_CutTexture); its header still says the whole size,
+ * and behind the cut lies whatever the heap put there.  The map's own textures and those of its buildings are such
+ * files, so an object that takes its pictures from them (the gates of the Black Tower's rooms) showed noise.  Each is
+ * kept whole here before the cut. */
+#define TEX_DICT 0x3Cu              /* a TEX0 block: its header; the names of its pictures and palettes follow */
+#define TEX_PICTURES 0x14u          /* ... and in the header: where the pictures begin */
+#define WHOLE_MAX 8u
+typedef struct { const uint8_t *src; unsigned n, names, cut; unsigned char *copy; } WholeFile;
+static WholeFile g_whole[WHOLE_MAX];
+static unsigned g_whole_at;
+
+static unsigned file_word(const uint8_t *f, unsigned at)
+{
+    return (unsigned)(f[at] | (f[at + 1u] << 8) | (f[at + 2u] << 16) | ((unsigned)f[at + 3u] << 24));
+}
+
+static void whole_keep(const uint8_t *f)
+{
+    unsigned n, tex, cut, k;
+    WholeFile *w;
+
+    if (f == NULL || (memcmp(f, "BTX0", 4) != 0 && memcmp(f, "BMD0", 4) != 0)) {
+        return;
+    }
+    n = file_word(f, 8u);
+    tex = file_word(f, f[0] == 'B' && f[1] == 'T' ? 0x10u : 0x14u);     /* (a model file's second block) */
+    if (n < 16u || n > 0x400000u || tex + TEX_DICT > n || memcmp(f + tex, "TEX0", 4) != 0) {
+        return;
+    }
+    cut = tex + file_word(f, tex + TEX_PICTURES);
+    if (cut > n || cut < tex + TEX_DICT) {
+        return;
+    }
+    for (k = 0; k < WHOLE_MAX && g_whole[k].src != f; k++) {
+    }
+    w = &g_whole[k < WHOLE_MAX ? k : g_whole_at++ % WHOLE_MAX];
+    free(w->copy);
+    memset(w, 0, sizeof *w);
+    w->copy = (unsigned char *)malloc(n);
+    if (w->copy != NULL) {
+        memcpy(w->copy, f, n);
+        w->src = f;
+        w->n = n;
+        w->names = tex + TEX_DICT;
+        w->cut = cut;
+    }
+}
+
+/* The file at f as it was before the game cut it; f itself when it was not cut.  (Another file may lie there by now: the
+ * names of its pictures tell.) */
+static const uint8_t *whole_file(const uint8_t *f, unsigned n)
+{
+    unsigned k;
+
+    for (k = 0; k < WHOLE_MAX; k++) {
+        const WholeFile *w = &g_whole[k];
+
+        if (w->src == f && w->n == n && memcmp(f, w->copy, 16) == 0 && memcmp(f + w->names, w->copy + w->names, w->cut - w->names) == 0) {
+            return w->copy;
+        }
+    }
+    return f;
+}
+
+int __real_G3D_SYSTEM_TransVramTextureAndCut(void *res);
+
+int __wrap_G3D_SYSTEM_TransVramTextureAndCut(void *res)
+{
+    if (res != NULL) {
+        whole_keep((const uint8_t *)((const GResource *)res)->file);
+    }
+    return __real_G3D_SYSTEM_TransVramTextureAndCut(res);
+}
+
 static const unsigned char *file_copy(const void *src, unsigned *n_out)
 {
     const uint8_t *f = (const uint8_t *)src;
@@ -3695,12 +3794,35 @@ static const unsigned char *file_copy(const void *src, unsigned *n_out)
     if (g_fc[g_nfc].copy == NULL) {
         return NULL;
     }
-    memcpy(g_fc[g_nfc].copy, f, n);
+    memcpy(g_fc[g_nfc].copy, whole_file(f, n), n);
     g_fc[g_nfc].src = src;
     g_fc[g_nfc].n = n;
     g_fc[g_nfc].sum = sum;
     *n_out = n;
     return g_fc[g_nfc++].copy;
+}
+
+/* A dark cave's mask: until Flash is used the field draws a sheet with a hole over the player, square to its own camera
+ * and before everything else, so that only the ground round the player is seen (aletheia ov021 field_flash.c and
+ * fld_wipe_3dobj.c, the model a/0/7/4 0 "shadow4_test").  It is no thing in the cave: the battle's camera stands
+ * elsewhere, and there the sheet hung white before the foe.  The object is the one the field map's own map effect holds,
+ * found as the game finds it (ov010 move_pokemon.c, Flash's event): FieldFlash's first field is its model, whose second is
+ * the object. */
+extern void *ov021_FIELDMAP_GetMapEff(void *fieldMap) WEAK;
+extern void *ov021_FIELDSKILL_MAPEFF_GetFlash(void *mapEff) WEAK;
+extern uint16_t ov021_FIELD_FLASH_GetState(void *flash) WEAK;
+
+/* 1: the field's last frame was dark (the mask is there and Flash was not used: FIELD_FLASH_GetState
+ * returns FLASH_STATE_READY). */
+static int dark_mask(uintptr_t fm, const void *obj)
+{
+    void *eff = ov021_FIELDMAP_GetMapEff != NULL && ov021_FIELDSKILL_MAPEFF_GetFlash != NULL ? ov021_FIELDMAP_GetMapEff((void *)fm) : NULL;
+    void **flash = eff != NULL ? (void **)ov021_FIELDSKILL_MAPEFF_GetFlash(eff) : NULL;
+    void **model = flash != NULL ? (void **)flash[0] : NULL;
+
+    g_dark = flash != NULL && ov021_FIELD_FLASH_GetState != NULL && ov021_FIELD_FLASH_GetState(flash) == 1u;
+    g_dark_zone = player_zone();
+    return model != NULL && model[1] == obj;
 }
 
 typedef struct { const void *obj; uint32_t frame; BmapLive live; } FieldObj;
@@ -3724,6 +3846,9 @@ static void field_note(void *obj_, const void *status_)
     fm = gs != 0 ? (uintptr_t)*(void **)(gs + 0x20) : 0;
     if (fm == 0 || battle_on() || o->render == NULL || o->render->mdl == NULL) {
         return;                         /* (not in the field) */
+    }
+    if (dark_mask(fm, obj_)) {
+        return;
     }
     {
         const uint8_t *pw = *(uint8_t **)(gs + 0x1C) + 4 + 4 * 0x44;

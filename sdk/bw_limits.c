@@ -28,6 +28,7 @@
 
 #include "armdata.h"
 #include "bw_limits.h"
+#include "game_numbers.h"
 #include "port.h"
 #include "vfs.h"
 
@@ -39,12 +40,12 @@ typedef struct LimitRow {
 
 static const LimitRow k_limits[BW_PORT_LIMIT_COUNT] = {
     /* ITEM_LAST: item ids are u16; 0xFFFF ends some lists. */
-    { "limit.items", 626u, 0xFFFEu },
+    { "limit.items", GAME_ITEM_LAST, 0xFFFEu },
     /* MOVE_LAST: move ids are u16; 0xFFFF ends the learnsets.  The battle
      * view's effect scripts number the moves below 0x231 and its other
      * effects from 0x231 (ov093 btlv_effvm.c), so a move past 0x230 has
      * no animation until that routing is remapped. */
-    { "limit.moves", 559u, 0xFFFEu },
+    { "limit.moves", GAME_MOVE_LAST, 0xFFFEu },
     /* BTLV_EFFECT_MOVE_END: the first battle effect id that is not a move
      * (ov094 btlv_effvm_types.h).  No mod sets it: it is to follow the
      * move limit once every effect id the battle server sends is written
@@ -58,7 +59,7 @@ static const LimitRow k_limits[BW_PORT_LIMIT_COUNT] = {
      * in the records; the dex's bits past the save's room live in the dex
      * extension (sdk/dex_save.c).  2047 is the wild and trainer records'
      * 11-bit field. */
-    { "limit.species", 649u, 2047u },
+    { "limit.species", GAME_SPECIES_LAST, 2047u },
     /* TYPE_LAST: the last type id (arm9 poke_type.h).  31 is the PC
      * build's "no type", and the item record's Natural Gift type is 5
      * bits with 31 for none, so 30 is the most.  A game tree older than
@@ -270,7 +271,7 @@ static void read_manifest_limits(const char *root)
 
 typedef struct TableSpec {
     const char *name;       /* the game's name (sdk/armdata.h)            */
-    const char *file;       /* eidos/tables/<file>.txt                    */
+    const char *file;       /* of eidos/tables                            */
     int         limit;      /* the limit the last row id is               */
     u32         vanilla;    /* rows the game's table has                  */
     u32         row_halves; /* u16 values per row                         */
@@ -279,7 +280,7 @@ typedef struct TableSpec {
 static const TableSpec k_tables[] = {
     /* Per item: the icon's tile member and palette member in a/0/2/5
      * (arm9/file_util.c, FILE_UTIL_Get and FILE_UTIL_LoadItemRecord). */
-    { "item_gfx_member", "item_icons", BW_PORT_LIMIT_ITEM_LAST, 627u, 2u },
+    { "item_gfx_member", "item_icons.txt", BW_PORT_LIMIT_ITEM_LAST, GAME_ITEM_LAST + 1u, 2u },
 };
 
 #define TABLE_COUNT (sizeof(k_tables) / sizeof(k_tables[0]))
@@ -298,7 +299,7 @@ static void read_table_rows(const char *root, const TableSpec *t, u16 *rows,
     if (strlen(root) + strlen(t->file) + 24 > sizeof(path)) {
         return;
     }
-    sprintf(path, "%s/eidos/tables/%s.txt", root, t->file);
+    (void)bw_mod_table_path(path, sizeof path, root, t->file);
     text = read_text(path);
     if (text == NULL) {
         return;
@@ -381,7 +382,7 @@ static int build_table(u32 ti)
         if (strlen(root) + strlen(t->file) + 24 < sizeof(path)) {
             FILE *f;
 
-            sprintf(path, "%s/eidos/tables/%s.txt", root, t->file);
+            (void)bw_mod_table_path(path, sizeof path, root, t->file);
             if ((f = fopen(path, "rb")) != NULL) {
                 fclose(f);
                 modded = 1;
@@ -428,7 +429,7 @@ static int build_table(u32 ti)
  * are kept, for the icons a later species limit adds (they read as 0 until
  * a mod gives them).
  */
-#define ICON_PAL_VANILLA 712u
+#define ICON_PAL_VANILLA GAME_ICON_ROWS
 #define ICON_PAL_MAX     4096u
 
 static u8 *g_icon_pal;              /* the copy in the game's place      */
@@ -444,7 +445,7 @@ static void read_icon_palette_rows(const char *root, u8 *rows, u32 *count)
     if (strlen(root) + 40 > sizeof(path)) {
         return;
     }
-    sprintf(path, "%s/eidos/tables/icon_palette.txt", root);
+    (void)bw_mod_table_path(path, sizeof path, root, "icon_palette.txt");
     if ((text = read_text(path)) == NULL) {
         return;
     }
@@ -521,7 +522,7 @@ static int build_icon_palette(void)
         FILE *f;
 
         if (strlen(root) + 40 < sizeof(path)) {
-            sprintf(path, "%s/eidos/tables/icon_palette.txt", root);
+            (void)bw_mod_table_path(path, sizeof path, root, "icon_palette.txt");
             if ((f = fopen(path, "rb")) != NULL) {
                 fclose(f);
                 modded = 1;
@@ -617,7 +618,7 @@ static void read_machine_rows(const char *root, u16 *rows)
     if (strlen(root) + 40 > sizeof(path)) {
         return;
     }
-    sprintf(path, "%s/eidos/tables/machine_moves.txt", root);
+    (void)bw_mod_table_path(path, sizeof path, root, "machine_moves.txt");
     if ((text = read_text(path)) == NULL) {
         return;
     }
@@ -668,7 +669,7 @@ static void read_machine_items(const char *root)
     if (strlen(root) + 40 > sizeof(path)) {
         return;
     }
-    sprintf(path, "%s/eidos/tables/machine_items.txt", root);
+    (void)bw_mod_table_path(path, sizeof path, root, "machine_items.txt");
     if ((text = read_text(path)) == NULL) {
         return;
     }
@@ -698,10 +699,10 @@ static void read_machine_items(const char *root)
         while (q < e && *q != ' ' && *q != '\t') {
             q++;
         }
-        if (row < (int)(NEW_TM_FIRST + 5) || parse_u32(vs, q, &item) != 0 || item <= 626u ||
+        if (row < (int)(NEW_TM_FIRST + 5) || parse_u32(vs, q, &item) != 0 || item <= GAME_ITEM_LAST ||
             item > bw_limit_get(BW_PORT_LIMIT_ITEM_LAST)) {
-            fprintf(stderr, "eidos: %s:%u: expected `TM96..TM122 = <item id 627..%u>`\n", path,
-                    (unsigned)line, (unsigned)bw_limit_get(BW_PORT_LIMIT_ITEM_LAST));
+            fprintf(stderr, "eidos: %s:%u: expected `TM96..TM122 = <item id %u..%u>`\n", path,
+                    (unsigned)line, (unsigned)(GAME_ITEM_LAST + 1u), (unsigned)bw_limit_get(BW_PORT_LIMIT_ITEM_LAST));
             continue;
         }
         for (r = 0; r < MACHINE_ROWS; r++) {
@@ -718,7 +719,7 @@ int bw_machine_bit_of_item(u32 item)
 {
     u32 r;
 
-    if (item <= 626u) {
+    if (item <= GAME_ITEM_LAST) {
         return -1;
     }
     for (r = NEW_TM_FIRST + 5; r < MACHINE_ROWS; r++) {
@@ -742,7 +743,7 @@ static int build_machine_moves(void)
     int modded = 0;
     u16 *rows;
 
-    if (img == NULL || (n = bw_data_find(img, "g_0209EAA0")) == NULL || n->ref == NULL || *n->ref == NULL) {
+    if (img == NULL || (n = bw_data_find(img, GAME_MACHINE_TABLE)) == NULL || n->ref == NULL || *n->ref == NULL) {
         return 0;
     }
     for (m = 0; m < bw_mod_count(); m++) {
@@ -751,12 +752,12 @@ static int build_machine_moves(void)
         FILE *f;
 
         if (strlen(root) + 40 < sizeof(path)) {
-            sprintf(path, "%s/eidos/tables/machine_moves.txt", root);
+            (void)bw_mod_table_path(path, sizeof path, root, "machine_moves.txt");
             if ((f = fopen(path, "rb")) != NULL) {
                 fclose(f);
                 modded = 1;
             }
-            sprintf(path, "%s/eidos/tables/machine_items.txt", root);
+            (void)bw_mod_table_path(path, sizeof path, root, "machine_items.txt");
             if ((f = fopen(path, "rb")) != NULL) {
                 fclose(f);
                 modded = 1;
@@ -809,7 +810,7 @@ static const void *table_now(const char *name)
 
 const u16 *bw_machine_moves(void)
 {
-    return (const u16 *)table_now("g_0209EAA0");
+    return (const u16 *)table_now(GAME_MACHINE_TABLE);
 }
 
 const u16 *bw_item_icon_table(void)

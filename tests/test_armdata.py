@@ -102,6 +102,7 @@ def build_tree(root):
         "\t.word\t0x00000000                  /* 02004304  -> d_02004308 */",
         "\t.word\t0x00000000                  /* 02004308  -> arm9_main+0x110 */",
         "\t.word\t0x00000000                  /* 0200430C  -> mystery_sym */",
+        "\t.word\t0x00000000                  /* 02004310  -> arm9_main+0x321 */",
         "",
     ]))
     write(os.path.join(root, "asm", "arm9", "autoload1_main_twl.s"), "\n".join([
@@ -296,6 +297,9 @@ def main():
         check("pointer to data in the code region",
               rel.get(0x02004220, (0, ""))[:2] == (0x02004150, "DATA"))
         check("listing word in the data range", rel.get(0x02004304, (0, ""))[:2] == (0x02004308, "DATA"))
+        check("an odd address inside the data is a byte table, not Thumb code",
+              rel.get(0x02004310, (0, ""))[:2] == (0x02004321, "DATA") and 0x02004321 not in fidx,
+              str(rel.get(0x02004310)))
         check("listing section+offset", rel.get(0x02004308, (0, ""))[:2] == (0x02004110, "CODE"),
               str(rel.get(0x02004308)))
         check("listing word in code skipped", 0x02004010 not in rel)

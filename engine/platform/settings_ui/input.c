@@ -303,6 +303,18 @@ static int input_step(unsigned pressed, unsigned held)
     if (g_sui_req_abs >= 0) {
         return sui_mp_take_row();
     }
+    if (sui_page_asked()) {
+        return sui_page_take();
+    }
+    if (sui_question_gone()) {
+        /* (its rows are the session's: built again as they stand now) */
+        g_req_row = -1;
+        (void)sui_poll_session();
+        sui_build_rows();
+        g_sui.cursor = 0;
+        g_sui.scroll = 0;
+        return EIDOS_SUI_REDRAW | EIDOS_SUI_SFX_BACK;
+    }
     if (g_req_row >= 0) {
         int row = g_req_row;
 

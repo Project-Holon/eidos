@@ -50,8 +50,9 @@ typedef struct BwMonRef {
     u32 handle;   /* opaque; passed back to the state calls, never read */
     u8  place;    /* BW_MON_PARTY, BW_MON_BOX, BW_MON_BATTLE, BW_MON_WILD */
     u8  side;     /* in battle: 0 the player's side, 1 the opponent's */
-    u8  box;      /* in a box: the box number */
-    u8  slot;     /* the position in the party, the box or the battle side */
+    u8  box;      /* in a box: the box number; in battle: the trainer the Pokemon belongs to (0 the player, 1 the
+                   * opponent, 2 the player's partner, 3 the opponent's) */
+    u8  slot;     /* the position in the party, the box or, in battle, that trainer's team */
 } BwMonRef;
 ```
 
@@ -264,13 +265,13 @@ frozen within a version.
 
 ## 3. The version
 
-`api` is one integer, the major version of the surface. It is 7. A mod states
+`api` is one integer, the major version of the surface. It is 8. A mod states
 the version it was built against in its manifest, and the port checks that
 number against its own before it loads the mod. A mod may also compare the
 `api` in the host table with the number it was built against and refuse to
 start by returning a non-zero value from its start entry. The port loads the
 mod when its number is between `BW_MOD_API_MIN` and `BW_MOD_API_VERSION`
-(3 and 7) and refuses it otherwise, with a message naming both. An older
+(3 and 8) and refuses it otherwise, with a message naming both. An older
 number is accepted only when the newer version appended to the surface and
 moved nothing, so the old mod reads every struct at the layout it was built
 for. Any other mismatch means the mod reads a struct at a layout the port
@@ -364,8 +365,15 @@ The version moves when the surface moves.
   `BW_BVAR_*`, and the services `battle_var` to `battle_field_remove`. The
   terrains: the battle event `BW_BC_TERRAIN` with its values
   `BW_BVAR_TERRAIN` and `BW_BVAR_TERRAIN_OLD`, the enum `BW_TERRAIN_*`, and
-  the services `battle_terrain_get` to `battle_terrain_end`.
-  Version 7 is open: `sdk/api/v7` is the current description.
+  the services `battle_terrain_get` to `battle_terrain_end`. The battle's
+  song: `music` at the end of `encounter.trainer` and `encounter.static`.
+  Version 7 is frozen: the surface in `sdk/api/v7` does not change any
+  more.
+- **Version 8** moves nothing, so version 3 to 7 mods still load.
+  `move.known` also asks for the party screen's field moves
+  (`BW_MOVE_SITE_PARTY_MENU`), only of mods that state 8: an older mod that
+  answers for every site would add buttons it was not made for.
+  Version 8 is open: `sdk/api/v8` is the current description.
 
 The number cannot be forgotten. A test recomputes the hash of the surface out
 of the headers themselves and compares it with the number the header carries,
@@ -398,8 +406,8 @@ width and the hash follows it: the number beside the version number is the
 
 | Pointers | Hash |
 |---|---|
-| 32-bit | 0x6051DDC7 (the number in `sdk/mod_api.h`) |
-| 64-bit | 0x9EAF203C |
+| 32-bit | 0x8C0C2DA7 (the number in `sdk/mod_api.h`) |
+| 64-bit | 0x9C9DD6DC |
 
 The payload structs, the ids and the enums hold no pointer and hash the
 same everywhere.

@@ -73,6 +73,9 @@ void eidos_gl_one_bottom(EidosGl *gl, int px);
 /* The world in a rectangle of the window (EidosUiView.box_*; window pixels,
  * y down); NULL for the whole window. */
 void eidos_gl_one_box(EidosGl *gl, const SDL_Rect *box);
+/* Small copies of the world's picture over it (EidosUiView.inset). */
+#define EIDOS_GL_INSETS 3
+void eidos_gl_one_insets(EidosGl *gl, int n, const SDL_Rect *dst, const SDL_Rect *src);
 int  eidos_gl_3d_matches(const EidosGl *gl, int screen, int out_w, int out_h);
 
 /* The GPU 3D rasteriser (plat_gl3d.c).  has3d is false when the optional part
@@ -169,5 +172,9 @@ int eidos_gl_read3d(EidosGl *gl, unsigned char *out, int w, int h);
  * data, 1 unchanged since the last call, -1 failure. */
 int eidos_gl_read3d_1x(EidosGl *gl, const struct G3dSnapshot *snap,
                        unsigned char *out, int async);
+/* A frame that is not the game's (engine/g3d/picture.h): 0 it is in `out`, 1 again in the next frame, -1 it cannot be
+ * drawn; and the end of them. */
+int eidos_gl_picture3d(EidosGl *gl, const struct G3dSnapshot *snap, int w, int h, unsigned char *out);
+void eidos_gl_picture_end(EidosGl *gl);
 
 #endif

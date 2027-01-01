@@ -16,6 +16,7 @@
 #include "discord_status.h"
 #include "game_addr.h"
 #include "game_mem.h"
+#include "game_numbers.h"
 #include "game_state.h"
 #include "game_text.h"
 #include "mod_v6.h"
@@ -266,7 +267,7 @@ static void read_player(void *data, int with_name, BwDiscordStatus *s)
         return;
     }
     s->player = MYSTATUS_GetSex(me) == 1u ? 'F' : 'M';
-    snprintf(s->look, sizeof s->look, "%s", ui_tr(s->player == 'F' ? "Hilda" : "Hilbert"));
+    snprintf(s->look, sizeof s->look, "%s", ui_tr(s->player == 'F' ? GAME_HERO_F : GAME_HERO_M));
     if (with_name) {
         (void)ui_utf8(MYSTATUS_GetName(me), NAME_CHARS, name, (int)sizeof name, 0);
         bw_discord_line_clean(name);

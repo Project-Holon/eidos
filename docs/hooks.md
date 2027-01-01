@@ -13,7 +13,7 @@ overrides ([mod-overrides.md](mod-overrides.md)).
 
 | The function is in | The replacement is in | How it takes the place |
 |---|---|---|
-| an overlay | `stubs/ov/patch_ovNNN_<name>.c` (135 files) | `tools/ovlink.py` cuts the named functions out of the game's file and compiles the patch beside it |
+| an overlay | `stubs/ov/patch_ovNNN_<name>.c` (141 files) | `tools/ovlink.py` cuts the named functions out of the game's file and compiles the patch beside it |
 | the ARM9 program, game code | `stubs/reimpl_*.c`, or the `sdk/` file the feature is in | the boot plan (`tools/bootlink.py`) leaves out a function eidos defines; `boot_cuts.txt` in the build lists them |
 | the Nintendo libraries | `sdk/` (files, threads, heap, graphics, the DS address space) | the same; most talk to hardware a host does not have ([boot.md](boot.md)) |
 
@@ -108,6 +108,7 @@ nothing to switch.
 | A mod's moves, abilities and items that work like a built-in one ([battle-handlers.md](battle-handlers.md)) | `patch_ov093_*`, the `*_ability.c` patches of overlays 21, 92, 93, 95 and 96; `sdk/battle_handlers.c`, `sdk/move_kinds.c`, `sdk/poke_value.c` |
 | Battle gimmicks ([battle-gimmicks.md](battle-gimmicks.md)) | `patch_ov093_*`; `sdk/battle_gimmick.c` |
 | Forms past the 31 a box record can hold ([game-tables.md](game-tables.md)) | `patch_ov093_btl_pokeparam_form.c`, `patch_ov021_field_encount_form.c`; `sdk/mon_form.c`, `sdk/dex_save.c`, `sdk/wild_forms.c` |
+| The ability of a wild or given Pokemon in a form a mod adds, and the form in the script command `WildBattle` ([game-tables.md](game-tables.md)) | `patch_ov021_field_encount_ability.c`, `patch_ov010_scrcmd_proc_gift.c`; `sdk/mon_form.c` |
 | The events of mods at places a call alone does not reach ([mod-events.md](mod-events.md)) | several `patch_ov*`; `sdk/mod_event*.c`, `stubs/reimpl_vm_control.c` |
 | Link trades and battles a mod may refuse, and a joiner's save after a trade | `patch_ov119_*`, `patch_ov019_union_oneself.c`; `sdk/mod_event_link.c`, `sdk/mp.c` |
 | Pictures made for a window wider than a DS screen (the Hall of Fame, effects, cameras) | `patch_ov180_*`, `patch_ov094_*` and others; `sdk/ui_hof.c` |

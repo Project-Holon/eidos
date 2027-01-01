@@ -122,29 +122,29 @@ static u32 str_to_module(int slot, const char *s)
 
 /* Interned strings that SDL keeps for good (a key's name, a pad button's
  * name): copied once each, so any number of them stay valid together. */
+static struct { const char *key; u32 val; } g_interned[512];
+
 static u32 str_interned(const char *s)
 {
-    static const char *key[512];
-    static u32 val[512];
     int i;
 
     if (s == NULL) {
         return 0;
     }
-    for (i = 0; i < 512 && key[i] != NULL; i++) {
-        if (key[i] == s) {
-            return val[i];
+    for (i = 0; i < 512 && g_interned[i].key != NULL; i++) {
+        if (g_interned[i].key == s) {
+            return g_interned[i].val;
         }
     }
     if (i == 512) {
         return str_to_module(31, s);
     }
-    val[i] = host_malloc((u32)strlen(s) + 1);
-    if (val[i] != 0) {
-        memcpy(host_ptr(val[i], 0), s, strlen(s) + 1);
-        key[i] = s;
+    g_interned[i].val = host_malloc((u32)strlen(s) + 1);
+    if (g_interned[i].val != 0) {
+        memcpy(host_ptr(g_interned[i].val, 0), s, strlen(s) + 1);
+        g_interned[i].key = s;
     }
-    return val[i];
+    return g_interned[i].val;
 }
 
 enum { S_ERROR, S_DRIVER, S_RENDERER, S_KEYS, S_TEXT, S_DROP, S_DROP2, S_MODE, S_DESKTOP };
@@ -154,10 +154,54 @@ enum { S_ERROR, S_DRIVER, S_RENDERER, S_KEYS, S_TEXT, S_DROP, S_DROP2, S_MODE, S
 /* ------------------------------------------------------------------ */
 
 u32 w2c_env_SDL_Init(struct w2c_env *e, u32 flags) { (void)e; return SDL_Init(flags); }
-u32 w2c_env_SDL_InitSubSystem(struct w2c_env *e, u32 flags) { (void)e; return SDL_InitSubSystem(flags); }
-void w2c_env_SDL_QuitSubSystem(struct w2c_env *e, u32 flags) { (void)e; SDL_QuitSubSystem(flags); }
+/* Says again, as SDL's own event, that each controller is plugged in: for a
+ * mapping learned just now, and for a module that begins while SDL is up
+ * (one already open is left as it is). */
+static void tell_pads(void)
+{
+    int i, n = 0;
+    SDL_JoystickID *ids = SDL_GetJoysticks(&n);
+
+    for (i = 0; ids != NULL && i < n; i++) {
+        SDL_Event ev;
+
+        if (SDL_IsGamepad(ids[i])) {
+            SDL_zero(ev);
+            ev.type = SDL_EVENT_GAMEPAD_ADDED;
+            ev.gdevice.which = ids[i];
+            SDL_PushEvent(&ev);
+        }
+    }
+    SDL_free(ids);
+}
+
+u32 w2c_env_SDL_InitSubSystem(struct w2c_env *e, u32 flags)
+{
+    const int pads = (SDL_WasInit(flags) & SDL_INIT_GAMEPAD) != 0;
+    const u32 ok = SDL_InitSubSystem(flags);
+
+    (void)e;
+    if (ok && pads) {
+        tell_pads();
+    }
+    return ok;
+}
+/* (SDL stays up from one module to the next: the window is its) */
+void w2c_env_SDL_QuitSubSystem(struct w2c_env *e, u32 flags)
+{
+    (void)e;
+    if (!g_host_moving) {
+        SDL_QuitSubSystem(flags);
+    }
+}
 u32 w2c_env_SDL_WasInit(struct w2c_env *e, u32 flags) { (void)e; return SDL_WasInit(flags); }
-void w2c_env_SDL_Quit(struct w2c_env *e) { (void)e; SDL_Quit(); }
+void w2c_env_SDL_Quit(struct w2c_env *e)
+{
+    (void)e;
+    if (!g_host_moving) {
+        SDL_Quit();
+    }
+}
 void w2c_env_SDL_SetMainReady(struct w2c_env *e) { (void)e; SDL_SetMainReady(); }
 
 u32 w2c_env_SDL_SetHint(struct w2c_env *e, u32 name, u32 value)
@@ -313,6 +357,38 @@ u32 w2c_env_SDL_GetDesktopDisplayMode(struct w2c_env *e, u32 id)
     return mode_to_module(S_DESKTOP, SDL_GetDesktopDisplayMode(id));
 }
 
+/* The window from one module to the next (host/main.c): the one that ends
+ * destroys it and the one that comes makes one, so to the player it is the
+ * same window, with its last picture, at its place and size. */
+static SDL_Window *g_kept;          /* no module has it now */
+static SDL_Window *g_kept_place;    /* taken over: it does not go to the middle of the screen as a new one does */
+
+/* The kept window when it can be the new one's.  An OpenGL window cannot
+ * draw with another renderer, nor the other way round: then a new one opens
+ * where it stands, and it closes. */
+static SDL_Window *kept_window(const char *title, SDL_WindowFlags flags)
+{
+    SDL_Window *k = g_kept, *n;
+    const SDL_WindowFlags now = SDL_GetWindowFlags(k);
+    int x = SDL_WINDOWPOS_CENTERED, y = SDL_WINDOWPOS_CENTERED, w = 0, h = 0;
+
+    g_kept = NULL;
+    if ((now & SDL_WINDOW_OPENGL) == (flags & SDL_WINDOW_OPENGL)) {
+        (void)SDL_SetWindowTitle(k, title);
+        n = k;
+    } else {
+        (void)SDL_GetWindowPosition(k, &x, &y);
+        (void)SDL_GetWindowSize(k, &w, &h);
+        n = SDL_CreateWindow(title, w, h, flags | (now & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN)));
+        if (n != NULL && (now & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN)) == 0) {
+            (void)SDL_SetWindowPosition(n, x, y);
+        }
+        SDL_DestroyWindow(k);
+    }
+    g_kept_place = n;
+    return n;
+}
+
 u32 w2c_env_SDL_CreateWindow(struct w2c_env *e, u32 title, u32 w, u32 h, u64 flags)
 {
     (void)e;
@@ -329,14 +405,26 @@ u32 w2c_env_SDL_CreateWindow(struct w2c_env *e, u32 title, u32 w, u32 h, u64 fla
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
     SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 0);
 #endif
+    if (g_kept != NULL) {
+        return handle_of(kept_window((const char *)M(title), (SDL_WindowFlags)flags));
+    }
     return handle_of(SDL_CreateWindow((const char *)M(title), (int)w, (int)h, (SDL_WindowFlags)flags));
 }
 
 void w2c_env_SDL_DestroyWindow(struct w2c_env *e, u32 w)
 {
+    SDL_Window *win = (SDL_Window *)handle_ptr(w);
+
     (void)e;
-    SDL_DestroyWindow((SDL_Window *)handle_ptr(w));
     handle_drop(w);
+    if (win == g_kept_place) {
+        g_kept_place = NULL;
+    }
+    if (g_host_moving && g_kept == NULL) {
+        g_kept = win;
+        return;
+    }
+    SDL_DestroyWindow(win);
 }
 
 u64 w2c_env_SDL_GetWindowFlags(struct w2c_env *e, u32 w)
@@ -386,8 +474,16 @@ u32 w2c_env_SDL_GetWindowPosition(struct w2c_env *e, u32 w, u32 px, u32 py)
 
 u32 w2c_env_SDL_SetWindowPosition(struct w2c_env *e, u32 w, u32 x, u32 y)
 {
+    SDL_Window *win = (SDL_Window *)handle_ptr(w);
+
     (void)e;
-    return SDL_SetWindowPosition((SDL_Window *)handle_ptr(w), (int)x, (int)y);
+    if (win != NULL && win == g_kept_place) {
+        g_kept_place = NULL;
+        if (SDL_WINDOWPOS_ISCENTERED(x)) {
+            return 1;
+        }
+    }
+    return SDL_SetWindowPosition(win, (int)x, (int)y);
 }
 
 u32 w2c_env_SDL_SetWindowFullscreen(struct w2c_env *e, u32 w, u32 on)
@@ -716,6 +812,16 @@ u32 w2c_env_SDL_GL_GetSwapInterval(struct w2c_env *e, u32 out)
     }
     return ok;
 }
+
+/* The log says how long the window kept the last picture of the game before. */
+static void first_picture(void)
+{
+    if (host_first_picture != 0) {
+        host_say("eidos: its first picture after %u ms\n", (unsigned)(SDL_GetTicks() - host_first_picture));
+        host_first_picture = 0;
+    }
+}
+
 /* EIDOS_FPS: every 120 frames, the frames per second and how much of a
  * frame went to the game and its drawing calls (between swaps) and to the
  * swap itself (waiting for the GPU and the display). */
@@ -728,6 +834,7 @@ u32 w2c_env_SDL_GL_SwapWindow(struct w2c_env *e, u32 w)
     u32 rc;
 
     (void)e;
+    first_picture();
     if (on < 0) {
         on = getenv("EIDOS_FPS") != NULL;
     }
@@ -1038,71 +1145,12 @@ u32 w2c_eidos_test_pad(struct w2c_eidos *e, u32 step)
     return (u32)-1;
 }
 #else
-/* SDL makes the pad up, so its presses are SDL's own events, as a real
- * pad's are: add TYPE, down BUTTON, up BUTTON, axis AXIS VALUE, gone. */
+#include "../engine/platform/test_pad.h"
+
 u32 w2c_eidos_test_pad(struct w2c_eidos *e, u32 step)
 {
-    static const struct { const char *name; Uint16 vendor, product; } k[] = {
-        { "xbox", 0x045e, 0x0b12 }, { "xbox360", 0x045e, 0x028e }, { "ps4", 0x054c, 0x09cc },
-        { "ps5", 0x054c, 0x0df2 }, { "switch", 0x057e, 0x2009 },
-        { "deck", 0x28de, 0x11ff },             /* what Steam Input shows a game on a Steam Deck */
-        { "raw", 0x1234, 0x5678 },              /* a controller SDL has no mapping for: a joystick, no gamepad */
-    };
-    static SDL_JoystickID id;
-    static SDL_Joystick *stick;
-    char cmd[16] = "", what[24] = "";
-    int value = 0;
-    size_t i;
-
     (void)e;
-    if (sscanf((const char *)M(step), "%15s %23s %d", cmd, what, &value) < 1) {
-        return (u32)-1;
-    }
-    if (strcmp(cmd, "add") == 0) {
-        SDL_VirtualJoystickDesc d;
-
-        for (i = 0; i < SDL_arraysize(k) && strcmp(k[i].name, what) != 0; i++) {
-        }
-        if (stick != NULL || i == SDL_arraysize(k)) {
-            return (u32)-1;
-        }
-        SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");    /* the test's window is hidden */
-        SDL_INIT_INTERFACE(&d);
-        d.type = strcmp(what, "raw") == 0 ? SDL_JOYSTICK_TYPE_UNKNOWN : SDL_JOYSTICK_TYPE_GAMEPAD;
-        d.vendor_id = k[i].vendor;
-        d.product_id = k[i].product;
-        d.naxes = SDL_GAMEPAD_AXIS_COUNT;
-        d.nbuttons = SDL_GAMEPAD_BUTTON_DPAD_RIGHT + 1;
-        d.name = "eidos test pad";
-        id = SDL_AttachVirtualJoystick(&d);
-        stick = id != 0 ? SDL_OpenJoystick(id) : NULL;
-        host_say("eidos: test pad %s, type %s%s\n", what, SDL_GetGamepadStringForType(SDL_GetGamepadTypeForID(id)),
-                 stick != NULL ? "" : ": not made");
-        if (stick != NULL) {                    /* the triggers rest at the far end of their axis */
-            SDL_SetJoystickVirtualAxis(stick, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, SDL_JOYSTICK_AXIS_MIN);
-            SDL_SetJoystickVirtualAxis(stick, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, SDL_JOYSTICK_AXIS_MIN);
-        }
-        return stick != NULL ? 0 : (u32)-1;
-    }
-    if (stick == NULL) {
-        return (u32)-1;
-    }
-    if (strcmp(cmd, "gone") == 0) {
-        SDL_CloseJoystick(stick);
-        stick = NULL;
-        return SDL_DetachVirtualJoystick(id) ? 0 : (u32)-1;
-    }
-    if (strcmp(cmd, "axis") == 0) {
-        const SDL_GamepadAxis a = SDL_GetGamepadAxisFromString(what);
-
-        return a != SDL_GAMEPAD_AXIS_INVALID && SDL_SetJoystickVirtualAxis(stick, a, (Sint16)value) ? 0 : (u32)-1;
-    }
-    if (strcmp(cmd, "down") == 0 || strcmp(cmd, "up") == 0) {
-        const SDL_GamepadButton b = SDL_GetGamepadButtonFromString(what);
-
-        return b != SDL_GAMEPAD_BUTTON_INVALID && SDL_SetJoystickVirtualButton(stick, b, cmd[0] == 'd') ? 0 : (u32)-1;
-    }
-    return (u32)-1;
+    return (u32)test_pad_step((const char *)M(step));
 }
 #endif
 
@@ -1204,23 +1252,10 @@ u32 w2c_eidos_pad_learn(struct w2c_eidos *e, u32 what, u32 buf, u32 n)
         return (u32)learn_look(b, n);
     }
     if (what == 5) {
-        SDL_JoystickID *ids;
-
         if (SDL_AddGamepadMapping(b) != 1) {
             return 0;
         }
-        ids = SDL_GetJoysticks(&ok);            /* one that was plugged in before it is one now */
-        for (i = 0; ids != NULL && i < ok; i++) {
-            SDL_Event ev;
-
-            if (SDL_IsGamepad(ids[i])) {
-                SDL_zero(ev);
-                ev.type = SDL_EVENT_GAMEPAD_ADDED;
-                ev.gdevice.which = ids[i];
-                SDL_PushEvent(&ev);             /* (one already open is left as it is) */
-            }
-        }
-        SDL_free(ids);
+        tell_pads();                            /* one that was plugged in before it is one now */
         return 1;
     }
     if (g_learn.stick == NULL) {
@@ -1255,3 +1290,33 @@ u32 w2c_eidos_pad_learn(struct w2c_eidos *e, u32 what, u32 buf, u32 n)
     }
 }
 #endif
+
+/*
+ * The module ends and another one comes (host/main.c).  Its own end has
+ * closed what it opened (engine/platform/platform.c, eidos_platform_quit),
+ * the window aside; the numbers it held and the answers copied into its
+ * memory mean nothing to the next one.
+ */
+void host_sdl_leave(void)
+{
+    u32 i, left = 0;
+
+    for (i = 0; i < HANDLES_MAX; i++) {
+        left += g_handle[i] != NULL;
+    }
+    if (left != 0) {
+        host_say("eidos: %u SDL objects were left open by the game before\n", (unsigned)left);
+    }
+    memset(g_handle, 0, sizeof g_handle);
+    memset(g_slot_addr, 0, sizeof g_slot_addr);
+    memset(g_slot_size, 0, sizeof g_slot_size);
+    memset(g_interned, 0, sizeof g_interned);
+    g_audio = NULL;
+#if !defined(__SWITCH__) && !defined(__PS4__)
+    if (g_learn.stick != NULL) {
+        SDL_CloseJoystick(g_learn.stick);
+        memset(&g_learn, 0, sizeof g_learn);
+    }
+#endif
+    SDL_FlushEvents(SDL_EVENT_KEY_DOWN, SDL_EVENT_LAST);     /* (presses meant for the game before) */
+}

@@ -1,0 +1,2 @@
+# the Help program of the Pokemon Center's PC (overlay 319; Black: 225)
+engine/ui/menus/manual.c

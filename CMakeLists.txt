@@ -48,6 +48,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_compile_definitions(_DEFAULT_SOURCE)
 endif()
 
+# Another game than Black and White has a build of its own on the same
+# machine and tools (games/<game>/build.cmake, docs/bw2.md).
+set(EIDOS_GAME "" CACHE STRING "The game: empty for Black and White, or bw2 for Black 2 and White 2")
+if(EIDOS_GAME)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/games/${EIDOS_GAME}/build.cmake)
+    return()
+endif()
+
 # Where the aletheia decompilation checkout lives.  eidos consumes matched
 # sources, layout/ manifests and tools/assets/ scripts from it as an external
 # checkout; nothing from aletheia is copied into this repository.  The
@@ -417,6 +425,17 @@ else()
         else()
             set_source_files_properties(${_eidos_native_align} PROPERTIES
                 COMPILE_OPTIONS -malign-double)
+            # The three SDL GPU files each include every shader (shaders_gen.h)
+            # and use a part of them.  Unoptimised, GCC writes out statics
+            # nobody uses, so the 32-bit Windows program held three copies of
+            # all shaders, 1.3 MB.  An optimised build drops them by itself.
+            if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+                set_property(SOURCE
+                    ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/plat_sdlgpu.c
+                    ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/plat_sdlgpu2d.c
+                    ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/plat_sdlgpu3d.c
+                    APPEND PROPERTY COMPILE_OPTIONS -ftoplevel-reorder)
+            endif()
         endif()
     endif()
     # The matched sources are written to reproduce mwccarm's output, not to
@@ -590,7 +609,9 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/particle_ext.c  # particle systems, handles and pools past the game's arrays
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/dex_save.c  # the dex's bits of species past the save's room
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/dex_data.c  # the regional table, shapes and letters of mod species
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/learnsets.c  # level-up lists and evolutions a mod left out
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mon_form.c  # a Pokemon's form past the box record's 5 bits
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/follow_table.c # the pictures of the Pokemon behind the player (followers.txt)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/wild_forms.c  # a wild slot's form past the slot's 5 bits (wild_forms.txt)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/form_gfx.c  # the pictures of a form a mod adds
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/snd_se.c  # the player a mod's sound effect plays on
@@ -612,6 +633,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/palanm_fade.c  # a fade over a screen's type rows covers the added types' row
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_table.c     # a mod's own data tables (`table` lines)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_hooks.c     # on/off switch for port-side code hooks (docs/hooks.md)
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/slot_calls.c    # the stat recalculation's calls, by their slots
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_slot.c      # the mod seam's slot registry (docs/mod-interface.md)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_event.c     # the event dispatch: bindings, handlers, the scope stack
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_context.c   # the contexts the payloads read (docs/mod-payloads.md)
@@ -654,14 +676,17 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/save_move.c        # a save imported from a file, exported to one
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/save_species.c     # the species a save holds
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/egg_repair.c       # the Bad Eggs of 0.2.8 and 0.2.9 made Pokemon again
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/party_moves.c      # a mod's field moves in the party's menu
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/egg_menu.c         # Restore in the party's menu: the pages that name such an egg's Pokemon
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/stat_repair.c      # the party's stats worked out again when a save loads (#88)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/preview_save.c     # the style chooser's preview save, packed (tools/preview_save.py)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_frame.c        # the mod layer's frame tick
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_avatar.c       # the field avatars
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/follow.c           # the Pokemon behind the player
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_restart.c      # the run restart
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_handoff.c      # the save handoff
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_menu.c        # the mod menu's model
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_check.c       # what a mod is in each of the four games
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_panel.c       # the run-status panel's model
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_input.c       # the input injection service
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_manifest.c   # the run-time manifest: the record, the parse, the apply
@@ -677,6 +702,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/ui_hof.c        # the one-screen Hall of Fame's flag, camera and stage (stubs/ov/patch_ov180_hall_of_fame_scene.c, _sprites.c)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_fixed.c  # the place's move for an effect script's fixed points
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_yesno.c  # the battle's yes / no answers kept for the one-screen interface
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/starter_caption.c  # the starter screen's caption with the right type (stubs/ov/patch_ov223_psel.c)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/field_fade.c  # the door fade-in's step (stubs/ov/patch_ov021_event_fieldmap_control.c)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/scene_walks.c  # the scenes changed for wide screens (docs/scene-walks.md)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/field_sun.c  # the sun and the moon over the field, for the shadows they cast
@@ -714,6 +740,8 @@ set(BW_SDK_SOURCES
     # so they need sdk/dsmem.c; nothing in the library pulls them in until a
     # caller of theirs is linked.
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/plat_thread.c   # host mutex/condvar/thread, Win32 and POSIX
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/plat_crew.c     # threads for many small jobs beside the game
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/sun_data.c      # the numbers for the light on the battle's Pokemon
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/plat_crash.c    # a host crash reported on stderr, Win32 and POSIX
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/crash_log.c     # and to a file in the profile's crashes/
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/os_thread.c     # OSThread on host threads, one run token
@@ -763,6 +791,9 @@ set(BW_ASMSDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/func_02084EB8.c   # OS_GetLockID
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/func_02084F10.c   # OS_ReleaseLockID
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/OS_GetMacAddress.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/MicWaitBusy.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/CRYPTO_RC4Encrypt.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/IC_Invalidate.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/CP_SaveContext.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/CPi_RestoreContext.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/asm/CTRDG_IsExistedAtInit.c
@@ -939,6 +970,7 @@ eidos_dsaddr(BW_MATCHED_SOURCES ${BW_MATCHED_SOURCES})
 #
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/world_sources.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/ui_sources.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/shade_sources.cmake)
 set(BW_ENGINE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/g2d/lzss.c       # LZ77/LZ11 containers
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/g2d/resources.c  # NCGR/NCLR/NCER/NANR/NMCR
@@ -966,9 +998,12 @@ set(BW_ENGINE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/g3d/raster.c     # the software rasteriser
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/g3d/light.c      # the lighting equation, for hw3d.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/g3d/hw3d.c       # the 3D hardware: FIFO, ports, registers, swap
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/g3d/picture.c    # a frame that is not the game's, drawn between two of them
 
     # engine/world/ -- the overworld map as a lit, textured mesh (battle backdrop).
     ${EIDOS_WORLD_SOURCES}                              # cmake/world_sources.cmake
+    # engine/world/shade/ -- light and shade on the battle's sprites.
+    ${EIDOS_SHADE_SOURCES}                              # cmake/shade_sources.cmake
 
     # engine/audio/ -- the SDAT sequencer and mixer, the host's stand-in for
     # the ARM7 sound core.  No SDL here either: the platform layer's audio
@@ -1058,93 +1093,13 @@ add_custom_command(
 # ARM7 power-on (sdk/arm7/snd.c); test_pxi compiles the transport alone.
 target_compile_definitions(eidos PRIVATE BW_ARM7_SND_DRIVER=1)
 
-# The wasm runtime code mods run in (docs/mod-code-wasm.md): WAMR, fetched
-# and checked by tools/fetch_wamr.py into the user's local data folder.
-# Without it the port builds and runs; a wasm mod is refused with a message.
-if(DEFINED ENV{EIDOS_WAMR_CACHE})
-    file(TO_CMAKE_PATH "$ENV{EIDOS_WAMR_CACHE}" _eidos_wamr_home)
-elseif(WIN32)
-    file(TO_CMAKE_PATH "$ENV{LOCALAPPDATA}/eidos/wamr" _eidos_wamr_home)
-elseif(APPLE)
-    set(_eidos_wamr_home "$ENV{HOME}/Library/Caches/eidos/wamr")
-elseif(DEFINED ENV{XDG_CACHE_HOME})
-    set(_eidos_wamr_home "$ENV{XDG_CACHE_HOME}/eidos/wamr")
-else()
-    set(_eidos_wamr_home "$ENV{HOME}/.cache/eidos/wamr")
-endif()
-set(EIDOS_WAMR_ROOT "${_eidos_wamr_home}/wasm-micro-runtime-WAMR-2.2.0" CACHE PATH
-    "WAMR 2.2.0 source folder (tools/fetch_wamr.py)")
-option(EIDOS_WASM "Build the wasm code-mod runtime when WAMR is present" ON)
-if(EIDOS_WASM AND EXISTS "${EIDOS_WAMR_ROOT}/build-scripts/runtime_lib.cmake")
-    # The port grows every module's memory by a page (sdk/mod_wasm.c); a
-    # tree without fetch_wamr.py's memory change would refuse modules that
-    # never grow their memory.
-    file(STRINGS "${EIDOS_WAMR_ROOT}/core/iwasm/interpreter/wasm_loader.c"
-         _eidos_wamr_keep LIMIT_COUNT 1 REGEX "eidos: the port grows every module")
-    if(NOT _eidos_wamr_keep)
-        message(FATAL_ERROR "${EIDOS_WAMR_ROOT} lacks the memory change: "
-                "run python tools/fetch_wamr.py again")
-    endif()
-    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/cmake/wamr ${CMAKE_BINARY_DIR}/wamr)
-    target_link_libraries(eidos PUBLIC eidos_wamr)
-    set_property(SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_wasm.c APPEND PROPERTY
-        COMPILE_DEFINITIONS EIDOS_HAVE_WAMR=1)
-    message(STATUS "eidos: wasm code mods on (${EIDOS_WAMR_ROOT})")
-else()
-    message(STATUS "eidos: wasm code mods off (run tools/fetch_wamr.py)")
-endif()
+# The wasm runtime code mods run in.
+set(EIDOS_WASM_LIB eidos)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/wasm_runtime.cmake)
 
-# TLS for the multiplayer relay (docs/multiplayer.md, "TLS"): Mbed TLS 3.6,
-# fetched and checked by tools/fetch_mbedtls.py into the user's local data
-# folder.  Without it the port builds and runs; a tls:// relay is refused
-# with a message.
-if(DEFINED ENV{EIDOS_MBEDTLS_CACHE})
-    file(TO_CMAKE_PATH "$ENV{EIDOS_MBEDTLS_CACHE}" _eidos_mbedtls_home)
-elseif(WIN32)
-    file(TO_CMAKE_PATH "$ENV{LOCALAPPDATA}/eidos/mbedtls" _eidos_mbedtls_home)
-elseif(APPLE)
-    set(_eidos_mbedtls_home "$ENV{HOME}/Library/Caches/eidos/mbedtls")
-elseif(DEFINED ENV{XDG_CACHE_HOME})
-    set(_eidos_mbedtls_home "$ENV{XDG_CACHE_HOME}/eidos/mbedtls")
-else()
-    set(_eidos_mbedtls_home "$ENV{HOME}/.cache/eidos/mbedtls")
-endif()
-set(EIDOS_MBEDTLS_ROOT "${_eidos_mbedtls_home}/mbedtls-3.6.7" CACHE PATH
-    "Mbed TLS 3.6.7 source folder (tools/fetch_mbedtls.py)")
-option(EIDOS_TLS "Build TLS for the relay when Mbed TLS is present" ON)
-if(EIDOS_TLS AND EXISTS "${EIDOS_MBEDTLS_ROOT}/library/ssl_tls.c")
-    set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)
-    set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
-    set(MBEDTLS_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
-    set(GEN_FILES OFF CACHE BOOL "" FORCE)
-    set(USE_SHARED_MBEDTLS_LIBRARY OFF CACHE BOOL "" FORCE)
-    set(USE_STATIC_MBEDTLS_LIBRARY ON CACHE BOOL "" FORCE)
-    add_subdirectory(${EIDOS_MBEDTLS_ROOT} ${CMAKE_BINARY_DIR}/mbedtls EXCLUDE_FROM_ALL)
-    if(CMAKE_SYSTEM_NAME STREQUAL "WASI" OR VITA)
-        # no platform entropy or sockets there (cmake/mbedtls_wasm.h,
-        # cmake/mbedtls_vita.h: the Vita's generator, through sdk/mod_net.c)
-        if(VITA)
-            target_compile_definitions(mbedcrypto PUBLIC
-                "MBEDTLS_USER_CONFIG_FILE=\"${CMAKE_CURRENT_SOURCE_DIR}/cmake/mbedtls_vita.h\"")
-        else()
-            target_compile_definitions(mbedcrypto PUBLIC
-                "MBEDTLS_USER_CONFIG_FILE=\"${CMAKE_CURRENT_SOURCE_DIR}/cmake/mbedtls_wasm.h\"")
-        endif()
-        # The C library's headers before sdk/wasm_layout.h's pack(4), as for
-        # the port's own files; its structs get the layout sdk/mod_net.c sees
-        foreach(_t mbedcrypto mbedx509 mbedtls everest p256m)
-            if(TARGET ${_t})
-                target_compile_definitions(${_t} PRIVATE BW_WASM_PORT_SOURCE=1)
-            endif()
-        endforeach()
-    endif()
-    target_link_libraries(eidos PUBLIC mbedtls mbedx509 mbedcrypto)
-    set_property(SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_net.c APPEND PROPERTY
-        COMPILE_DEFINITIONS EIDOS_HAVE_TLS=1)
-    message(STATUS "eidos: TLS for the relay on (${EIDOS_MBEDTLS_ROOT})")
-else()
-    message(STATUS "eidos: TLS for the relay off (run tools/fetch_mbedtls.py)")
-endif()
+# TLS for the multiplayer relay (docs/multiplayer.md, "TLS").
+set(EIDOS_NET_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_net.c)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/mbedtls.cmake)
 
 # The version goes to the one file that reads it (sdk/mp.c), not to every
 # file of the game: it holds the commit, and a define every file has would
@@ -1297,28 +1252,43 @@ if(EIDOS_SDL_FOUND)
         ${EIDOS_CORE_UI_SOURCES}
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipes.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_settings.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/settings_page.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_multiplayer.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/multiplayer_pages.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/tracker.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/touchpad.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/ds_map.c         # a DS screen's map from the game's data
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/popup.c         # a mod's pop-up (mod API 7)
         ${EIDOS_TITLE_UI_SOURCES}
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/title/style_sample.c   # what the style cards show in Black and White
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/title/style_plain.c    # ... and its pages, drawn by the screens' own code
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_mystery.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/mystery_pages.c
         ${EIDOS_BATTLE_UI_SOURCES}
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/weather_layer.c     # the field's weather over a battle view
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bweather.c       # ... replayed from the game's weather kinds
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_bag.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/bag_page.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_shop.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/shop_page.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/name_page.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/dex_page.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_dex.c
         ${EIDOS_PARTY_UI_SOURCES}
         ${EIDOS_MENU_SOURCES}                               # cmake/ui_sources.cmake
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_pc.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/pc_page.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/pc_filter.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/pc_box.c         # the PC boxes' own program (#78)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_input.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/keyboard_parts.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_keyboard.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_words.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/keyboard_page.c
         ${EIDOS_FIELD_UI_SOURCES}
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/item_show.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/choice_list.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/species.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/textbox.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_starter.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_musical.c
@@ -1326,11 +1296,15 @@ if(EIDOS_SDL_FOUND)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/game_state.c        # which program the game runs
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/game_text.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_pages.c     # pages a theme draws whole
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/ask.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/fine.c            # drawing at the window's own pixels
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_debug.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_plasma.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_bw.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_bw_kit.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_harmonia.c
+        ${EIDOS_BW_PAGES}
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/ui_lang.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/padglyph.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/gimmick_icons.c
@@ -1340,6 +1314,7 @@ if(EIDOS_SDL_FOUND)
         # the player's look: Hilbert or Hilda in their own colours
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar/avatar.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar/avatar_color.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar/avatar_black.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar/avatar_mask.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar/avatar_field.c
     )
@@ -1401,7 +1376,7 @@ if(EIDOS_SDL_FOUND)
             "func_020414C4=BG_SYS_InitSlot"
             "func_020414EC=BG_SYS_ClearSlot"
             "sub_02040588=BG_SYS_SetPlaneVisible"
-            "func_02040C14=BG_SYS_Init"
+            "func_02040C14=BG_SYS_FillTiles"
             "sub_020490F4=ARC_TOOL_CreateHandle"
             "sub_02049B68=ARC_UTIL_UploadPaletteFromHandleWhole"
             "sub_02049658=ARC_UTIL_UploadBgCharFromHandle"
@@ -1417,7 +1392,7 @@ if(EIDOS_SDL_FOUND)
             "sub_0204335C=BG_SYS_ClearGraphicsMemory"
             "func_020433E0=BG_SYS_SetVramBanks"
             "func_0204363C=BG_SYS_SetLcdSwap"
-            "func_0204361C=BG_SYS_ResetSubDisplay"
+            "func_0204361C=BG_SYS_DispOn"
             "sub_020434CC=BG_SYS_ClearMainPlanes"
             "func_02043588=BG_SYS_ClearSubPlanes"
             "func_0201DD60=GF_FONT_InitTextColor"
@@ -1465,6 +1440,12 @@ else()
     set_source_files_properties(${BW_MATCHED_SOURCES} PROPERTIES
         COMPILE_OPTIONS "-Wno-unused-parameter;-Wno-unused-variable;-Wno-missing-prototypes;-Wno-array-bounds")
 endif()
+
+# The stat recalculation reaches the party record by these two, so a mod's hook
+# runs there as well (sdk/slot_calls.c).
+eidos_dsaddr_path(_src ${ALETHEIA_ROOT}/src/matched/arm9/sub_02018A7C.c)
+set_source_files_properties(${_src} PROPERTIES COMPILE_DEFINITIONS
+    "POKE_TOOL_GetPartyValue=bw_slot_call_GetPartyValue;POKE_TOOL_SetPartyValue=bw_slot_call_SetPartyValue")
 
 # Two matched files name one DS object under two different names: the DS
 # build links both relocations to one address, a host linker would make two
@@ -1765,11 +1746,20 @@ add_library(eidos_install STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/install/sha1.c
     ${CMAKE_CURRENT_SOURCE_DIR}/install/blz.c
     ${CMAKE_CURRENT_SOURCE_DIR}/install/ndsrom.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/install/family.c    # the four games: their codes, names and known dumps
     ${CMAKE_CURRENT_SOURCE_DIR}/install/fsutil.c
 )
 target_include_directories(eidos_install PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/install
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk)
+# A program with both game modules in it (host/, tools/build64.py) plays the
+# four games; a program of one module says no to the other pair's ROM.
+option(EIDOS_ALL_GAMES "the module goes into a program with the other pair's module beside it" OFF)
+if(EIDOS_ALL_GAMES)
+    set_property(SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/install/family.c
+                        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/pairs.c APPEND PROPERTY
+        COMPILE_DEFINITIONS EIDOS_ALL_GAMES=1)
+endif()
 add_executable(eidos_extract ${CMAKE_CURRENT_SOURCE_DIR}/install/extract_main.c)
 target_link_libraries(eidos_extract PRIVATE eidos_install)
 if(WIN32)
@@ -2053,6 +2043,17 @@ foreach(t test_affine test_sheet_pages test_bg_affine test_window test_frame tes
     add_test(NAME ${t} COMMAND ${t})
 endforeach()
 
+# A tap on a page's key hint: the test includes engine/ui/theme_pages.c with stand-ins for the pointer and the pressed key.
+add_executable(test_page_hints ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_page_hints.c)
+target_include_directories(test_page_hints PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform)
+if(NOT MSVC AND NOT APPLE)
+    target_link_libraries(test_page_hints PRIVATE m)
+endif()
+add_test(NAME test_page_hints COMMAND test_page_hints)
+
 if(CMAKE_SIZEOF_VOID_P EQUAL 8)
     foreach(t test_arena_native test_dma_native test_heap_records_native test_wire_address test_globals_native)
         add_executable(${t} ${CMAKE_CURRENT_SOURCE_DIR}/tests/${t}.c)
@@ -2094,17 +2095,31 @@ add_test(NAME test_native_port_tools COMMAND ${Python3_EXECUTABLE}
 # rules, SHA-256 and the folder removal; test_mod_strings checks a mod's own
 # words per language (the strings files, name.<lang>, a rule's @key,
 # string_get).
-foreach(t test_mod_surface test_mod_event test_mod_state test_mod_declare test_mod_messages
+foreach(t test_mod_surface test_mod_event test_mod_event_rows test_mod_state test_mod_declare test_mod_messages
           test_mod_text test_mod_script test_mod_script_cmd test_mod_rule test_mod_timer test_mod_export
           test_mod_menu test_mod_input test_mod_handoff test_mod_restart
-          test_mod_avatar test_mod_net test_save_games test_save_tidy test_save_species test_egg_repair test_battle_handlers test_battle_gimmick test_trainer_mons test_shops test_item_heal test_move_anims test_https
-          test_mod_catalog test_mod_strings test_balls test_crash_log test_png)
+          test_mod_avatar test_mod_net test_save_games test_save_tidy test_save_species test_egg_repair test_battle_handlers test_battle_gimmick test_trainer_mons test_shops test_follow test_item_heal test_move_anims test_https
+          test_mod_catalog test_mod_strings test_balls test_learnsets test_crash_log test_png)
     add_executable(${t} ${CMAKE_CURRENT_SOURCE_DIR}/tests/${t}.c)
     target_include_directories(${t} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests)
     target_link_libraries(${t} PRIVATE eidos)
     add_test(NAME ${t} COMMAND ${t})
 endforeach()
+
+# test_object_codes: the rows of the field's object codes, the game's, the
+# mods' and the other players' figures', once with the numbers of each game.
+foreach(t test_object_codes test_object_codes_bw2)
+    add_executable(${t} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_object_codes.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/sdk/ow_sprites.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar/avatar_field.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_fldmmdl_objcode.c)
+    target_include_directories(${t} PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar)
+    add_test(NAME ${t} COMMAND ${t})
+endforeach()
+target_compile_definitions(test_object_codes_bw2 PRIVATE
+    EIDOS_GAME_NUMBERS_H="${CMAKE_CURRENT_SOURCE_DIR}/games/bw2/game_numbers.h")
 
 # The terrains and the conditions of handler lines, through the port's own
 # dispatch and ability handlers over a double of the game's event list (its
@@ -2168,7 +2183,7 @@ target_compile_definitions(test_mod_lib PRIVATE BW_MOD_TEST_LIBRARY=1)
 target_include_directories(test_mod_lib PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests)
 
-foreach(t test_mod_loader test_mod_manifest test_mod_savedata)
+foreach(t test_mod_loader test_mod_manifest test_mod_savedata test_mod_check)
     add_executable(${t} ${CMAKE_CURRENT_SOURCE_DIR}/tests/${t}.c)
     target_include_directories(${t} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests)
@@ -2180,6 +2195,7 @@ add_dependencies(test_mod_loader test_mod_lib)
 add_test(NAME test_mod_loader COMMAND test_mod_loader $<TARGET_FILE:test_mod_lib>)
 add_test(NAME test_mod_manifest COMMAND test_mod_manifest)
 add_test(NAME test_mod_savedata COMMAND test_mod_savedata)
+add_test(NAME test_mod_check COMMAND test_mod_check)
 
 # test_mod_endtoend walks the whole mod path at once: a real library, a real
 # manifest, the port's own loader and a real event reaching a handler through
@@ -2234,6 +2250,20 @@ if(TARGET eidos_wamr)
     target_compile_definitions(test_mod_wasm PRIVATE EIDOS_HAVE_WAMR=1)
 endif()
 
+# test_mod_hooks: hooks on functions of the game by a mod built for wasm
+# (override and original; sdk/mod_slot.c, sdk/mod_wasm.c), over made-up
+# functions and tests/data/mod_hooks/hooks_test.wasm.
+add_executable(test_mod_hooks ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_mod_hooks.c)
+target_include_directories(test_mod_hooks PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+target_link_libraries(test_mod_hooks PRIVATE eidos)
+target_compile_definitions(test_mod_hooks PRIVATE
+    EIDOS_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
+if(TARGET eidos_wamr)
+    target_compile_definitions(test_mod_hooks PRIVATE EIDOS_HAVE_WAMR=1)
+endif()
+add_test(NAME test_mod_hooks COMMAND test_mod_hooks)
+
 # The registry's overlap check panics, and a panic aborts the process, so it
 # is exercised in a run of its own that passes only if the panic happened.
 add_test(NAME test_dsmem_overlap COMMAND ${CMAKE_COMMAND}
@@ -2285,6 +2315,11 @@ foreach(t test_vfs_msg test_vfs_sdat test_mod_bw)
 endforeach()
 add_test(NAME test_vfs_msg COMMAND test_vfs_msg ${BW_DATA_ROOT_ABS})
 add_test(NAME test_vfs_sdat COMMAND test_vfs_sdat ${BW_DATA_ROOT_ABS})
+# The cry a species plays: cries.txt, and the cries the game cannot hold.
+add_executable(test_cries ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cries.c)
+target_include_directories(test_cries PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+target_link_libraries(test_cries PRIVATE eidos)
+add_test(NAME test_cries COMMAND test_cries WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 add_test(NAME test_mod_bw COMMAND test_mod_bw WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 # A mod's own data tables: the file format and the reads.
 add_executable(test_mod_table ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_mod_table.c)
@@ -2323,7 +2358,7 @@ add_executable(test_new_version ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_new_versi
 target_include_directories(test_new_version PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests)
 target_link_libraries(test_new_version PRIVATE eidos)
 add_test(NAME test_new_version COMMAND test_new_version)
-# The language-neutral API description (sdk/api/v7, tools/apigen.py): its
+# The language-neutral API description (sdk/api/v8, tools/apigen.py): its
 # payload offsets compile against the headers, and the committed files are
 # the generator's current output.
 add_executable(test_api_layout ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_api_layout.c)
@@ -2932,6 +2967,16 @@ add_test(NAME test_dsaddr
 add_test(NAME test_closure
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_closure.py)
 
+# What the tools take from a source several cartridges share
+# (tools/cartridge.py), on synthetic C.
+add_test(NAME test_cartridge
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cartridge.py)
+
+# Every name of every sdk/api/v<N>/hooks.json is still on its address.
+add_test(NAME test_hook_names
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_hook_names.py
+            ${CMAKE_CURRENT_SOURCE_DIR} ${ALETHEIA_ROOT})
+
 # ---------------------------------------------------------------------------
 # eidos_view -- the demo, and the first visible output
 # ---------------------------------------------------------------------------
@@ -2978,8 +3023,10 @@ if(EIDOS_SDL_FOUND)
     # and not packaged (build it with `ninja eidos_spots.exe`).
     add_executable(eidos_spots EXCLUDE_FROM_ALL ${CMAKE_CURRENT_SOURCE_DIR}/tools/spot-editor/eidos_spots.c
         ${CMAKE_CURRENT_SOURCE_DIR}/tools/spot-editor/spots_embed.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/tools/spot-editor/spots_views.c
         ${EIDOS_PLACE_SOURCES}
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_spots.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_views.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_npc.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bcam_sim.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bweather.c
@@ -2991,6 +3038,7 @@ if(EIDOS_SDL_FOUND)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_bw.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_bw_kit.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_harmonia.c
+        ${EIDOS_BW_PAGES}
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/ui_lang.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/padglyph.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/gimmick_icons.c
@@ -3227,16 +3275,21 @@ if(EIDOS_BOOT)
     endif()
     add_executable(eidos_boot
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/audio.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/speed.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/capture.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/check_mod.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/discord.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/flash.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/frame.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/scripted.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/scripted_net.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/gimmick_icon.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/hold.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/launcher.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/main.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/pairs.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/profile.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/user_dir.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/refresh.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/render.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/run.c
@@ -3254,6 +3307,15 @@ endif()
 target_include_directories(eidos_boot PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar)
 if(VITA)
+    # the numbers for the light on the battle's Pokemon, in the program (sdk/sun_data.c)
+    add_custom_command(
+        OUTPUT ${CMAKE_BINARY_DIR}/sun_words.c
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/sun_data.py
+                ${CMAKE_CURRENT_SOURCE_DIR}/assets/battle-sun.dat ${CMAKE_BINARY_DIR}/sun_words.c
+        DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/battle-sun.dat ${CMAKE_CURRENT_SOURCE_DIR}/tools/sun_data.py)
+    target_sources(eidos_boot PRIVATE ${CMAKE_BINARY_DIR}/sun_words.c)
+    target_include_directories(eidos_boot PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sdk)
+    set_property(SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/sdk/sun_data.c APPEND PROPERTY COMPILE_DEFINITIONS EIDOS_SUN_BUILT_IN=1)
     # sdk/plat_crash.c catches calls to DS code addresses through kubridge
     target_link_libraries(eidos PUBLIC kubridge_stub SceVshBridge_stub)
     # VitaSDK's libdl (the native mod loader's dlsym, and SDL3's) needs the
@@ -3280,7 +3342,21 @@ if(VITA)
     # the bubble's icon, the picture while it starts and the LiveArea page:
     # 8-bit indexed PNGs without alpha, the only kind the system installs
     set(VITA_SYS "${CMAKE_CURRENT_SOURCE_DIR}/vita/sce_sys")
+    # Black 2 and White 2 are a second program in the same package
+    # (engine/boot/pairs.c, games/bw2/vita.cmake): its .self, built before
+    set(EIDOS_VITA_BW2 "" CACHE FILEPATH "Black 2 and White 2's program for the package, eidos_bw2.self")
+    set(_vita_second)
+    if(EIDOS_VITA_BW2)
+        if(NOT EIDOS_ALL_GAMES)
+            message(FATAL_ERROR "EIDOS_VITA_BW2 needs EIDOS_ALL_GAMES=ON")
+        endif()
+        set(_vita_second FILE "${EIDOS_VITA_BW2}" bw2.bin)
+    endif()
     vita_create_vpk(eidos.vpk EIDS00001 eidos_boot.self VERSION 01.00 NAME "eidos"
+        ${_vita_second}
+        FILE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" LICENSE
+        FILE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE-MIT" LICENSE-MIT
+        FILE "${CMAKE_CURRENT_SOURCE_DIR}/LEGAL.md" LEGAL.md
         FILE "${CMAKE_CURRENT_SOURCE_DIR}/GAMESPY-LICENSE.txt" GAMESPY-LICENSE.txt
         FILE "${VITA_SYS}/icon0.png" sce_sys/icon0.png
         FILE "${VITA_SYS}/pic0.png" sce_sys/pic0.png
@@ -3297,6 +3373,9 @@ if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 4 AND CMAKE_OBJDUMP)
         COMMAND ${CMAKE_COMMAND} -DOBJDUMP=${CMAKE_OBJDUMP} -DEXE=$<TARGET_FILE:eidos_boot>
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/check_image.cmake
         COMMENT "Checking eidos_boot ends below the DS memory")
+    # (no room for it in the program: sdk/sun_data.c)
+    add_custom_command(TARGET eidos_boot POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/assets/battle-sun.dat $<TARGET_FILE_DIR:eidos_boot>)
 endif()
 # SDL3.dll has to sit next to the program on Windows (as for eidos_view)
 if(EIDOS_SDL_RUNTIME)
@@ -3460,6 +3539,15 @@ if(NOT MSVC AND NOT APPLE AND NOT VITA AND EIDOS_BOOT AND TARGET eidos_platform)
         "-Wl,--wrap=BMP_Delete")
 endif()
 
+# The search for a battle's place measures up to some hundred places while the player waits: unoptimised (the
+# default here, no CMAKE_BUILD_TYPE) it took 12 s at Striaton's water.  So -O2, as the engine above has it.  No
+# -mfpmath=sse, on a 32-bit PC as well: of 2,856 searches it moved a dozen to another place, -O2 alone none.
+if((NOT CMAKE_BUILD_TYPE OR CMAKE_BUILD_TYPE STREQUAL "Debug")
+   AND NOT CMAKE_CONFIGURATION_TYPES
+   AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang" AND NOT MSVC)
+    set_property(SOURCE ${EIDOS_PLACE_SOURCES} APPEND PROPERTY COMPILE_OPTIONS -O2 -fno-omit-frame-pointer)
+endif()
+
 # The one-screen layout's battle backdrop (docs/battle-backdrop.md): the
 # game's scenery draws are wrapped (sdk/battle_view.c) and the real map is
 # built and placed beside them (engine/world).  GNU ld only, with the game's boot
@@ -3467,18 +3555,23 @@ endif()
 if(NOT MSVC AND NOT APPLE AND EIDOS_BOOT AND TARGET eidos_platform)
     target_sources(eidos_boot PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_view.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_sprites.c  # its sprites in the 3D picture, for both games
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_held_bg.c  # the background a terrain holds (docs/battle-handlers.md)
+        ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_shade.c  # light and shade on the battle's sprites
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mcss_pages.c  # battle sprite sheets of more than one page (docs/battle-sheets.md)
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk/closeup.c  # N's close-up on wide screens (#99)
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk/field_clouds.c  # the sea of clouds under the Pokemon League, for wide screens (#70)
         ${EIDOS_PLACE_SOURCES}
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_spots.c)
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_spots.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_views.c)
     target_include_directories(eidos_boot PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui
-        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world)
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/shade)
     target_link_options(eidos_boot PRIVATE
         "-Wl,--wrap=G3D_SYSTEM_DrawObject"
+        "-Wl,--wrap=G3D_SYSTEM_TransVramTextureAndCut"
         "-Wl,--wrap=G3D_SYSTEM_DrawObjectCulling"
         "-Wl,--wrap=G3D_CAMERA_Reset"
         "-Wl,--wrap=MCSS_Draw"
@@ -3694,13 +3787,66 @@ endforeach()
 # reading the built-in rows, finding a battle's row, the placement of each
 # mode, saving the user's rows.  No game data.
 add_executable(test_bmap_spots ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_bmap_spots.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_spots.c)
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_spots.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_views.c)
 target_include_directories(test_bmap_spots PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/engine/world)
 if(BW_HAVE_LIBM)
     target_link_libraries(test_bmap_spots PRIVATE m)
 endif()
 add_test(NAME test_bmap_spots COMMAND test_bmap_spots)
+
+# The starter screen's caption with another type (sdk/starter_caption.c), in
+# the cartridge's seven languages.  No game data.
+add_executable(test_starter_caption ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_starter_caption.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/starter_caption.c)
+target_include_directories(test_starter_caption PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sdk)
+add_test(NAME test_starter_caption COMMAND test_starter_caption)
+
+# The measured views (engine/world/bmap_views.c, docs/battle-backdrop.md):
+# each start gets its view, and nothing from another floor or far away.
+# No game data.
+add_executable(test_bmap_views ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_bmap_views.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_views.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_spots.c)
+target_include_directories(test_bmap_views PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/engine/world)
+if(BW_HAVE_LIBM)
+    target_link_libraries(test_bmap_views PRIVATE m)
+endif()
+add_test(NAME test_bmap_views COMMAND test_bmap_views)
+
+# Light and shade on the battle's sprites (engine/world/shade,
+# docs/sprite-shading.md): the record, the mosaic and the reader without game
+# data, five of the game's own sheets with it.
+add_executable(test_shade ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_shade.c)
+target_include_directories(test_shade PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/shade)
+target_link_libraries(test_shade PRIVATE eidos)
+target_compile_definitions(test_shade PRIVATE SUN_DAT="${CMAKE_CURRENT_SOURCE_DIR}/assets/battle-sun.dat")
+if(EIDOS_DATA_TESTS)
+    add_test(NAME test_shade COMMAND test_shade ${BW_DATA_ROOT_ABS})
+else()
+    add_test(NAME test_shade COMMAND test_shade)
+endif()
+
+# The shade of a sprite that moves, drawn four times as large: no thin lines
+# where the game sets its pieces between two dots.  With game data alone.
+add_executable(test_shade_moves ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_shade_moves.c)
+target_include_directories(test_shade_moves PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/shade)
+target_link_libraries(test_shade_moves PRIVATE eidos)
+if(EIDOS_DATA_TESTS)
+    add_test(NAME test_shade_moves COMMAND test_shade_moves ${BW_DATA_ROOT_ABS})
+endif()
+
+# The same shading in the 3D hardware's store of decoded textures
+# (engine/g3d/hw3d.c): another light over the same bytes is drawn again.  No
+# game data.
+add_executable(test_shade_hw ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_shade_hw.c)
+target_include_directories(test_shade_hw PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+target_link_libraries(test_shade_hw PRIVATE eidos)
+add_test(NAME test_shade_hw COMMAND test_shade_hw)
 
 # The map's pattern animations read from damaged files
 # (engine/world/map/pattern.c).  No game data.
@@ -3723,16 +3869,19 @@ add_executable(test_ui_kit ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_ui_kit.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_bw.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_bw_kit.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_harmonia.c
+    ${EIDOS_BW_PAGES}
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/ui_lang.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/padglyph.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/gimmick_icons.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/assets.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/assets_icons.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/assets_sprites.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_test_pages.c
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_test_avatar.c)
 target_include_directories(test_ui_kit PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar)
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform)
 target_link_libraries(test_ui_kit PRIVATE eidos)
 add_test(NAME test_ui_kit COMMAND test_ui_kit ${BW_DATA_ROOT_ABS})
 
@@ -3795,6 +3944,7 @@ add_test(NAME test_access_words COMMAND test_access_words)
 # UI_INPUT_OUT names a directory.
 add_executable(test_ui_input ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_ui_input.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/recipe_input.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/keyboard_parts.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/game_state.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/game_text.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/kit.c
@@ -3805,16 +3955,20 @@ add_executable(test_ui_input ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_ui_input.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_bw.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_bw_kit.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/theme_harmonia.c
+    ${EIDOS_BW_PAGES}
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/ui_lang.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/padglyph.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/gimmick_icons.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/assets.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/assets_icons.c
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui/assets_sprites.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_test_pages.c
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_test_avatar.c)
+target_compile_definitions(test_ui_input PRIVATE UI_TEST_GAME_TEXT)
 target_include_directories(test_ui_input PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests
-    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar)
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/ui ${CMAKE_CURRENT_SOURCE_DIR}/engine/avatar
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform)
 target_link_libraries(test_ui_input PRIVATE eidos)
 add_test(NAME test_ui_input COMMAND test_ui_input ${BW_DATA_ROOT_ABS})
 

@@ -57,6 +57,13 @@ the plan for that move and its state.
 
 ## What compiling src/game needed
 
+- **One cartridge.** src/game holds the code of every cartridge.  What only
+  the Japanese or the Korean ones have is marked: an `#if LANGUAGE`, a `ja`
+  or `ko` at the end of a `symbols:` row, or a `cartridge:` line for a whole
+  file.  `tools/cartridge.py` is the one place that reads these marks, and
+  every tool asks it.  The addresses of such a row or file are the other
+  cartridge's, so the tools leave them out.  A mark it does not know stops
+  the build.
 - **Cuts.** Each unit compiles as a copy with its mwcc `asm` bodies and the
   functions the port defines removed (tools/gamecut.py, `boot_cuts.txt`).
   Every tool that reads a unit reads that copy: the boot generator, the

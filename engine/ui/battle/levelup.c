@@ -39,6 +39,39 @@ int bt_levelup_phase(const Bt *b)
     return g_lv_phase == LV_WAIT_TOTALS ? LV_GAINS : g_lv_phase;
 }
 
+/* The level-up for a theme that draws the battle whole: 0 none, 1 the gains, 2 the new figures. */
+int bt_page_level_read(const Bt *b, UiBattleLevel *l, const u8 **poke)
+{
+    static const char *const names[6] = { "Max. HP", "Attack", "Defense", "Sp. Atk", "Sp. Def", "Speed" };
+    const u8 *scu = b->core != NULL ? rdp(b->core, 0x17C) : NULL;
+    const int phase = bt_levelup_phase(b);
+    MonView m;
+    int i;
+
+    *poke = NULL;
+    if (scu == NULL || phase == LV_NONE) {
+        return 0;
+    }
+    *poke = rdp(scu, 0x16C);
+    bt_mon_view(gptr_ok(*poke) ? (u8 *)*poke : NULL, &m);
+    for (i = 0; i < 6; i++) {
+        l->value[i] = rd16(scu, 0x172 + i * 2);
+        l->stat[i] = ui_tr(names[i]);
+    }
+    l->level = rd16(scu, 0x170) & 0xFF;
+    l->mon.name = bt_page_keep(m.own);
+    l->mon.species = m.species;
+    l->mon.form = m.form;
+    l->mon.gender = m.gender;
+    l->mon.level = l->level;
+    l->mon.hp = m.hp;
+    l->mon.maxhp = m.maxhp;
+    l->mon.status = UI_NO_VALUE;
+    l->mon.icon = ui_mon_icon((u16)m.species, (u8)m.form, m.gender, 0);
+    l->mon.icon2 = ui_mon_icon((u16)m.species, (u8)m.form, m.gender, 1);
+    return phase == LV_GAINS ? 1 : 2;
+}
+
 void bt_levelup_draw(EidosUiCtx *c, const Bt *b, int phase)
 {
     static const char *const names[6] = { "HP", "Attack", "Defense", "Sp. Atk", "Sp. Def", "Speed" };
@@ -145,7 +178,7 @@ u32 g_bt_msg_frame;                 /* the last frame with text          */
 /*
  * The Ability plates (mock-up "ability_popup"): when a Pokemon's Ability
  * shows (Intimidate, Drought, ...) the game slides a plate in with the
- * Pokemon's name and the Ability (BTLV_SCU_StartNamePlate).  The game's
+ * Pokemon's name and the Ability (BTLV_SCU_StartAbilityPlate).  The game's
  * plate is left out with the rest of its 2D; the interface draws its own,
  * a dark tile with the blue edge and strip beside that Pokemon's side, with
  * the game's own printed words.  The words are what the game printed over
@@ -160,74 +193,183 @@ u32 g_bt_msg_frame;                 /* the last frame with text          */
 /* The plates slide in from their side and out again, as the game's do: a
  * plate's words are kept while it leaves. */
 #define ABILITY_SLIDE 8
+/*
+ * The flash: once the plate is in, its colours start at white and come back
+ * by 2 sixteenths a frame, with a sound (BTLV_SCU_ProcNamePlate, step 4:
+ * PALANM_RequestFade from 16 to 0).  Ours slides in with the game's (steps 2
+ * and 3, phase +0x0D), so that the flash meets a plate that stands.
+ * EIDOS_UI_ABILITY_FLASH=0: no flash, and the plate slides in once the
+ * game's is in.
+ */
+static int ability_flash_on(void)
+{
+    static int on = -1;
+
+    if (on < 0) {
+        const char *v = getenv("EIDOS_UI_ABILITY_FLASH");
+
+        on = v == NULL || v[0] != '0';
+    }
+    return on;
+}
 static struct {
     u8 words[32][144];          /* 1 a letter's pixel, 2 its shadow's */
     int x0, x1, y0, y1;
     int live;
-    u32 since, gone, seen;
+    int early;                  /* 1: the game's own is still sliding in */
+    int phase, flash;           /* the game's step seen last; 1: `lit` holds the flash's first frame */
+    u32 since, gone, seen, lit;
 } g_ability[2];
+
+/* Side i's plate now: its words in g_ability, *t the frames since it came or (*leaving) since it began to leave,
+ * *level how strong its flash is, 0 to 16.  0: none. */
+static int ability_read(const u8 *scu, int i, u32 *t_out, int *leaving_out, int *level_out)
+{
+    u32 now = bw_input_frame_number();
+    const u8 *pl = scu + 0x90 + 0x24 * i;
+    const u8 *bmp = rdp(pl, 0x04), *tpl = rdp(pl, 0x10), *px;
+    int xx, yy, leaving = 0, shown, phase = pl[0x0D], level = 0;
+    u32 t;
+
+    *level_out = 0;
+    if (now - g_ability[i].seen > 60u) {
+        g_ability[i].live = 0;          /* another battle: nothing leaves */
+        g_ability[i].gone = now - ABILITY_SLIDE;
+        g_ability[i].flash = 0;
+    }
+    g_ability[i].seen = now;
+    shown = pl[0x22] & 1u;
+    if (ability_flash_on()) {
+        /* on its way in: from step 2 until the game marks it shown */
+        g_ability[i].early = !shown && (phase == 2 || (phase == 3 && g_ability[i].early));
+        shown = shown || g_ability[i].early;
+        if (phase == 5 && g_ability[i].phase != 5) {
+            g_ability[i].flash = 1;
+            g_ability[i].lit = now;
+        }
+        if (g_ability[i].flash) {
+            level = now - g_ability[i].lit < 8u ? 16 - 2 * (int)(now - g_ability[i].lit) : 0;
+            g_ability[i].flash = level > 0;
+        }
+    }
+    g_ability[i].phase = phase;
+    shown = shown && bmp != NULL && tpl != NULL && (px = rdp(bmp, 0)) != NULL;
+    if (shown) {
+        int x0 = 144, x1 = 0, y0 = 32, y1 = 0;
+
+        for (yy = 0; yy < 32; yy++) {
+            for (xx = 0; xx < 144; xx++) {
+                int v = ui_tile4_px(px, 144, xx, yy);
+
+                v = (v == 1 || v == 2) && v != ui_tile4_px(tpl, 144, xx, yy) ? v : 0;
+                g_ability[i].words[yy][xx] = (u8)v;
+                if (v != 0) {
+                    if (xx < x0) x0 = xx;
+                    if (xx + 1 > x1) x1 = xx + 1;
+                    if (yy < y0) y0 = yy;
+                    if (yy + 1 > y1) y1 = yy + 1;
+                }
+            }
+        }
+        if (x1 <= x0) {
+            return 0;                   /* nothing printed yet         */
+        }
+        g_ability[i].x0 = x0;
+        g_ability[i].x1 = x1;
+        g_ability[i].y0 = y0;
+        g_ability[i].y1 = y1;
+        if (!g_ability[i].live) {
+            g_ability[i].live = 1;
+            g_ability[i].since = now;
+        }
+        t = now - g_ability[i].since;
+    } else {
+        if (g_ability[i].live) {
+            g_ability[i].live = 0;
+            g_ability[i].gone = now;
+        }
+        t = now - g_ability[i].gone;
+        if (t >= ABILITY_SLIDE) {
+            return 0;
+        }
+        leaving = 1;
+    }
+    *t_out = t;
+    *leaving_out = leaving;
+    *level_out = level;
+    return 1;
+}
+
+/* One of the plate's two lines (the game prints them from rows 7 and 18) as a picture; NULL: it is blank. */
+static const UiImage *ability_line(int side, int line)
+{
+    static u8 px[2][2][32 * 144 * 4];
+    static UiImage im[2][2];
+    const int y0 = line == 0 ? 0 : 18, y1 = line == 0 ? 18 : 32;
+    int x0 = 144, x1 = 0, a = 32, b = 0, x, y;
+
+    for (y = y0; y < y1; y++) {
+        for (x = 0; x < 144; x++) {
+            if (g_ability[side].words[y][x] != 0) {
+                x0 = x < x0 ? x : x0;
+                x1 = x + 1 > x1 ? x + 1 : x1;
+                a = y < a ? y : a;
+                b = y + 1;
+            }
+        }
+    }
+    if (x1 <= x0) {
+        return NULL;
+    }
+    for (y = a; y < b; y++) {
+        for (x = x0; x < x1; x++) {
+            u8 *p = &px[side][line][((size_t)(y - a) * (size_t)(x1 - x0) + (size_t)(x - x0)) * 4u];
+            const int v = g_ability[side].words[y][x];
+
+            p[0] = p[1] = p[2] = v == 1 ? 0xF0 : 0x18;
+            p[3] = v != 0 ? 255 : 0;
+        }
+    }
+    im[side][line] = (UiImage){ x1 - x0, b - a, px[side][line] };
+    return &im[side][line];
+}
+
+/* The same for a theme that draws the battle whole. */
+void bt_page_ability(const Bt *b, UiBattle *m)
+{
+    const u8 *scu = b->core != NULL ? rdp(b->core, 0x17C) : NULL;
+    int i, leaving, level;
+    u32 t;
+
+    for (i = 0; i < 2 && scu != NULL; i++) {
+        UiBattleAbility *a = &m->ability[i];
+
+        if (!ability_read(scu, i, &t, &leaving, &level)) {
+            continue;
+        }
+        a->who = ability_line(i, 0);
+        a->name = ability_line(i, 1);
+        a->up = a->name != NULL;
+        a->age = leaving ? bw_input_frame_number() - g_ability[i].since : t;
+        a->gone = leaving ? t : UI_NEVER;
+    }
+}
 
 void bt_draw_name_plates(EidosUiCtx *c, const Bt *b, const UiBattleLayout *l)
 {
     const u8 *scu = b->core != NULL ? rdp(b->core, 0x17C) : NULL;
     const UiThemeOps *theme = ui_theme_active();
     int i, w = c->canvas->w, h = c->canvas->h;
-    u32 now = bw_input_frame_number();
 
     if (scu == NULL) {
         return;
     }
     for (i = 0; i < 2; i++) {
-        const u8 *pl = scu + 0x90 + 0x24 * i;
-        const u8 *bmp = rdp(pl, 0x04), *tpl = rdp(pl, 0x10), *px;
-        int x, y, xx, yy, pw, ph, tw, th, tx, ty, leaving = 0, shown;
+        int x, y, xx, yy, pw, ph, tw, th, tx, ty, leaving = 0, level = 0;
         u32 t;
 
-        if (now - g_ability[i].seen > 60u) {
-            g_ability[i].live = 0;          /* another battle: nothing leaves */
-            g_ability[i].gone = now - ABILITY_SLIDE;
-        }
-        g_ability[i].seen = now;
-        shown = (pl[0x22] & 1u) && bmp != NULL && tpl != NULL && (px = rdp(bmp, 0)) != NULL;
-        if (shown) {
-            int x0 = 144, x1 = 0, y0 = 32, y1 = 0;
-
-            for (yy = 0; yy < 32; yy++) {
-                for (xx = 0; xx < 144; xx++) {
-                    int v = ui_tile4_px(px, 144, xx, yy);
-
-                    v = (v == 1 || v == 2) && v != ui_tile4_px(tpl, 144, xx, yy) ? v : 0;
-                    g_ability[i].words[yy][xx] = (u8)v;
-                    if (v != 0) {
-                        if (xx < x0) x0 = xx;
-                        if (xx + 1 > x1) x1 = xx + 1;
-                        if (yy < y0) y0 = yy;
-                        if (yy + 1 > y1) y1 = yy + 1;
-                    }
-                }
-            }
-            if (x1 <= x0) {
-                continue;                   /* nothing printed yet         */
-            }
-            g_ability[i].x0 = x0;
-            g_ability[i].x1 = x1;
-            g_ability[i].y0 = y0;
-            g_ability[i].y1 = y1;
-            if (!g_ability[i].live) {
-                g_ability[i].live = 1;
-                g_ability[i].since = now;
-            }
-            t = now - g_ability[i].since;
-        } else {
-            if (g_ability[i].live) {
-                g_ability[i].live = 0;
-                g_ability[i].gone = now;
-            }
-            t = now - g_ability[i].gone;
-            if (t >= ABILITY_SLIDE) {
-                continue;
-            }
-            leaving = 1;
+        if (!ability_read(scu, i, &t, &leaving, &level)) {
+            continue;
         }
         tw = g_ability[i].x1 - g_ability[i].x0;
         th = g_ability[i].y1 - g_ability[i].y0;
@@ -262,6 +404,15 @@ void bt_draw_name_plates(EidosUiCtx *c, const Bt *b, const UiBattleLayout *l)
                     ui_fill(c, tx + xx - g_ability[i].x0, ty + yy - g_ability[i].y0, 1, 1,
                             v == 1 ? UI_WHITE : 0x464850u, 255);
                 }
+            }
+        }
+        if (level > 0 && !leaving) {
+            if (theme->battle_ability_flash != NULL) {
+                theme->battle_ability_flash(c, l, i, tw, th, t, level * 255 / 16);
+            } else if (theme->battle_ability == NULL) {
+                /* the tile alone, inside its blue edge */
+                ui_panel(c, tx - 14, ty - 5, tw + 26, th + 10, UI_CUT_TL | UI_CUT_BR, 6, 0xE6F8FFu, 0x8CE0FFu,
+                         level * 255 / 16);
             }
         }
     }

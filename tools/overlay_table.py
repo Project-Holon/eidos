@@ -36,13 +36,15 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import games  # noqa: E402  (the hand-kept tables of the game built)
+
+import cartridge  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_ALETHEIA = os.path.normpath(os.path.join(ROOT, "..", "bw_decomp"))
 
 ADDR_NAME = re.compile(r"^(?:[A-Za-z0-9]+_)?(?:func|sub|unit)_([0-9A-Fa-f]{8})$")
-SYMBOL_ROW = re.compile(
-    r"^\s*\*\s+([A-Za-z_][A-Za-z0-9_]*)\s+(0x[0-9A-Fa-f]{8})\s+(thumb|arm)\b"
-    r"(?:\s+(ov\d{3}|arm9\S*))?")
 EXTERN_FUNC = re.compile(r"\bextern\b[^;]*?\b((?:func|sub)_([0-9A-Fa-f]{8}))\s*\(")
 ANY_ROW = re.compile(r"^\s*\*\s+\S+\s+0x[0-9A-Fa-f]{8}\b")
 SYMBOLS_HDR = re.compile(r"^\s*\*\s*symbols:\s*$")
@@ -59,6 +61,7 @@ OPEN, MATCHED, PRESENT = 0, 1, 2
 KNOWN_SINIT = {
     230: [0x02188408, 0x021889B0, 0x02188CB0, 0x02189448, 0x02189908],
 }
+KNOWN_SINIT = games.table("KNOWN_SINIT", KNOWN_SINIT)
 
 
 def norm(path):
@@ -102,9 +105,10 @@ def header_symbols(text):
         if not ANY_ROW.match(line):
             in_block = False
             continue
-        m = SYMBOL_ROW.match(line)
-        if m:
-            out.append((m.group(1), int(m.group(2), 16), m.group(4)))
+        row = cartridge.symbol_row(line)
+        if row and row[2] != "data":
+            # `ov230d` is the DSi half of overlay 230
+            out.append((row[0], row[1], "ov230" if row[3] == "ov230d" else row[3]))
     return out
 
 

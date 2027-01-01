@@ -399,8 +399,8 @@ typedef struct EidosMonRef {
     uint32_t handle;  /* opaque; passed back to the state calls, never read */
     uint8_t place;  /* EIDOS_MON_PARTY, EIDOS_MON_BOX, EIDOS_MON_BATTLE, EIDOS_MON_WILD */
     uint8_t side;  /* in battle: 0 the player's side, 1 the opponent's */
-    uint8_t box;  /* in a box: the box number */
-    uint8_t slot;  /* the position in the party, the box or the battle side */
+    uint8_t box;  /* in a box: the box number; in battle: the trainer the Pokemon belongs to (0 the player, 1 the */
+    uint8_t slot;  /* the position in the party, the box or, in battle, that trainer's team */
 } EidosMonRef;  /* 8 bytes */
 
 typedef struct EidosModStateHeader {
@@ -536,6 +536,7 @@ typedef struct EidosEncounterStatic {
     uint16_t species;  /* *mod:  */
     uint8_t level;  /* *mod:  */
     uint8_t kind;  /* static, legendary, scripted */
+    uint16_t music;  /* *mod: the battle's song, a sequence id */
 } EidosEncounterStatic;  /* 16 bytes */
 
 typedef struct EidosEncounterTrainer {
@@ -543,6 +544,7 @@ typedef struct EidosEncounterTrainer {
     uint16_t trainer_id;
     uint16_t partner_id;  /* the second trainer, or 0 */
     uint8_t format;  /* EIDOS_FORMAT_* */
+    uint16_t music;  /* *mod: the battle's song, a sequence id */
 } EidosEncounterTrainer;  /* 16 bytes */
 
 typedef struct EidosMonCreate {
@@ -1116,7 +1118,7 @@ typedef int32_t (*EidosScriptCmdHandler)(EidosScriptCmd *cmd);
 EIDOS_IMPORT("log") void eidos_log(const char *text, uint32_t len);  /* a line in the mod log */
 EIDOS_IMPORT("on") int32_t eidos_on(uint32_t kind, uint32_t handler_index);  /* bind a handler to an event; 0 or non-zero */
 EIDOS_IMPORT("script") int32_t eidos_script(uint32_t vm, uint32_t opcode, uint32_t handler_index);  /* bind a handler to a script command (EIDOS_SCRIPT_VM_*) */
-EIDOS_IMPORT("override") int32_t eidos_override(uint32_t region, uint32_t addr, uint32_t handler_index);  /* install a hook on a function of hooks.json */
+EIDOS_IMPORT("override") int32_t eidos_override(uint32_t region, uint32_t addr, uint32_t handler_index);  /* install a hook on a function of hooks.json, by its region and address there, in all four games; 0, or -1 with the reason in the log (eidos 0.1.6 to 0.3.0: always -1) */
 EIDOS_IMPORT("original") int64_t eidos_original(const uint32_t *args, uint32_t nargs);  /* inside a hook: call the next link with these arguments */
 EIDOS_IMPORT("rd8") uint32_t eidos_rd8(uint32_t ds_addr);  /* read game memory */
 EIDOS_IMPORT("rd16") uint32_t eidos_rd16(uint32_t ds_addr);  /* read game memory */

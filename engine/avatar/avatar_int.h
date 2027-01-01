@@ -6,7 +6,7 @@
 
 #include "avatar.h"
 
-/* The sprite sets: one palette and every picture drawn with it. */
+/* Black's and White's sprite sets: one palette and every picture drawn with it. */
 enum {
     AVATAR_SET_HERO_FIELD,       /* a/0/4/9 member 6 and the other field forms */
     AVATAR_SET_HERO_FIELD_ALT,   /* members 7 (cycle) and 138: a shade different */
@@ -37,7 +37,31 @@ typedef struct AvatarSetSpec {
     AvatarPartSpec part[AVATAR_PARTS];
     u8 outline;                  /* the outline entry (skin keeps clear of it) */
     u8 dark_neighbour;           /* the dark part a dark skin keeps off      */
+    u8 body;                     /* 0 the hero's, 1 the heroine's            */
+    /* (0 in Black's and White's sets) */
+    u8 apart;                    /* a part's shade of another hue than its main one: the saturation it
+                                    takes, in hundredths of the choice's */
+    u8 skin_floor;               /* the least saturation of a skin shade, the same way */
 } AvatarSetSpec;
+
+/* Where a set's palette is: an archive's member, a palette file (nclr) or a sprite. */
+typedef struct AvatarSetSource {
+    const char *arc;
+    u32 member;
+    int nclr;
+} AvatarSetSource;
+
+/* What each game's program has of its own: avatar_black.c, games/bw2/avatar/sets.c. */
+typedef struct AvatarGame {
+    int sets;
+    const AvatarSetSource *src;
+    const AvatarSetSpec *spec;
+    u8 field[2], front[2];       /* the walking sprite's and the battle front's sets, by body */
+} AvatarGame;
+
+extern const AvatarGame g_avatar_game;
+#define AVATAR_SETS_MAX 16
+#define AVATAR_EXT_MAX  48       /* a palette with its extra entries */
 
 const AvatarSetSpec *avatar_set_spec(int set);
 
@@ -66,6 +90,35 @@ int avatar_extended_palette(u16 *out, const u16 *pal, const u16 *field_pal, int 
  * palette; it has 2 frames, the bicycle 16, and only the bicycle keeps its
  * trousers). */
 void avatar_mask(int set, const u8 *idx, int w, int h, int frames, u8 *mask);
+/* The player's 2D pictures in the front's palette. */
+#define AVATAR_PIC 80                   /* the largest picture's size */
+
+/* PK_WALK: the walking figure's first four frames (Black 2) */
+enum { PK_FRONT, PK_INTRO, PK_CARD, PK_WALK, PK_KINDS };
+
+typedef struct AvatarPic {
+    int state;                          /* 0 not read, 1 read, -1 not there */
+    int w, h;
+    int frames;                         /* 1: several frames side by side; a tile stands on the grid of 8 */
+    u16 entry0;                         /* its palette's entry 0 */
+    u8 idx[AVATAR_PIC * AVATAR_PIC];
+    u8 mask[AVATAR_PIC * AVATAR_PIC];
+    u32 version;                        /* the look the colours below are for */
+    u16 pal1[16];                       /* and the palette */
+    u8 rgba[AVATAR_PIC * AVATAR_PIC * 4];
+    int coloured;                       /* the look changes this picture */
+    AvatarLook look;                    /* the look those colours are in */
+} AvatarPic;
+
+/* Read a picture and make its mask: idx, mask, w, h and entry0.  0, or -1. */
+int avatar_pic_load(int kind, int body, AvatarPic *p);
+
+/* Pieces for it.  A member, LZ-expanded when it is packed (to free), or
+ * NULL; a Nitro file's section by its name; a palette's entry 0. */
+u8 *avatar_member(const char *path, u32 m, u32 *n);
+const u8 *avatar_section(const u8 *f, u32 n, const char *magic, u32 *len);
+int avatar_pal_entry0(const char *path, u32 m, u16 *out);
+
 /* A mask value past the parts: the pixel shades the hair and takes its
  * darkest shade (Hilbert's cap red at the sides of his head). */
 #define AVATAR_MASK_HAIR_DARK (AVATAR_PARTS + 1)

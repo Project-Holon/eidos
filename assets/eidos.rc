@@ -1,2 +1,8 @@
 /* The executable icon (tools/mkicon.py makes icon.ico from icon.png). */
 1 ICON "icon.ico"
+
+/* The manifest (resource type 24): Windows gives the program UTF-8 names in
+ * argv, getenv, fopen and the other narrow calls, which the code takes them
+ * for.  Without it a profile or a user folder with letters outside the
+ * system's own code page cannot be written to. */
+1 24 "eidos.manifest"

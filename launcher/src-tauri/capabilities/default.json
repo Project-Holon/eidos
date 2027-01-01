@@ -9,6 +9,7 @@
     "core:default",
     "core:window:allow-destroy",
     "dialog:allow-open",
+    "dialog:allow-save",
     "deep-link:default",
     "updater:default",
     "process:allow-restart"

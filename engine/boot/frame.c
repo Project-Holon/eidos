@@ -39,24 +39,7 @@ static void restart_step(BootRun *run)
 {
     u32 flags = 0;
 
-    {
-        /* test switch EIDOS_GAME_SWITCH_AT=FRAME[,FRAME...]: the other
-         * version of the game at those frames of the run
-         * (docs/test-switches.md) */
-        static const char *at;
-        static int read;
-
-        if (!read) {
-            read = 1;
-            at = getenv("EIDOS_GAME_SWITCH_AT");
-        }
-        if (at != NULL && *at != '\0'
-            && eidos_frame_count(&run->loop) >= (u64)strtoull(at, NULL, 10)) {
-            at = strchr(at, ',');
-            at = at != NULL ? at + 1 : NULL;
-            g_boot_game_switch_pending = 1;
-        }
-    }
+    boot_game_test_step((u64)eidos_frame_count(&run->loop));
     boot_game_add_step();
     if (g_boot_game_switch_pending) {
         g_boot_game_switch_pending = 0;
@@ -72,60 +55,6 @@ static void restart_step(BootRun *run)
         g_boot_run_next = ((flags & BW_RESTART_NEW_GAME) != 0u)
                      ? BOOT_RUN_NEW_GAME : BOOT_RUN_TITLE;
         boot_run_restart();
-    }
-}
-
-/* Fast forward (Tab): one frame in `speed` is composed and shown, the
- * rest neither, so the game's own work is most of what runs; composing a
- * frame costs more than running one, more so at higher resolutions.  The
- * 3D engine still works out every frame: a swap shows what was sent the
- * frame before, so a frame it skipped would show stale or empty.  A frame is
- * shown sooner when a display period (1/60 s) has passed, so the window
- * keeps its frame rate at any speed, unlimited (left Shift+Tab) included.  Not
- * while the display capture is on: it reads the drawn frame back into
- * VRAM for the game. */
-static void ff_step(BootRun *run)
-{
-    int ff;
-    u32 want;
-    u64 limit_ns;
-
-    /* No fast forward in a multiplayer session (host or joiner): the
-     * other players run at the game's own speed. */
-    eidos_platform_fast_forward_lock(bw_mp_state() != BW_MP_OFF &&
-                                     bw_mp_state() != BW_MP_ENDED);
-    ff = run->plat != NULL ? eidos_platform_fast_forward(run->plat) : 1;
-
-    /* For even bounded speeds (2x, 4x), showing strictly 1 in every ff frames
-     * locks presented frames to one parity (all even or all odd) and flips
-     * randomly on timing jitter, causing 60 Hz alternating flame/glow sprites
-     * (e.g. Darmanitan) to flicker.  Alternating odd strides (ff-1, ff+1)
-     * keeps the exact average rate while alternating frame parity every show. */
-    if (ff <= 1) {
-        run->ff_alt = 0u;
-        want = 1u;
-        limit_ns = 16666667ull;
-    } else if (ff < EIDOS_FAST_FORWARD_MAX && (ff & 1) == 0) {
-        want = run->ff_alt ? (u32)(ff + 1) : (u32)(ff - 1);
-        limit_ns = want > (u32)ff
-            ? (16666667ull * (u64)want) / (u64)ff + 2000000ull
-            : 16666667ull;
-    } else {
-        want = (u32)ff;
-        limit_ns = 16666667ull;
-    }
-
-    run->ff_skip = ff > 1 && run->ff_since + 1u < want
-        && eidos_platform_now_ns(run->plat) - run->ff_shown_ns < limit_ns
-        && (bw_io_read32(0x04000064u) & 0x80000000u) == 0u
-        && !eidos_ui_script_draw();     /* a test's picture is about to be taken */
-    if (run->ff_skip) {
-        run->ff_since++;
-    } else {
-        run->ff_since = 0u;
-        if (ff > 1 && ff < EIDOS_FAST_FORWARD_MAX && (ff & 1) == 0) {
-            run->ff_alt ^= 1u;
-        }
     }
 }
 
@@ -225,6 +154,9 @@ static void debug_crash_step(BootRun *run)
  * between two ticks use it too, refresh.c). */
 void boot_present(BootRun *run)
 {
+    if (boot_menu_coming()) {
+        return;
+    }
     run->skipped = 0;
     run->ff_shown_ns = eidos_platform_now_ns(run->plat);
     if (run->hi_n != 0u) {
@@ -382,7 +314,7 @@ void boot_frame(void *user)
     if (g_boot_trace_on) {
         g3d_hw_trace(eidos_frame_count(&run->loop) + 1u == g_boot_trace_frame);
     }
-    ff_step(run);
+    boot_speed_step(run);
     lag_step(run);
     /* (a test script's `freeze`: the game stands where it is, the screens
      * are composed and the interface drawn from what it left) */

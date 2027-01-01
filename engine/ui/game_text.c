@@ -27,6 +27,7 @@
 /* the two pauses that wait for a button and go on in an emptied window (printsys.c, the 0xBE tags) */
 #define TAG_SCROLL  0xBE00u
 #define TAG_CLEAR   0xBE01u
+#define TAG_GAP     0xBD04u     /* so many dots free                          */
 
 #define TEXT_MAX    1024        /* characters of one string that are read     */
 
@@ -56,6 +57,9 @@ int ui_utf8_put(char *out, int at, int cap, u32 c)
     return at;
 }
 
+#define TAG_MONTH   0x0180u     /* a month's name (WORDSET_SetSlotMonth); a slot may hold its number */
+#define MONTHS_BANK 278         /* the months' names */
+
 /* The word a tag stands for, or NULL.  The kinds 0x01xx are words, 0x02xx
  * numbers; their first argument is the word set's slot (WORDSET_CopyTaggedText). */
 static const char *tag_word(const UiTextTags *t, u32 kind, u32 argc, u32 arg0)
@@ -64,6 +68,14 @@ static const char *tag_word(const UiTextTags *t, u32 kind, u32 argc, u32 arg0)
 
     if (t == NULL) {
         return NULL;
+    }
+    if (kind == TAG_MONTH && argc >= 1u && arg0 < (u32)t->nslots && t->slots[arg0] != NULL) {
+        /* (French, German and Italian dates have the month by name) */
+        const int month = atoi(t->slots[arg0]);
+
+        if (month >= 1 && month <= 12) {
+            return ui_game_line(2, MONTHS_BANK, (u32)month - 1u);
+        }
     }
     if ((group == 0x0100u || group == 0x0200u) && argc >= 1u && arg0 < (u32)t->nslots && t->slots[arg0] != NULL) {
         return t->slots[arg0];
@@ -134,6 +146,9 @@ int ui_utf8_tags(const u16 *u, int n, char *out, int cap, unsigned flags, const 
         }
         if (c == CH_LINE || c == 0x000Au) {
             c = (flags & UI_TEXT_LINES) != 0 ? '\n' : ' ';
+            if (c == ' ' && at > 0 && out[at - 1] == ' ') {
+                continue;                       /* the line ended in a space already */
+            }
         } else if (c == CH_PAGE) {
             c = ' ';
         } else if (c < 0x20u || (c >= 0xD800u && c <= 0xF8FFu)) {
@@ -157,6 +172,86 @@ int ui_strbuf_utf8(const void *strbuf, char *out, int cap, unsigned flags)
         return 0;
     }
     return ui_utf8((const u16 *)((const u8 *)strbuf + SB_CHARS), (int)rd16(strbuf, SB_LENGTH), out, cap, flags);
+}
+
+/* struct TextPrinter (arm9/printsys.c): the character that is printed next. */
+#define TP_CURSOR   0x14u
+
+int ui_strbuf_page(const void *strbuf, const void *printer, char *out, int cap, unsigned flags)
+{
+    const u16 *text, *at;
+    int i, n, first = 0, end = 0, next = 0, k;
+
+    out[0] = '\0';
+    if (strbuf == NULL || rd32(strbuf, SB_MAGIC) != SB_LIVE) {
+        return 0;
+    }
+    text = (const u16 *)((const u8 *)strbuf + SB_CHARS);
+    n = (int)rd16(strbuf, SB_LENGTH);
+    at = printer != NULL ? (const u16 *)rdp(printer, TP_CURSOR) : NULL;
+    if (at < text || at > text + n) {
+        at = text + n;                          /* it is done, its work is another's now */
+    }
+    for (i = 0; i < n && text[i] != CH_END; i = k) {
+        k = i + 1;
+        if (text[i] == CH_TAG && i + 2 < n) {
+            k = i + 3 + (int)text[i + 2];
+            if (text[i + 1] == TAG_SCROLL || text[i + 1] == TAG_CLEAR) {
+                if (k < n && text[k] == CH_LINE) {
+                    k++;        /* (the printer leaves out a line break after a wait) */
+                }
+                if (end > next && at <= text + k) {
+                    break;      /* it waits here, the cursor behind the tag */
+                }
+                next = k;
+                continue;
+            }
+        }
+        if (first != next) {
+            first = next;       /* (a pause with nothing after it starts no page) */
+        }
+        end = k;
+    }
+    return ui_utf8(text + first, end - first, out, cap, flags);
+}
+
+int ui_strbuf_pieces(const void *strbuf, UiTextPiece *out, int max)
+{
+    const u16 *u;
+    int n, i, from = 0, line = 0, gap = 0, count = 0;
+
+    if (strbuf == NULL || rd32(strbuf, SB_MAGIC) != SB_LIVE) {
+        return 0;
+    }
+    u = (const u16 *)((const u8 *)strbuf + SB_CHARS);
+    n = (int)rd16(strbuf, SB_LENGTH);
+    for (i = 0; i <= n && count < max; i++) {
+        const int end = i == n || u[i] == CH_END, tag = !end && u[i] == CH_TAG && i + 2 < n;
+
+        if (end || u[i] == CH_LINE || (tag && u[i + 1] == TAG_GAP)) {
+            if (i > from) {
+                out[count].line = line;
+                out[count].gap = gap;
+                gap = 0;
+                (void)ui_utf8(u + from, i - from, out[count].s, (int)sizeof out[count].s, 0);
+                count++;
+            }
+            if (end) {
+                break;
+            }
+            if (tag) {
+                gap += u[i + 2] > 0 && i + 3 < n ? (int)u[i + 3] : 0;
+                i += 2 + (int)u[i + 2];
+            } else {
+                gap = 0;
+                line++;
+            }
+            from = i + 1;
+        } else if (tag) {
+            i += 2 + (int)u[i + 2];
+        }
+    }
+    return count;
 }
 
 int ui_open_bank_text(void *bank, u32 index, char *out, int cap, unsigned flags)
@@ -306,7 +401,17 @@ static int bank_units(const Bank *b, u32 index, u16 *units, int max)
     return (int)len;
 }
 
-int ui_bank_text(int arc, int member, u32 index, char *out, int cap, unsigned flags, const UiTextTags *tags)
+/* The pages name a text by Black's numbers.  The program of another game
+ * has this function (games/), which gives the place of the same text there;
+ * 0: that game has no such text. */
+extern int ui_text_place(int *arc, int *member, u32 *index) __attribute__((weak));
+
+static int text_place(int *arc, int *member, u32 *index)
+{
+    return ui_text_place == NULL || ui_text_place(arc, member, index);
+}
+
+static int text_at(int arc, int member, u32 index, char *out, int cap, unsigned flags, const UiTextTags *tags)
 {
     u16 units[TEXT_MAX];
     const int n = bank_units(bank_get(arc, member), index, units, TEXT_MAX);
@@ -315,13 +420,19 @@ int ui_bank_text(int arc, int member, u32 index, char *out, int cap, unsigned fl
     return n > 0 ? ui_utf8_tags(units, n, out, cap, flags, tags) : 0;
 }
 
+int ui_bank_text(int arc, int member, u32 index, char *out, int cap, unsigned flags, const UiTextTags *tags)
+{
+    out[0] = '\0';
+    return text_place(&arc, &member, &index) ? text_at(arc, member, index, out, cap, flags, tags) : 0;
+}
+
 static const char *kept_text(int arc, int member, u32 index, unsigned flags)
 {
-    Bank *b = bank_get(arc, member);
+    Bank *b;
     char text[3 * TEXT_MAX + 1], **at;
     int n;
 
-    if (b == NULL || index >= b->count) {
+    if (!text_place(&arc, &member, &index) || (b = bank_get(arc, member)) == NULL || index >= b->count) {
         return "";
     }
     if (b->lang != (s32)bank_lang(b)) {
@@ -333,7 +444,7 @@ static const char *kept_text(int arc, int member, u32 index, unsigned flags)
     }
     at = &b->kept[2u * index + ((flags & UI_TEXT_LINES) != 0 ? 1u : 0u)];
     if (*at == NULL) {
-        n = ui_bank_text(arc, member, index, text, (int)sizeof text, flags, NULL);
+        n = text_at(arc, member, index, text, (int)sizeof text, flags, NULL);
         *at = (char *)malloc((size_t)n + 1u);
         if (*at == NULL) {
             return "";

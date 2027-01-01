@@ -1,12 +1,12 @@
 <h1><img src="docs/banner.png" alt="eidos"></h1>
 
-A native port of Pokémon Black and White built on the [aletheia](https://github.com/Project-Holon/aletheia) decompilation. Rather than emulating the Nintendo DS, eidos compiles the decompiled C source directly to native code and loads assets from a user-supplied ROM.
+A native port of Pokémon Black, White, Black 2, and White 2. Black and White are built on the [aletheia](https://github.com/Project-Holon/aletheia) decompilation, while Black 2 and White 2 use [epigonoi](https://github.com/Project-Holon/epigonoi), which builds on aletheia and [pokebw2](https://github.com/fuddlesworth/pokebw2). Rather than emulating the Nintendo DS, eidos compiles the decompiled C source directly to native code and loads assets from a user-supplied ROM. All four games are in one app; the title menu's `VERSION` button switches between them, each with its own profile for saves and mods.
 
 Supports Windows, macOS, Linux, Android, and iOS, with experimental builds for Nintendo Switch and PlayStation Vita.
 
 [![Discord](https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/5s46T9XbZm)
 
-> **Disclaimer:** eidos is an unofficial fan project and is not affiliated with or endorsed by Nintendo, Game Freak, Creatures Inc., or The Pokémon Company. It contains no copyrighted game assets. You must provide your own legally obtained copy of Pokémon Black or White.
+> **Disclaimer:** eidos is an unofficial fan project and is not affiliated with or endorsed by Nintendo, Game Freak, Creatures Inc., or The Pokémon Company. It contains no copyrighted game assets. You must provide your own legally obtained copy of Pokémon Black, White, Black 2, or White 2.
 
 ## Download
 
@@ -17,6 +17,7 @@ Supports Windows, macOS, Linux, Android, and iOS, with experimental builds for N
 [![iOS](https://img.shields.io/badge/iOS-Download-147EFB?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/Project-Holon/eidos/releases/latest/download/eidos-ios.ipa)
 [![Switch](https://img.shields.io/badge/Switch-Download-E60012?style=for-the-badge)](https://github.com/Project-Holon/eidos/releases/latest)
 [![PS Vita](https://img.shields.io/badge/PS%20Vita-Download-003791?style=for-the-badge&logo=playstation&logoColor=white)](https://github.com/Project-Holon/eidos/releases/latest)
+[![PS4](https://img.shields.io/badge/PS4-Download-003791?style=for-the-badge&logo=playstation&logoColor=white)](https://github.com/Project-Holon/eidos/releases/latest)
 
 ### Desktop (Windows, macOS, Linux)
 
@@ -27,7 +28,7 @@ The desktop launcher installs and updates eidos, manages your ROMs, and installs
 - **Linux:** Mark the `.AppImage` as executable (`chmod +x`) and run it.
 - **Steam Deck:** Add the launcher to Steam as a non-Steam game and start it in Game Mode, with the **Gamepad** controller layout. Desktop Mode also works: Steam then sends the controller as keyboard keys too, and eidos reads one of them at a time.
 
-**Without the launcher:** Portable builds (`eidos-standalone-<version>-windows.zip`, `eidos-standalone-<version>-macos.zip`, and `eidos-standalone-<version>-linux-x86_64.AppImage`) are also on the [Releases page](https://github.com/Project-Holon/eidos/releases/latest). When run standalone, the title menu manages mods, saves, and switching between Black and White.
+**Without the launcher:** Portable builds (`eidos-standalone-<version>-windows.zip`, `eidos-standalone-<version>-macos.zip`, and `eidos-standalone-<version>-linux-x86_64.AppImage`) are also on the [Releases page](https://github.com/Project-Holon/eidos/releases/latest). When run standalone, the title menu manages mods, saves, and switching between all four games.
 
 ### Mobile (Android, iOS)
 
@@ -35,37 +36,39 @@ The desktop launcher installs and updates eidos, manages your ROMs, and installs
 - **iOS / iPadOS (15.0+):** Sideload the unsigned IPA using AltStore, Sideloadly, or a similar tool with your Apple ID.
 - **Your files:** Profiles (saves, settings, and mods) are stored in **On My iPhone > eidos** in the Files app on iOS. On Android, they go in `Documents/eidos` on shared storage if you allow all-files access when prompted (otherwise they stay in the app's private folder).
 
-### Console Homebrew (Switch, PS Vita)
+### Console Homebrew (Switch, PS Vita, PS4)
 
-Experimental builds are available on the [Releases page](https://github.com/Project-Holon/eidos/releases) for consoles running custom firmware (currently tested in emulators; see `docs/consoles.md`):
+Experimental builds are available on the [Releases page](https://github.com/Project-Holon/eidos/releases) for consoles running custom firmware (Switch and Vita are currently tested in emulators, PS4 on a PS4 Slim; see `docs/consoles.md`):
 
 - **Nintendo Switch:** Extract `eidos-nintendo-switch.zip` to the root of your SD card, place your `.nds` ROM in `sdmc:/switch/eidos/`, and launch eidos from the Homebrew Menu using title takeover (hold **R** while launching a game) for full memory access.
 - **PlayStation Vita:** Install `eidos-psvita.vpk` with VitaShell and copy your `.nds` ROM to `ux0:data/eidos/`. eidos needs the kernel plugin [kubridge](https://github.com/bythos14/kubridge/releases) 0.3 or later: copy `kubridge.skprx` to `ur0:tai/`, add the line `ur0:tai/kubridge.skprx` under `*KERNEL` in `ur0:tai/config.txt` (or in `ux0:tai/config.txt` if that file exists, since it is read first), and restart the console. GPU rendering also requires `libshacccg.suprx` in `ur0:data/`.
-- **On both:** Touch input works in menus. Import and export saves through the title menu's `SAVES` window using the `import` and `export` folders next to the ROM (`sdmc:/switch/eidos/` or `ux0:data/eidos/`). The in-game Mod Manager installs mods from the mod index (excluding code mods on Vita).
+- **On Switch and Vita:** Touch input works in menus. Import and export saves through the title menu's `SAVES` window using the `import` and `export` folders next to the ROM (`sdmc:/switch/eidos/` or `ux0:data/eidos/`). The in-game Mod Manager installs mods from the mod index (excluding code mods on Vita).
+- **PlayStation 4:** Install `eidos-ps4.pkg` on a console that runs unsigned packages (tested on firmware 13.52 with GoldHEN). Put your `.nds` ROM, as the only one, at the root of a USB drive or in `/data/eidos`, where the game data, settings, and saves also go.
 
 On first launch, eidos verifies the ROM in that directory and extracts the required game data.
 
 ## Supported ROMs
 
-Pokémon Black and Pokémon White (English, French, German, Italian, and Spanish) are supported and verified against known-good dumps during setup. Japanese and Korean releases are not yet supported.
+Pokémon Black, White, Black 2, and White 2 (English, French, German, Italian, and Spanish) are supported and verified against known-good dumps during setup. Japanese and Korean cartridges are not yet supported.
 
 ## Status & Features
 
-eidos runs Pokémon Black and White natively (no emulator) on Windows, macOS, Linux, Android, and iOS, with Nintendo Switch and PS Vita builds tested in emulators. It supports English, French, German, Italian, and Spanish. The main story is playable, with a widescreen one-screen layout, battles staged on the real overworld map, mod support through an in-game Mod Manager, and online co-op for up to 16 players. Crashes and visual glitches can still happen. Report bugs on the issue tracker or Discord so they can be fixed in eidos or upstream in aletheia.
+eidos runs Pokémon Black, White, Black 2, and White 2 natively (no emulator) on Windows, macOS, Linux, Android, and iOS, with experimental Nintendo Switch, PS Vita, and PS4 builds. It supports English, French, German, Italian, and Spanish. The main story is playable, with a widescreen one-screen layout, Remaster battles on the overworld map, mod support through an in-game Mod Manager, and online co-op for up to 16 players. Crashes and visual glitches can still happen. Report bugs on the issue tracker or Discord so they can be fixed in eidos or upstream in aletheia or epigonoi.
 
-- **Single-Screen & Dual-Screen Modes:** Play in a unified widescreen window with adapted UI layouts for the overworld, battles, menus, and C-Gear/Pokédex apps, or use the classic dual-screen DS layout.
-- **Remaster Battles:** Battles take place directly in the surrounding overworld map, using hand-tuned camera placements across ~150 locations.
-- **Hardware-Accelerated 3D:** High-resolution internal rendering with fog, edge marking, and anti-aliasing. Uses OpenGL by default, with native backends for Direct3D 12, Metal, and Vulkan.
-- **Display & Speed Controls:** Native refresh-rate VSync, instant text, and fast-forward (`Tab` for 2× speed, `Tab + F` for 4×, `Left Shift + Tab` for uncapped, hold or toggle, rebindable, with a `>>` button on phones). A 3× speed is in `Settings > Controls`, and music and sound effects keep their normal speed.
-- **Screen Readers:** eidos reads menus, battles and dialogue aloud through the player's screen reader and guides them across the map, on Windows and Linux ([docs/accessibility-players.md](docs/accessibility-players.md)).
-- **Input & Settings:** Remappable keyboard and gamepad controls, touch controls (walk with the left thumb, act with the right), with the full Settings screen available from the in-game menu.
+- **Single-Screen & Dual-Screen Modes:** Play in a unified widescreen window with adapted UI layouts for the overworld, battles, menus, and C-Gear/Pokédex apps, or use the classic dual-screen DS layout. Interface styles are Kosmos, Harmonia, and Plasma for Black and White, and Achroma, Horos, and Helix for Black 2 and White 2.
+- **Remaster Battles:** Battles take place directly on the surrounding overworld map, with hand-tuned camera placements across ~150 locations in Black and White.
+- **Hardware-Accelerated 3D:** High-resolution internal rendering with fog, edge marking, anti-aliasing, and outdoor shadows (`Soft`, `Sharp`, or `Original`) that follow the sun, the moon, and the season, with lit Unova battle sprites and `Glow`. Uses OpenGL by default, with native backends for Direct3D 12, Metal, and Vulkan.
+- **Display & Speed Controls:** `Frame rate` setting (`Display` or `Original`, `Display` matching the monitor's refresh rate with game speed unchanged), native refresh-rate VSync, instant text, and fast-forward (`Tab` for 2× speed, `Tab + F` for 4×, `Left Shift + Tab` for uncapped; hold or toggle, rebindable, with a `>>` button on phones). A 3× speed is in `Settings > Controls`, and music and sound effects keep their normal speed.
+- **Screen Readers:** Reads menus, battles, and dialogue aloud through the player's screen reader and guides the player across the map in all four games on Windows and Linux, by Lethal-Lawnmower ([docs/accessibility-players.md](docs/accessibility-players.md)).
+- **Input & Settings:** Remappable keyboard and gamepad controls, touch controls (walk with the left thumb, act with the right), and the full `Settings` screen from the in-game menu.
 - **Mod Support:** Built-in mod loader supporting file overrides, rule tweaks, and code mods (`docs/modding.md`). Install mods from the mod index via the launcher's **Mods** page or the in-game Mod Manager (`MODS` on the title menu).
-- **Saves & Versions:** Play Black and White from one install using the title menu's `VERSION` button, with separate profiles (saves and mods) for each version and unlimited save slots. The `SAVES` window imports and exports emulator-compatible `.sav` files, always adding imported saves to a new slot without overwriting existing ones.
+- **Saves & Versions:** Play Pokémon Black, White, Black 2, and White 2 from one install using the title menu's `VERSION` button, with separate profiles (saves and mods) for each game and unlimited save slots. The `SAVES` window imports and exports emulator-compatible `.sav` files into a new slot without overwriting existing ones. The launcher includes a save editor for all four games; it stays off until turned on in the launcher's settings and backs up a save before writing.
 - **Multiplayer & WFC (Experimental):** Co-op overworld presence, online Union Room trades and battles, and Mystery Gift distribution via a custom relay server.
+- **Discord Status:** On desktop, your Discord profile can show the game, location, badges, and battles, never room codes or other players' names. Turn it off in `Settings > Network > Discord status`.
 - **Developer Tools:** Three standalone apps in this repository, built with `ninja` and not included in releases:
-  - **Spot Editor** (`tools/spot-editor`, `eidos_spots`): Places and previews the battle camera for each real-map battle location.
+  - **Spot Editor** (`tools/spot-editor`, `eidos_spots`): Places and previews the battle camera for each Remaster battle location.
   - **Scene Editor** (`tools/scene-editor`, `eidos_scenes`): Sets character walk paths in story scenes so characters do not pop in or vanish at the original DS screen edges in widescreen.
-  - **Review App** (`tools/review`, `eidos_review`): Displays a single game screen in one UI style across every device window size side by side (phones, tablets, consoles, and PC), saving review comments to a file.
+  - **Review App** (`tools/review`, `eidos_review`): Displays a game screen in one UI style side by side across every device window size (phones, tablets, consoles, and PC) and saves review comments to a file.
 
 ## Milestones
 
@@ -106,8 +109,9 @@ eidos runs Pokémon Black and White natively (no emulator) on Windows, macOS, Li
   - [x] Android and iOS builds
   - [x] Nintendo Switch and PS Vita builds (tested in emulators)
   - [ ] Nintendo Switch and PlayStation Vita builds verified on hardware
-- [ ] **Milestone 10**: Pokémon White and localization
+- [ ] **Milestone 10**: Pokémon White, Black 2 and White 2, and localization
   - [x] Pokémon White support
+  - [x] Pokémon Black 2 and White 2 support
   - [x] French, German, Italian, and Spanish support
   - [ ] Japanese and Korean support
 - [ ] **Milestone 11**: Multiplayer
@@ -115,6 +119,7 @@ eidos runs Pokémon Black and White natively (no emulator) on Windows, macOS, Li
   - [x] Online Union Room trades and battles
   - [x] Mystery Gift over Wi-Fi Connection
   - [ ] Trades and battles in co-op games
+  - [x] Multiplayer in Black 2 and White 2
 
 ## Building from Source
 
@@ -128,11 +133,31 @@ eidos runs Pokémon Black and White natively (no emulator) on Windows, macOS, Li
 
 ### Build Steps
 
+1. Clone both repositories into one folder. `<revision>` is the one in `docs/aletheia-pin.md`.
+
 ```bash
+git clone https://github.com/Project-Holon/aletheia
+git clone https://github.com/Project-Holon/eidos
+git -C aletheia checkout <revision>
+```
+
+2. Extract your ROM in the aletheia folder. The build needs the English Pokémon Black ROM. `delink.py` unpacks the program code and writes `extract/arm9_dec.bin`. Its message about a missing DSi key is fine: eidos does not need the key.
+
+```bash
+cd aletheia
+python tools/ndsrom.py extract "<your-rom>.nds" -o extract
+python tools/delink.py
+```
+
+3. Build and test in the eidos folder. The first configure takes several minutes.
+
+```bash
+cd ../eidos
+python tools/fetch_sdl.py    # Windows
 cmake -S . -B build -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE=cmake/ilp32-toolchain.cmake \
     -DALETHEIA_ROOT=../aletheia -DEIDOS_BOOT=ON -DEIDOS_OVERLAYS=ALL
-cmake --build build --target eidos_boot
+cmake --build build
 ctest --test-dir build
 ```
 
@@ -142,12 +167,12 @@ See `docs/building.md` for 64-bit builds, alternative compilers, and CMake optio
 
 Launch `eidos_boot`. On first run, you will be prompted to select your ROM for verification and extraction.
 
-Saves are stored in `profiles/Black/saves` and `profiles/White/saves` inside your user folder:
+Saves are stored in `profiles/Black/saves`, `profiles/White/saves`, `profiles/Black 2/saves`, and `profiles/White 2/saves` inside your user folder:
 - **Windows:** `%APPDATA%\eidos`
 - **macOS:** `~/Library/Application Support/eidos`
 - **Linux:** `~/.local/share/eidos`
 
-When the game crashes, it writes a crash report to `profiles/Black/crashes` or `profiles/White/crashes`. Attach that file to your bug report.
+When the game crashes, it writes a crash report to the `crashes` folder of the same profile. Attach that file to your bug report.
 
 ### Default Controls
 
@@ -185,10 +210,17 @@ Join the [Project Holon Discord](https://discord.gg/5s46T9XbZm) for troubleshoot
 
 ## Acknowledgments
 
+Thanks to:
+
+- The [pokebw2](https://github.com/fuddlesworth/pokebw2) contributors, whose decompilation is part of what Pokémon Black 2 and White 2 are built on
+- Lethal-Lawnmower, for screen reader support
+- TbangIT, whose sprite relighting (#104) and [MasterUnima](https://github.com/TbangIT/MasterUnima) gave us the method and the inspiration for our battle sprite lighting, and for touch controls and fast-forward work
+- [Prism](https://github.com/ethindp/prism), for passing speech to screen readers
+
 Development of this project is assisted by Anthropic's Claude (via Claude Code); tooling and documentation are produced with its help under human direction and review.
 
 ## Legal
 
-Code in this repository is licensed under the MIT License (`LICENSE`). This repository contains no game assets or decompiled game source code; it compiles source from aletheia and loads assets extracted from your own ROM at runtime. Release builds contain only the compiled engine binary. See `LEGAL.md` for details.
+eidos is licensed under the GNU General Public License, version 3 (`LICENSE`), with additional permissions for mods and for the game's code (`LEGAL.md`). The mod API files and versions before 0.3.1 are under the MIT License (`LICENSE-MIT`). This repository contains no game assets. The build compiles the game's source from aletheia and [epigonoi](https://github.com/Project-Holon/epigonoi), and the game loads its assets from your own ROM.
 
-Pokémon and Nintendo DS are trademarks of Nintendo. Pokémon Black and White are copyright Nintendo, Creatures Inc., and GAME FREAK inc.
+Pokémon and Nintendo DS are trademarks of Nintendo. Pokémon Black, White, Black 2, and White 2 are copyright Nintendo, Creatures Inc., and GAME FREAK inc.

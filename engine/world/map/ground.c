@@ -275,6 +275,127 @@ float bmap_ground_y(const BmapScene *s, float x, float z)
     return hit ? h : g->fallback;
 }
 
+void bmap_ground_shoal_free(Priv *g)
+{
+    free(g->shoal);
+    free(g->sstart);
+    free(g->sidx);
+    g->shoal = NULL;
+    g->sstart = g->sidx = NULL;
+    g->nshoal = g->nswide = 0;
+}
+
+/* The search for a battle's place asks for the ground many hundred thousand times, and a coast has thousands of these
+ * triangles.  So each tile has the list of those over it.  The answer is the one that asking all of them gives, to the
+ * last bit: shoal_over takes a point a little outside a triangle too (its shares down to -1e-4, and what the sums round
+ * off), so a triangle is listed SHOAL_EDGE further than it reaches, and one so thin that rounding could let in a point
+ * further away than that is asked for every point (shoal_far). */
+#define SHOAL_EDGE  1.0f        /* map units */
+#define SHOAL_REACH 2048.0f     /* a point further than this from all of them asks each one, as without the lists */
+#define SHOAL_CELLS (1 << 22)
+
+/* Can shoal_over take a point that is SHOAL_EDGE to `far` map units outside the triangle's box?  A point d outside the
+ * box (sides up to e) has a share of -d / 2e or less.  Rounding moves a computed share by less than 32 u (d + e)^2 / area
+ * (u: half a unit in a float's last place), and the area's own rounding, kept under a half, at most halves the share.
+ * The bound is a line against a parabola in d: where both ends hold, all between them do. */
+static int shoal_far(const float *t, float far)
+{
+    const double ux = (double)t[3] - t[0], uz = (double)t[5] - t[2], vx = (double)t[6] - t[0], vz = (double)t[8] - t[2];
+    const double area = fabs(ux * vz - uz * vx), u = 1.0 / 16777216.0;
+    const double ex = fmax(fmax(fabs(ux), fabs(vx)), fabs(ux - vx)), ez = fmax(fmax(fabs(uz), fabs(vz)), fabs(uz - vz));
+    const double e = fmax(ex, ez), at[2] = { SHOAL_EDGE, far };
+    int i;
+
+    if (!(area > 16.0 * u * e * e)) {
+        return 1;
+    }
+    for (i = 0; i < 2; i++) {
+        if (!(at[i] / (4.0 * e) > 1e-4 + 32.0 * u * (at[i] + e) * (at[i] + e) / area)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void shoal_index(Priv *g)
+{
+    float x0 = 1e30f, z0 = 1e30f, x1 = -1e30f, z1 = -1e30f, far;
+    unsigned i, k, cells, sum = 0;
+    u8 *wide;
+
+    for (i = 0; i < g->nshoal * 3u; i++) {
+        const float *p = &g->shoal[i / 3u][i % 3u * 3u];
+
+        x0 = p[0] < x0 ? p[0] : x0;
+        x1 = p[0] > x1 ? p[0] : x1;
+        z0 = p[2] < z0 ? p[2] : z0;
+        z1 = p[2] > z1 ? p[2] : z1;
+    }
+    if (g->nshoal == 0u || !(x1 - x0 < 65536.0f && z1 - z0 < 65536.0f)) {
+        return;
+    }
+    g->sx0 = (int)floorf((x0 - SHOAL_EDGE) / TILE);
+    g->sz0 = (int)floorf((z0 - SHOAL_EDGE) / TILE);
+    g->sw = (int)floorf((x1 + SHOAL_EDGE) / TILE) - g->sx0 + 1;
+    g->sh = (int)floorf((z1 + SHOAL_EDGE) / TILE) - g->sz0 + 1;
+    if (g->sw > SHOAL_CELLS / g->sh) {
+        return;
+    }
+    far = SHOAL_REACH + TILE * (float)(g->sw > g->sh ? g->sw : g->sh);
+    cells = (unsigned)g->sw * (unsigned)g->sh;
+    g->sstart = (unsigned *)calloc(cells + 2u, sizeof(unsigned));
+    wide = (u8 *)malloc(g->nshoal);
+    for (i = 0; wide != NULL && i < g->nshoal; i++) {
+        wide[i] = (u8)shoal_far(g->shoal[i], far);
+    }
+    /* first how many a tile has (one place further on: the second pass moves each start up to the next one's) */
+    for (k = 0; g->sstart != NULL && wide != NULL && k < 2u; k++) {
+        if (k == 1u) {
+            for (i = 0; i <= cells + 1u; i++) {
+                const unsigned n = g->sstart[i];
+
+                g->sstart[i] = sum;
+                sum += n;
+            }
+            g->sidx = (unsigned *)malloc((sum ? sum : 1u) * sizeof(unsigned));
+            if (g->sidx == NULL) {
+                break;
+            }
+        }
+        for (i = 0; i < g->nshoal; i++) {
+            const float *t = g->shoal[i];
+            int cx0 = 0, cx1 = 0, cz0 = 0, cz1 = 0, x, z;
+
+            if (!wide[i]) {
+                cx0 = (int)floorf((fminf(fminf(t[0], t[3]), t[6]) - SHOAL_EDGE) / TILE) - g->sx0;
+                cx1 = (int)floorf((fmaxf(fmaxf(t[0], t[3]), t[6]) + SHOAL_EDGE) / TILE) - g->sx0;
+                cz0 = (int)floorf((fminf(fminf(t[2], t[5]), t[8]) - SHOAL_EDGE) / TILE) - g->sz0;
+                cz1 = (int)floorf((fmaxf(fmaxf(t[2], t[5]), t[8]) + SHOAL_EDGE) / TILE) - g->sz0;
+            }
+            for (z = cz0; z <= cz1; z++) {
+                for (x = cx0; x <= cx1; x++) {
+                    const unsigned c = wide[i] ? cells : (unsigned)(z * g->sw + x);
+
+                    if (k == 0u) {
+                        g->sstart[c]++;
+                    } else {
+                        g->sidx[g->sstart[c]++] = i;
+                    }
+                }
+            }
+        }
+    }
+    free(wide);
+    if (g->sidx == NULL) {
+        free(g->sstart);
+        g->sstart = NULL;
+        return;
+    }
+    memmove(g->sstart + 1, g->sstart, (cells + 1u) * sizeof(unsigned));     /* (each start is the end now) */
+    g->sstart[0] = 0;
+    g->nswide = g->sstart[cells + 1u] - g->sstart[cells];
+}
+
 void bmap_ground_shoal(BmapScene *s, float (*tri)[9], unsigned n)
 {
     Priv *g = (Priv *)s->priv;
@@ -283,9 +404,31 @@ void bmap_ground_shoal(BmapScene *s, float (*tri)[9], unsigned n)
         free(tri);
         return;
     }
-    free(g->shoal);
+    bmap_ground_shoal_free(g);
     g->shoal = tri;
-    g->nshoal = n;
+    g->nshoal = tri != NULL ? n : 0u;
+    shoal_index(g);
+}
+
+/* The highest of the heights over (x, z) that is within MAX_STEP of y: `best`, or triangle t's where that is higher. */
+static inline float shoal_over(const float *t, float x, float z, float y, float best)
+{
+    const float *a = t, *b = a + 3, *c = a + 6;
+    const float area = (b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0]);
+    float w0, w1, w2;
+
+    if (area == 0.0f) {
+        return best;
+    }
+    w0 = ((b[0] - x) * (c[2] - z) - (b[2] - z) * (c[0] - x)) / area;
+    w1 = ((c[0] - x) * (a[2] - z) - (c[2] - z) * (a[0] - x)) / area;
+    w2 = 1.0f - w0 - w1;
+    if (w0 >= -1e-4f && w1 >= -1e-4f && w2 >= -1e-4f) {
+        const float h = w0 * a[1] + w1 * b[1] + w2 * c[1];
+
+        return h > best && fabsf(h - y) <= MAX_STEP ? h : best;
+    }
+    return best;
 }
 
 /* The index has the sea there, and not the sheet over it (a cut-out picture is no floor) nor its slope up to the sand; the
@@ -298,21 +441,24 @@ float bmap_stand_y(const BmapScene *s, float x, float z)
     unsigned i;
     int hit;
 
-    for (i = 0; g != NULL && i < g->nshoal; i++) {
-        const float *a = g->shoal[i], *b = a + 3, *c = a + 6;
-        const float area = (b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0]);
-        float w0, w1, w2;
+    if (g != NULL && g->sidx != NULL && x > (float)g->sx0 * TILE - SHOAL_REACH && x < (float)(g->sx0 + g->sw) * TILE + SHOAL_REACH
+        && z > (float)g->sz0 * TILE - SHOAL_REACH && z < (float)(g->sz0 + g->sh) * TILE + SHOAL_REACH) {
+        const int cx = (int)floorf(x / TILE) - g->sx0, cz = (int)floorf(z / TILE) - g->sz0;
+        const unsigned cells = (unsigned)g->sw * (unsigned)g->sh;
 
-        if (area == 0.0f) {
-            continue;
+        if (cx >= 0 && cz >= 0 && cx < g->sw && cz < g->sh) {
+            const unsigned c = (unsigned)(cz * g->sw + cx);
+
+            for (i = g->sstart[c]; i < g->sstart[c + 1u]; i++) {
+                best = shoal_over(g->shoal[g->sidx[i]], x, z, y, best);
+            }
         }
-        w0 = ((b[0] - x) * (c[2] - z) - (b[2] - z) * (c[0] - x)) / area;
-        w1 = ((c[0] - x) * (a[2] - z) - (c[2] - z) * (a[0] - x)) / area;
-        w2 = 1.0f - w0 - w1;
-        if (w0 >= -1e-4f && w1 >= -1e-4f && w2 >= -1e-4f) {
-            const float h = w0 * a[1] + w1 * b[1] + w2 * c[1];
-
-            best = h > best && fabsf(h - y) <= MAX_STEP ? h : best;
+        for (i = 0; i < g->nswide; i++) {
+            best = shoal_over(g->shoal[g->sidx[g->sstart[cells] + i]], x, z, y, best);
+        }
+    } else {
+        for (i = 0; g != NULL && i < g->nshoal; i++) {
+            best = shoal_over(g->shoal[i], x, z, y, best);
         }
     }
     if (best < -1e29f) {
@@ -332,7 +478,26 @@ void bmap_set_ref(BmapScene *s, float y)
     }
 }
 
-static float surface_below(const BmapScene *s, float x, float z, float y, int placed, int *hit)
+/* Is a see-through sheet at the height h over (x, z) a floor, not water?  The mirrored glass of the Black Tower's rooms
+ * lies over a room drawn upside down.  The map's own tile there says so: one walks on it, at that height, and it is no
+ * water. */
+#define GLASS_NEAR 1.0f
+
+static int glass_floor(const BmapScene *s, float x, float z, float h)
+{
+    float level[2];
+    int n = bmap_tile(s, x, z) != BMAP_TILE_OPEN || bmap_water_at(s, x, z, h) ? 0 : bmap_tile_planes(s, x, z, level);
+
+    while (n > 0) {
+        if (fabsf(level[--n] - h) <= GLASS_NEAR) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* (placed: placed models count too; glass: see-through floors too) */
+static float surface_below(const BmapScene *s, float x, float z, float y, int placed, int glass, int *hit)
 {
     const Priv *g = (const Priv *)s->priv;
     float best = -1e30f;
@@ -355,7 +520,7 @@ static float surface_below(const BmapScene *s, float x, float z, float y, int pl
         float area = (b[0] - a[0]) * (cc[2] - a[2]) - (b[2] - a[2]) * (cc[0] - a[0]);
         float w0, w1, w2, h;
 
-        if (area == 0.0f || t->water || (t->placed && !placed)) {
+        if (area == 0.0f || (t->water && !glass) || (t->placed && !placed)) {
             continue;
         }
         w0 = ((b[0] - x) * (cc[2] - z) - (b[2] - z) * (cc[0] - x)) / area;
@@ -365,7 +530,7 @@ static float surface_below(const BmapScene *s, float x, float z, float y, int pl
             continue;
         }
         h = w0 * a[1] + w1 * b[1] + w2 * cc[1];
-        if (h <= y + 0.5f && h > best) {
+        if (h <= y + 0.5f && h > best && (!t->water || glass_floor(s, x, z, h))) {
             best = h;
         }
     }
@@ -378,12 +543,17 @@ static float surface_below(const BmapScene *s, float x, float z, float y, int pl
 
 float bmap_ground_below(const BmapScene *s, float x, float z, float y, int *hit)
 {
-    return surface_below(s, x, z, y, 0, hit);
+    return surface_below(s, x, z, y, 0, 0, hit);
 }
 
 float bmap_floor_below(const BmapScene *s, float x, float z, float y, int *hit)
 {
-    return surface_below(s, x, z, y, 1, hit);
+    return surface_below(s, x, z, y, 1, 0, hit);
+}
+
+float bmap_feet_floor(const BmapScene *s, float x, float z, float y, int *hit)
+{
+    return surface_below(s, x, z, y, 1, 1, hit);
 }
 
 void bmap_clear_ref(BmapScene *s)
@@ -427,7 +597,7 @@ int bmap_tile_height(const BmapScene *s, float x, float z, float *y)
     }
     at = (size_t)tz * (size_t)g->ww + (size_t)tx;
     for (pl = 0; pl < 2; pl++) {
-        if (g->wy[pl][at] > TILE_NO_Y * 0.5f && (pick < 0 || (g->wenc[pl][at] && !g->wenc[pick][at]))) {
+        if (g->wy[pl][at] > TILE_NO_Y * 0.5f && (pick < 0 || ((g->wenc[pl][at] & LEVEL_WILD) && !(g->wenc[pick][at] & LEVEL_WILD)))) {
             pick = pl;
         }
     }
@@ -475,6 +645,29 @@ int bmap_tile_encounter(const BmapScene *s, float x, float z)
         return 0;
     }
     return (g->walk[(size_t)tz * (size_t)g->ww + (size_t)tx] & BMAP_TILE_ENCOUNTER) != 0;
+}
+
+int bmap_water_at(const BmapScene *s, float x, float z, float y)
+{
+    const Priv *g = s != NULL ? (const Priv *)s->priv : NULL;
+    int tx, tz, pl, pick = -1;
+    size_t at;
+
+    if (g == NULL || g->walk == NULL) {
+        return 0;
+    }
+    tx = (int)floorf(x / TILE) - g->wx0;
+    tz = (int)floorf(z / TILE) - g->wz0;
+    if (tx < 0 || tz < 0 || tx >= g->ww || tz >= g->wh) {
+        return 0;
+    }
+    at = (size_t)tz * (size_t)g->ww + (size_t)tx;
+    for (pl = 0; pl < 2 && g->wy[0] != NULL && g->wy[1] != NULL && g->wenc[0] != NULL && g->wenc[1] != NULL; pl++) {
+        if (g->wy[pl][at] > TILE_NO_Y * 0.5f && (pick < 0 || fabsf(g->wy[pl][at] - y) < fabsf(g->wy[pick][at] - y))) {
+            pick = pl;
+        }
+    }
+    return pick < 0 ? (g->walk[at] & 3) == BMAP_TILE_WATER : (g->wenc[pick][at] & LEVEL_WATER) != 0;
 }
 
 /* The terrain id of the tile at (x, z), of the plane whose height is nearest `y`; -1: not known (sunk/sunk.c). */

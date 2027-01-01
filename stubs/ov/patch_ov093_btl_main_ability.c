@@ -172,6 +172,9 @@ extern int BTL_MAIN_GetRule(struct BtlMain *main);
 extern int BTL_MAIN_CountClientTrainers(struct BtlMain *main, int index);
 extern u32 POKE_TOOL_GetPartyValue(void *mon, u32 id, u32 arg);
 extern void *POKE_TOOL_Create(u16 species, u16 level, u64 id, u16 heapId);   /* (poke_tool.h: a u64 id) */
+/* sdk/mod_slot.h: a mod's hook on the function, else the function */
+extern void *bw_mod_slot_or(unsigned int region, unsigned int addr, void *fn);
+#define ARM9_REGION 0xFFFFFFFFu
 extern void BTL_SLOT_CompactLiving(struct BtlSideSlot *slot);
 
 /* sdk/battle_handlers.c */
@@ -231,7 +234,7 @@ void BTL_SIDE_SetupClientParty(struct BtlSide *side, struct BtlMain *main, u8 cl
                 }
                 if (newSpecies != 0) {
                     if (main->tempBuffer == 0)
-                        main->tempBuffer = POKE_TOOL_Create(newSpecies, BTL_POKEPARAM_GetValue(poke, 0xf), 0, main->heapId);
+                        main->tempBuffer = ((void *(*)(u16, u16, u64, u16))bw_mod_slot_or(ARM9_REGION, 0x020173F0u, (void *)POKE_TOOL_Create))(newSpecies, BTL_POKEPARAM_GetValue(poke, 0xf), 0, main->heapId);
                     BTL_POKEPARAM_SetFakeMon(poke, main->tempBuffer);
                 }
             }

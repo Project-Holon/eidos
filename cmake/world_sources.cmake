@@ -64,6 +64,7 @@ set(EIDOS_REMADE_MODEL_SOURCES
     ${_world}/remade/tower/closes.c
     ${_world}/remade/tower/copies.c
     ${_world}/remade/tower/faces.c
+    ${_world}/remade/tower/foot.c
     ${_world}/remade/tower/geometry.c
     ${_world}/remade/tower/props.c
     ${_world}/remade/tower/room.c
@@ -89,6 +90,7 @@ set(EIDOS_WORLD_SOURCES
     ${_world}/map/live.c
     ${_world}/map/mesh.c
     ${_world}/map/npc_model.c
+    ${_world}/map/repair/arena.c
     ${_world}/map/repair/cliff_foot.c
     ${_world}/map/repair/coast.c
     ${_world}/map/repair/sea_bed.c
@@ -118,11 +120,16 @@ set(EIDOS_PLACE_SOURCES
     ${_world}/place/drift.c
     ${_world}/place/forest.c
     ${_world}/place/grass.c
+    ${_world}/place/level.c
     ${_world}/place/place.c
     ${_world}/place/research.c
     ${_world}/place/rest.c
     ${_world}/place/rock_foam.c
     ${_world}/place/search.c
+    ${_world}/place/sight.c
     ${_world}/place/shallows.c
     ${_world}/place/trees.c
+    ${_world}/still.c               # a built map in a still picture
+    ${_world}/shot.c                # a built map as a frame for the renderer
+    ${_world}/card.c                # a place's field and battle for the style chooser's cards
 )

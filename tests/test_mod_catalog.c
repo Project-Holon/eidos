@@ -226,11 +226,14 @@ static void test_mod_json(void)
                                                       &eo, &m, err, sizeof(err)), -1);
     BW_CHECK_EQ("no description", parse_with(official, "Fainted Pok\\u00e9mon are released.", "  ", &eo, &m,
                                              err, sizeof(err)), -1);
-    BW_CHECK_EQ("a game not known yet, beside Black", parse_with(official, "\"white\"]", "\"black2\"]", &eo, &m,
+    BW_CHECK_EQ("a game not known yet, beside Black", parse_with(official, "\"white\"]", "\"black9\"]", &eo, &m,
                                                                  err, sizeof(err)), 0);
     BW_CHECK_EQ("it is passed over", m.games, BW_MOD_GAME_BLACK);
+    BW_CHECK_EQ("Black 2, beside Black", parse_with(official, "\"white\"]", "\"black2\"]", &eo, &m,
+                                                    err, sizeof(err)), 0);
+    BW_CHECK_EQ("both are kept", m.games, BW_MOD_GAME_BLACK | BW_MOD_GAME_BLACK2);
     BW_CHECK_EQ("only games not known yet", parse_with(official, "[\"black\", \"white\"]",
-                                                       "[\"black2\", \"a name longer than any game's\"]", &eo, &m,
+                                                       "[\"black9\", \"a name longer than any game's\"]", &eo, &m,
                                                        err, sizeof(err)), 0);
     BW_CHECK_EQ("it fits no game", m.games, 0);
     BW_CHECK_EQ("not Black", bw_mod_catalog_fits(&m, BW_MOD_GAME_BLACK, 7, 1), 0);

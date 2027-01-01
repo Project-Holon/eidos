@@ -12,6 +12,8 @@
 #include "hw3d.h"
 #include "settings.h"
 #include "settings_ui.h"
+#include "mp.h"
+#include "mod_net.h"
 
 void bw_set_save_dir(const char *path);   /* sdk/save.h */
 
@@ -44,6 +46,78 @@ static int press(unsigned b)
 {
     eidos_sui_input(0, 0);
     return eidos_sui_input(b, b);
+}
+
+/* The lobby's last row is Leave: the cursor on it. */
+static void to_leave(void)
+{
+    int i;
+
+    for (i = 0; i < 40; i++) {
+        row(eidos_sui_cursor_row());
+        if (strcmp(g_label, "Leave") == 0) {
+            return;
+        }
+        press(DOWN);
+    }
+}
+
+/* Leave in a co-op lobby asks first: No is chosen, B is no, only the other
+ * answer leaves, and a session that ends takes the question with it. */
+static void test_leave(int host)
+{
+    char help[96], names[3][20];
+    int active = -1;
+
+    bw_mp_attach(host, "ABC123");
+    bw_mod_title_open_multiplayer();
+    eidos_sui_enter();
+    to_leave();
+    BW_CHECK_EQ("the lobby has Leave", strcmp(g_label, "Leave"), 0);
+    press(A);
+    row(0);
+    BW_CHECK_EQ("Leave asks", strcmp(g_label, "Leave this co-op game?"), 0);
+    row(1);
+    BW_CHECK_EQ("Stay is chosen", strcmp(g_value, "Stay"), 0);
+    eidos_sui_help_line(0, help, sizeof help);
+    BW_CHECK_EQ("what it means for this player",
+                strcmp(help, host ? "This ends the game for everyone." : "You can rejoin with the same code."), 0);
+    BW_CHECK_EQ("two answers", eidos_sui_row_choices(1, &active, names), 2);
+    BW_CHECK_EQ("Leave, Stay", strcmp(names[0], "Leave") == 0 && strcmp(names[1], "Stay") == 0 && active == 1, 1);
+    press(A);
+    BW_CHECK_EQ("A on Stay stays", (int)bw_mp_state(), (int)BW_MP_LOBBY);
+    row(eidos_sui_cursor_row());
+    BW_CHECK_EQ("on Leave again", strcmp(g_label, "Leave"), 0);
+    press(A);
+    press(LEFT);
+    press(B);
+    BW_CHECK_EQ("B stays, whatever is chosen", (int)bw_mp_state(), (int)BW_MP_LOBBY);
+    press(A);
+    eidos_sui_touch(1, 1);
+    BW_CHECK_EQ("a touch on Stay stays", (int)bw_mp_state(), (int)BW_MP_LOBBY);
+    press(A);
+    press(LEFT);
+    row(1);
+    BW_CHECK_EQ("left: Leave is chosen", strcmp(g_value, "Leave"), 0);
+    press(A);
+    BW_CHECK_EQ("A on Leave leaves", (int)bw_mp_state(), (int)BW_MP_OFF);
+    row(1);
+    BW_CHECK_EQ("back on the first view", strcmp(g_label, "Leave") != 0, 1);
+    eidos_sui_leave();
+
+    /* the session ends while the question is up */
+    bw_mp_attach(host, "ABC123");
+    bw_mod_title_open_multiplayer();
+    eidos_sui_enter();
+    to_leave();
+    press(A);
+    bw_mp_on_net(0, BW_MOD_NET_PORT_ENDED, "lost", 4);
+    eidos_sui_input(0, 0);
+    row(0);
+    BW_CHECK_EQ("the question went with the session", strcmp(g_label, "Leave this co-op game?") != 0, 1);
+    BW_CHECK_EQ("no grey bar of a question", eidos_sui_has_back(), 0);
+    bw_mp_leave();
+    eidos_sui_leave();
 }
 
 int main(void)
@@ -111,7 +185,7 @@ int main(void)
     BW_CHECK_EQ("OpenGL by default", eidos_settings_get(EIDOS_OPT_RENDERER), 0);
     row(7);
     BW_CHECK_EQ("frame rate label", strcmp(g_label, "Frame rate"), 0);
-    BW_CHECK_EQ("the original's by default", eidos_settings_get(EIDOS_OPT_FRAME_RATE), 0);
+    BW_CHECK_EQ("the display's by default", eidos_settings_get(EIDOS_OPT_FRAME_RATE), 1);
     row(8);
     BW_CHECK_EQ("vsync label", strcmp(g_label, "VSync"), 0);
     BW_CHECK_EQ("vsync on by default", eidos_settings_get(EIDOS_OPT_VSYNC), 1);
@@ -173,6 +247,20 @@ int main(void)
     BW_CHECK_EQ("dark", eidos_settings_get(EIDOS_OPT_SHADOW_INTENSITY), 1);
     press(LEFT);
     BW_CHECK_EQ("light again", eidos_settings_get(EIDOS_OPT_SHADOW_INTENSITY), 0);
+    row(7);
+    BW_CHECK_EQ("light colour label", strcmp(g_label, "Light colour"), 0);
+    BW_CHECK_EQ("full by default", strcmp(g_value, "Full colour"), 0);
+    press(DOWN);
+    press(RIGHT);
+    BW_CHECK_EQ("half", eidos_settings_get(EIDOS_OPT_LIGHT_COLOUR), 1);
+    press(LEFT);
+    BW_CHECK_EQ("full again", eidos_settings_get(EIDOS_OPT_LIGHT_COLOUR), 0);
+    press(DOWN);
+    row(eidos_sui_cursor_row());        /* (the list may have moved up) */
+    BW_CHECK_EQ("glow label", strcmp(g_label, "Glow"), 0);
+    BW_CHECK_EQ("stronger by default", strcmp(g_value, "Stronger"), 0);
+    press(UP);
+    press(UP);
     press(UP);
     g3d_hw_gpu_features(0u);
     press(L);
@@ -431,6 +519,41 @@ int main(void)
     BW_CHECK_EQ("in game: the game's five options and the reset", eidos_sui_row_count(), 1 + 6);
     row(1);
     BW_CHECK_EQ("in game: text speed first", strcmp(g_label, "Text speed"), 0);
+    {
+        /* the open tab as a whole (settings_ui/page.c) */
+        EidosSuiRow all;
+        char name[32];
+
+        BW_CHECK_EQ("page: every row", eidos_sui_rows(), 6);
+        BW_CHECK_EQ("page: the first is chosen", eidos_sui_at(), 0);
+        BW_CHECK_EQ("page: row 0", eidos_sui_row_at(0, &all), 1);
+        BW_CHECK_EQ("page: a choice of three", all.kind == EIDOS_SUI_KIND_CHOICE && all.n == 3, 1);
+        BW_CHECK_EQ("page: its option", all.option, EIDOS_OPT_GAME_TEXT_SPEED);
+        eidos_sui_row_choice(0, 2, name, sizeof name);
+        BW_CHECK_EQ("page: its last value", strcmp(name, "fast") == 0 || strcmp(name, "Fast") == 0, 1);
+        BW_CHECK_EQ("page: the last row", eidos_sui_row_at(5, &all) && all.kind == EIDOS_SUI_KIND_ACTION, 1);
+        BW_CHECK_EQ("page: no row after it", eidos_sui_row_at(6, &all), 0);
+        BW_CHECK_EQ("page: the cursor goes to a row", eidos_sui_hover_at(3), 1);
+        BW_CHECK_EQ("page: and stands there", eidos_sui_at(), 3);
+        BW_CHECK_EQ("page: not past the end", eidos_sui_hover_at(6), 0);
+        eidos_sui_request_tab(4);               /* Sound */
+        (void)eidos_sui_input(0, 0);
+        BW_CHECK_EQ("page: volume is a bar", eidos_sui_row_at(0, &all) && all.kind == EIDOS_SUI_KIND_BAR, 1);
+        eidos_sui_request_value(0, 35);
+        (void)eidos_sui_input(0, 0);
+        BW_CHECK_EQ("page: a number set", eidos_settings_get(EIDOS_OPT_SOUND_VOLUME), 35);
+        eidos_sui_request_tab(3);               /* Controls */
+        (void)eidos_sui_input(0, 0);
+        BW_CHECK_EQ("page: more rows than the list shows", eidos_sui_rows() > 6, 1);
+        eidos_sui_request_row(eidos_sui_rows() - 2, 1);
+        (void)eidos_sui_input(0, 0);
+        BW_CHECK_EQ("page: a value of a row far down", eidos_settings_get(EIDOS_OPT_TOUCH_BARS), 1);
+        BW_CHECK_EQ("page: its row is chosen", eidos_sui_at(), eidos_sui_rows() - 2);
+        (void)eidos_sui_row_at(1, &all);
+        BW_CHECK_EQ("page: a binding", all.kind == EIDOS_SUI_KIND_KEY && all.busy == 0, 1);
+        eidos_sui_request_tab(0);
+        (void)eidos_sui_input(0, 0);
+    }
     press(R);
     row(0);
     BW_CHECK_EQ("in game: R goes to Display", strcmp(g_label, "Display"), 0);
@@ -453,6 +576,9 @@ int main(void)
         BW_CHECK_EQ("at the title: no Game tab", strcmp(eidos_sui_tab_name(i), "Game") != 0, 1);
     }
     eidos_sui_leave();
+
+    test_leave(1);
+    test_leave(0);
 
     remove(INI);
     BW_REPORT("test_settings_ui");

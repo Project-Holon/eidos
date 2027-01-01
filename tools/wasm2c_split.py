@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """wasm2c_split.py -- wasm2c's table wrappers in files of their own.
 
-    wasm2c_split.py BUILD_DIR PARTS
+    wasm2c_split.py BUILD_DIR PARTS [NAME]
 
 wasm2c writes, for each entry of the module's function table, a static
 wrapper (wrap_*) that the table points at, all of them into game_0.c.  The
@@ -9,7 +9,8 @@ game's table has 53,000 entries (--fpcast-emu makes a function for each),
 and one compiler took 22 minutes over them, while every other file was done
 in seconds.  This moves them to game_w0.c to game_w<PARTS - 1>.c: the same
 functions, compiled with the same flags, so the table can be built on every
-core.  game_0.c keeps their declarations.  Standard library only.
+core.  game_0.c keeps their declarations.  NAME is the module's own, "game"
+when not given (host/CMakeLists.txt).  Standard library only.
 """
 
 import os
@@ -31,10 +32,11 @@ def write(path, text):
 
 
 def main():
-    if len(sys.argv) != 3 or int(sys.argv[2]) < 1:
+    if len(sys.argv) not in (3, 4) or int(sys.argv[2]) < 1:
         sys.exit(__doc__)
     folder, parts = sys.argv[1], int(sys.argv[2])
-    path = os.path.join(folder, "game_0.c")
+    name = sys.argv[3] if len(sys.argv) == 4 else "game"
+    path = os.path.join(folder, name + "_0.c")
     with open(path, encoding="utf-8") as f:
         lines = f.read().split("\n")
     rest, wraps, decls = [], [], []
@@ -58,8 +60,8 @@ def main():
         sys.exit("wasm2c_split: no wrap_ functions in %s (a new wasm2c?)" % path)
     per = (len(wraps) + parts - 1) // parts
     for n in range(parts):
-        write(os.path.join(folder, "game_w%d.c" % n),
-              '/* tools/wasm2c_split.py */\n#include "game-impl.h"\n' + HIDE
+        write(os.path.join(folder, "%s_w%d.c" % (name, n)),
+              '/* tools/wasm2c_split.py */\n#include "%s-impl.h"\n' % name + HIDE
               + "\n".join(decls[n * per:(n + 1) * per]) + "\n"
               + "".join(wraps[n * per:(n + 1) * per]) + SHOW)
     rest[at:at] = [HIDE + "\n".join(decls) + "\n" + SHOW]

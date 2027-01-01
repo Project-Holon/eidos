@@ -1,0 +1,2 @@
+# the C-Gear's Tag Log (overlay 84, BEACON_VIEW; Black: overlay 32)
+engine/ui/menus/taglog.c

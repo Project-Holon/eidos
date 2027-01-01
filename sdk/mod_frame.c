@@ -61,6 +61,7 @@
 
 #include "types.h"
 #include "mod_frame.h"
+#include "follow.h"
 #include "mod_net.h"
 
 /* ------------------------------------------------------------------ */
@@ -265,6 +266,8 @@ void bw_mod_frame_tick(void)
     /* The avatars move with the frames (sdk/mod_avatar.c), and the save
      * handoff's confirmation is asked on the frame (sdk/mod_handoff.c). */
     bw_mod_avatar_frame();
+    /* and the Pokemon behind the player (sdk/follow.h) */
+    bw_follow_frame();
     bw_mod_handoff_frame();
 
     /* A mod's whiteout starts on a quiet field frame (sdk/mod_state.c). */

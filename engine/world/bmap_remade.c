@@ -382,6 +382,14 @@ static const BmapRemade k_remade[] = {
       "settle|max=6,"
       "join=-31.1:-16.7:1.95:26.5:-127.8:-117.9+-95.3:-80.9:1.95:26.5:-127.8:-117.9+"
       "-177.5:-112.5:0.5:11.5:-125.5:-79.5" },
+    /* Dreamyard: the ruin's broken walls, which the map draws from the south and the sides alone, given their north
+     * side (#123); the walls, the barrels and the shadow sheets down on the ground (they end 2 to 4 over it), the trees' sheets and the thin plants left as they lie */
+    { "m00279", rm_mesh, "tower|thick=3:24,seal=0;settle|max=6,feet=1,skip=16+18+19+20+28" },
+    { "m00280", rm_mesh,
+      "tower|thick=3:24,seal=0;"
+      "settle|max=6,feet=1,skip=12+13+14+15+22,join=-192.5:-159.5:1.5:40.5:142.5:145.5+-224.5:-207.5:1.5:40.5:142.5:145.5" },
+    { "m00281", rm_mesh, "tower|thick=3:24,seal=0;settle|max=6,feet=1,skip=4+14+15+16+19" },
+    { "m00282", rm_mesh, "tower|thick=3:24,seal=0;settle|max=6,feet=1,skip=11+12+13+16+20" },
     /* Castelia Gym: the honeycomb's thick walls given their other side over their top band, one-sided faces a
      * back */
     { "m00540", rm_mesh, "tower|thick=3:24,seal=2,shade=0.85" },

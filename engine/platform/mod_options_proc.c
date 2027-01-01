@@ -683,10 +683,12 @@ static void draw_rows(void)
     upper(label);
     win_clear_and_commit_begin(g_w->win_head);
     {
-        int head_w = put_text(g_w->win_head, label, BAR_L * 8 + 4, -1, 16 * 8 - 8, 0, TC_HEAD, TC_SHADOW);
         /* the tabs, as the bag shows its pockets: one box each, the one
          * shown lit, with L and R on either side */
         int tabs = eidos_sui_tab_count(), cur = eidos_sui_tab(), t;
+        /* (the title has the whole line when there are no tabs) */
+        int head_w = put_text(g_w->win_head, label, BAR_L * 8 + 4, -1,
+                              tabs == 0 ? (BAR_R + 1 - BAR_L) * 8 - 8 : 16 * 8 - 8, 0, TC_HEAD, TC_SHADOW);
         int x = (BAR_R + 1) * 8 - 12 - tabs * 14 - 12;
         void *bmp = func_02045770(g_w->win_head);
 

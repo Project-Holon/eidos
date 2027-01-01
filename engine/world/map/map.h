@@ -28,7 +28,9 @@
 #define NEAR_REACH  640.0f   /* cells beyond this are far (BmapDraw.far, no ground index) */
 #define MAX_STEP    64.0f    /* ground higher than this above the lowest is a roof */
 #define NO_CHUNK    0xFFFFFFFFu
+#ifndef AREA_RECORDS            /* (Black 2 has 409: games/bw2/build.cmake) */
 #define AREA_RECORDS 282
+#endif
 
 /* ------------------------------------------------------------------ */
 /* Bytes                                                               */
@@ -229,6 +231,8 @@ typedef struct { Vtx *v; size_t n, cap; } TriList;
 typedef struct {
     float dir[4][3], col[4][3];
     u8 clear[3], fog[3];
+    int game;                           /* the lights are a table's of the game: the DS's own sum */
+    double hour[2][3][2];               /* the light on this build's surfaces, and in plain daylight (bmap_hour) */
 } Lights;
 
 static inline void vnorm(float v[3])
@@ -335,6 +339,7 @@ typedef struct { float p[3][3]; u8 water, placed, made; } GTri;
  * middle in each of its (one or two) plane sections (bmap_tile_height), TILE_NO_Y where it has none. */
 #define TILE_NO_Y (-1.0e30f)
 
+enum { LEVEL_WILD = 1, LEVEL_WATER = 2 };     /* a level of a tile: wild Pokemon appear on it, it is water */
 typedef struct { int cx, cz; u8 cls[32 * 32]; float y[2][32 * 32]; u8 enc[2][32 * 32]; } WalkChunk;
 
 typedef struct { int tex; u8 alpha, cull, translucent; int bb; float pivot[3]; u8 far; unsigned short uvanim, patanim; u8 bob; u8 mount; u8 keep; u8 painted; u8 holes; } TriTag;
@@ -466,10 +471,15 @@ typedef struct {
     int wx0, wz0, ww, wh;       /* the walk grid, in tiles                   */
     u8 *walk;
     float *wy[2];               /* the game's height of each tile, a plane section each (TILE_NO_Y: none) */
-    u8 *wenc[2];                /* ... and whether wild Pokemon appear on it there */
+    u8 *wenc[2];                /* ... and what it is there (LEVEL_*) */
     float (*shoal)[9];          /* the shallows and the waves on the sand as they are drawn (bmap_ground_shoal) */
     unsigned nshoal;
+    int sx0, sz0, sw, sh;       /* ... and which of them lie over each tile (shoal_index); no table: all are asked */
+    unsigned *sstart, *sidx;    /* sidx from sstart[sw * sh] on: those asked for every point, nswide of them */
+    unsigned nswide;
 } Priv;
+
+void bmap_ground_shoal_free(Priv *g);
 
 /* Water over the ground: a Pokemon stands on the water, never under it.  A
  * pond's surface is a see-through sheet over a solid one well below it
@@ -530,7 +540,8 @@ int bmap_model_parse(Buf data, Model *md);
 int bmap_decode_list(Buf dl, TriList *out);
 
 /* light.c */
-void bmap_shade(const Lights *l, const Mat *m, const float n[3], float out[3]);
+void bmap_shade(Lights *l, const Mat *m, const float n[3], float out[3]);
+void bmap_hour(const Lights *l, float ratio[2][3]);
 int bmap_area_record(Ctx *c, unsigned area, unsigned *texset, int *indoor, unsigned *light);
 int bmap_load_light_table(Ctx *c, const char *arc, unsigned member, int hour, int minute);
 void bmap_load_lights(Ctx *c, unsigned light_type, int hour, int minute);
@@ -562,6 +573,7 @@ int bmap_model_pose(Model *md, Buf bca, int frame);
 /* pattern.c */
 extern const BldAnim *g_bmap_made_anim;      /* the animations of the model bmap_done_get is asked for */
 int bmap_pat_play(const BldAnim *an, const Mat *mt, PatPlay *out);
+void bmap_pat_hold(Model *md, Buf f, int frame);
 unsigned short bmap_pat_add(Ctx *c, const char *key, const PatPlay *p, const int *tex);
 unsigned short bmap_pat_anim(Ctx *c, const PatPlay *p, const Mat *mt, const char *setkey, Buf set);
 
@@ -645,6 +657,9 @@ int bmap_side_open_ledges(Ctx *c);
 
 /* store.c: the path of a file of the store's folder; -1: there is no store */
 int bmap_store_file(const char *name, char *path, size_t n);
+
+/* repair/arena.c */
+void bmap_arena_stands(BmapScene *s, unsigned zone);
 
 /* repair/stadium.c */
 void bmap_stadium_shell(BmapScene *s, unsigned zone);

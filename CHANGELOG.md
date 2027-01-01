@@ -3,6 +3,142 @@
 Each release's notes on GitHub start with its section here
 (tools/release_notes.py). Newest first.
 
+## 0.3.1
+
+Adds native support for Pokémon Black 2 and White 2, dynamic outdoor shadows and sprite lighting, screen reader accessibility, display-refresh movement, dedicated Harmonia and Plasma pages, and a redesigned launcher with a save editor.
+
+### Pokémon Black 2 & White 2
+- **Native Support**: Added native support for Pokémon Black 2 and White 2 in English, French, German, Italian, and Spanish within the same app as Black and White.
+- **Game Switcher**: Reworked the title menu's `VERSION` button to switch between all four games in a window listing the other titles and prompting for a ROM if a game is not set up yet.
+- **Shared Features**: Extended the one-screen widescreen interface, Remaster battles, outdoor shadows, the frame rate setting, fast-forward, the screen reader, save slots with import and export, mods, and the save editor to Black 2 and White 2.
+- **Interface Styles**: Added three interface styles exclusive to Black 2 and White 2: Achroma (default), Horos, and Helix.
+- **Widescreen Cutscenes**: Extended all 26 3D story cutscenes to fill wide windows and merged dual-screen DS cutscenes into a single image.
+- **Pokémon World Tournament**: Added a full-page tournament bracket with a banner showing the cup name and battle format.
+- **Pokéstar Studios**: Added a cinema view with an audience for watching finished films.
+- **Pass Powers, Missions & Easy Chat**: Added one-screen pages for C-Gear Pass Powers, Funfest Missions, and Easy Chat.
+
+### Shadows & Lighting
+- **Outdoor Shadows**: Added `Settings > Display > Shadows` with `Soft` (default), `Sharp`, and `Original` modes so buildings, trees, props, and characters cast shadows outdoors from the sun by day and the moon by night, following the time of day and season in both the field and Remaster battles. Requires the default OpenGL renderer on PC; caves and interiors keep the original shadows.
+- **Shadow Intensity**: Added `Settings > Display > Shadow intensity` with `Light` (default) and `Dark` options.
+- **Battle Sprite Lighting**: Added directional sun and moon lighting with time-of-day color tinting to outdoor battle sprites for Unova Pokémon (including shiny, form, and female sprites) and Trainers, configured via `Settings > Display > Light colour` (`Full colour` by default, or `Half colour`). Pokémon from earlier regions, indoor battles, PS Vita, and the Native and software renderers keep the original look. Method and inspiration: TbangIT's sprite relighting (#104) and MasterUnima.
+- **Glow**: Added `Settings > Display > Glow` (`Off`, `Gentle`, and `Stronger` by default) so flames and lamps light the Pokémon carrying them, clearest at night.
+- **First-Run Setup**: Added shadow style and `Glow` prompts with live previews to first-time startup after the interface style step.
+
+### Accessibility
+- **Screen Reader**: Added screen reader output on Windows and Linux for menus, messages, battles, the PC, and the Pokédex, turned on in the launcher settings or `Settings > Accessibility` and started automatically when a screen reader is running (by Lethal-Lawnmower, #102). Works on a gamepad; see `docs/accessibility-players.md` for the guide.
+- **Map Navigation**: Added a list of nearby exits, characters, items, and signs with spoken directions and automatic walking on the map, all usable on a gamepad (by Lethal-Lawnmower, #102).
+
+### Display
+- **Frame Rate**: Added `Settings > Display > Frame rate` with `Display` (default) and `Original` options, to render movement at the monitor's refresh rate without changing game speed.
+- **Window Modes**: Updated `Fullscreen` to take over the display while `Borderless` remains a window over the desktop.
+- **4:3 & 5:4 Monitors**: Adjusted speech boxes, the PC, Bag, Pokédex, and Town Map to fit the full window width on 5:4 and 4:3 monitors.
+- **Weather**: Extended sandstorm, snow, hail, and rain effects to fill the entire one-screen window (#80).
+- **N's Close-Up**: Extended N's close-up to fill wide windows (#99).
+- **Credits & Ending**: Fixed truncated names and the missing 3D background scene during the credits, the post-credits save, and `The End` in one-screen mode.
+
+### Interface Styles
+- **Harmonia & Plasma**: Replaced the shared Kosmos layouts in Harmonia and Plasma with dedicated pages for most menus, including the Bag, shop, summary, Trainer Card, Town Map, PC Boxes, Move Reminder, trades, settings, name entry, Mystery Gift, Tag Log, diplomas, and Mailbox.
+- **Style Chooser**: Updated each style card in the style chooser to show five live preview pages.
+- **PC Box Filter**: Added a filter to find Pokémon across all PC Boxes in every interface style.
+- **C-Gear**: Updated the C-Gear menu to display your own board and allow changing its colors in one-screen mode.
+- **Title Menu**: Added a `Quit` button on desktop (#118).
+- **Female Pokémon**: Updated icons and sprites on every one-screen menu to match the gender of female Pokémon.
+- **Ability Banners**: Restored the DS flash and slide-in animation on ability banners.
+- **Day Care**: Added a one-screen page for choosing a Pokémon at the Day Care (#114).
+- **Easy Chat**: Added a one-screen page for choosing easy chat words.
+
+### Launcher
+- **Game Pages**: Redesigned the launcher with a page per game displaying its logo, title scene, last save, badges, and party.
+- **Save Editor**: Added an opt-in save editor (turned on in the launcher's `Settings`) to edit the Trainer, party, Boxes, Bag, and Pokédex of all four games using names and limits from your ROM and active mods. Writes a backup in `saves/backups` before saving.
+- **Exports, Shortcuts & Release Notes**: Added save export, desktop shortcut creation for profiles, and a `What's new` page for release notes.
+- **Linux AppImage**: Fixed the game failing to launch from the AppImage when bundled libraries interfered. A failed start now shows the reason.
+
+### Remaster Battles
+- **Water, Snow & Quicksand**: Placed Pokémon inside water, snow, and quicksand instead of on top, with animated foam or sand around them.
+- **Battle Positions**: Replaced obstructed views where a wall, tree, or hill hid a Pokémon with clear views while leaving unobstructed views unchanged. Battles that started with a foot hanging over a slope now start on the level ground beside it.
+- **Map Details**: Added animated water, flowers, lit windows, water around rocks, and new 3D bush models to battle maps.
+- **Water & Fountain Speed**: Fixed animated water and fountains running at double speed so they match overworld speed.
+- **Custom Move Backgrounds**: Fixed a freeze of half a second or more after moves with their own background, such as Blue Flare and Leaf Storm.
+- **Dark Caves**: Kept the outer edges of dark caves dark until Flash is used (#115).
+- **Cave Water**: Fixed cave water clipping through Pokémon.
+- **Shallow Water**: Fixed the foam around the player's feet hovering in midair in battles started in shallow water.
+- **White & European Cartridges**: Fixed wrong ground heights and weather in Pokémon White and in French, German, Italian, and Spanish cartridges.
+- **Building Walls**: Fixed black walls beside doors and past the corners of houses.
+- **Rotation Battles**: Fixed the ground covering opposing Pokémon's legs while they rotate.
+
+### Locations
+- **Route 2**: Extended the terrain behind the gate to Accumula Town in wide windows.
+- **Route 3**: Extended the terrain behind the gate to Striaton City in wide windows, and updated story cutscenes so characters walk in from outside wide windows instead of popping in.
+- **Dreamyard**: Fixed floating, see-through walls in battles (#123).
+- **Pinwheel Forest**: Fixed a see-through seam around tree stumps (#73).
+- **Castelia City**: Fixed holes in office chair seats and z-fighting on partition shadows (#80).
+- **Desert Resort**: Extended the rock plateau and coast past the west and east map edges in wide windows (#91).
+- **Relic Castle**: Fixed wall z-fighting and prevented Psychic Dua from standing behind a pillar after losing (#91).
+- **Nimbasa City**: Fixed gaps between the grass and the walls of stadiums and courts, corners included (#98); fixed Bianca walking to the wrong tile in the Pokémon Musical cutscene (#93); and removed leftover prop sprites on the Musical dress-up background (#94).
+- **Route 8**: Updated story cutscenes so characters walk in from outside wide windows instead of popping in.
+- **Route 10**: Updated story cutscenes so characters walk in from outside wide windows instead of popping in.
+- **Route 13**: Fixed a hole in the sea north of the beach.
+- **Undella Town**: Fixed light showing under the stairs in battles.
+
+### Controls & Fast-Forward
+- **Input Delay**: Reduced button and touch input delay by one frame (about 17 ms).
+- **Quick Presses**: Fixed quick button presses between two frames being dropped (#101).
+- **Fast-Forward**: Fixed flickering at 2x and 4x speeds and slowed fast-forward to 1x during battle openings, at the Pokémon Center healing machine, and during cries so audio stays in time (by TbangIT, #104).
+
+### Multiplayer
+- **Co-op Saves**: Fixed a new co-op game overwriting your own save (#102) and separated co-op mod data from personal save data.
+- **Lobby**: Added a `Leave` button and `B` support to exit the lobby in one-screen mode, and fixed the title menu routing back into the lobby.
+- **Union Room**: Fixed two players disconnecting when heading to the Colosseum.
+
+### Discord Status
+- **Discord Status**: Added `Settings > Network > Discord status` on desktop (`On` by default, `On with your name`, or `Off`) to show your game, location, badges, and battles on your Discord profile without ever sharing room codes, addresses, or other players' names.
+
+### Fixes
+- **Random Seed**: Fixed startup picking from only a few random seeds, which gave gift Pokémon the same few IVs (#105).
+- **Soft Reset**: Fixed an occasional hang on soft reset.
+- **OpenGL 3.3 Fallback**: Fixed eidos closing on launch on PCs without OpenGL 3.3 by falling back to the Native or software renderer.
+- **Graphics Driver Resets**: Updated the Native renderer to recover from graphics driver resets instead of crashing.
+- **Geonet**: Restored region selection for France, Germany, Spain, and five other countries.
+- **Chatter**: Fixed recording a sound for Chatter halting the game.
+- **Windows Save Paths**: Fixed saves in folders containing characters from any language on Windows 10 1903 or later.
+- **Localization**: Translated 138 strings that stayed in English across other languages and fixed accented move names not getting their type color in battle.
+- **Battle Interface**: Fixed red corners on cartridges other than English Black (#106).
+- **Battle Text**: Fixed Trainer classes and Pokémon that share a move's name being colored as moves (#92).
+- **PC Box Summary**: Fixed reordered moves of a Pokémon in a PC Box not showing immediately (#97).
+- **Seamless Transitions**: Fixed the player flashing at a closed door.
+- **VSync**: Fixed a black screen when restarting the game with VSync enabled.
+- **Party List Exit**: Fixed a crash that could occur when exiting the party list opened by a TM or an evolution stone.
+- **Error Screens**: Fixed error screens freezing the window.
+- **Pokédex Area Page**: Fixed the Pokédex area page halting on mod-added species.
+- **Play Time Display**: Fixed `CONTINUE` showing the previous play time after saving and resetting.
+- **Battle Party List**: Fixed the battle party list rendering the wrong form icon.
+- **Gamepad Bindings**: Fixed binding a button on one gamepad changing `A`, `B`, `X`, and `Y` on other gamepads.
+- **Union Room Drawing Board**: Fixed `B` not exiting the Union Room drawing board.
+- **Deleted Saves**: Fixed deleting the active save leaving the title menu on an empty slot.
+
+### Modding
+- **Multi-Game Mods**: Added support for a single mod to target Black, White, Black 2, and White 2 by placing Black 2 and White 2 files in `games/bw2`, with incompatibility reasons shown in the `Mods` tab.
+- **Handler Tables**: Extended handler tables with `while=<state>` to gate a base on terrain, weather, Trick Room, or Gravity, `stat_ratio` to multiply a stat, `start_terrain` to start a terrain (such as `300 = 34 while=electric_terrain`), and multiple occurrences of a stateless base on one line.
+- **Terrain Events & Queries**: Added a `terrain` event triggered on terrain changes and exposed queries for active terrain, weather, and whether a Pokémon is grounded.
+- **Battle Terrains & Gimmicks**: Added `background` and `scroll` for battle terrains, plus `anim`, `anim_end`, and `size` options for gimmicks.
+- **Custom Audio**: Added `music` support to `encounter.trainer` and `encounter.static`, single-entry sound, wave, and song replacement via `sdat.txt`, and `<mod>:<seq>` song names.
+- **Following Pokémon**: Added `tables/followers.txt` so the first party Pokémon walks behind the player in all four games using each mod's overworld sprites. No Pokémon follows unless a mod uses it.
+- **Field Moves**: Added party menu buttons for field moves granted to a Pokémon by a mod via `move.known` (mod API 8).
+- **Battle Sprite Frames**: Added support for per-frame battle sprites with up to 256 pages.
+- **Damaged Battle Sprites**: Fixed crashes from damaged battle sprite files and sprites written by Kenon 0.2.6 to 0.2.8; damaged files fall back to the game's sprites and log the reason.
+- **Missing Level-Up Moves**: Fixed a freeze when a form or species has no level-up move list.
+- **Battle Events & Effect Handlers**: Fixed battle events identifying the wrong foe or partner and fixed code handlers for battle effect commands never running.
+- **Modded Forms**: Added form-specific abilities on wild and given Pokémon for mod-added forms, and added form selection to scripted wild battles.
+- **Gems**: Fixed the `ratio` key having no effect on Gems.
+- **Imported Pokémon**: Raised the imported Pokémon species limit from 493 to 649, including mod-added species.
+- **Removed Mod Maps**: Redirected saves made on a map from a removed mod to continue at the last Pokémon Center.
+
+### Consoles
+- **PlayStation Vita**: Added Black 2 and White 2 to the Vita package.
+
+### License
+- **GNU GPLv3**: Relicensed eidos under the GNU GPL version 3 from 0.3.1 onward; mod API files remain under the MIT license, and mods may use any license.
+
 ## 0.3.0
 
 Reworks touch controls and one-screen menus on phones, fixes a rare 64-bit freeze, fills wide windows in castle cutscenes and Castelia City, adds an update notice, and lets mods run custom battle code and field script commands.

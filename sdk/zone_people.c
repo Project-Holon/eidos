@@ -46,7 +46,7 @@ extern int   eidos_scene_tile_shown(int x, int z, int height);            /* sdk
 extern void *GAMESYSTEM_GetGameData(const void *gameSystem) WEAK;
 extern void *GAME_DATA_GetEventWork(const void *gameData) WEAK;
 extern void *GAME_DATA_GetEventData(const void *gameData) WEAK;
-extern void *GAME_DATA_GetFieldWork(const void *gameData) WEAK;
+extern void *GAME_DATA_GetMapMatrix(const void *gameData) WEAK;
 extern u32   ZONEDATA_GetEventDataId(u32 zone) WEAK;
 extern int   ov010_MAP_MATRIX_GetZoneIdByPos(const void *matrix, int x, int z) WEAK;
 extern int   ov010_MAP_MATRIX_IsInRangeByPos(const void *matrix, int x, int z) WEAK;
@@ -393,7 +393,7 @@ void eidos_zone_people_field(void *gameSystem, void *fieldMap)
         return;
     }
     me = ov010_FLDMMDL_SysSearchPlayer(sys);
-    matrix = g_game_data != NULL ? GAME_DATA_GetFieldWork(g_game_data) : NULL;
+    matrix = g_game_data != NULL ? GAME_DATA_GetMapMatrix(g_game_data) : NULL;
     eventWork = g_game_data != NULL ? GAME_DATA_GetEventWork(g_game_data) : NULL;
     if (me == NULL || matrix == NULL || eventWork == NULL) {
         return;

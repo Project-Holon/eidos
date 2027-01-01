@@ -7,10 +7,12 @@
 
 #include "types.h"
 
+#include "game_numbers.h"
+
 #define BW_POKEGRA_REL "a/0/0/4"
 #define BW_POKEGRA_SET 20u      /* the members of one Pokemon */
-#define BW_POKEGRA_SETS 712u    /* the game's own sets */
-#define BW_POKEGRA_MOD_SET 715u /* the first a mod adds */
+#define BW_POKEGRA_SETS GAME_SPRITE_SETS    /* the game's own sets */
+#define BW_POKEGRA_MOD_SET GAME_FIRST_SLOT  /* the first a mod adds */
 
 /*
  * A cell bank (NCER) whose head ends before its string and extended data

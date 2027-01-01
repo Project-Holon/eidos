@@ -138,6 +138,90 @@ Two points the code makes:
   does not fail on a missing file. `bw_data_exists` is the reader that tells
   the two apart (`sdk/port.h`).
 
+## Black 2 and White 2
+
+One mod can hold files for both pairs of games (`games` in its manifest,
+`docs/mod-interface.md`, section 3). Black's and White's files lie at the
+mod's root. Black 2's and White 2's lie in its folder `games/bw2/`, laid out
+like a root:
+
+```
+eidos_mod.txt                  the manifest, for every game
+settings.txt  strings.txt      for every game
+a/0/1/6/25.bin                 Black and White
+games/bw2/a/0/1/6/25.bin       Black 2 and White 2
+```
+
+In Black and White `games/bw2/` is not looked at. In Black 2 and White 2, for
+a mod that has the folder, or that is for Black or White too
+(`sdk/vfs.c`, `bw_mod_reads_own`):
+
+- **The game's data** comes from `games/bw2/` only (`bw_mod_game_path`):
+  whatever has a path in the game's own files (archives and their members,
+  text banks, the sound archive), and the tables of `eidos/tables/`
+  (`bw_mod_table_path`), which name members, banks and ids of the game. A
+  member at the root was made from Black's, and the two games' members
+  differ: laid over Black 2's it would take away what Black 2 changed, or
+  bring a map of Black's. The log says what is at the root only.
+- **The mod's own files** (the settings, `strings*.txt`, the rules and the
+  tables they read, the code, the interface's words) come from `games/bw2/`
+  where the file is there, and from the root where it is not, file by file
+  (`bw_mod_own_path`). A rule that names an item or a map by a number the
+  games do not share needs its own file there.
+- **The manifest** is the root's for every game.
+
+A mod without the folder that names `black2` or `white2` and neither `black`
+nor `white` is read from its root as it is. So a mod for Black 2 or White 2
+alone needs no `games/bw2/`.
+
+The games number some things apart (`sdk/game_numbers.h`,
+`games/bw2/game_numbers.h`). What a mod adds starts at the first free number:
+
+| | Black, White | Black 2, White 2 |
+|---|---|---|
+| species and forms | 715 | 754 |
+| items | 627 | 639 |
+| moves | 560 | 560 |
+| the icons of species `n` in a/0/0/7 | `n * 2 + 7` | `n * 2 + 8` |
+| the names of species, items, moves in a/0/0/2 | 70, 54, 203 | 90, 64, 403 |
+| bytes of a stats record in a/0/1/6 | 60 | 76 |
+
+A mod for all four games can use the higher numbers in both parts. One that
+is out for Black keeps its numbers there, because saves hold them, and may
+use others in `games/bw2/`.
+
+Most archives have another number in Black 2 and White 2. As one number
+(`a/1/2/3` is 123), Black's and White's archive `n` is there `n` plus:
+
+| `n` | |
+|---|---|
+| 0 to 29, 136 to 148 | 0 |
+| 31 to 99, 151 to 153 | -1 |
+| 102 to 133 | +1 |
+| 155 to 179 | -2 |
+| 181 to 208, 212 to 216 | -3 |
+| 218, 228, 233, 234 | -4 |
+| 221 to 225 | -5 |
+
+The others have no counterpart that is known. The table comes from comparing
+the members of the two games' archives (`sdk/mod_check.c`, `k_shifts`); that
+two archives stand for each other does not say their members have the same
+numbers.
+
+Black 2 and White 2 load a mod only when all of it works there. One with a
+rule, a table, code, a text or a file of the game that does not is not loaded
+at all: the log says so in one line, the Mods tab lists it without a switch,
+and nothing of the mod or its saved data is changed. The files for the other
+pair of games do not count: a mod that names both pairs and has a `games/bw2/`
+is whole when what is there and what the games share works. One that names
+them, has files or tables for Black and White and no `games/bw2/` is not.
+Black and White load a mod without the part that does not work, and the log
+names it. A mod that names them and holds nothing beside its manifest but
+`games/bw2/` is not loaded there: it is one for Black 2 and White 2.
+
+`eidos --check-mod` compares a mod with all four games
+(`docs/mod-interface.md`, "Checking a mod").
+
 ## Member overrides
 
 A mod changes one member of a NARC by holding a **directory** at the

@@ -56,6 +56,10 @@ void *ui_game_app(int overlay);
  * to "keys" first, as that key would. */
 void ui_game_key(u32 key);
 
+/* A move's accuracy as the game's own pages show it: 0 (they show dashes)
+ * for a move that cannot miss, which WAZA_TOOL_GetParam gives as 100. */
+int ui_move_accuracy(u32 move);
+
 #ifdef __cplusplus
 }
 #endif

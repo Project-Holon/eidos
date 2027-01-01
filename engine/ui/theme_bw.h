@@ -142,6 +142,7 @@ void rx_plate_status(EidosUiCtx *c, int x, int y, int w, int level, int badge);
 void rx_battle_balls(EidosUiCtx *c, int side, int x, int y, int right, const int *kinds, u32 t);
 void rx_battle_ability(EidosUiCtx *c, const UiBattleLayout *l, int side, int tw, int th, u32 t, int leaving,
                        int *tx, int *ty);
+void rx_battle_ability_flash(EidosUiCtx *c, const UiBattleLayout *l, int side, int tw, int th, u32 t, int a);
 void rx_move_info(EidosUiCtx *c, int x, int y, int w, const UiMoveInfo *m, int age);
 
 /* The kit's pieces (engine/ui/theme_bw_kit.c): every screen's surfaces. */

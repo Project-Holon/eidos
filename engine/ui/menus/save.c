@@ -3,10 +3,12 @@
  */
 
 #include "menus.h"
+#include "../theme_pages.h"
 
 extern void  *GAMESYSTEM_GetMyPlayerWork(const void *gs) MN_WEAK;
 
 extern void  *GAME_DATA_GetMyStatus(void *gd) MN_WEAK;
+extern const u16 *MYSTATUS_GetName(const void *mystatus) MN_WEAK;
 extern void  *GAME_DATA_GetMiscSave(void *gd) MN_WEAK;
 extern u32    MISC_CountBadges(void *misc) MN_WEAK;
 extern void  *ZUKAN_SAVE_GetFromGameData(void *gd) MN_WEAK;
@@ -33,6 +35,7 @@ extern void  *POKEPARTY_GetMember(void *party, u32 pos) MN_WEAK;
 extern u32    POKE_TOOL_GetPartyValue(void *pp, u32 param, u32 arg) MN_WEAK;
 extern u8     APP_TASKMENU_GetCursorPos(const void *menu) MN_WEAK;
 extern void   STRBUF_ToChars(void *strbuf, u16 *out, u32 max) MN_WEAK;
+#include "../core/hooked.h"  /* a mod's hook on these, as on the game's own screen */
 
 /* ------------------------------------------------------------------ */
 /* Save                                                                */
@@ -152,8 +155,265 @@ static void event_message(const SaveInfo *s, char *out, int max)
 
 /* The trainer's picture (the Trainer Card's, below). */
 /* whose card the picture is (the save screen's is the player's own) */
-extern void avatar_card_owner(int own, const u8 look_bytes[5]) __attribute__((weak));
+extern void avatar_card_owner(int own, const u8 look_bytes[6]) __attribute__((weak));
 extern u32 MYSTATUS_GetSex(const void *mystatus) __attribute__((weak));
+
+/* The words that show: `msg` holds the event's (event_message). */
+static void save_words(char *msg, int max, int busy, int msgmode)
+{
+    if (busy) {
+        /* the game's own words for the save in progress */
+        const char *q = ui_game_text(3, 0x9E, 4);
+
+        snprintf(msg, (size_t)max, "%s", q[0] != '\0' ? q : ui_tr("Saving... Don't turn off the power."));
+    } else if (msgmode && msg[0] == '\0' && s_save_text[0] != '\0') {
+        /* the game clears its message for a frame or two between the
+         * saving line and "saved": keep the last line, not the question */
+        snprintf(msg, (size_t)max, "%s", s_save_text);
+    } else if (!msgmode || msg[0] == '\0') {
+        const char *q = ui_game_text(3, 0x9E, 2);
+
+        snprintf(msg, (size_t)max, "%s", q[0] != '\0' ? q : ui_tr("Would you like to save the game?"));
+    }
+    if (msgmode) {
+        snprintf(s_save_text, sizeof s_save_text, "%s", msg);
+    } else {
+        s_save_text[0] = '\0';
+    }
+}
+
+/* The save bar's fill (s_save_disp), eased toward the game's own bar; its lit pieces. */
+static int save_bar(const SaveInfo *s, const EidosUiFrame *in)
+{
+    /* the game's own bar: the fill eases toward it */
+    const int lit = pieces_lit(s);
+    const int goal = s->state > RS_SAVE ? 1000 : lit * 200;
+
+    if (s_save_disp < goal) {
+        s_save_disp += (goal - s_save_disp + 7) / 8;
+    } else if (s_save_disp > goal + 180) {
+        s_save_disp = goal;
+    }
+    if (s->state <= RS_SAVE && lit < 5 && s_save_disp >= goal && s_save_disp < goal + 180 && (in->frame % 3u) == 0) {
+        s_save_disp++;      /* creeps while the game writes toward its next piece */
+    }
+    return lit;
+}
+
+/* When the game was saved last; 0: never, or in another game's place. */
+static int last_save(void *gd, const char *words, char *buf, int max)
+{
+    if (SAVE_CONTROL_WouldOverwriteSave != NULL && SAVE_CONTROL_HasFlashSave != NULL &&
+        GAME_DATA_GetSaveControl != NULL && SYSTEM_DATA_GetPlayTime != NULL && gd != NULL &&
+        PLAYTIME_GetStampYear != NULL) {
+        void *sc = GAME_DATA_GetSaveControl(gd);
+
+        if (sc != NULL && SAVE_CONTROL_WouldOverwriteSave(sc) == 0 && SAVE_CONTROL_HasFlashSave(sc) == 1) {
+            void *pt = SYSTEM_DATA_GetPlayTime(sc);
+
+            if (pt != NULL) {
+                snprintf(buf, (size_t)max, words,
+                         ui_date_first(PLAYTIME_GetStampMonth(pt), PLAYTIME_GetStampDay(pt)),
+                         ui_date_second(PLAYTIME_GetStampMonth(pt), PLAYTIME_GetStampDay(pt)),
+                         PLAYTIME_GetStampYear(pt), PLAYTIME_GetStampHour(pt),
+                         PLAYTIME_GetStampMinute(pt));
+                return 1;
+            }
+        }
+    }
+    buf[0] = '\0';
+    return 0;
+}
+
+static int dex_shown(void *gd)
+{
+    void *ev = (gd != NULL && GAME_DATA_GetEventWork != NULL) ? GAME_DATA_GetEventWork(gd) : NULL;
+
+    return ev != NULL && ZONEDATA_CheckEventFlag != NULL && ZONEDATA_CheckEventFlag(ev, 0x962) == 1u
+           && ZUKAN_SAVE_CountSeen != NULL && ZUKAN_SAVE_GetFromGameData != NULL;
+}
+
+/* The question's answer, by the game's own yes/no rectangles. */
+static void save_answer(int no)
+{
+    tap(224, no ? 84 : 60);
+}
+
+/* The player's own picture, as the Trainer Card has it. */
+static const UiImage *hero_picture(void *gd)
+{
+    void *me = gd != NULL && GAME_DATA_GetMyStatus != NULL ? GAME_DATA_GetMyStatus(gd) : NULL;
+    const int sex = me != NULL && MYSTATUS_GetSex != NULL && MYSTATUS_GetSex(me) == 1;
+
+    if (avatar_card_owner != NULL) {
+        avatar_card_owner(1, NULL);     /* the save screen shows the player's own */
+    }
+    if (PIC_STALE(sex)) {
+        menu_pic_load(sex);
+    }
+    return g_menu_pic_ok == 1 ? &g_menu_pic_im : NULL;
+}
+
+/* The save as a theme's page (theme_pages.h's save). */
+static void save_page(EidosUiCtx *c, const EidosUiFrame *in, const SaveInfo *s)
+{
+    static UiSavePage m;
+    static u32 seen, opened, cur_at;
+    static char place[64], date[32], clock[8], badges[8], dex[8], played[16], msg[256], last[96], yes[32], no[32], name[32];
+    void *gs = ui_game_system(), *gd = game_data(), *res = rdp(s->rew, 0x18), *menu = res != NULL ? rdp(res, 0x40) : NULL;
+    void *misc = (gd != NULL && GAME_DATA_GetMiscSave != NULL) ? GAME_DATA_GetMiscSave(gd) : NULL;
+    void *party = (gd != NULL && GAME_DATA_GetMyParty != NULL) ? GAME_DATA_GetMyParty(gd) : NULL;
+    void *pt = (gd != NULL && GAME_DATA_GetPlayTime != NULL) ? GAME_DATA_GetPlayTime(gd) : NULL;
+    const int msgmode = s->state >= RS_SAVING_PRINT, busy = msgmode && s->state <= RS_SAVED + 1;
+    const int asks = s->state == RS_YES_NO;
+    struct tm tmb, *tm = ui_page_clock(&tmb) ? &tmb : NULL;
+    u32 i, n = (party != NULL && POKEPARTY_GetCount != NULL) ? POKEPARTY_GetCount(party) : 0;
+    int cur, hint, answer = -1;
+
+    if (in->frame - seen > 2u) {
+        memset(&m, 0, sizeof m);
+        opened = cur_at = in->frame;
+    }
+    seen = in->frame;
+    ui_page_in(c, in, &m.in);
+    m.in.age = in->frame - opened;
+    m.bar = ui_page_field_bar(c, in);
+    m.in.closing = UI_NEVER;
+    m.top.title = ui_tr("SAVE");
+    m.top.right = m.place = place_name(gs, place, (int)sizeof place);
+    m.top.clock = clock;
+    clock[0] = date[0] = '\0';
+    if (tm != NULL) {
+        snprintf(clock, sizeof clock, "%02d:%02d", tm->tm_hour, tm->tm_min);
+        char day[16];
+
+        ui_date(day, sizeof day, (unsigned)tm->tm_year + 1900u, (unsigned)tm->tm_mon + 1u, (unsigned)tm->tm_mday, 1);
+        snprintf(date, sizeof date, "%s  %02d:%02d", day, tm->tm_hour, tm->tm_min);
+        m.top.colon = (tm->tm_sec & 1) == 0;
+    }
+    m.date = date;
+    m.step = busy ? UI_SAVE_BUSY : !msgmode ? UI_SAVE_ASK : s->state == RS_FAILED ? UI_SAVE_FAILED
+             : m.step == UI_SAVE_FAILED ? UI_SAVE_FAILED : m.step == UI_SAVE_ASK ? UI_SAVE_ASK : UI_SAVE_DONE;
+
+    m.n_mon = 0;
+    for (i = 0; i < n && i < 6u; i++) {
+        void *pp = POKEPARTY_GetMember(party, i);
+        UiPageMon *p = &m.mon[m.n_mon];
+
+        if (pp == NULL || POKE_TOOL_GetPartyValue == NULL) {
+            continue;
+        }
+        p->name = "";
+        p->species = (int)POKE_TOOL_GetPartyValue(pp, PARAM_SPECIES, 0);
+        p->form = (int)POKE_TOOL_GetPartyValue(pp, PARAM_FORM, 0);
+        p->gender = (int)POKE_TOOL_GetPartyValue(pp, PARAM_GENDER, 0);
+        p->status = UI_NO_VALUE;
+        p->icon = ui_mon_icon((u16)p->species, (u8)p->form, p->gender, 0);
+        p->icon2 = ui_mon_icon((u16)p->species, (u8)p->form, p->gender, 1);
+        m.n_mon++;
+    }
+
+    name[0] = '\0';
+    if (gd != NULL && GAME_DATA_GetMyStatus != NULL && MYSTATUS_GetName != NULL) {
+        (void)ui_utf8(MYSTATUS_GetName(GAME_DATA_GetMyStatus(gd)), 8, name, (int)sizeof name, 0);
+    }
+    m.player = name;
+    m.hero = hero_picture(gd);
+    m.n_fact = 0;
+    snprintf(badges, sizeof badges, "%u", (misc != NULL && MISC_CountBadges != NULL) ? MISC_CountBadges(misc) : 0u);
+    m.fact[m.n_fact].name = ui_tr("Gym Badges");
+    m.fact[m.n_fact++].value = badges;
+    if (dex_shown(gd)) {
+        snprintf(dex, sizeof dex, "%u", ZUKAN_SAVE_CountSeen(ZUKAN_SAVE_GetFromGameData(gd), rd16(s->rew, 0x10)));
+        m.fact[m.n_fact].name = ui_tr("Pok\xC3\xA9" "dex");
+        m.fact[m.n_fact++].value = dex;
+    }
+    if (pt != NULL && PLAYTIME_GetHours != NULL) {
+        snprintf(played, sizeof played, "%u:%02u", (unsigned)PLAYTIME_GetHours(pt), (unsigned)PLAYTIME_GetMinutes(pt));
+        m.fact[m.n_fact].name = ui_tr("Time");
+        m.fact[m.n_fact++].value = played;
+    }
+
+    event_message(s, msg, (int)sizeof msg);
+    save_words(msg, (int)sizeof msg, busy, msgmode);
+    m.message = msg;
+    if (!busy) {        /* (the game sets the new time as it begins to write) */
+        (void)last_save(gd, ui_trf("Last saved: %u/%u/20%02u  %02u:%02u"), last, (int)sizeof last);
+    }
+    m.last_saved = last;
+    if (busy) {
+        (void)save_bar(s, in);
+        m.done = s_save_disp;
+    } else {
+        s_save_disp = 0;
+        m.done = msgmode && m.step == UI_SAVE_DONE ? 1000 : m.done;
+    }
+
+    cur = asks && menu != NULL && APP_TASKMENU_GetCursorPos != NULL ? APP_TASKMENU_GetCursorPos(menu) != 0 : 0;
+    m.ask.n = msgmode ? 0 : 2;
+    m.ask.total = m.ask.n;
+    snprintf(yes, sizeof yes, "%s", ui_game_text(2, 168, 8));
+    snprintf(no, sizeof no, "%s", ui_game_text(2, 168, 9));
+    m.ask.label[0] = yes[0] != '\0' ? yes : ui_tr("YES");
+    m.ask.label[1] = no[0] != '\0' ? no : ui_tr("NO");
+    m.ask.longest = m.ask.label[0];
+    for (i = 0; asks && i < 2u; i++) {
+        if (ui_spot_hit(&m.ask.spot[i]) & EIDOS_UI_HOVER) {
+            cur = (int)i;               /* (the chosen one is the game's cursor, until the mouse is over the other) */
+        }
+    }
+    if (cur != m.ask.cur) {
+        cur_at = in->frame;
+    }
+    m.ask.cur = cur;
+    m.ask.cur_age = in->frame - cur_at;
+    m.ask.press_age = UI_NEVER;
+
+    m.hints.n = 0;
+    m.hints.right = "";
+    if (asks) {
+        m.hints.hint[0].key = "A";
+        m.hints.hint[0].what = ui_tr("Choose");
+        m.hints.hint[1].key = "B";
+        m.hints.hint[1].what = ui_tr("Back");
+        m.hints.hint[2].key = "Up Down";
+        m.hints.hint[2].what = ui_tr("Move");
+        m.hints.n = 3;
+    } else if (msgmode && !busy) {
+        m.hints.hint[0].key = "A";
+        m.hints.hint[0].what = ui_tr("OK");
+        m.hints.n = 1;
+    }
+    ui_theme_pages()->save(c, &m);
+
+    hint = ui_page_hints_tapped(&m.hints);
+    if (asks) {
+        const EidosUiRect whole = { 0, 0, m.in.w, m.in.h };
+
+        for (i = 0; i < 2u; i++) {
+            if (ui_spot_hit(&m.ask.spot[i]) & EIDOS_UI_CLICK) {
+                answer = (int)i;
+            }
+        }
+        if (answer >= 0) {
+            save_answer(answer);
+        } else if (hint == 0) {
+            /* after a touch the game's cursor is hidden and the first A only
+             * brings it back, so the answer is tapped */
+            save_answer(cur);
+        } else if (hint == 1 || eidos_ui_right_click()
+                   || (hint == -1 && (eidos_ui_hit(whole) & EIDOS_UI_CLICK) != 0 && ui_spot_hit(&m.panel) == 0
+                       && ui_spot_hit(&m.hints.pad_spot) == 0)) {
+            eidos_ui_press(BW_KEY_B, 2);
+        }
+    } else if (msgmode && !busy) {
+        const EidosUiRect whole = { 0, 0, m.in.w, m.in.h };
+
+        if (eidos_ui_hit(whole) & EIDOS_UI_CLICK) {
+            eidos_ui_press(BW_KEY_A, 2);
+        }
+    }
+}
 
 static void save_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
@@ -176,6 +436,18 @@ static void save_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (!save_read(&s)) {
         return;
     }
+    if (UI_THEME_PAGE(save)) {
+        view->sharp = 1;
+        if (s.state >= RS_SAVE && s.state <= RS_SAVED && g2d_hw_hide_main_bgs != NULL) {
+            /* the balloon over the player's head while the game writes
+             * (field_saveanime.c) is its BG3: that one alone stays on */
+            view->hide_2d = 0;
+            g_ui_hidden_bgs = 0x2u | 0x4u | 0x10u;
+            g2d_hw_hide_main_bgs(g_ui_hidden_bgs);
+        }
+        save_page(c, in, &s);
+        return;
+    }
     gs = ui_game_system();
     gd = game_data();
     misc = (gd != NULL && GAME_DATA_GetMiscSave != NULL) ? GAME_DATA_GetMiscSave(gd) : NULL;
@@ -195,17 +467,10 @@ static void save_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 
         save_pic = ui_part_at(c, "save-pic", px, py, pw, ph);
         if (save_pic) {
-            void *me = gd != NULL && GAME_DATA_GetMyStatus != NULL ? GAME_DATA_GetMyStatus(gd) : NULL;
-            int sex = me != NULL && MYSTATUS_GetSex != NULL && MYSTATUS_GetSex(me) == 1;
+            const UiImage *hero = hero_picture(gd);
 
-            if (avatar_card_owner != NULL) {
-                avatar_card_owner(1, NULL);     /* the save screen shows the player's own */
-            }
-            if (PIC_STALE(sex)) {
-                menu_pic_load(sex);
-            }
-            if (g_menu_pic_ok == 1) {
-                ui_image(c, px + (pw - g_menu_pic_im.w) / 2, py + ph - g_menu_pic_im.h - 6, &g_menu_pic_im, 1);
+            if (hero != NULL) {
+                ui_image(c, px + (pw - hero->w) / 2, py + ph - hero->h - 6, hero, 1);
             }
             w -= 96;
         }
@@ -216,8 +481,10 @@ static void save_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     now = time(NULL);
     tm = bw_localtime((long long)now, &tmb) == 0 ? &tmb : NULL;
     if (tm != NULL) {
-        snprintf(buf, sizeof buf, "%02d/%02d/%04d  %02d:%02d", tm->tm_mon + 1, tm->tm_mday,
-                 tm->tm_year + 1900, tm->tm_hour, tm->tm_min);
+        char day[16];
+
+        ui_date(day, sizeof day, (unsigned)tm->tm_year + 1900u, (unsigned)tm->tm_mon + 1u, (unsigned)tm->tm_mday, 1);
+        snprintf(buf, sizeof buf, "%s  %02d:%02d", day, tm->tm_hour, tm->tm_min);
         menu_box_text(c, x, y, w, 15, buf, UI_LIGHT, UI_EDGE, UI_FONT_SMALL, 2, 0);
     }
     y += 16;
@@ -249,14 +516,12 @@ static void save_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     /* the facts */
     {
         u32 badges = (misc != NULL && MISC_CountBadges != NULL) ? MISC_CountBadges(misc) : 0;
-        void *ev = (gd != NULL && GAME_DATA_GetEventWork != NULL) ? GAME_DATA_GetEventWork(gd) : NULL;
-        int dex_shown = ev != NULL && ZONEDATA_CheckEventFlag != NULL && ZONEDATA_CheckEventFlag(ev, 0x962) == 1u;
         void *pt = (gd != NULL && GAME_DATA_GetPlayTime != NULL) ? GAME_DATA_GetPlayTime(gd) : NULL;
 
         snprintf(buf, sizeof buf, "%u", badges);
         menu_info_line(c, x, y, w, ui_tr("GYM BADGES"), buf);
         y += 17;
-        if (dex_shown && ZUKAN_SAVE_CountSeen != NULL && ZUKAN_SAVE_GetFromGameData != NULL) {
+        if (dex_shown(gd)) {
             snprintf(buf, sizeof buf, "%u", ZUKAN_SAVE_CountSeen(ZUKAN_SAVE_GetFromGameData(gd),
                                                                rd16(s.rew, 0x10)));
             menu_info_line(c, x, y, w, ui_tr("POK\xC3\x89" "DEX"), buf);
@@ -283,25 +548,7 @@ static void save_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (save_pic) {
         w += 96;                /* the question and the answers: the whole width */
     }
-    if (busy) {
-        /* the game's own words for the save in progress */
-        const char *q = ui_game_text(3, 0x9E, 4);
-
-        snprintf(msg, sizeof msg, "%s", q[0] != '\0' ? q : ui_tr("Saving... Don't turn off the power."));
-    } else if (msgmode && msg[0] == '\0' && s_save_text[0] != '\0') {
-        /* the game clears its message for a frame or two between the
-         * saving line and "saved": keep the last line, not the question */
-        snprintf(msg, sizeof msg, "%s", s_save_text);
-    } else if (!msgmode || msg[0] == '\0') {
-        const char *q = ui_game_text(3, 0x9E, 2);
-
-        snprintf(msg, sizeof msg, "%s", q[0] != '\0' ? q : ui_tr("Would you like to save the game?"));
-    }
-    if (msgmode) {
-        snprintf(s_save_text, sizeof s_save_text, "%s", msg);
-    } else {
-        s_save_text[0] = '\0';
-    }
+    save_words(msg, (int)sizeof msg, busy, msgmode);
     {
         int lines = wrapped(c, x, y + 1, w, 15, UI_FONT_LARGE, msg, UI_WHITE, UI_EDGE, 3);
 
@@ -352,18 +599,8 @@ static void save_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         }
         y += 22;
     } else if (busy) {
-        /* the game's own bar: the fill eases toward it */
-        const int lit = pieces_lit(&s);
-        const int goal = s.state > RS_SAVE ? 1000 : lit * 200;
+        const int lit = save_bar(&s, in);
 
-        if (s_save_disp < goal) {
-            s_save_disp += (goal - s_save_disp + 7) / 8;
-        } else if (s_save_disp > goal) {
-            s_save_disp = goal;
-        }
-        if (s.state <= RS_SAVE && lit < 5 && s_save_disp >= goal && s_save_disp < goal + 180 && (in->frame % 3u) == 0) {
-            s_save_disp++;      /* creeps while the game writes toward its next piece */
-        }
         ui_spinner(c, x + 2, y + 2, (int)(in->frame / 4u), UI_SKY);
         ui_progress(c, x + 22, y + 5, w - 22, s_save_disp, 1000, UI_SKY);
         if (debug_on()) {
@@ -380,22 +617,8 @@ static void save_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
 
     /* the last save */
-    if (SAVE_CONTROL_WouldOverwriteSave != NULL && SAVE_CONTROL_HasFlashSave != NULL &&
-        GAME_DATA_GetSaveControl != NULL && SYSTEM_DATA_GetPlayTime != NULL && gd != NULL &&
-        PLAYTIME_GetStampYear != NULL) {
-        void *sc = GAME_DATA_GetSaveControl(gd);
-
-        if (sc != NULL && SAVE_CONTROL_WouldOverwriteSave(sc) == 0 && SAVE_CONTROL_HasFlashSave(sc) == 1) {
-            void *pt = SYSTEM_DATA_GetPlayTime(sc);
-
-            if (pt != NULL) {
-                snprintf(buf, sizeof buf, ui_trf("Last saved %u/%u/20%02u  %02u:%02u"),
-                         PLAYTIME_GetStampMonth(pt), PLAYTIME_GetStampDay(pt),
-                         PLAYTIME_GetStampYear(pt), PLAYTIME_GetStampHour(pt),
-                         PLAYTIME_GetStampMinute(pt));
-                ui_text(c, x, m.y + m.h - 6 - 10, buf, UI_EDGE2, -1, UI_FONT_SMALL, 1);
-            }
-        }
+    if (last_save(gd, ui_trf("Last saved %u/%u/20%02u  %02u:%02u"), buf, (int)sizeof buf)) {
+        ui_text(c, x, m.y + m.h - 6 - 10, buf, UI_EDGE2, -1, UI_FONT_SMALL, 1);
     }
 
     if (debug_on() && (in->frame % 60u) == 0) {
@@ -403,10 +626,8 @@ static void save_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
 
     /* the answers: the game's own yes/no rectangles */
-    if (answer == 0) {
-        tap(224, 60);
-    } else if (answer == 1) {
-        tap(224, 84);
+    if (answer >= 0) {
+        save_answer(answer);
     }
 
     /* the footer */

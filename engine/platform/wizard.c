@@ -33,6 +33,7 @@
 #include "plat_thread.h"
 #include "vita_step.h"
 #include "wizard.h"
+#include "family.h"
 
 #define W EIDOS_WIZARD_WIDTH
 #define H EIDOS_WIZARD_HEIGHT
@@ -427,7 +428,7 @@ static const char *console_name(void)
 static void show_welcome(Wiz *z)
 {
     z->screen = EIDOS_WIZARD_WELCOME;
-    snprintf(z->heading, sizeof(z->heading), "Pokemon Black or White required");
+    snprintf(z->heading, sizeof(z->heading), "Pokemon %s required", bw_games_wanted());
     if (console_name() != NULL) {
         const char *dir = getenv("EIDOS_ROM_FOLDER");
 
@@ -614,15 +615,16 @@ static void *native_parent(Wiz *z)
 
 static void choose(Wiz *z)
 {
-    char path[BW_SETUP_PATH_MAX];
+    char path[BW_SETUP_PATH_MAX], title[80];
     int rc;
 
     path[0] = '\0';
+    snprintf(title, sizeof(title), "Choose your Pokemon %s ROM", bw_games_wanted());
     if (z->cfg->pick != NULL) {
         rc = z->cfg->pick(z->cfg->user, path, sizeof(path));
     } else {
         VITA_STEP("setup window: ROM search");
-        rc = bw_pick_rom(native_parent(z), "Choose your Pokemon Black or White ROM",
+        rc = bw_pick_rom(native_parent(z), title,
                          path, sizeof(path));
         VITA_STEP("setup window: %s", rc == BW_PICK_OK ? "a .nds file is there" : "no .nds file");
     }
@@ -1101,6 +1103,7 @@ int eidos_firstrun(const BwSetupRequest *req, char *data_dir, size_t n,
     if (getenv("EIDOS_SETUP_KEYS") != NULL) {
         cfg.script = test_keys;
         cfg.pick = test_pick;
+        cfg.shot_prefix = getenv("EIDOS_SETUP_SHOTS");
     }
     cfg.dir_out = made_in;
     cfg.dir_len = sizeof(made_in);

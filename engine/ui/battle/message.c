@@ -4,6 +4,7 @@
 
 #include "battle.h"
 #include "game_addr.h"
+#include "../textbox.h"
 
 extern u32 WAZA_TOOL_GetParam(u32 move, u32 param)
     __attribute__((weak));                                    /* 0x0201BD28 */
@@ -42,7 +43,7 @@ int bt_plain_match(void)
  * so far (three letters or more) is coloured.
  */
 #define MV_MAX   700
-#define MV_NAME  20
+#define MV_NAME  40         /* bytes of UTF-8: accents and kana take two and three */
 #define MV_FONT  UI_FONT_LARGE
 #define MV_FILL  1      /* the letters' colour in the window (GF_FONT_SetTextColor 1, 9, 12) */
 
@@ -194,7 +195,7 @@ static int mv_find(const char *text, int *at)
     return best;
 }
 
-/* How many times the name's first k letters stand in the text before `at`:
+/* How many times the name's first k bytes stand in the text before `at`:
  * the words before the move's that start as it does ("Diglett used Dig!"). */
 static int mv_before(const char *text, int at, const char *name, int k)
 {
@@ -242,16 +243,18 @@ static int mv_mark(const u8 *px, int bw, int bh, int ground, int ink, const char
                    const char *text, int at, u8 (*hit)[256])
 {
     UiGlyph g[MV_NAME];
+    u8 to[MV_NAME];                 /* the bytes up to and with letter i */
+    const char *s = name;
     int n = 0, k, ox, oy, end, x, y, skip;
 
-    for (; name[n] != '\0' && n < MV_NAME; n++) {
-        if ((u8)name[n] >= 0x80 || !ui_font_glyph(MV_FONT, (u32)(u8)name[n], &g[n])
-            || g[n].bitmap == NULL) {
+    for (; *s != '\0' && n < MV_NAME; n++) {
+        if (!ui_font_glyph(MV_FONT, ui_text_next(&s), &g[n]) || g[n].bitmap == NULL) {
             return 0;
         }
+        to[n] = (u8)(s - name);
     }
     for (k = n; k >= 3; k--) {
-        skip = mv_before(text, at, name, k);
+        skip = mv_before(text, at, name, to[k - 1]);
         for (oy = 0; oy + g[0].cell_h <= bh; oy++) {
             for (ox = -2; ox < bw; ox++) {
                 if (mv_fit(px, bw, bh, ink, g, k, ox, oy, &end)) {
@@ -388,15 +391,18 @@ static int battle_effect_now(const Bt *b)
     return cur;
 }
 
-int bt_draw_battle_message(EidosUiCtx *c, const Bt *b, int x, int y, int w, int h)
+/* The game's message window: its picture, the ground's colour and the letters'.  0: nothing is printed in it. */
+typedef struct MsgWindow {
+    const u8 *scu, *bmp, *px;
+    int bw, bh, ground, ink;
+} MsgWindow;
+
+static int msg_window(const Bt *b, MsgWindow *m)
 {
     const u8 *scu = rdp(b->core, 0x17C);
     const u8 *bmp = scu != NULL ? rdp(scu, 0x004) : NULL;
     const u8 *px;
-    int bw, bh, cnt[16] = { 0 }, ground = 0, ink = -1, i, yy, xx, any = 0;
-    u8 hit[64][256];
-    u32 mcol = 0, mdark = 0, tcol = UI_WHITE;
-    s32 tsh = (s32)UI_EDGE;
+    int bw, bh, cnt[16] = { 0 }, ground = 0, ink = -1, i, yy, xx;
 
     if (bmp == NULL || (px = rdp(bmp, 0x00)) == NULL) {
         return 0;
@@ -431,12 +437,100 @@ int bt_draw_battle_message(EidosUiCtx *c, const Bt *b, int x, int y, int w, int 
     if (ink < 0) {
         return 0;
     }
+    *m = (MsgWindow){ scu, bmp, px, bw, bh, ground, ink };
+    return 1;
+}
+
+/* The move the window's text names (0: none), its letters marked in hit. */
+static int msg_move(const Bt *b, const MsgWindow *m, u8 (*hit)[256])
+{
+    /* the text lives in the scene unit's own buffer (entry messages) or
+     * in the core's (the battle's messages) */
+    const u8 *const src[2] = { rdp(m->scu, 0x034), rdp(b->core, 0x0AC) };
+
+    return mv_search(m->px, m->bw, m->bh, m->ground, src, hit);
+}
+
+/* The game prints a sentence while its command or move screen stays open: what was chosen is refused (Disable,
+ * a battle nobody runs from).  BtlvScu.msgStep is 1 to 6 while a message runs; the prompt of the commands is a
+ * text put there at once (msgKeepText). */
+int bt_refusal_now(const Bt *b)
+{
+    const u8 *scu = b->core != NULL ? rdp(b->core, 0x17C) : NULL;
+
+    return gptr_ok(scu) && scu[0x13E] == 0 && scu[0x13F] >= 1 && scu[0x13F] <= 6;
+}
+
+/* The words for a theme that draws them (theme_battle.h). */
+void bt_page_say(const Bt *b, UiBattleSay *say)
+{
+    MsgWindow m;
+    u8 hit[64][256];
+    int x, y, w = 0;
+
+    if (!msg_window(b, &m)) {
+        return;
+    }
+    say->letters = m.bmp;
+    say->lines = m.bh >= 32 && ui_letters_line(NULL, m.bmp, 1, 0, 0, 0, 0, &w) ? 2 : 1;
+    /* the message is out and the game waits for a key or its time (BtlvScu.msgStep) */
+    say->wait = m.scu[0x13F] == 3;
+    if (eidos_settings_get(EIDOS_OPT_EFFECT_COLOURS) != 0) {
+        const int eff = battle_effect_now(b);
+
+        say->matchup = eff >= 0 ? eff : UI_NO_VALUE;
+    }
+    memset(hit, 0, sizeof hit);
+    if (say->matchup == UI_NO_VALUE && eidos_settings_get(EIDOS_OPT_MOVE_COLOURS) != 0) {
+        const int id = msg_move(b, &m, hit);
+        int x0 = m.bw, x1 = 0, first = m.bw;
+
+        say->move_line = -1;
+        for (y = 0; id != 0 && y < m.bh; y++) {
+            for (x = 0; x < m.bw; x++) {
+                if (hit[y][x] != 0 && (say->move_line < 0 || say->move_line == y / 16)) {
+                    say->move_line = y / 16;
+                    x0 = x < x0 ? x : x0;
+                    x1 = x + 1 > x1 ? x + 1 : x1;
+                }
+            }
+        }
+        if (say->move_line >= 0) {
+            /* (a line's letters are drawn from the first one's column) */
+            for (y = say->move_line * 16; y < (say->move_line + 1) * 16 && y < m.bh; y++) {
+                for (x = 0; x < first; x++) {
+                    if (ui_tile4_px(m.px, m.bw, x, y) != m.ground) {
+                        first = x;
+                    }
+                }
+            }
+            say->move_type = WAZA_TOOL_GetParam != NULL ? (int)WAZA_TOOL_GetParam((u32)id, 0) : 0;
+            say->move_x = x0 - first;
+            say->move_w = x1 - x0;
+        }
+    }
+}
+
+int bt_draw_battle_message(EidosUiCtx *c, const Bt *b, int x, int y, int w, int h)
+{
+    MsgWindow m;
+    const u8 *px;
+    int bw, bh, ground, ink, yy, xx, any = 0;
+    u8 hit[64][256];
+    u32 mcol = 0, mdark = 0, tcol = UI_WHITE;
+    s32 tsh = (s32)UI_EDGE;
+
+    if (!msg_window(b, &m)) {
+        return 0;
+    }
+    px = m.px;
+    bw = m.bw;
+    bh = m.bh;
+    ground = m.ground;
+    ink = m.ink;
     memset(hit, 0, sizeof(hit));
     if (eidos_settings_get(EIDOS_OPT_MOVE_COLOURS) != 0) {
-        /* the text lives in the scene unit's own buffer (entry messages) or
-         * in the core's (the battle's messages) */
-        const u8 *const src[2] = { rdp(scu, 0x034), rdp(b->core, 0x0AC) };
-        const int id = mv_search(px, bw, bh, ground, src, hit);
+        const int id = msg_move(b, &m, hit);
 
         if (id != 0) {
             int type = WAZA_TOOL_GetParam != NULL ? (int)WAZA_TOOL_GetParam((u32)id, 0) : 0;
@@ -454,7 +548,7 @@ int bt_draw_battle_message(EidosUiCtx *c, const Bt *b, int x, int y, int w, int 
         u32 behind = 0;
 
         if (bx >= 0 && by >= 0 && bx < c->canvas->w && by < c->canvas->h) {
-            const u8 *cp = c->canvas->rgba + ((size_t)by * (size_t)c->canvas->w + (size_t)bx) * 4u;
+            const u8 *cp = ui_canvas_at(c->canvas, bx, by);
 
             behind = ((u32)cp[0] << 16) | ((u32)cp[1] << 8) | cp[2];
         }

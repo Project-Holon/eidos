@@ -1,0 +1,8 @@
+# The other cards of the lower screen.
+engine/ui/field/lower_cards.c	field_dowsing_card	unbound.c: this game shows its own screen
+engine/ui/field/lower_cards.c	eidos_ui_dowsing_card_draw	the same
+engine/ui/field/lower_cards.c	dowsing_picture	the same
+engine/ui/field/lower_cards.c	field_entralink_card	the same
+engine/ui/field/lower_cards.c	entralink_picture	the same
+engine/ui/field/lower_cards.c	field_power_card	cgear.c
+engine/ui/field/lower_cards.c	field_power_want	cgear.c

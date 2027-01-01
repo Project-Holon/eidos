@@ -19,6 +19,7 @@
 #include <string.h>
 
 #include "theme_bw.h"
+#include "pages/bw_parts.h"
 #include "textbox.h"
 #include "ui_lang.h"
 
@@ -419,7 +420,7 @@ static void harmonia_party_backdrop(EidosUiCtx *c, const UiPartyLayout *l, const
 
 static void harmonia_party_plate(EidosUiCtx *c, const EidosUiRect *r, const UiPartyMon *m)
 {
-    int x = r->x, y = r->y, w = r->w, h = r->h, sel = m->sel, fainted, tw, bx, bw;
+    int x = r->x, y = r->y, w = r->w, h = r->h, sel = m->sel, fainted, tw, bx, bw, nx;
     const int cut = 6;
     char s[48];
 
@@ -466,14 +467,21 @@ static void harmonia_party_plate(EidosUiCtx *c, const EidosUiRect *r, const UiPa
     }
     snprintf(s, sizeof(s), "%s%d", ui_tr("Lv."), m->level);
     ui_text(c, x + 9, y + h - 13 - (h - 36) / 8, s, R(RX_WHITE), (s32)R(0x0A3050u), UI_FONT_SMALL, 1);
+    /* the note under the name, further left on a narrow plate; the badge then
+     * stands over it, in the row of the HP that a note takes the place of */
+    nx = x + 76;
+    if (m->note != NULL && nx + ui_text_w(m->note, UI_FONT_SMALL) > x + w - 8) {
+        nx = x + w - 8 - ui_text_w(m->note, UI_FONT_SMALL);
+        nx = nx < x + 40 ? x + 40 : nx;
+    }
     if (m->status >= 0) {
-        ui_status_badge(c, x + 44, y + h - 13 - (h - 36) / 8, m->status);
+        ui_status_badge(c, x + 44, nx < x + 76 ? y + h / 2 - 4 : y + h - 13 - (h - 36) / 8, m->status);
     }
     if (m->moving) {
         ui_text(c, x + w - 20 - 30, y + 6, ui_tr("MOVE"), R(0xFFFFFFu), (s32)R(0x0A3050u), UI_FONT_SMALL, 1);
     }
     if (m->note != NULL) {
-        ui_text(c, x + 76, y + h - 13 - (h - 36) / 8, m->note, R(rx_mix(m->note_rgb, 0xFFFFFFu, 50, 100)), (s32)R(0x0A3050u),
+        ui_text(c, nx, y + h - 13 - (h - 36) / 8, m->note, R(rx_mix(m->note_rgb, 0xFFFFFFu, 50, 100)), (s32)R(0x0A3050u),
                 UI_FONT_SMALL, 1);
         return;
     }
@@ -559,11 +567,14 @@ static void harmonia_party_detail(EidosUiCtx *c, const EidosUiRect *r, const UiP
 /* The DS's white window in its black frame. */
 static void harmonia_party_prompt(EidosUiCtx *c, const EidosUiRect *r, const char *text)
 {
+    char fit[160];
+
     ui_fill(c, r->x, r->y, r->w, r->h, R(0x000000u), 255);
     ui_fill(c, r->x + 2, r->y + 2, r->w - 4, r->h - 4, R(0xFFFFFFu), 255);
     ui_fill(c, r->x + 2, r->y + r->h - 5, r->w - 4, 3, R(0xD0D0D8u), 255);
-    ui_text(c, r->x + 10, r->y + ui_text_y(r->h, UI_FONT_LARGE), text, R(0x404048u), (s32)R(0xB8B8C0u), UI_FONT_LARGE,
-            1);
+    ui_text(c, r->x + 10, r->y + ui_text_y(r->h, UI_FONT_LARGE),
+            ui_text_fit(fit, sizeof fit, text, r->w - 18, UI_FONT_LARGE), R(0x404048u), (s32)R(0xB8B8C0u),
+            UI_FONT_LARGE, 1);
 }
 
 /* The DS's menu button: slate with pointed ends in a double outline; the
@@ -1041,8 +1052,8 @@ static int starter_wall(const EidosUiCtx *c)    /* the stage's width, to the bal
 
 static void harmonia_starter_stage(EidosUiCtx *c, UiStarterStage *s)
 {
-    /* the ground in the Pokemon's colour (the DS's is its type's:
-     * orange, green, blue), paler at the top; the DS's beam of light
+    /* the ground in the colour of the Pokemon's first type, as on
+     * the DS (orange, green, blue), paler at the top; the DS's beam of light
      * from above, its pool at the feet; the screen's dark edge */
     u32 rgb = s->rgb, lit = rx_mix(rgb, 0xFFF4A0u, 62, 100);
     int pw = s->pic_w > 0 ? s->pic_w : 64, ph = s->pic_h > 0 ? s->pic_h : 64, k = 4;
@@ -1066,7 +1077,7 @@ static void harmonia_starter_stage(EidosUiCtx *c, UiStarterStage *s)
     s->scale = k;
 }
 
-static void harmonia_starter_caption(EidosUiCtx *c, const char *line, const char *name)
+static void harmonia_starter_caption(EidosUiCtx *c, const char *line1, const char *line2, const char *name)
 {
     /* the DS's caption: a dark band across the stage under the feet,
      * its two lines centred in white, a pale line under it */
@@ -1075,10 +1086,10 @@ static void harmonia_starter_caption(EidosUiCtx *c, const char *line, const char
 
     ui_fill(c, 0, y0, W, bh, R(0x000000u), 125);
     ui_fill(c, 0, y0 + bh, W, 2, R(0xFFFFFFu), 70);
-    if (line[0] != '\0' && ui_text_w(line, UI_FONT_LARGE) <= W - 8) {
-        ui_text(c, cx - ui_text_w(line, UI_FONT_LARGE) / 2, y0 + 8, line, R(0xF8F8F8u), (s32)R(0x282828u),
+    if (line1[0] != '\0' && ui_text_w(line1, UI_FONT_LARGE) <= W - 8 && ui_text_w(line2, UI_FONT_LARGE) <= W - 8) {
+        ui_text(c, cx - ui_text_w(line1, UI_FONT_LARGE) / 2, y0 + 8, line1, R(0xF8F8F8u), (s32)R(0x282828u),
                 UI_FONT_LARGE, 1);
-        ui_text(c, cx - ui_text_w(name, UI_FONT_LARGE) / 2, y0 + 28, name, R(0xF8F8F8u), (s32)R(0x282828u),
+        ui_text(c, cx - ui_text_w(line2, UI_FONT_LARGE) / 2, y0 + 28, line2, R(0xF8F8F8u), (s32)R(0x282828u),
                 UI_FONT_LARGE, 1);
     } else {
         ui_text(c, cx - ui_text_w(name, UI_FONT_LARGE) / 2, y0 + ui_text_y(bh, UI_FONT_LARGE), name, R(0xF8F8F8u),
@@ -2429,6 +2440,17 @@ static void harmonia_hof_champion(EidosUiCtx *c, UiHofChampion *m, int measure)
     }
 }
 
+/* For the pages drawn whole (pages/bw_parts.h). */
+void harmonia_oct(EidosUiCtx *c, int x, int y, int w, int h, int cut, int in, u32 top, u32 bot, int a)
+{
+    oct(c, x, y, w, h, cut, in, top, bot, a);
+}
+
+void harmonia_point_box(EidosUiCtx *c, int x, int y, int w, int h, int p, int in, u32 top, u32 bot, int a)
+{
+    point_box(c, x, y, w, h, p, in, top, bot, a);
+}
+
 const UiThemeOps ui_theme_harmonia = {
     .id = "harmonia",
     .name = "Harmonia",
@@ -2511,6 +2533,7 @@ const UiThemeOps ui_theme_harmonia = {
     .hof_champion = harmonia_hof_champion,
     .taglog = harmonia_taglog,
     .online = harmonia_online,
+    .pages = &harmonia_pages,
     .strip = rx_strip,
     .clock_tab = rx_clock_tab,
     .plate = rx_plate,
@@ -2529,4 +2552,5 @@ const UiThemeOps ui_theme_harmonia = {
     .battle_rotation = UI_ROT_TABS,
     .battle_gimmick = UI_GIM_BETWEEN,
     .battle_ability = rx_battle_ability,
+    .battle_ability_flash = rx_battle_ability_flash,
 };

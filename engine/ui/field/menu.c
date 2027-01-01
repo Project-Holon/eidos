@@ -3,6 +3,7 @@
  */
 
 #include "field.h"
+#include "../title/style_plain.h"
 #include "../key_move.h"
 
 /* The game system's global and the accessors the recipes call. */
@@ -235,7 +236,17 @@ static void draw_button(EidosUiCtx *c, int x, int y, int w, int h, const char *l
 typedef struct PartyLine {
     char name[40];
     int gender, level, hp, maxhp, species, form, egg;
+    int status, held;           /* for a theme's page (theme_pages.h's UiPageMon) */
 } PartyLine;
+
+/* The game's condition number (1 paralysis, 2 sleep, 3 freeze, 4 burn, 5
+ * poison, 6 bad poison) as the interface counts them. */
+static int status_shown(u32 s, int hp)
+{
+    static const signed char kit[7] = { UI_NO_VALUE, 1, 3, 4, 2, 0, 0 };
+
+    return hp == 0 ? 5 : s < 7u ? kit[s] : UI_NO_VALUE;
+}
 
 static int read_party(const FieldNow *f, PartyLine *out, int max)
 {
@@ -275,6 +286,8 @@ static int read_party(const FieldNow *f, PartyLine *out, int max)
         l->level = (int)POKE_TOOL_GetPartyValue(pp, P_LEVEL, 0);
         l->hp = (int)POKE_TOOL_GetPartyValue(pp, P_HP, 0);
         l->maxhp = (int)POKE_TOOL_GetPartyValue(pp, P_MAX_HP, 0);
+        l->status = status_shown(POKE_TOOL_GetPartyValue(pp, P_STATUS, 0), l->hp);
+        l->held = ui_held_kind(POKE_TOOL_GetPartyValue(pp, P_ITEM, 0));
         if (l->name[0] == '\0') {
             snprintf(l->name, sizeof(l->name), "?");
         }
@@ -365,6 +378,8 @@ typedef struct {
     EidosUiRect party_rect;             /* the party's */
     UiFieldMenuLayout fl;               /* the places */
     const UiThemeOps *theme;
+    const MenuIcon *icon;               /* the buttons' pictures, by button id */
+    const UiStyleSample *sample;        /* a made-up player's menu (field_menu_plain), or NULL */
     int cw, ch, btn_of[6], np, colw, colx, bh, gap, top, px, py, pw;
 } MenuFrame;
 
@@ -527,32 +542,36 @@ static void menu_slots(MenuFrame *mf)
     }
 }
 
+/* A button's words: the game's own text (bank 34); "" for the trainer card, which has the player's name. */
+void field_menu_label(int id, char *out, int cap)
+{
+    static const u8 msg_of[7] = { 7, 2, 1, 3, 4, 5, 6 };
+    static const char *const dflt[7] = { "", "POKeMON", "POKeDEX", "BAG", "",
+                                         "SAVE", "OPTIONS" };
+
+    out[0] = '\0';
+    if (id != 4) {
+        msg_text(34, msg_of[id], out, cap);
+        if (out[0] == '\0') {
+            snprintf(out, (size_t)cap, "%s", ui_tr(dflt[id]));
+        }
+    }
+}
+
 static void menu_labels(MenuFrame *mf)
 {
     u8 *menu = mf->menu;
     const int n = mf->n;
     int i;
 
-    /* The labels are the game's own text (bank 34), the player's name for
-     * the trainer card. */
     for (i = 0; i < n; i++) {
-        static const u8 msg_of[7] = { 7, 2, 1, 3, 4, 5, 6 };
-
-        mf->label[i][0] = '\0';
+        field_menu_label(mf->btn_of[i], mf->label[i], 40);
         if (mf->btn_of[i] == 4) {
             u8 *ms = rdp(menu, 0x18);
 
             if (ms != NULL && MYSTATUS_GetName != NULL) {
                 (void)ui_utf8(MYSTATUS_GetName(ms), 16, mf->label[i], 40, UI_TEXT_LINES);
             }
-        } else {
-            msg_text(34, msg_of[mf->btn_of[i]], mf->label[i], 40);
-        }
-        if (mf->label[i][0] == '\0') {
-            static const char *const dflt[7] = { "", "POKeMON", "POKeDEX", "BAG", "",
-                                                 "SAVE", "OPTIONS" };
-
-            snprintf(mf->label[i], 40, "%s", ui_tr(dflt[mf->btn_of[i]]));
         }
     }
 }
@@ -645,7 +664,9 @@ static void menu_layout(MenuFrame *mf)
     mf->col_rect.w = mf->colw + 18;
     mf->col_rect.h = ch - ui_bar_h(c);
 
-    mf->np = read_party(&mf->f, mf->party, 6);
+    if (mf->sample == NULL) {
+        mf->np = read_party(&mf->f, mf->party, 6);
+    }
     menu_places(c, n, mf->slot_of, mf->np, &mf->fl);
     mf->px = mf->fl.party_x;
     mf->py = mf->fl.party_y;
@@ -761,7 +782,7 @@ static void menu_buttons(MenuFrame *mf)
             bx -= 4;
         }
         if (theme->field_menu_button != NULL) {
-            const MenuIcon *mi = &g_icons[mf->btn_of[i]];
+            const MenuIcon *mi = &mf->icon[mf->btn_of[i]];
             UiImage im;
 
             im.w = mi->w;
@@ -770,7 +791,7 @@ static void menu_buttons(MenuFrame *mf)
             theme->field_menu_button(c, mf->fl.btn[i].x, mf->fl.btn[i].y, mf->fl.btn[i].w, mf->fl.btn[i].h, mf->label[i],
                                      mi->ok ? &im : NULL, state);
         } else {
-            draw_button(c, bx, by, colw + (colx - bx), bh, mf->label[i], &g_icons[mf->btn_of[i]], state);
+            draw_button(c, bx, by, colw + (colx - bx), bh, mf->label[i], &mf->icon[mf->btn_of[i]], state);
         }
     }
 }
@@ -852,12 +873,46 @@ static void menu_title_button(MenuFrame *mf)
     }
 }
 
+/* What the chosen click does to the game's menu. */
+static void menu_act(MenuFrame *mf)
+{
+    const int n = mf->n;
+    int i;
+
+    if (mf->click_party >= 0) {
+        /* open the party list on that Pokemon: the POKEMON button, then
+         * the party recipe picks the row (eidos_ui_take_intent) */
+        for (i = 0; i < n; i++) {
+            if (mf->btn_of[i] == 1) {
+                mf->click_slot = mf->slot_of[i];
+            }
+        }
+        eidos_ui_set_intent(EIDOS_UI_INTENT_PARTY_PICK, mf->click_party, 240);
+    }
+    if (field_right_click(mf->in)) {
+        mf->click_slot = 6;
+    }
+    if (mf->ready) {
+        /* the style chooser's preview goes on to the party or the Bag (engine/ui/core/);
+         * the ask is taken when the menu can act on it */
+        int want = eidos_ui_try_menu_want();
+
+        for (i = 0; want > 0 && i < n; i++) {
+            if (mf->btn_of[i] == want) {
+                mf->click_slot = mf->slot_of[i];
+            }
+        }
+    }
+    if (mf->click_slot >= 0 && mf->ready) {
+        eidos_ui_tap(k_slot_cx[mf->click_slot], k_slot_cy[mf->click_slot], 3);
+    }
+}
+
 static void menu_clicks(MenuFrame *mf)
 {
     EidosUiCtx *c = mf->c;
-    const EidosUiFrame *in = mf->in;
-    const int cw = mf->cw, ch = mf->ch, n = mf->n, sel = mf->sel, click_party = mf->click_party, hint = mf->hint;
-    int i, in_panel = 0;
+    const int cw = mf->cw, ch = mf->ch, sel = mf->sel, click_party = mf->click_party, hint = mf->hint;
+    int in_panel = 0;
 
     /* What a click does. */
     in_panel = 0;
@@ -888,33 +943,306 @@ static void menu_clicks(MenuFrame *mf)
     } else if (hint == 1 && sel >= 0) {
         mf->click_slot = sel;
     }
-    if (click_party >= 0) {
-        /* open the party list on that Pokemon: the POKEMON button, then
-         * the party recipe picks the row (eidos_ui_take_intent) */
-        for (i = 0; i < n; i++) {
-            if (mf->btn_of[i] == 1) {
-                mf->click_slot = mf->slot_of[i];
-            }
-        }
-        eidos_ui_set_intent(EIDOS_UI_INTENT_PARTY_PICK, click_party, 240);
+    menu_act(mf);
+}
+
+/* ------------------------------------------------------------------ */
+/* The menu as a theme's page (theme_pages.h's field_menu)              */
+/* ------------------------------------------------------------------ */
+
+#define PAGE_OUT 12u                /* frames a page may take to go */
+
+static UiFieldMenu g_page;          /* what it shows, and where things were on the last frame */
+static char g_page_label[6][40], g_page_name[6][40];
+static u32 g_page_last;             /* the last frame it was drawn          */
+static u32 g_page_open, g_page_cur_at, g_page_press, g_page_close;     /* frames */
+static int g_page_pressed, g_page_going;
+static u32 g_page_armed;            /* the title screen was asked for, then */
+
+/* A button id's kind (menu_labels' order; 8 is Black 2's way out of the
+ * Black Tower and White Treehollow). */
+static int page_kind(int id)
+{
+    static const u8 kind[9] = { UI_ENTRY_LEAVE, UI_ENTRY_POKEMON, UI_ENTRY_DEX, UI_ENTRY_BAG, UI_ENTRY_CARD,
+                                UI_ENTRY_SAVE, UI_ENTRY_OPTIONS, UI_ENTRY_LEAVE, UI_ENTRY_LEAVE };
+
+    return id >= 0 && id < 9 ? kind[id] : UI_ENTRY_LEAVE;
+}
+
+static void page_draw(EidosUiCtx *c, const EidosUiFrame *in)
+{
+    UiFieldMenu *m = &g_page;
+
+    ui_page_in(c, in, &m->in);
+    m->in.age = in->frame - g_page_open;
+    m->in.closing = g_page_going ? in->frame - g_page_close : UI_NEVER;
+    m->cur_age = in->frame - g_page_cur_at;
+    m->press_age = g_page_pressed ? in->frame - g_page_press : UI_NEVER;
+    ui_theme_pages()->field_menu(c, m);
+    g_page_last = in->frame;
+    if (m->in.age < 30u || g_page_going) {
+        ui_page_own_motion();
     }
-    if (field_right_click(in)) {
+}
+
+void field_menu_tail(EidosUiCtx *c, const EidosUiFrame *in)
+{
+    if (g_page_going && in->frame - g_page_close < PAGE_OUT && UI_THEME_PAGE(field_menu)) {
+        page_draw(c, in);
+    } else {
+        g_page_going = 0;
+    }
+}
+
+static void page_fill(MenuFrame *mf);
+
+/* The game's menu is closing or opening an app: 1, and the page goes on. */
+static int page_leaving(MenuFrame *mf)
+{
+    u8 *menu = mf->menu;
+    const EidosUiFrame *in = mf->in;
+    u32 st = rd32(menu, 0x0C);
+
+    if (st == 4) {
+        wr32(menu, 0x0C, 5);           /* BACK_ANIM -> DECIDE (menu_leaving) */
+        g_menu_closing = 1;
+    }
+    if (st >= 4) {
+        if (g_menu_closing && !g_page_going) {
+            g_page_going = 1;
+            g_page_close = in->frame;
+        } else if (!g_menu_closing && !g_page_pressed) {
+            g_page_pressed = 1;
+            g_page_press = in->frame;
+        }
+        g_menu_leaving = 1;
+        if (g_page.n == 0) {
+            /* B or a button right after an app closed: the page is new since
+             * then (page_run) and was only held, never filled */
+            MenuFrame now = *mf;
+
+            menu_slots(&now);
+            menu_labels(&now);
+            menu_icons(&now);
+            page_fill(&now);
+        }
+        page_draw(mf->c, in);
+        return 1;
+    }
+    if (g_menu_leaving && !g_menu_closing) {
+        g_menu_back_frame = in->frame;  /* back from an app */
+        g_page_open = in->frame - 60u;  /* it stands already */
+    }
+    g_menu_leaving = 0;
+    g_menu_closing = 0;
+    g_page_going = 0;
+    g_page_pressed = 0;
+    if (in->frame - g_menu_back_frame < MENU_BACK_HOLD) {
+        eidos_ui_hold_canvas();         /* (menu_leaving: an app may open the next at once) */
+        return 1;
+    }
+    return 0;
+}
+
+static void page_fill(MenuFrame *mf)
+{
+    UiFieldMenu *m = &g_page;
+    const int armed = g_page_armed != 0u && mf->in->frame - g_page_armed < 180u;
+    int i, cur = -1;
+
+    m->n = mf->n;
+    for (i = 0; i < mf->n; i++) {
+        UiFieldMenuEntry *e = &m->entry[i];
+        static UiImage im[6];
+        const MenuIcon *mi = &g_icons[mf->btn_of[i]];
+
+        snprintf(g_page_label[i], sizeof g_page_label[i], "%s", mf->label[i]);
+        e->kind = page_kind(mf->btn_of[i]);
+        e->place = mf->slot_of[i];
+        e->label = g_page_label[i];
+        im[i].w = mi->w;
+        im[i].h = mi->h;
+        im[i].rgba = mi->px;
+        e->icon = mi->ok ? &im[i] : NULL;
+        if (mf->slot_of[i] == mf->sel) {
+            cur = i;
+        }
+    }
+    if (cur != m->cur) {
+        g_page_cur_at = mf->in->frame;
+    }
+    m->cur = cur;
+    m->n_mon = mf->np = read_party(&mf->f, mf->party, 6);
+    for (i = 0; i < mf->np; i++) {
+        const PartyLine *l = &mf->party[i];
+        const u16 species = (u16)(l->egg ? (l->species == 490 ? 651 : 650) : l->species);
+        const u8 form = (u8)(l->egg ? 0 : l->form);
+        const int gender = l->egg ? 2 : l->gender;
+        UiPageMon *p = &m->mon[i];
+
+        snprintf(g_page_name[i], sizeof g_page_name[i], "%s", l->egg ? ui_tr("Egg") : l->name);
+        p->name = g_page_name[i];
+        p->species = l->species;
+        p->form = l->form;
+        p->gender = gender > 1 ? 2 : gender;
+        p->shiny = 0;
+        p->egg = l->egg;
+        p->level = l->egg ? 0 : l->level;
+        p->hp = l->egg ? 0 : l->hp;
+        p->maxhp = l->egg ? 0 : l->maxhp;
+        p->status = l->egg ? UI_NO_VALUE : l->status;
+        p->held = l->egg ? 0 : l->held;
+        p->icon = ui_mon_icon(species, form, gender, 0);
+        p->icon2 = ui_mon_icon(species, form, gender, 1);
+        p->hover = (ui_spot_hit(&p->spot) & EIDOS_UI_HOVER) != 0;
+    }
+    m->hints.n = 3;
+    m->hints.hint[0].key = "B";
+    m->hints.hint[0].what = ui_tr("Close");
+    m->hints.hint[1].key = "A";
+    m->hints.hint[1].what = ui_tr("Open");
+    m->hints.hint[2].key = ui_page_list_arrows();
+    m->hints.hint[2].what = ui_tr("Move");
+    m->hints.hint[2].off = 0;
+    m->asking = armed;
+    m->hints.right = eidos_ui_try_state() != 0 ? "" : armed ? ui_tr("Sure? Unsaved progress is lost") : ui_tr("Title screen");
+    m->hints.right_button = eidos_ui_try_state() == 0;
+}
+
+/* The pointer on last frame's places, before this frame is drawn. */
+static void page_pointer(MenuFrame *mf)
+{
+    u8 *menu = mf->menu;
+    int i;
+
+    for (i = 0; i < mf->n && i < g_page.n; i++) {
+        if ((ui_spot_hit(&g_page.entry[i].spot) & EIDOS_UI_HOVER) != 0 && mf->ready && mf->slot_of[i] != mf->sel) {
+            /* the game's cursor follows the mouse (menu_buttons) */
+            menu[0x1E] = (u8)(mf->slot_of[i] & 1);
+            menu[0x1F] = (u8)(mf->slot_of[i] >> 1);
+            wr32(menu, 0x24, 1);                  /* cursorDirty      */
+            wr32(menu, 0x2C, 1);                  /* keyCursorActive  */
+            mf->sel = mf->slot_of[i];
+            g_menu_last_slot = mf->sel;
+        }
+    }
+}
+
+/* The arrows, when the entries do not stand as on the DS: to the nearest
+ * one that way. */
+static void page_keys(MenuFrame *mf)
+{
+    EidosUiRect box[6];
+    u8 *menu = mf->menu;
+    int i, dx, dy, pos = -1, best;
+    const u32 k = eidos_ui_keys_pressed();
+
+    eidos_ui_take_keys(UI_KEY_ARROWS);
+    if (!ui_key_arrow(k, &dx, &dy)) {
+        return;
+    }
+    for (i = 0; i < mf->n; i++) {
+        box[i] = ui_spot_box(&g_page.entry[i].spot);
+        if (mf->slot_of[i] == mf->sel) {
+            pos = i;
+        }
+    }
+    best = pos < 0 ? 0 : ui_key_nearest(box, NULL, mf->n, pos, dx, dy, 2, 0);
+    if (best >= 0) {
+        menu[0x1E] = (u8)(mf->slot_of[best] & 1);
+        menu[0x1F] = (u8)(mf->slot_of[best] >> 1);
+        wr32(menu, 0x24, 1);                      /* cursorDirty      */
+        wr32(menu, 0x2C, 1);                      /* keyCursorActive  */
+        eidos_ui_sound(0x548);                    /* SE_FIELD_MENU_MOVE */
+        mf->sel = mf->slot_of[best];
+    }
+}
+
+/* What was clicked, on the places of the picture just drawn. */
+static void page_clicks(MenuFrame *mf, const FieldBarHits *bar)
+{
+    const EidosUiRect whole = { 0, 0, mf->cw, mf->ch };
+    const int hint = ui_page_hints_tapped(&g_page.hints);
+    int i, on = 0;
+
+    for (i = 0; i < mf->n; i++) {
+        if (ui_spot_hit(&g_page.entry[i].spot) & EIDOS_UI_CLICK) {
+            mf->click_slot = mf->slot_of[i];
+        }
+    }
+    for (i = 0; i < g_page.n_mon; i++) {
+        if (ui_spot_hit(&g_page.mon[i].spot) & EIDOS_UI_CLICK) {
+            mf->click_party = i;
+        }
+    }
+    if (hint == UI_HINT_RIGHT) {
+        if (g_page.asking) {
+            g_page_armed = 0;
+            if (bw_mod_restart != NULL) {
+                eidos_ui_game_call(title_restart, NULL);    /* (on the game's thread: menu_title_button) */
+            }
+        } else {
+            g_page_armed = mf->in->frame != 0u ? mf->in->frame : 1u;
+        }
+    } else if (hint == 0) {
+        mf->click_slot = 6;
+    } else if (hint == 1 && mf->sel >= 0) {
+        mf->click_slot = mf->sel;
+    }
+    if (bar->button[UI_BAR_MENU] & EIDOS_UI_CLICK) {
         mf->click_slot = 6;
     }
-    if (mf->ready) {
-        /* the style chooser's preview goes on to the party or the Bag (engine/ui/core/);
-         * the ask is taken when the menu can act on it */
-        int want = eidos_ui_try_menu_want();
+    on = (ui_spot_hit(&g_page.panel) & EIDOS_UI_CLICK) != 0 || (ui_spot_hit(&g_page.hints.pad_spot) & EIDOS_UI_CLICK) != 0;
+    if (!on && hint == -1 && mf->click_slot < 0 && mf->click_party < 0 && (eidos_ui_hit(whole) & EIDOS_UI_CLICK) != 0) {
+        mf->click_slot = 6;                       /* outside: back    */
+    }
+    menu_act(mf);
+}
 
-        for (i = 0; want > 0 && i < n; i++) {
-            if (mf->btn_of[i] == want) {
-                mf->click_slot = mf->slot_of[i];
-            }
+static void page_run(MenuFrame *mf)
+{
+    FieldBarHits bar;
+
+    if (mf->in->frame - g_page_last > 90u || g_page_going) {
+        if (rd32(mf->menu, 0x0C) < 4u) {
+            g_page_open = mf->in->frame;          /* opened from the field */
+            g_page_cur_at = mf->in->frame;
+            g_page_armed = 0;
+            g_page_going = 0;
+            g_page_pressed = 0;
+            memset(&g_page, 0, sizeof g_page);
+            g_page.cur = -1;
         }
     }
-    if (mf->click_slot >= 0 && mf->ready) {
-        eidos_ui_tap(k_slot_cx[mf->click_slot], k_slot_cy[mf->click_slot], 3);
+    if (page_leaving(mf)) {
+        (void)field_bar_page(mf->c, mf->in, &mf->f, 0, &bar);
+        return;
     }
+    menu_slots(mf);
+    if (mf->ready && mf->n > 0 && !g_page.by_place && g_page.n > 0) {
+        page_keys(mf);
+    }
+    page_pointer(mf);
+    menu_labels(mf);
+    menu_icons(mf);
+    page_fill(mf);
+    page_draw(mf->c, mf->in);
+    /* the bar stays while the menu is up, over the darkened field */
+    (void)field_bar_page(mf->c, mf->in, &mf->f, 0, &bar);
+    page_clicks(mf, &bar);
+}
+
+/* The menu itself, over the darkened field. */
+static void menu_draw(MenuFrame *mf)
+{
+    menu_layout(mf);
+    if (mf->theme->field_menu_backdrop != NULL) {
+        mf->theme->field_menu_backdrop(mf->c, &mf->fl);
+    }
+    menu_party(mf);
+    menu_buttons(mf);
+    mf->hint = field_hint_bar(mf->c, mf->ch - ui_bar_h(mf->c), mf->cw, hints, 3);
+    menu_title_button(mf);
 }
 
 static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
@@ -933,6 +1261,7 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     mf.click_party = -1;
     mf.hint = -1;
     mf.theme = ui_theme_active();
+    mf.icon = g_icons;
     mf.view->mode = EIDOS_VIEW_WORLD;
     mf.view->hide_2d = 1;          /* the game's own empty message frame     */
     mf.view->no_fade = 1;          /* a fade from here opens an app over it  */
@@ -958,6 +1287,10 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
     mf.menu = mf.f.panel;
     mf.ready = rd32(mf.menu, 0x0C) == 3 && mf.f.sstate == 0;
+    if (UI_THEME_PAGE(field_menu)) {
+        page_run(&mf);
+        return;
+    }
     if (menu_leaving(&mf)) {
         return;
     }
@@ -985,14 +1318,7 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (menu_shown(&mf)) {
         return;
     }
-    menu_layout(&mf);
-    if (mf.theme->field_menu_backdrop != NULL) {
-        mf.theme->field_menu_backdrop(mf.c, &mf.fl);
-    }
-    menu_party(&mf);
-    menu_buttons(&mf);
-    mf.hint = field_hint_bar(mf.c, mf.ch - ui_bar_h(mf.c), mf.cw, hints, 3);
-    menu_title_button(&mf);
+    menu_draw(&mf);
     menu_clicks(&mf);
 }
 
@@ -1004,6 +1330,87 @@ static void menu_reset(void)
     g_menu_shown = 0;
     g_menu_closing = 0;
     g_scrim = 0;
+}
+
+/*
+ * The menu of a made-up player (engine/ui/title/style_plain.h), without the
+ * game's.  The buttons' pictures are the game's own, from the file its menu
+ * loads them from (FIELD_MENU_CreateItems: gFieldMenuIconRes, the first of
+ * their two sequences), cut as those on its screen are.
+ */
+static int plain_icon(MenuIcon *ic, u8 *screen, int id, int girl)
+{
+    static const u8 chr[7] = { 0, 8, 11, 6, 10, 9, 5 };
+    const int of = girl && id == 3 ? 7 : girl && id == 2 ? 12 : chr[id];
+    const UiSheet sheet = { "a/0/7/1", of, 1, of + 15, of + 25 };
+    int ox = 0, oy = 0, x, y;
+    const UiImage *im = ui_cell_picture(&sheet, 0, 0, 4096, &ox, &oy);
+
+    if (im == NULL) {
+        return 0;
+    }
+    memset(screen, 0, 256u * 192u * 4u);
+    for (y = 0; y < im->h; y++) {
+        for (x = 0; x < im->w; x++) {
+            const int sx = 32 + ox + x, sy = 44 + oy + y;      /* (the first button's sprite stands at 32, 44) */
+
+            if (sx >= 0 && sy >= 0 && sx < 256 && sy < 192) {
+                memcpy(screen + ((size_t)sy * 256u + (size_t)sx) * 4u, im->rgba + ((size_t)y * (size_t)im->w + (size_t)x) * 4u, 4);
+            }
+        }
+    }
+    icon_grab(ic, screen, k_slot_x[0] + 2, k_slot_y[0] + 2);
+    return ic->ok;
+}
+
+int field_menu_plain(EidosUiCtx *c, const UiStyleSample *s, const StylePlainMon *mon)
+{
+    MenuFrame mf;
+    MenuIcon *icon = (MenuIcon *)calloc(8, sizeof *icon);
+    u8 *screen = (u8 *)malloc(256u * 192u * 4u);
+    int i, ok = icon != NULL && screen != NULL;
+
+    memset(&mf, 0, sizeof mf);
+    mf.c = c;
+    mf.in = eidos_ui_frame_in();
+    mf.cw = c->canvas->w;
+    mf.ch = c->canvas->h;
+    mf.gap = 4;
+    mf.click_slot = mf.click_party = mf.hint = -1;
+    mf.theme = ui_theme_active();
+    mf.sample = s;
+    mf.icon = icon;
+    mf.n = 6;                           /* (the first one is chosen, as when it opens) */
+    for (i = 0; i < 6; i++) {
+        mf.slot_of[i] = i;
+        mf.btn_of[i] = i + 1;
+        field_menu_label(i + 1, mf.label[i], 40);
+        if (i + 1 == 4) {
+            snprintf(mf.label[i], 40, "%s", s->player);
+        }
+        ok = ok && plain_icon(&icon[i + 1], screen, i + 1, s->girl);
+    }
+    for (i = 0; i < 6; i++) {
+        const UiStyleSampleMon *p = &s->party[i];
+        PartyLine *l = &mf.party[mf.np];
+
+        if (p->species != 0) {
+            l->species = p->species;
+            l->gender = p->gender;
+            l->level = p->level;
+            snprintf(l->name, sizeof l->name, "%s", mon[i].name);
+            l->hp = mon[i].hp;
+            l->maxhp = mon[i].maxhp;
+            mf.np++;
+        }
+    }
+    if (ok && mf.in != NULL) {
+        ui_fill(c, 0, 0, mf.cw, mf.ch, 0x000008u, 90);
+        menu_draw(&mf);
+    }
+    free(icon);
+    free(screen);
+    return ok ? 1 : -1;
 }
 
 const EidosUiRecipe field_recipe_menu = {

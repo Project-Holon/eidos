@@ -42,6 +42,7 @@
 #include "battle_code.h"
 #include "battle_handlers.h"
 #include "battle_terrain.h"
+#include "game_numbers.h"
 #include "mod_api.h"
 #include "mod_loader.h"
 
@@ -73,7 +74,7 @@ typedef struct {
     u16 strId;
     u8  strType;
     u8  argCount;
-    u32 args[8];
+    u32 args[GAME_MESSAGE_ARGS];
 } BcStrParam;
 
 /* btl_pokeparam_types.h: the whole union, every member: its shape decides

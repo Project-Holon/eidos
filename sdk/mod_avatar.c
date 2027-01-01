@@ -100,8 +100,10 @@
  * trampoline that calls the overlay resident over the address.
  *
  * symbols:
+ *   FIELD_PLAYER_GetFormObjCode          0x021A3190  thumb  ov021
  *   FLDMMDL_ACMD_ConvertCodeByDir        0x02197E7C  thumb  ov021
  *   FLDMMDL_AddMmdl                      0x0216CE60  thumb  ov010
+ *   FLDMMDL_CheckDrawInitComp            0x0216DB24  thumb  ov010
  *   FLDMMDL_CheckEndAcmd                 0x0216D454  thumb  ov010
  *   FLDMMDL_CheckStatusBit               0x0216D55C  thumb  ov010
  *   FLDMMDL_DeleteMmdl                   0x0216CF2C  thumb  ov010
@@ -110,11 +112,14 @@
  *   FLDMMDL_GetObjId                     0x0216D588  thumb  ov010
  *   FLDMMDL_GetPos                       0x0216D88C  thumb  ov010
  *   FLDMMDL_OnMoveBitMovePause           0x0216DAF8  thumb  ov010
+ *   FLDMMDL_OnMoveBitMoveStart           0x0216DA70  thumb  ov010
  *   FLDMMDL_SetAcmd                      0x0216D410  thumb  ov010
  *   FLDMMDL_SetDirAll                    0x0216D60C  thumb  ov010
+ *   FLDMMDL_SetDrawStatus                0x0216D674  thumb  ov010
  *   FLDMMDL_SetGridNowX                  0x0216D844  thumb  ov010
  *   FLDMMDL_SetGridNowY                  0x0216D85C  thumb  ov010
  *   FLDMMDL_SetGridNowZ                  0x0216D874  thumb  ov010
+ *   FLDMMDL_SetMoveBit                   0x0216D568  thumb  ov010
  *   FLDMMDL_SetPos                       0x0216D89C  thumb  ov010
  *   FLDMMDL_SetStatusBit                 0x0216D548  thumb  ov010
  *   FLDMMDL_SetStatusBitZoneDeleteOff    0x0216DB80  thumb  ov010
@@ -227,7 +232,27 @@ extern void FLDMMDL_SetStatusBitZoneDeleteOff(struct Mmdl *mmdl, int flag)
 extern void FLDMMDL_OnMoveBitMovePause(struct Mmdl *mmdl)
     BW_PORT_WEAK;                                        /* 0x0216DAF8 */
 
+/* The first look at the ground under a figure (grass at its feet, its
+ * shadow): asked for once its drawing is ready, as nothing moves it yet. */
+extern int FLDMMDL_CheckDrawInitComp(const struct Mmdl *mmdl)
+    BW_PORT_WEAK;                                        /* ov010 */
+extern void FLDMMDL_OnMoveBitMoveStart(struct Mmdl *mmdl)
+    BW_PORT_WEAK;                                        /* ov010 */
+extern void FLDMMDL_SetMoveBit(struct Mmdl *mmdl, u32 bits)
+    BW_PORT_WEAK;                                        /* ov010 */
+/* the height is still to be asked of the map (FLDMMDL_MOVE_UpdateHeightIfRequested) */
+#define BW_MOD_AVATAR_MOVEBIT_ASK_HEIGHT 0x1000u
+
+/* The Pokemon under a player on the water: a game whose field overlay has
+ * the port's two functions for it (games/bw2/ov/patch_ov036_fldeff_namipoke.c). */
+struct FieldEffectObj;
+extern struct FieldEffectObj *FLDEFF_NAMIPOKE_StartUnder(struct Mmdl *mmdl) BW_PORT_WEAK;
+extern void FLDEFF_NAMIPOKE_EndUnder(struct FieldEffectObj *effect) BW_PORT_WEAK;
+extern u16 FIELD_PLAYER_GetFormObjCode(int sex, int slot) BW_PORT_WEAK;
+
 /* The animation. */
+extern void FLDMMDL_SetDrawStatus(struct Mmdl *mmdl, int status)
+    BW_PORT_WEAK;                                        /* ov010 */
 extern void FLDMMDL_SetAcmd(struct Mmdl *mmdl, u16 code)
     BW_PORT_WEAK;                                        /* 0x0216D410 */
 extern int FLDMMDL_CheckEndAcmd(struct Mmdl *mmdl)
@@ -401,12 +426,29 @@ BW_PORT_STATIC_ASSERT(header_pos_y,
 #define BW_MOD_AVATAR_MODE_SURFING 3u
 
 /* The sprites of the player, and the player's object id. */
-#define BW_MOD_AVATAR_OBJ_CODE_HERO    1u
+#define BW_MOD_AVATAR_FORM_SLOTS 10
+#define BW_MOD_AVATAR_FORM_SURF   2
+#define BW_MOD_AVATAR_OBJ_CODE_HERO    1u   /* the tests link without the game */
 #define BW_MOD_AVATAR_OBJ_CODE_HEROINE 4u
+
+/* 1 for a figure of the player: walking, on the bicycle, on the water, a pose. */
+static int player_code(u32 code)
+{
+    int k;
+
+    for (k = 0; FIELD_PLAYER_GetFormObjCode != NULL && k < 2 * BW_MOD_AVATAR_FORM_SLOTS; k++) {
+        if (FIELD_PLAYER_GetFormObjCode(k / BW_MOD_AVATAR_FORM_SLOTS, k % BW_MOD_AVATAR_FORM_SLOTS) == code) {
+            return 1;
+        }
+    }
+    return FIELD_PLAYER_GetFormObjCode == NULL &&
+           (code == BW_MOD_AVATAR_OBJ_CODE_HERO || code == BW_MOD_AVATAR_OBJ_CODE_HEROINE);
+}
 
 /* engine/avatar/avatar.h: the private codes of the other players' looks
  * (weak: the tests link without the engine) */
 extern int avatar_field_is_code(u32 code) __attribute__((weak));
+extern u32 avatar_field_game_code(u32 code) __attribute__((weak));
 /* The codes those looks had up to 0.2.13, before mods were given 0x3000 to
  * 0x3EFF (sdk/ow_sprites.h): a save made then can still hold them. */
 #define BW_MOD_AVATAR_OLD_CODE_FIRST   0x3000u
@@ -451,6 +493,9 @@ typedef struct BwModAvatar {
     u8   moving;      /* the avatar is on its way                      */
     u8   acmd_base;   /* the animation the port last set               */
     u8   acmd_dir;    /* the direction it set it for                   */
+    u8   settled;     /* the ground under it has been looked at        */
+    s8   pose;        /* a pose's own animation (its draw status), -1  */
+    struct FieldEffectObj *ride;    /* the Pokemon under it, on the water */
 } BwModAvatar;
 
 static BwModAvatar g_avatars[BW_MOD_AVATAR_MAX];
@@ -718,6 +763,43 @@ static void update_animation(BwModAvatar *a, struct Mmdl *mmdl, int moved)
     a->acmd_dir = a->dir;
 }
 
+/* 1 for the player's figure on the water, in the game's own colours or in a look's. */
+static int surfs(u32 code)
+{
+    if (avatar_field_game_code != NULL) {
+        code = avatar_field_game_code(code);
+    }
+    return code == FIELD_PLAYER_GetFormObjCode(0, BW_MOD_AVATAR_FORM_SURF) ||
+           code == FIELD_PLAYER_GetFormObjCode(1, BW_MOD_AVATAR_FORM_SURF);
+}
+
+/* What a new figure still needs: the ground's effects, and on the water the
+ * Pokemon that carries it. */
+static void settle(BwModAvatar *a, struct Mmdl *mmdl)
+{
+    if (a->settled || FLDMMDL_CheckDrawInitComp == NULL || FLDMMDL_CheckDrawInitComp(mmdl) != 1) {
+        return;
+    }
+    a->settled = 1;
+    if (FLDMMDL_OnMoveBitMoveStart != NULL) {
+        FLDMMDL_OnMoveBitMoveStart(mmdl);
+    }
+    if (a->ride == NULL && FLDEFF_NAMIPOKE_StartUnder != NULL && FIELD_PLAYER_GetFormObjCode != NULL &&
+        surfs(a->sprite)) {
+        a->ride = FLDEFF_NAMIPOKE_StartUnder(mmdl);
+    }
+}
+
+/* The game's figure goes, and what it rides on before it. */
+static void delete_figure(BwModAvatar *a, struct Mmdl *mmdl)
+{
+    if (a->ride != NULL && FLDEFF_NAMIPOKE_EndUnder != NULL) {
+        FLDEFF_NAMIPOKE_EndUnder(a->ride);
+        a->ride = NULL;
+    }
+    FLDMMDL_DeleteMmdl(mmdl);
+}
+
 /*
  * One step of an avatar: it walks towards the cell the mod named, the
  * game is told where it is, and it faces the way the mod said.
@@ -739,6 +821,10 @@ static void step_avatar(BwModAvatar *a, struct Mmdl *mmdl)
     if (lag_of(a) > (fx32)BW_MOD_AVATAR_LAG_SNAP) {
         a->pos_x = target_x;         /* too far behind: do not replay it */
         a->pos_z = target_z;
+        a->settled = 0;              /* other ground, at another height */
+        if (FLDMMDL_SetMoveBit != NULL) {
+            FLDMMDL_SetMoveBit(mmdl, BW_MOD_AVATAR_MOVEBIT_ASK_HEIGHT);
+        }
     }
     step = step_size(a);
 
@@ -889,6 +975,7 @@ u32 bw_mod_avatar_create(u32 sprite, s16 x, s16 z, u8 dir)
     a->dir = (u8)(dir % (u32)BW_MOD_AVATAR_DIR_COUNT);
     a->mode = (u8)BW_MOD_AVATAR_MODE_WALKING;
     a->acmd_base = 0xFFu;      /* no animation has been set yet */
+    a->pose = -1;
 
     /* The avatar stands where it was put. */
     step_avatar(a, mmdl);
@@ -935,7 +1022,7 @@ void bw_mod_avatar_delete(u32 avatar)
     }
     mmdl = avatar_record(a);
     if (mmdl != NULL && FLDMMDL_DeleteMmdl != NULL) {
-        FLDMMDL_DeleteMmdl(mmdl);
+        delete_figure(a, mmdl);
     }
     forget(a);
 }
@@ -974,7 +1061,7 @@ void bw_mod_avatar_reset(void)
         }
         mmdl = avatar_record(a);
         if (mmdl != NULL && FLDMMDL_DeleteMmdl != NULL) {
-            FLDMMDL_DeleteMmdl(mmdl);
+            delete_figure(a, mmdl);
         }
         forget(a);
     }
@@ -1011,8 +1098,7 @@ u32 bw_mod_avatar_sweep(void)
         u32 code = FLDMMDL_GetObjCode(mmdl);
         u32 id = FLDMMDL_GetObjId(mmdl);
 
-        if ((code == BW_MOD_AVATAR_OBJ_CODE_HERO ||
-             code == BW_MOD_AVATAR_OBJ_CODE_HEROINE ||
+        if ((player_code(code) ||
              (avatar_field_is_code != NULL && avatar_field_is_code(code)) ||
              code - BW_MOD_AVATAR_OLD_CODE_FIRST < BW_MOD_AVATAR_OLD_CODE_COUNT) &&
             id != BW_MOD_AVATAR_OBJ_ID_PLAYER &&
@@ -1055,6 +1141,22 @@ void bw_mod_avatar_frame(void)
             continue;
         }
         step_avatar(a, mmdl);
+        settle(a, mmdl);
+    }
+}
+
+/* A pose's own animation (the rod: 0 the throw, 3 the pull), -1 none. */
+void bw_mod_avatar_pose(u32 avatar, int status)
+{
+    BwModAvatar *a = avatar_of(avatar);
+    struct Mmdl *mmdl = a != NULL ? avatar_record(a) : NULL;
+
+    if (mmdl == NULL || status == a->pose || FLDMMDL_SetDrawStatus == NULL) {
+        return;
+    }
+    a->pose = (s8)status;
+    if (status >= 0) {
+        FLDMMDL_SetDrawStatus(mmdl, status);
     }
 }
 

@@ -76,6 +76,7 @@
 #include <string.h>
 
 #include "../sdk/types.h"
+#include "../sdk/game_numbers.h"
 #include "../sdk/mod_script.h"
 #include "../sdk/mod_script_cmd.h"
 
@@ -108,6 +109,11 @@ typedef struct BwPortScriptVmParams {
     u16                      ring_cap;
     const BwPortScriptCmdFn *cmds;
     u32                      cmd_count;
+#if GAME_SCRIPT_TWO_TABLES
+    const BwPortScriptCmdFn *extra_cmds;    /* the commands from extra_start on */
+    u32                      extra_count;
+    u32                      extra_start;
+#endif
 } BwPortScriptVmParams;
 
 typedef struct BwPortScriptVm {
@@ -339,7 +345,7 @@ static int bw_vm_dispatch(BwPortScriptVm *vm, u32 op)
 }
 
 /* ------------------------------------------------------------------ */
-/* A mod's own commands (opcodes 1000 and 1001, sdk/mod_script_cmd.c)  */
+/* A mod's own commands (GAME_SCRIPT_CMD, _HAS; sdk/mod_script_cmd.c)   */
 /* ------------------------------------------------------------------ */
 
 /*
@@ -395,7 +401,7 @@ static void bw_vm_cmd_forget(BwPortScriptVm *vm)
 }
 
 /*
- * Opcode 1000 or 1001 in the field VM, the cursor after the opcode.  The
+ * GAME_SCRIPT_CMD or GAME_SCRIPT_HAS in the field VM, the cursor after the opcode.  The
  * command is always stepped over first, so a command no mod binds costs
  * nothing.  Answers 1 when the frame ends here.
  */
@@ -407,7 +413,7 @@ static int bw_vm_mod_command(BwPortScriptVm *vm, u32 op)
     u16 call;
     u32 len;
 
-    if (op == BW_SCRIPT_HAS_OPCODE) {
+    if (op == GAME_SCRIPT_HAS) {
         saved_work = bw_mod_v6_set_field_cmd_work != NULL ? bw_mod_v6_set_field_cmd_work(vm->user) : NULL;
         bw_mod_script_cmd_has(vm->pc);
         if (bw_mod_v6_set_field_cmd_work != NULL) {
@@ -490,7 +496,7 @@ int VM_Control(BwPortScriptVm *vm)
                 return 0;
             }
             op = bw_vm_read_u16(vm);
-            if ((op == BW_SCRIPT_CMD_OPCODE || op == BW_SCRIPT_HAS_OPCODE)
+            if ((op == GAME_SCRIPT_CMD || op == GAME_SCRIPT_HAS)
                 && bw_mod_script_vm_of(vm->params.cmd_count) == BW_MOD_SCRIPT_FIELD) {
                 /* a mod's own command: past the game's table, so ahead of
                  * its bounds check */
@@ -500,6 +506,15 @@ int VM_Control(BwPortScriptVm *vm)
                 continue;
             }
             if (op >= vm->params.cmd_count) {
+#if GAME_SCRIPT_TWO_TABLES
+                if (vm->params.extra_cmds != 0 && op >= vm->params.extra_start
+                    && op < vm->params.extra_count + vm->params.extra_start) {
+                    if (vm->params.extra_cmds[op - vm->params.extra_start](vm, vm->user) == 1) {
+                        break;
+                    }
+                    continue;
+                }
+#endif
                 bw_vm_stop(vm);
                 return 0;
             }

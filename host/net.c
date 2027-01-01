@@ -312,3 +312,16 @@ u32 w2c_eidos_sock_resolve(struct w2c_eidos *e, u32 name, u32 out)
     freeaddrinfo(res);
     return 0;
 }
+
+/* The module ends and another one comes (host/main.c). */
+void host_net_leave(void)
+{
+    int i;
+
+    for (i = 0; i < SOCKS_MAX; i++) {
+        if (g_used[i]) {
+            ns_close(g_sock[i]);
+            g_used[i] = 0;
+        }
+    }
+}

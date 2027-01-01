@@ -104,7 +104,7 @@ static void find_own_scripts(void)
         char path[1200];
 
         if (root != NULL && strlen(root) + 16 < sizeof path) {
-            sprintf(path, "%s/" SCRIPT_ARCHIVE, root);
+            (void)bw_mod_game_path(path, sizeof path, root, SCRIPT_ARCHIVE);
             (void)bw_plat_list_dir(path, own_entry, NULL);
         }
     }
@@ -208,7 +208,7 @@ static void read_tables(const char *name, int (*parse)(const char *line, char *w
         if (root == NULL || strlen(root) + strlen(name) + 20 > sizeof path) {
             continue;
         }
-        sprintf(path, "%s/eidos/tables/%s", root, name);
+        (void)bw_mod_table_path(path, sizeof path, root, name);
         if ((f = fopen(path, "rb")) == NULL) {
             continue;
         }
@@ -404,7 +404,7 @@ int bw_anim_sound_id(const char *name)
  * work buffer, with no check of its end: the system's head 0x4C, an emitter
  * 0x9C, a particle 0x44, then the file's loader 0x20 a resource block, 8 a
  * behavior and 0x14 a texture block (arm9 PARTICLE_AllocWorkSlotN, the
- * loader SPL_EMITTER_FreeNodeToHeap).  A resource block in the file is the
+ * loader SPL_EMITTER_LoadResources).  A resource block in the file is the
  * 0x58-byte header, then the sub-blocks and behaviors its flags name.  The
  * game gives 0x4800; its largest file takes 784 of the 1012 bytes left.
  * The handles of the file's textures and palettes past the system's 64 are

@@ -1,0 +1,49 @@
+# Offsets without a name in the Trainer Card: file, as the source writes the read, this game's, the member.
+engine/ui/menus/card.c	i + 0x20 + 352u * 32u > end	=	bytes of a NITRO file
+engine/ui/menus/card.c	i + 0x20	=	bytes of a NITRO file
+engine/ui/menus/card.c	rdp(ci->prof, 0x1C	=	TrainerCardProfile, the same up to 0x674
+engine/ui/menus/card.c	rd32(ci->prof, 0x20	=	TrainerCardProfile, the same up to 0x674
+engine/ui/menus/card.c	rd16(p, 0x28	=	TrainerCardProfile, the same up to 0x674
+engine/ui/menus/card.c	rd8(p, 0x30	=	TrainerCardProfile, the same up to 0x674
+engine/ui/menus/card.c	rd8(p, 0x31	=	TrainerCardProfile, the same up to 0x674
+engine/ui/menus/card.c	rd8(p, 0x2F	=	TrainerCardProfile, the same up to 0x674
+engine/ui/menus/card.c	rd8(p, 0x33	=	TrainerCardProfile, the same up to 0x674
+engine/ui/menus/card.c	rd8(p, 0x34	=	TrainerCardProfile, the same up to 0x674
+engine/ui/menus/card.c	rd8(p, 0x32	=	TrainerCardProfile, the same up to 0x674
+engine/ui/menus/card.c	rd32(p, 0x58	=	TrainerCardProfile, the same up to 0x674
+engine/ui/menus/card.c	ci.prof + 0x0A	=	TrainerCardProfile, the same up to 0x674
+engine/ui/menus/card.c	rd16(ci.prof, 0x08	=	TrainerCardProfile, the same up to 0x674
+engine/ui/menus/card.c	rd32(ci.prof, 0x48	=	TrainerCardProfile, the same up to 0x674
+engine/ui/menus/card.c	rd16(ci.prof, 0x28	=	TrainerCardProfile, the same up to 0x674
+engine/ui/menus/card.c	rd32(ci.prof, 0x24	=	TrainerCardProfile, the same up to 0x674
+engine/ui/menus/card.c	rd32(ci.prof, 0x20	=	TrainerCardProfile, the same up to 0x674
+engine/ui/menus/card.c	rd32(cur, 0x04	=	Proc.overlayId
+engine/ui/menus/card.c	rd32(cur, 0x08	=	Proc: the state
+engine/ui/menus/card.c	rdp(cur, 0x14	=	Proc.work
+engine/ui/menus/card.c	rdp(ccur, 0x14	=	Proc.work
+engine/ui/menus/card.c	rdp(work, 0x18	rdp(work, 0x30	TrainerCardWork.param
+engine/ui/menus/card.c	rdp(param, 0x00	rdp(param, 0x04	TrainerCardParam.profile, the card on the screen
+engine/ui/menus/card.c	rdp(work, 0x08	=	TrainerCardWork.childProc
+engine/ui/menus/card.c	rdp(child, 0x08	=	ProcSys: the top proc
+engine/ui/menus/card.c	rdp(vw, 0x28	=	ViewerWork.info
+engine/ui/menus/card.c	rd32(vw, 0x3034	rd32(vw, 0x3038	ViewerWork.decoVisible
+engine/ui/menus/card.c	rd8(vw, 0x32C6	rd8(vw, 0x32EA	ViewerWork.state
+engine/ui/menus/card.c	rdp(vw, 0x108	rdp(vw, 0x188	ViewerTextWork.parent
+engine/ui/menus/card.c	rdp(args, 0x00	rdp(args, 0x04	ViewerArgs.info
+engine/ui/menus/card.c	chr = ui_arc_member(UI_ARC_CARD, CASE_CHARS, &size);	=	the member is given in lines.tsv
+engine/ui/menus/card.c	u8 *chr = ui_arc_member(UI_ARC_CARD, BADGE_CHARS, &cs);	=	the member is given in lines.tsv
+engine/ui/menus/card.c	u8 *cer = ui_arc_member(UI_ARC_CARD, BADGE_CELLS, &es);	=	the member is given in lines.tsv
+engine/ui/menus/card.c	u8 *clr = ui_arc_member(UI_ARC_CARD, BADGE_COLORS, &ps);	=	the member is given in lines.tsv
+engine/ui/menus/card_page.c	rd8(ci->prof, TC_BITS	=	TrainerCardProfile, the same up to 0x674
+engine/ui/item_show.c	u8 *chr = ui_arc_member(UI_ARC_CARD, BADGE_CHARS, &nc), *pal = ui_arc_member(UI_ARC_CARD, BADGE_COLORS, &np);	=	the members are given in lines.tsv
+engine/ui/item_show.c	u8 *cer = ui_arc_member(UI_ARC_CARD, BADGE_CELLS, &ne);	=	the same
+engine/ui/item_show.c	rahc + 0x18	=	bytes of a NITRO file
+engine/ui/item_show.c	rahc + 0x20	=	bytes of a NITRO file
+engine/ui/item_show.c	ttlp + 0x18	=	bytes of a NITRO file
+engine/ui/menus/card_page.c	g_face_picture[i] = ui_arc_screen(UI_ARC_CARD, k_art[white].chars, k_art[white].screen[i],	=	the members are given in lines.tsv
+engine/ui/menus/card_page.c	rd32(ci->prof, TC_NATURE	=	TrainerCardProfile, the same up to 0x674
+engine/ui/menus/card_sign.c	rd8(ci->prof, TC_STYLE	=	TrainerCardProfile, the same up to 0x674
+engine/ui/menus/card_change.c	rd8(ci->prof, TC_STYLE	=	TrainerCardProfile, the same up to 0x674
+engine/ui/menus/card_change.c	rd8(ci->prof, TC_CLASS	=	TrainerCardProfile, the same up to 0x674
+engine/ui/menus/card_change.c	rd32(ci->prof, TC_NATURE	=	TrainerCardProfile, the same up to 0x674
+engine/ui/menus/card_change.c	wr32(ci->prof, TC_NATURE	=	TrainerCardProfile, the same up to 0x674

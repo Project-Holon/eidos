@@ -188,6 +188,7 @@ void bw_arm7_step(void)
     g_arm7.stepping = 1;
     /* The DS's ARM7 is up before the ARM9 can wait on it.                 */
     bw_arm7_boot();
+    bw_arm7_mic_step();     /* the microphone's answer, when it is due  */
     bw_pxi_service();
     os_sync_step();
     bw_arm7_snd_step();     /* sound status and alarms, sdk/arm7/snd.h */

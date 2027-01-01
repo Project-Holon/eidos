@@ -73,11 +73,31 @@ static int live_field_camera_model(const char *name)
  *   sisen_ef    "!"
  *   mark_hate   "?"
  *   mark_onpu   the note
- *   mark_ten    "..." */
+ *   mark_ten    "..."
+ * The same holds for what the field draws round a character's body, each made for one character and placed on it (the
+ * effects of ov021 that take the character: fldeff_splash.c, _kemuri.c, _hide.c, _bubble.c, _shadow.c, _fishing.c):
+ * the foam round the player's feet in shallow water stood frozen in the air of the battle.
+ *   shibuki     the foam round the feet in shallow water (not shibuki01, the wake of the surfing Pokemon)
+ *   hero_kemu   the dust of running
+ *   mv_hide_tsuchi, mv_hide_kusa, mv_hide_ochiba    what a hidden trainer waits under (the last in Black 2)
+ *   awa         a diver's bubbles
+ *   kage        the shadow
+ *   fishing_lure    the player's lure */
 static int live_character_mark(const char *name)
 {
-    return strcmp(name, "sisen_ef") == 0 || strcmp(name, "mark_hate") == 0 || strcmp(name, "mark_onpu") == 0 ||
-           strcmp(name, "mark_ten") == 0;
+    static const char *const k_name[] = {
+        "sisen_ef", "mark_hate", "mark_onpu", "mark_ten", "shibuki", "hero_kemu", "mv_hide_tsuchi", "mv_hide_kusa",
+        "mv_hide_ochiba",
+        "awa", "kage", "fishing_lure",
+    };
+    unsigned i;
+
+    for (i = 0; i < sizeof k_name / sizeof k_name[0]; i++) {
+        if (strcmp(name, k_name[i]) == 0) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 /* They stand in the battle's map where the field drew them. */
@@ -103,7 +123,7 @@ int bmap_add_live(Ctx *c, unsigned zone, float px, float pz)
         live_model_name(mb, name);
         if (live_character_mark(name)) {
             if (getenv("BMAP_PLACE_LOG") != NULL) {
-                fprintf(stderr, "bmap: live %s is a character's mark: not shown\n", name);
+                fprintf(stderr, "bmap: live %s belongs to a character: not shown\n", name);
             }
             continue;
         }
@@ -156,6 +176,9 @@ int bmap_add_live(Ctx *c, unsigned zone, float px, float pz)
 
                 bmap_model_pose(&md, ab, fr);
                 pose = (pose ^ (u32)(a + 1u) ^ ((u32)fr << 8)) * 16777619u;   /* (which animation at which frame) */
+            } else if (ab.p != NULL && ab.n >= 4u && memcmp(ab.p, "BTP0", 4) == 0) {
+                bmap_pat_hold(&md, ab, live[i].anim[a].frame);
+                pose = (pose ^ (u32)(a + 1u) ^ ((u32)live[i].anim[a].frame << 8)) * 16777619u;
             }
         }
         memcpy(place.t, live[i].t, sizeof place.t);

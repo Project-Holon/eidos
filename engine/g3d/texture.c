@@ -166,9 +166,8 @@ static int decode_comp(u8 *out, u32 width, u32 height,
 
 /* engine/avatar/avatar.h: the player's look.  Weak: the 3D module's own
  * tests link without it, and a picture is then the game's own. */
-struct AvatarLook;
-extern int avatar_recolor(const u8 *idx, int w, int h, const u16 *pal, int c0_clear,
-                          const struct AvatarLook *look, u8 *rgba) __attribute__((weak));
+extern int avatar_recolor_scene(const u8 *idx, int w, int h, const u16 *pal, int c0_clear,
+                                u8 *rgba) __attribute__((weak));
 
 /* A 16-colour texture in one of the player's palettes is a picture of the
  * player (a field form): drawn in the player's look.  Every path that
@@ -180,7 +179,7 @@ static void avatar_hook(u8 *rgba, u32 w, u32 h, const u8 *texel, const u8 *pal, 
     u16 p16[16];
     u32 i;
 
-    if (avatar_recolor == NULL || pal == NULL || pal_bytes < 32) {
+    if (avatar_recolor_scene == NULL || pal == NULL || pal_bytes < 32) {
         return;
     }
     for (i = 0; i < 16; i++) {
@@ -196,7 +195,7 @@ static void avatar_hook(u8 *rgba, u32 w, u32 h, const u8 *texel, const u8 *pal, 
     for (i = 0; i < w * h; i++) {
         idx[i] = (u8)((texel[i / 2] >> ((i % 2) * 4)) & 15u);
     }
-    (void)avatar_recolor(idx, (int)w, (int)h, p16, c0_clear, NULL, rgba);
+    (void)avatar_recolor_scene(idx, (int)w, (int)h, p16, c0_clear, rgba);
     free(idx);
 }
 

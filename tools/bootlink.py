@@ -95,6 +95,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import closure  # noqa: E402
+import games  # noqa: E402  (the hand-kept tables of the game built)
 import gametree  # noqa: E402  (pair_members)
 import ovlink    # noqa: E402  (the prototype normaliser, tools/ovlink.py)
 
@@ -694,6 +695,24 @@ def _is_moved_unit(args, path):
         or os.path.dirname(os.path.abspath(path)) == gen
 
 
+def own_calls(idx, source, text, drop, declared):
+    """The declared functions of a unit that its other functions name."""
+    funcs = [f for f in gamecut_functions(text) if f[0] not in drop]
+    out = []
+    for name, _hs, _bo, _be, is_asm in funcs:
+        if is_asm or defined_addr(idx, source, name) != declared.get(name, -1):
+            continue
+        word = re.compile(r"\b%s\b" % re.escape(name))
+        if any(word.search(text, bo, be) for n, _h, bo, be, asm in funcs if n != name and not asm):
+            out.append(name)
+    return out
+
+
+def gamecut_functions(text):
+    import gamecut
+    return gamecut.functions(text)
+
+
 def move_declared_calls(args, idx, source, full, text, drop, declared):
     """The declared functions this unit calls: they are cut out of the unit's
     copy and put in a unit of their own, so the unit's calls reach the slot.
@@ -850,8 +869,12 @@ def plan_game(args, idx, sources, seeds, unlisted, library, shims, shim_addrs, s
                                          declared)
                      if getattr(args, "mod_moves", False) else []):
             compile_list.append(path)
-        if drop:
-            cuts.append("%s\t%s" % (full, ",".join(sorted(drop))))
+        # The other calls and pointers in the file go to the function's own
+        # slot (tools/ovlink.py, own_slot_function): the fifth column.
+        own = own_calls(idx, source, text, drop, declared)
+        if drop or own:
+            cuts.append("%s\t%s\t\t\t%s" % (full, ",".join(sorted(drop)), ",".join(
+                "%s=bw_slot_arm9_%08X_own" % (n, declared[n]) for n in own)))
             ncut += len(drop)
         compile_list.append(full)
     write_if_changed(os.path.join(out, "boot_cuts.txt"), "".join(r + "\n" for r in cuts))
@@ -948,7 +971,7 @@ class Unit:
 # The declared hookable set: mod/declared_set.txt (docs/mod-interface.md,
 # section 1).  The arm9 rows get a slot here; the overlay rows are
 # tools/ovlink.py's.
-DECLARED_SET = os.path.join(closure.EIDOS_ROOT, "mod", "declared_set.txt")
+DECLARED_SET = games.table("DECLARED_SET", os.path.join(closure.EIDOS_ROOT, "mod", "declared_set.txt"))
 
 
 def read_declared_set(region=None):
@@ -1060,7 +1083,7 @@ def generate(args):
         # --cut-list --cut-asm): read it that way, or every function the
         # port defines would look defined twice.
         for row in read_list(os.path.join(pdir, "boot_cuts.txt")):
-            p, _, names = row.partition("\t")
+            p, names = (row.split("\t") + [""])[:2]
             game_cuts[os.path.normcase(os.path.abspath(p))] = set(n for n in names.split(",") if n)
     for path in matched:
         rel = rel_to_root(path)
@@ -1716,6 +1739,15 @@ def write_link_c(path, consts, pinned, views, missing_funcs, slots=None,
                 "\"%s\"" % proto if proto is not None else "NULL"))
         lines.append("};")
         lines.append("")
+    words = [r for r in (ovlink.words_functions("BW_MOD_REGION_ARM9", addr, slots[addr])
+                         for addr in sorted(slots)) if r is not None]
+    if words:
+        lines.append("/* ---- mod slots: the hooks of mods built for wasm (sdk/mod_slot.h, BwModSlotWords) ---- */\n")
+        lines += [text for text, _line in words]
+        lines.append("static const BwModSlotWords bw_words_rows[] = {")
+        lines += [line for _text, line in words]
+        lines.append("};")
+        lines.append("")
     lines.append("void bw_boot_link_init(void)\n{")
     # The declared set first: a mod loads before any overlay does, and the
     # manifest's check asks the set as the mod loads.
@@ -1725,6 +1757,8 @@ def write_link_c(path, consts, pinned, views, missing_funcs, slots=None,
     # them as the mod loads too.
     if protos:
         lines.append("    bw_mod_publish_protos(bw_proto_rows, %du);" % len(protos))
+    if words:
+        lines.append("    bw_mod_publish_words(bw_words_rows, %du);" % len(words))
     # Addresses first: a second view of a pinned object copies its pointer.
     for name, value in sorted(runtime, key=lambda r: r[1].startswith("bw_lc_")):
         lines.append("    bw_lc_%s = %s;" % (name, value))
@@ -1737,6 +1771,7 @@ def write_link_c(path, consts, pinned, views, missing_funcs, slots=None,
         lines.append("/* ---- mod slots: one indirection per declared ARM9 address ---- */\n")
         for addr in sorted(slots):
             lines.append(slot_function("BW_MOD_REGION_ARM9", addr, slots[addr]))
+            lines.append(ovlink.own_slot_function("BW_MOD_REGION_ARM9", addr, slots[addr]))
     if veneers:
         lines.append("/* ---- linker veneers: an image address of its target ---- */\n")
         for name in sorted(veneers):

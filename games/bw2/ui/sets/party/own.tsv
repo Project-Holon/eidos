@@ -1,0 +1,4 @@
+# Functions this game has its own of: file, function, reason.
+engine/ui/party/list.c	party_second_pick	two held items swapped, two Pokemon fused: party.c
+engine/ui/party/list.c	party_second_prompt	the same
+engine/ui/party/list.c	party_wants_egg	the list asks for an Egg in one more mode: party.c

@@ -1,6 +1,17 @@
 import { invoke } from "@tauri-apps/api/core";
+import { GAMES, isGame, type Game } from "./games";
 
-export type Profile = { name: string; version: string; dataRoot: string; language: string; game: string };
+export type Profile = {
+  name: string;
+  version: string;
+  dataRoot: string;
+  language: string;
+  game: string;
+  /** The way Play starts it: "one" (Remaster), "classic", or "" for Remaster. */
+  layout: string;
+  /** One of the games' own profiles: it keeps its name and cannot be deleted. */
+  own: boolean;
+};
 
 export type Overview = {
   profiles: Profile[];
@@ -8,6 +19,8 @@ export type Overview = {
   localBuild: string | null;
   localOk: boolean;
   running: string[];
+  /** The games each installed version (and "local") can start. */
+  plays: Record<string, string[]>;
   launcherVersion: string;
   root: string;
 };
@@ -34,10 +47,12 @@ export type ModInfo = {
   catalogId: string | null;
   version: string | null;
   icon: ModIcon | null;
-  /** The games it works on ("black", "white"); empty when its game line names neither. */
+  /** The games it works on (lib/games.ts); empty when its game line names neither. */
   games: string[];
   /** The oldest eidos it works on (its eidos line, "0.2.8"), "" for none. */
   eidos: string;
+  /** The mod brings its own help page (help.md). */
+  help: boolean;
 };
 
 /// A mod's icon: a game item's or a species' picture from the player's ROM,
@@ -79,7 +94,7 @@ export type SettingsView = {
 /** A file of the ROM library (src-tauri/src/rom.rs, View). */
 export type RomView = {
   path: string;
-  game: "black" | "white" | null;
+  game: Game | null;
   language: string;
   status: "verified" | "modified" | "damaged" | "unsupported" | "missing";
   name: string | null;
@@ -119,7 +134,7 @@ export type Save = {
   place: string;
   /// When the file was last written, seconds since 1970.
   saved: number;
-  game: "black" | "white";
+  game: Game;
   language: number;
 };
 export const saves = (profile: string) => invoke<Save[]>("saves", { profile });
@@ -191,13 +206,39 @@ export function badgeArt(game: string): Promise<BadgeArt | null> {
   return p;
 }
 
-/// The box legendary of a game ("black" or "white"), drawn from a ROM of
-/// that game in the library, as a picture URL; null without such a ROM.
-export async function coverArt(game: string): Promise<string | null> {
-  const bytes = await invoke<number[] | null>("cover_art", { game });
-  return bytes ? URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "image/png" })) : null;
-}
-export const createProfile = (name: string, version: string) => invoke<Profile>("create_profile", { name, version });
+const picture = (cmd: string, type: string) => {
+  const kept = new Map<string, Promise<string | null>>();
+  return (game: string, again = false): Promise<string | null> => {
+    let p = again ? undefined : kept.get(game);
+    if (!p) {
+      // a list of numbers, or the bytes themselves (title_art), empty for none
+      p = invoke<number[] | ArrayBuffer | null>(cmd, { game })
+        .then((b) => new Uint8Array(b ?? []))
+        .then((b) => (b.length ? URL.createObjectURL(new Blob([b], { type })) : null))
+        .catch(() => null);
+      kept.set(game, p);
+      // nothing yet (no ROM, no version installed): asked again next time
+      p.then((url) => url === null && kept.get(game) === p && kept.delete(game));
+    }
+    return p;
+  };
+};
+/// The box legendary of a game, drawn from a ROM of that game in the
+/// library, as a picture URL; null without such a ROM.
+export const coverArt = picture("cover_art", "image/png");
+/// The game's logo, read from its ROM.
+export const logoArt = picture("logo_art", "image/png");
+/// The game's title scene, as the installed eidos drew it from the ROM once
+/// (src-tauri/src/titleart.rs); null until it has.
+export const titleArt = picture("title_art", "image/png");
+export const createProfile = (name: string, game: string) => invoke<Profile>("create_profile", { name, game });
+export const setProfileLayout = (name: string, layout: Layout) => invoke<void>("set_profile_layout", { name, layout });
+/// Puts a shortcut that starts the profile's game on the desktop; its path.
+export const createShortcut = (name: string) => invoke<string>("create_shortcut", { name });
+/// Copies a save file into the profile's next free slot; the slot.
+export const importSave = (profile: string, path: string) => invoke<number>("import_save", { profile, path });
+export const exportSave = (profile: string, slot: number, path: string) =>
+  invoke<void>("export_save", { profile, slot, path });
 export const renameProfile = (from: string, to: string) => invoke<void>("rename_profile", { from, to });
 export const duplicateProfile = (name: string) => invoke<Profile>("duplicate_profile", { name });
 export const deleteProfile = (name: string) => invoke<void>("delete_profile", { name });
@@ -264,6 +305,8 @@ export const modsList = (profile: string) => invoke<ModInfo[]>("mods_list", { pr
 export const modsSetEnabled = (profile: string, folder: string, enabled: boolean) =>
   invoke<void>("mods_set_enabled", { profile, folder, enabled });
 export const modsRemove = (profile: string, folder: string) => invoke<void>("mods_remove", { profile, folder });
+/// The help page a mod brings, Markdown.
+export const modHelp = (profile: string, folder: string) => invoke<string>("mod_help", { profile, folder });
 export const modsInspect = (path: string) => invoke<PackageInfo>("mods_inspect", { path });
 export const modsAdd = (profile: string, path: string) => invoke<string>("mods_add", { profile, path });
 export const catalogList = () => invoke<Catalog>("catalog_list");
@@ -290,11 +333,22 @@ export const setProfileGame = (name: string, game: string) => invoke<void>("set_
 /** A ROM the game plays: a verified dump, or a whole modified one. */
 const plays = (r: RomView) => r.status === "verified" || r.status === "modified";
 
-/** The games the player's ROMs the game plays cover, Black first. */
-export function gamesOf(roms: RomView[]): ("black" | "white")[] {
+/** The games the player's ROMs the game plays cover, in the games' order. */
+export function gamesOf(roms: RomView[]): Game[] {
   const have = new Set(roms.filter(plays).map((r) => r.game));
-  return (["black", "white"] as const).filter((g) => have.has(g));
+  return GAMES.filter((g) => have.has(g));
 }
+
+/** The state of a game's ROMs in the library: "ok" when one plays, else
+ * what is wrong with the first, or "none". */
+export function romState(roms: RomView[], game: Game): RomView["status"] | "ok" | "none" {
+  const mine = roms.filter((r) => r.game === game);
+  if (mine.some(plays)) return "ok";
+  return mine.length ? mine[0].status : "none";
+}
+
+/** A profile's game. */
+export const gameOf = (p: Profile | undefined): Game => (p && isGame(p.game) ? p.game : "black");
 
 /** A language to play in, as the picker shows it. */
 export type LanguageChoice = { code: string; name: string; note?: string };
@@ -321,8 +375,8 @@ export function languageName(code: string): string {
 }
 
 /** The languages the player's ROMs the game plays cover, English first. */
-export function languagesOf(roms: RomView[]): LanguageChoice[] {
-  const have = new Set(roms.filter(plays).map((r) => r.language));
+export function languagesOf(roms: RomView[], game?: Game): LanguageChoice[] {
+  const have = new Set(roms.filter((r) => plays(r) && (!game || r.game === game)).map((r) => r.language));
   return Object.keys(LANGUAGE_OF)
     .filter((l) => have.has(l))
     .flatMap((l) => LANGUAGE_OF[l]);
@@ -351,7 +405,7 @@ export type EditSlot = {
 };
 export type EditView = {
   dirty: boolean;
-  game: "black" | "white";
+  game: Game;
   trainer: {
     name: string;
     female: boolean;

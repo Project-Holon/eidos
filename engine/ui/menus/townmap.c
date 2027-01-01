@@ -3,6 +3,8 @@
  */
 
 #include "menus.h"
+#include "../theme_pages.h"
+#include "townmap_page.h"
 
 /* ------------------------------------------------------------------ */
 /* The town map and Fly                                                */
@@ -95,6 +97,10 @@ static void townmap_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     (void)in;
     in_view(view);
     if (w == NULL) {
+        return;
+    }
+    if (UI_THEME_PAGE(townmap)) {
+        townmap_page(c, in, w);
         return;
     }
     args = (const u8 *)rdp(w, 0x130);

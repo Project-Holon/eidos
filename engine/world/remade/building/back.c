@@ -298,19 +298,76 @@ static int looks_into_the_model(const Building *h, const OpenEdge *o)
     return 0;
 }
 
+/* Is there a roof over the ground `out` units outside the edge? */
+static int roofed(const Building *h, const OpenEdge *o, double out)
+{
+    const double from[3] = { o->mid[0] + o->ox * out, (h->ground + o->mid[1]) / 2.0, o->mid[2] + o->oz * out };
+    const double up[3] = { 0.0, 1.0, 0.0 };
+    unsigned i;
+
+    for (i = 0; i < h->n; i++) {
+        if (fabs(h->tr[i].n[1]) > 0.1 && bld_ray_hit(&h->tr[i], from, up) > 0.0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Is the edge an awning's or an arch's, over a door?  Its north side has the house behind it; its east and west
+ * side stand before the house's front.  A wall under it was a black slab beside the door. */
+static int at_the_door(const Building *h, const OpenEdge *o, int side)
+{
+    if (side) {
+        /* (the way north from before it: the house's front is behind its middle, not at its south end) */
+        const double south = o->a[2] > o->b[2] ? o->a[2] : o->b[2], north[3] = { 0.0, 0.0, -1.0 };
+        const double from[3] = { o->mid[0] - o->ox, (h->ground + o->mid[1]) / 2.0, south + 3.0 };
+        double best = -1.0;
+        unsigned i;
+
+        for (i = 0; i < h->n0; i++) {
+            const double hd = h->tr[i].n[2] > 0.3 ? bld_ray_hit(&h->tr[i], from, north) : -1.0;
+
+            if (hd > 0.0 && (best < 0.0 || hd < best)) {
+                best = hd;
+            }
+        }
+        return best > south + 3.0 - o->mid[2];
+    }
+    return roofed(h, o, h->setback + 5.0) && roofed(h, o, h->setback + 9.0);
+}
+
+/* Does a wall of the model that stands on the ground end at (x, z)? */
+static int wall_ends_at(const Building *h, double x, double z)
+{
+    unsigned i, j;
+
+    for (i = 0; i < h->n0; i++) {
+        for (j = 0; fabs(h->tr[i].n[1]) < 0.3 && j < 3u; j++) {
+            const double *v = h->tr[i].p[j];
+
+            if (fabs(v[0] - x) < 0.5 && fabs(v[2] - z) < 0.5 && v[1] < h->ground + 3.0) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 /* The wall under an edge: set in from it, up to the roof over it, down to the ground.  A back wall is set in
  * straight south, so two pieces of it share their corners exactly and no crack opens between them; a side wall
  * along its own way in. */
 static void wall_from_edge(const Building *h, const OpenEdge *o, int side, double q[4][3])
 {
     const double up[3] = { 0.0, 1.0, 0.0 };
+    /* (from the end of one wall to the end of another: the open corner between them, closed where it is) */
+    const double in = wall_ends_at(h, o->a[0], o->a[2]) && wall_ends_at(h, o->b[0], o->b[2]) ? 0.0 : h->setback;
     unsigned i, j;
 
     for (j = 0; j < 2u; j++) {
         const double *v = j == 0 ? o->a : o->b;
-        double top[3] = { side ? v[0] - o->ox * h->setback : v[0], v[1], side ? v[2] - o->oz * h->setback : v[2] + h->setback };
+        double top[3] = { side ? v[0] - o->ox * in : v[0], v[1], side ? v[2] - o->oz * in : v[2] + in };
 
-        if (h->setback > 0.0) {
+        if (in > 0.0) {
             const double from[3] = { top[0], top[1] - 0.2, top[2] };
             double best = -1.0;
 
@@ -373,6 +430,62 @@ static int cut_at_side_walls(const Building *h, double q[4][3])
     return 1;
 }
 
+/* Is the house before the back wall at x: does the way straight south from it meet a wall, low and half way up?  (A
+ * bay window alone has air under it.) */
+static int house_before(const Building *h, const double q[4][3], double x)
+{
+    const double south[3] = { 0.0, 0.0, 1.0 }, top = q[0][1] < q[1][1] ? q[0][1] : q[1][1];
+    const double f = (x - q[0][0]) / (q[1][0] - q[0][0]), z = q[0][2] + (q[1][2] - q[0][2]) * f;
+    unsigned i;
+    int at;
+
+    for (at = 1; at < 4; at++) {
+        const double from[3] = { x, h->ground + (top - h->ground) * at / 6.0, z };
+
+        for (i = 0; i < h->n0 && !(bld_ray_hit(&h->tr[i], from, south) > 0.05); i++) {
+        }
+        if (i == h->n0) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* The back wall ends where the house ends, not where its roof's edge does: past the corner its inner side was a
+ * black strip seen from the front.  0: the whole piece was past the corner. */
+static int cut_at_the_house(const Building *h, double q[4][3])
+{
+    enum { STEPS = 48 };                /* a quarter unit each */
+    const double w = fabs(q[1][0] - q[0][0]);
+    unsigned j;
+    int k, i;
+
+    if (w < 0.5) {
+        return 1;
+    }
+    for (j = 0; j < 2u; j++) {
+        const double sx = q[1u - j][0] > q[j][0] ? 0.25 : -0.25, x0 = q[j][0] + sx * 0.4;
+        double f;
+
+        for (i = 0; i < STEPS && i * 0.25 < w && !house_before(h, (const double (*)[3])q, x0 + sx * i); i++) {
+        }
+        if (i == 0 || i == STEPS) {
+            continue;                   /* (it is there; or nothing is: an open hall) */
+        }
+        if (i * 0.25 >= w) {
+            return 0;
+        }
+        f = i * 0.25 / w;
+        for (k = 0; k < 3; k++) {
+            q[j][k] += (q[1u - j][k] - q[j][k]) * f;
+            if (k != 1) {
+                q[3u - j][k] += (q[2u + j][k] - q[3u - j][k]) * f;
+            }
+        }
+    }
+    return 1;
+}
+
 static void swap3(double a[3], double b[3])
 {
     double t[3];
@@ -407,7 +520,7 @@ void bld_back_pieces(Building *h)
             continue;
         }
         side = o.oz > -0.35;            /* looks east or west: a side wall */
-        if ((side && no_sides) || over_a_roof(h, &o) || looks_into_the_model(h, &o)) {
+        if ((side && no_sides) || over_a_roof(h, &o) || looks_into_the_model(h, &o) || at_the_door(h, &o, side)) {
             continue;
         }
         hd = wall_under(h, &o);
@@ -416,6 +529,9 @@ void bld_back_pieces(Building *h)
         }
         wall_from_edge(h, &o, side, q);
         if (!side && h->wx1 > h->wx0 && !cut_at_side_walls(h, q)) {
+            continue;
+        }
+        if (!side && !cut_at_the_house(h, q)) {
             continue;
         }
         /* (kept facing outward: its corners counter-clockwise seen from outside) */
@@ -475,10 +591,10 @@ void bld_fit_to_sides(Building *h)
     }
     if (have[0][0] && have[0][1] && have[1][0] && have[1][1]) {
         /* (corners counter-clockwise seen from the north: outside) */
-        memcpy(h->quad[0][0], c[1][1], sizeof h->quad[0][0]);
-        memcpy(h->quad[0][1], c[0][1], sizeof h->quad[0][1]);
-        memcpy(h->quad[0][2], c[0][0], sizeof h->quad[0][2]);
-        memcpy(h->quad[0][3], c[1][0], sizeof h->quad[0][3]);
+        memcpy(h->quad[0][0], c[0][1], sizeof h->quad[0][0]);
+        memcpy(h->quad[0][1], c[1][1], sizeof h->quad[0][1]);
+        memcpy(h->quad[0][2], c[1][0], sizeof h->quad[0][2]);
+        memcpy(h->quad[0][3], c[0][0], sizeof h->quad[0][3]);
         h->qside[0] = 0;
         h->nq = 1;
         h->fitted = 1;

@@ -64,6 +64,7 @@
 #include "bweather.h"
 #include "g2d.h"
 #include "g3d.h"
+#include "overlay_image.h"
 #include "port.h"
 #include "types.h"
 
@@ -153,32 +154,11 @@ static u32 rnd(u32 range)
 
 static u8 *overlay(int id, size_t *n)
 {
-    static const char *const dirs[] = { "overlays_dec", "overlays" };
-    u8 *d = NULL;
-    int i;
+    u32 size = 0;
+    u8 *d = bw_ovl_file_copy((u32)id, &size);
 
-    for (i = 0; i < 2 && d == NULL; i++) {
-        char path[1024];
-        FILE *f;
-        long sz;
-
-        snprintf(path, sizeof path, "%s/../%s/y9_%04d.bin", bw_data_root(), dirs[i], id);
-        f = fopen(path, "rb");
-        if (f == NULL) {
-            continue;
-        }
-        fseek(f, 0, SEEK_END);
-        sz = ftell(f);
-        fseek(f, 0, SEEK_SET);
-        if (sz > 0 && (d = (u8 *)malloc((size_t)sz)) != NULL) {
-            if (fread(d, 1, (size_t)sz, f) != (size_t)sz) {
-                free(d);
-                d = NULL;
-            } else {
-                *n = (size_t)sz;
-            }
-        }
-        fclose(f);
+    if (d != NULL) {
+        *n = size;
     }
     return d;
 }

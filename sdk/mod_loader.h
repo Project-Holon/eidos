@@ -64,6 +64,10 @@ const char *bw_mod_loader_root_of(const char *ns);
  * battle code a table line is.  -1 when the loader has not read it. */
 int bw_mod_loader_owner_at(u32 index, const char **ns, u32 *owner);
 
+/* The functions of the game the loaded mod `name` asked to hook and could not
+ * (bw_mod_wasm_hooks_off), "" for none. */
+const char *bw_mod_loader_hooks_off(const char *name);
+
 /* The multiplayer compatibility number of the loaded mod at `index`
  * (manifest `multiplayer = <n>`), or 0 when it states none. */
 int bw_mod_loader_multiplayer_at(u32 index);

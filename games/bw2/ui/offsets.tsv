@@ -1,0 +1,45 @@
+# Rows of tools/game_offsets.tsv under this game's names, or read by hand.
+sdk/field_time.c	FM_CAMERA	ov036/fieldmap_types.h	FieldMap	camera	the same member
+sdk/field_time.c	FM_MMDLSYS	ov036/fieldmap_types.h	FieldMap	mmdlSys	the same member
+sdk/field_time.c	FM_BBD_MMDL	ov036/fieldmap_types.h	FieldMap	mmdlBbdAct	the same member
+sdk/field_time.c	FM_GAMESYSTEM	ov036/fieldmap_types.h	FieldMap	gameSystem	the same member
+sdk/field_time.c	FM_EFFECT	ov036/fieldmap_types.h	FieldMap	effect	the same member
+sdk/field_time.c	FM_G3DOBJ	ov036/fieldmap_types.h	FieldMap	g3dObjCtrl	the same member
+sdk/field_time.c	CAM_G3D	ov036/field_camera_types.h	FieldCamera	g3dCamera	the same member
+sdk/field_time.c	G3DCAM_FOVSIN	arm9/g3d_camera.c	struct G3dCamera	fieldOfView	the same member
+sdk/field_time.c	G3DCAM_EYE	arm9/g3d_camera.c	struct G3dCamera	eye	the same member
+sdk/field_time.c	MS_MAX	ov012/fldmmdl_types.h	struct MmdlSys	mmdlMax	the same member
+sdk/field_time.c	MS_BUF	ov012/fldmmdl_types.h	struct MmdlSys	mmdlBuf	the same member
+sdk/field_time.c	MMDL_SIZE	ov012/fldmmdl_types.h	struct Mmdl	sizeof	the same member
+sdk/field_time.c	MMDL_STATUS	ov012/fldmmdl_types.h	struct Mmdl	statusBit	the same member
+sdk/field_time.c	MMDL_OBJID	ov012/fldmmdl_types.h	struct Mmdl	objId	the same member
+sdk/field_time.c	MMDL_GRIDX	ov012/fldmmdl_types.h	struct Mmdl	gridNowX	the same member
+sdk/field_time.c	MMDL_GRIDZ	ov012/fldmmdl_types.h	struct Mmdl	gridNowZ	the same member
+sdk/field_time.c	MMDL_POS	ov012/fldmmdl_types.h	struct Mmdl	pos	the same member
+sdk/field_time.c	MMDL_OUTER	ov012/fldmmdl_types.h	struct Mmdl	drawOffsetOutside	the same member
+sdk/field_time.c	MMDL_DRAWWORK	ov012/fldmmdl_types.h	struct Mmdl	drawProcWork	the same member
+sdk/field_time.c	MMDL_PARAM	ov012/fldmmdl_types.h	struct Mmdl	objCodeParam	the same member
+sdk/field_time.c	GS_CREATOR	arm9/ica_anime_shared_types.h	struct GameSystem	eventCreator	the same member
+sdk/field_time.c	GS_CREATOR_ARG	arm9/ica_anime_shared_types.h	struct GameSystem	eventCreatorArg	the same member
+sdk/field_time.c	UI_SIZE	arm9/touchpanel_shared_types.h	UiCtx	sizeof	the same member
+sdk/field_time.c	UI_FRAMERATE	arm9/touchpanel_shared_types.h	UiCtx	frameRate	the same member
+sdk/field_time.c	UI_FRAMECOUNTER	arm9/touchpanel_shared_types.h	UiCtx	frameCounter	the same member
+sdk/field_time.c	BBSYS_BOARD	arm9/billboard_act.c	struct BbActSys	board	the same member
+sdk/field_time.c	BB_ELEMS	arm9/billboard_types.h	struct BbBoard	elems	the same member
+sdk/field_time.c	BBELEM_SIZE	arm9/billboard_types.h	struct BbElem	sizeof	the same member
+sdk/field_time.c	BBELEM_POS	arm9/billboard_types.h	struct BbElem	pos	the same member
+sdk/field_time.c	FE_OBJMGR	ov036/field_effect_types.h	FieldEffectSys	objMgr	the same member
+sdk/field_time.c	EM_COUNT	ov036/field_effect_types.h	FieldEffectObjMgr	count	the same member
+sdk/field_time.c	EM_OBJS	ov036/field_effect_types.h	FieldEffectObjMgr	objs	the same member
+sdk/field_time.c	EFFECT_SIZE	ov036/field_effect_types.h	FieldEffectObj	sizeof	the same member
+sdk/field_time.c	EFFECT_ACTIVE	ov036/field_effect_types.h	FieldEffectObj	active	the same member
+sdk/field_time.c	EFFECT_POS	ov036/field_effect_types.h	FieldEffectObj	pos	the same member
+sdk/field_time.c	EFFECT_WORK	ov036/field_effect_types.h	FieldEffectObj	work	the same member
+sdk/field_time.c	EFFECT_FUNCS	ov036/field_effect_types.h	FieldEffectObj	funcs	the same member
+sdk/field_time.c	EFFECT_TASK	ov036/field_effect_types.h	FieldEffectObj	task	the same member
+sdk/field_time.c	GO_COUNT	ov036/field_g3dobj_types.h	FieldG3dObjCtrl	objCount	the same member
+sdk/field_time.c	GO_OBJS	ov036/field_g3dobj_types.h	FieldG3dObjCtrl	objTbl	the same member
+sdk/field_time.c	G3DOBJ_SIZE	ov036/field_g3dobj_types.h	FieldG3dObj	sizeof	the same member
+sdk/field_time.c	G3DOBJ_STATUS	ov036/field_g3dobj_types.h	FieldG3dObj	status	the same member
+sdk/field_time.c	BB_COUNT	arm9/billboard_types.h	struct BbBoard	setup.elemCount	the same member
+sdk/scene_walks.c	FM_G3DCAMERA	ov036/fieldmap_types.h	FieldMap	g3dCamera	the same member

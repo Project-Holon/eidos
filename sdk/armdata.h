@@ -101,7 +101,7 @@ typedef struct BwDataReloc {
 typedef struct BwDataFunc {
     u32         addr;          /* as stored: Thumb functions have bit 0 set */
     BwDataFn    fn;            /* the build's function, or a trap           */
-    const char *name;          /* NULL for a trap                           */
+    const char *name;          /* NULL for a trap, and in an overlay's table */
 } BwDataFunc;
 
 typedef struct BwDataAnchor {

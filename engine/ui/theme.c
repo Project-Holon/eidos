@@ -82,7 +82,11 @@ void ui_theme_select(const char *id)
     for (i = 0; id != NULL && i < g_count; i++) {
         if (strcmp(g_list[i]->id, id) == 0) {
             g_active = g_list[i];
+            return;
         }
+    }
+    if (id != NULL && id[0] != '\0') {
+        fprintf(stderr, "eidos: interface style \"%s\" is not there: %s is used\n", id, g_active->name);
     }
 }
 
@@ -256,6 +260,39 @@ void ui_field(EidosUiCtx *c, int x, int y, int w, const char *text, int room, u3
 void ui_key(EidosUiCtx *c, int x, int y, int w, const char *label, int selected, u32 accent)
 {
     (g_active->key != NULL ? g_active->key : ui_def_key)(c, x, y, w, label, selected, accent);
+}
+
+static EidosUiRect g_dialog_box[UI_DIALOG_CHOICES];
+
+EidosUiRect ui_dialog_button(int i)
+{
+    static const EidosUiRect none;
+
+    return i >= 0 && i < UI_DIALOG_CHOICES ? g_dialog_box[i] : none;
+}
+
+void ui_dialog_box(int i, int x, int y, int w, int h)
+{
+    if (i >= 0 && i < UI_DIALOG_CHOICES) {
+        g_dialog_box[i].x = x;
+        g_dialog_box[i].y = y;
+        g_dialog_box[i].w = w;
+        g_dialog_box[i].h = h;
+    }
+}
+
+int ui_dialog_choice_w(const char *const *choices, int n, int w)
+{
+    int i;
+
+    for (i = 0; i < n; i++) {
+        const int word = ui_text_w(choices[i], UI_FONT_LARGE);
+
+        if (word > w - 14) {
+            w = word + 14;              /* (7 dots of air on each side) */
+        }
+    }
+    return w;
 }
 
 int ui_dialog(EidosUiCtx *c, int x, int y, int w, const char *msg, const char *const *choices, int n, int cur, u32 accent)
