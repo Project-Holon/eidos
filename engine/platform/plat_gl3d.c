@@ -2447,12 +2447,13 @@ static const char *p3d_source(const char *src, const char *say, int fs)
 /* The sun's and the moon's shadows (plat_sun.h)                        */
 /* ------------------------------------------------------------------ */
 
-#ifndef GL_CONTEXT_PROFILE_MASK
-#define GL_CONTEXT_PROFILE_MASK 0x9126
-#endif
 #ifndef GL_DEPTH_CLAMP
 #define GL_DEPTH_CLAMP 0x864F
 #endif
+
+/* OpenGL ES has no GL_DEPTH_CLAMP: what stands nearer the light than its box, or farther, is moved onto the box's end
+ * instead of cut off there. */
+#define SUN_CLAMP "#ifdef NO_DEPTH_CLAMP\n    gl_Position.z = clamp(gl_Position.z, -1.0, 1.0);\n#endif\n"
 
 static const char *k_vsun =
     "#version 330 core\n"
@@ -2465,6 +2466,7 @@ static const char *k_vsun =
     "    v_st = a_st;\n"
     "    v_rng = a_rng;\n"
     "    gl_Position = vec4(a_pos, 1.0);\n"
+    SUN_CLAMP
     "}\n";
 
 static const char *k_fsun =
@@ -2534,6 +2536,7 @@ static const char *k_vcast =
     "    v_st = a_st;\n"
     "    v_tag = a_rgb.a * 255.0;\n"
     "    gl_Position = vec4(vec3(dot(u_box[0], p), dot(u_box[1], p), dot(u_box[2], p)) * 2.0 - 1.0, 1.0);\n"
+    SUN_CLAMP
     "}\n";
 
 static const char *k_fcast =
@@ -2624,7 +2627,7 @@ static int sun_battle_init(EidosGl *g)
     if (g_bd.prog_plain == 0) {
         return 0;
     }
-    g_sun.cast = eidos_gl_compile_program(g, k_vcast, k_fcast);
+    g_sun.cast = eidos_gl_compile_program(g, p3d_source(k_vcast, g->es ? "#define NO_DEPTH_CLAMP 1\n" : "", 0), k_fcast);
     g_bd.prog_sun = eidos_gl_compile_program(g, k_vsb, p3d_source(k_fsb, "#define SUN 1\n", 1));
     if (g_sun.cast == 0 || g_bd.prog_sun == 0) {
         return 0;
@@ -2646,20 +2649,14 @@ static int sun_battle_init(EidosGl *g)
 /* The two programs, the depth picture and its framebuffer; 0: the shadows cannot be drawn here, not even the field's. */
 static int sun_init(EidosGl *g)
 {
-    GLint profile = 0;
     SunPicture one;
     int ok;
 
-    /* Not on OpenGL ES (the phones, the Switch): never run there, and the soft edge reads up to 41 places a pixel. */
-    glGetIntegerv(GL_CONTEXT_PROFILE_MASK, &profile);
-    if (profile == 0) {                 /* (OpenGL ES 3.0 has no such number and leaves it) */
-        return 0;
-    }
     p3d_take(g, &g_p3[2], eidos_gl_compile_program(g, p3d_source(k_vs3, "#define SUN 1\n", 0),
                                                    p3d_source(k_fs3, "#define SUN 1\n", 1)));
     p3d_take(g, &g_p3[3], eidos_gl_compile_program(g, p3d_source(k_vs3, "#define SUN 1\n", 0),
                                                    p3d_source(k_fs3, "#define SUN 1\n#define OWN_DEPTH_ONLY 1\n", 1)));
-    g_sun.prog = eidos_gl_compile_program(g, k_vsun, k_fsun);
+    g_sun.prog = eidos_gl_compile_program(g, p3d_source(k_vsun, g->es ? "#define NO_DEPTH_CLAMP 1\n" : "", 0), k_fsun);
     p3d_take(g, &g_p3[5], eidos_gl_compile_program(g, p3d_source(k_vs3, "#define SUN 1\n", 0),
                                                    p3d_source(k_fs3, "#define SUN 1\n#define SUNK 1\n", 1)));
     if (g_p3[2].prog == 0 || g_sun.prog == 0) {
@@ -2687,7 +2684,9 @@ static void sun_state(EidosGl *g)
     glDisable(GL_BLEND);
     glDisable(GL_STENCIL_TEST);
     glEnable(GL_DEPTH_TEST);
-    glEnable(GL_DEPTH_CLAMP);
+    if (!g->es) {
+        glEnable(GL_DEPTH_CLAMP);
+    }
     glDepthMask(GL_TRUE);
     glDepthFunc(GL_LESS);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
@@ -2935,7 +2934,9 @@ static int sun_battle(EidosGl *g, const G3dSnapshot *s)
     }
     sun_state(g);
     if (!sun_map(g, b, sc)) {
-        glDisable(GL_DEPTH_CLAMP);
+        if (!g->es) {
+            glDisable(GL_DEPTH_CLAMP);
+        }
         f->on = 0;
         return 0;
     }
@@ -2944,7 +2945,9 @@ static int sun_battle(EidosGl *g, const G3dSnapshot *s)
     glViewport(0, 0, SUN_MAP_SIZE, SUN_MAP_SIZE);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     sun_polygons(g, s);
-    glDisable(GL_DEPTH_CLAMP);
+    if (!g->es) {
+        glDisable(GL_DEPTH_CLAMP);
+    }
     return 1;
 }
 
@@ -2970,7 +2973,9 @@ static int sun_pass(EidosGl *g, const G3dSnapshot *s)
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     sun_send(g);
     sun_polygons(g, s);
-    glDisable(GL_DEPTH_CLAMP);
+    if (!g->es) {
+        glDisable(GL_DEPTH_CLAMP);
+    }
     return f->on;
 }
 
