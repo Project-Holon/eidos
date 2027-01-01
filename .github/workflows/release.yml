@@ -949,7 +949,7 @@ jobs:
             -DEIDOS_WASM_MODULE_BW2="$(ls "$PWD"/module/eidos_bw2.wasm 2>/dev/null || true)" \
             -DWABT_ROOT="$WABT_ROOT" -DWASM2C="$WASM2C" -DWASM_OPT="$WASM_OPT" \
             -DSDL3_PREFIX="$sdl" -DEIDOS_HOST_BOUNDS_CHECKS=ON -DEIDOS_HOST_PARTS=96
-          ninja -C build-switch game.h gl_imports.c $(if [ -f module/eidos_bw2.wasm ]; then echo bw2.h; fi)
+          ninja -C build-switch game.h gl_imports.c sun_words.c $(if [ -f module/eidos_bw2.wasm ]; then echo bw2.h; fi)
       - name: eidos.nro (devkitPro's devkitA64, libnx, SDL2)
         if: steps.reuse.outputs.cache-hit != 'true'
         run: |

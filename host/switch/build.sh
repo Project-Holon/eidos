@@ -6,8 +6,9 @@
 #   sh host/switch/build.sh <host build dir> <wabt source> <SDL3 include dir> <out dir>
 #
 # <host build dir> is a 64-bit host build made with EIDOS_HOST_BOUNDS_CHECKS
-# (tools/build64.py's stage two): its game_*.c, game.h and gl_imports.c are
-# the game.  SDL3's headers give the host its types (host/switch/sw2.h).
+# (tools/build64.py's stage two): its game_*.c, game.h, gl_imports.c and
+# sun_words.c (the numbers for the light on the battle's Pokemon) are the
+# game.  SDL3's headers give the host its types (host/switch/sw2.h).
 set -e
 SRC=$1
 WABT=$2/wasm2c
@@ -65,7 +66,7 @@ for m in $MODULES; do ls $SRC/${m}_*.c; done | xargs -P $JOBS -I{} sh -c '
 echo "game: $(( $(date +%s) - start )) s"
 
 # 3. the runtime, the host and the layer
-for f in $SRC/gl_imports.c $WABT/wasm-rt-impl.c $WABT/wasm-rt-mem-impl.c \
+for f in $SRC/gl_imports.c $SRC/sun_words.c $WABT/wasm-rt-impl.c $WABT/wasm-rt-mem-impl.c \
          $WABT/wasm-rt-exceptions-impl.c \
          $ROOT/host/main.c $ROOT/host/fiber.c $ROOT/host/par.c $ROOT/host/net.c \
          $ROOT/host/wasi.c $ROOT/host/sdl.c $ROOT/host/sdl_gpu.c $ROOT/host/speech.c $ROOT/host/pick_switch.c \
