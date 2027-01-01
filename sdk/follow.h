@@ -55,6 +55,15 @@ int  bw_follow_check_line(const char *line, const char *root, char *why, int why
 
 /* ---- the Pokemon in the field (sdk/follow.c) ---- */
 
+/* The visible follower's destination. Picture codes are local to a game. */
+typedef struct BwFollowPlace {
+    u16 species;
+    u8 sex, form, shiny, dir;
+    s16 x, z;
+} BwFollowPlace;
+
+BwFollowPlace bw_follow_place(u16 zone);
+
 /* Once a frame, after the game's own work. */
 void bw_follow_frame(void);
 

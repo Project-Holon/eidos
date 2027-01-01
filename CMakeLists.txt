@@ -2108,6 +2108,10 @@ foreach(t test_mod_surface test_mod_event test_mod_event_rows test_mod_state tes
     add_test(NAME ${t} COMMAND ${t})
 endforeach()
 
+# Supply a visible follower without a running field in the multiplayer test.
+target_sources(test_mod_avatar PRIVATE sdk/mp.c)
+target_compile_definitions(test_mod_avatar PRIVATE bw_follow_place=test_follow_place)
+
 # test_object_codes: the rows of the field's object codes, the game's, the
 # mods' and the other players' figures', once with the numbers of each game.
 foreach(t test_object_codes test_object_codes_bw2)

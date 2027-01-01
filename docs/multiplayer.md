@@ -297,6 +297,11 @@ use multiplayer for now (SPEC section 17).
 - Each game sends its player's place to every other player
   (`pos <zone> <x> <y> <z> <dir> <mode> <sprite>`) when it changes, and
   every 2 seconds when it does not.
+- The sprite can be followed by a pose. A visible walking Pokémon adds
+  `<pose> <species> <sex> <form> <shiny> <x> <z> <dir>` after the sprite,
+  with pose -1 when the trainer has no pose. Older games ignore the fields
+  after the pose. A packet without a follower clears the previous one.
+  Each game uses its own followers.txt and shows only pictures it has.
 - Each game shows the players in its own zone as field avatars
   (sdk/mod_avatar.h): the hero or the heroine. Only a player who is
   connected now is shown; the roster of the host's game keeps players who
