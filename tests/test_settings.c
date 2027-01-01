@@ -9,6 +9,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "install.h"
@@ -696,6 +697,20 @@ int bw_game_option_set(int which, int value)
     return 0;
 }
 
+/* The variable as getenv reads it: on Windows SDL's call does not reach the C library's copy.  "" unsets it. */
+static void light_env(const char *value)
+{
+#ifdef _WIN32
+    (void)_putenv_s("EIDOS_LIGHT_SHADOWS", value);
+#else
+    if (value[0] == '\0') {
+        (void)unsetenv("EIDOS_LIGHT_SHADOWS");
+    } else {
+        (void)setenv("EIDOS_LIGHT_SHADOWS", value, 1);
+    }
+#endif
+}
+
 /* The game's own shadows by default where the GPU is weak, also with a file that has the old default. */
 static void test_light_shadows(void)
 {
@@ -713,7 +728,7 @@ static void test_light_shadows(void)
     eidos_settings_load();
     BW_CHECK_EQ("elsewhere the file's choice", eidos_settings_get(EIDOS_OPT_SHADOWS), EIDOS_SHADOWS_SOFT);
 
-    SDL_setenv_unsafe("EIDOS_LIGHT_SHADOWS", "1", 1);
+    light_env("1");
     eidos_settings_load();
     BW_CHECK_EQ("light: the old default is dropped", eidos_settings_get(EIDOS_OPT_SHADOWS), EIDOS_SHADOWS_ORIGINAL);
     BW_CHECK_EQ("light: Defaults gives the same", eidos_settings_option(EIDOS_OPT_SHADOWS)->def, EIDOS_SHADOWS_ORIGINAL);
@@ -756,12 +771,12 @@ static void test_light_shadows(void)
     BW_CHECK_EQ("light: the own key wins after an old sharp too",
                 eidos_settings_get(EIDOS_OPT_SHADOWS), EIDOS_SHADOWS_ORIGINAL);
 
-    SDL_setenv_unsafe("EIDOS_LIGHT_SHADOWS", "0", 1);
+    light_env("0");
     BW_CHECK_EQ("light: 0 is off", strcmp(eidos_settings_option(EIDOS_OPT_SHADOWS)->key, "shadows"), 0);
-    SDL_setenv_unsafe("EIDOS_LIGHT_SHADOWS", "1", 1);
+    light_env("1");
     BW_CHECK_EQ("light: 1 is on", strcmp(eidos_settings_option(EIDOS_OPT_SHADOWS)->key, "outdoor_shadows"), 0);
 
-    SDL_unsetenv_unsafe("EIDOS_LIGHT_SHADOWS");
+    light_env("");
     eidos_settings_load();
     remove(INI);
 }
