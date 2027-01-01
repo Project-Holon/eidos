@@ -1,4 +1,7 @@
 # Single lines that differ: file, Black's line, this game's, reason.
+engine/access/apps_starter.c	#define PSEL_ST_PROMPT 4          /* the closed gift box under a prompt */	#define PSEL_ST_PROMPT (-1)       /* no closed gift-box prompt in the sequels */	overlay 316 starts the selector directly
+engine/access/apps_starter.c	#define PSEL_ST_CHOICE 9          /* PSEL_GRAPHIC_Main */	#define PSEL_ST_CHOICE 4          /* PSEL_GRAPHIC_Main */	PSEL_Main in overlay 316
+engine/access/apps_starter.c	#define MSG_YES     22	#define MSG_YES     41	PSEL_GRAPHIC_OpenMenu uses bank-local 41 and 42
 engine/ui/recipe_starter.c	#define PSEL_ST_PROMPT  4               /* the closed box, under a prompt    */	#define PSEL_ST_PROMPT  (-1)            /* this game asks nothing before the case opens */	PSEL_Main has seven states here
 engine/ui/recipe_starter.c	#define PSEL_ST_CHOICE  9               /* PSEL_GRAPHIC_Main                 */	#define PSEL_ST_CHOICE  4               /* PSEL_GRAPHIC_Main */	sPselCallbacks
 engine/ui/recipe_starter.c	#define PSEL_ST_LEAVES  10              /* the fade out                      */	#define PSEL_ST_LEAVES  5               /* the fade out */	sPselCallbacks
