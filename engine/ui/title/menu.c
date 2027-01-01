@@ -38,8 +38,10 @@ extern int  bw_slots_count(void) TT_WEAK;
 /* The title menu                                                      */
 /* ------------------------------------------------------------------ */
 
-/* The row kinds (StartMenuWork.rowIds) and their labels; the game's own
- * list, in the order it built them, kind 8 is the blank. */
+/* Black and White's list ends at kind 8. The sequel binding uses kind 9. */
+#define TITLE_ROW_NONE 8
+
+/* Labels of the game's own row kinds (StartMenuWork.rowIds). */
 static const char *kind_label(int kind, int hook)
 {
     switch (kind) {
@@ -336,7 +338,7 @@ typedef struct {
     const EidosUiFrame *in;
     TtProc *p;
     const void *work;                   /* the game's own menu (StartMenuWork) */
-    int kinds[8];                       /* its rows, by kind */
+    int kinds[TITLE_MENU_MAX_ROWS];     /* its rows, by kind */
     int n;                              /* how many */
     int cursor;                         /* the row the game's cursor is on */
     int state;                          /* what the menu is doing (SM_STATE) */
@@ -678,14 +680,7 @@ static void menu_read(MenuFrame *mf)
     const UiThemeOps *theme = mf->theme;
     int i;
 
-    for (i = 0; i < 8; i++) {
-        int k = rd8(work, SM_ROWS + (u32)i);
-
-        if (k == 8) {
-            break;
-        }
-        mf->kinds[mf->n++] = k;
-    }
+    mf->n = title_menu_rows(work, mf->kinds);
     mf->cursor = rd8(work, SM_CURSOR);
     mf->hook = bw_mod_title_settings_on != NULL && bw_mod_title_settings_on();
     for (i = 0; i < mf->n; i++) {
@@ -1371,6 +1366,21 @@ const EidosUiRecipe title_recipe_menu = {
 /* How the arrows move here: 0 as the game does (up and down), 1 two columns
  * (the card, the rows), 2 the rows side by side under the card. */
 int g_title_keys;
+
+int title_menu_rows(const void *work, int kinds[TITLE_MENU_MAX_ROWS])
+{
+    int n;
+
+    for (n = 0; n < TITLE_ROW_NONE; n++) {
+        const int kind = rd8(work, SM_ROWS + (u32)n);
+
+        if (kind == TITLE_ROW_NONE) {
+            break;
+        }
+        kinds[n] = kind;
+    }
+    return n;
+}
 
 const char *title_menu_label(int kind)
 {
