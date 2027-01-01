@@ -47,7 +47,7 @@
  *   CLACT_SetActorPaletteOffset 0x0204B6F4 arm
  *   CLACT_SetActorImageProxy 0x0204B784 arm
  *   CLACT_SetActorAnimSeq 0x0204B878 arm
- *   POKE_SUMMARY_ACTOR_TransferCharacter 0x021B6F2C thumb ov173
+ *   POKE_SUMMARY_ACTOR_TransferCharacter 0x021B78A0 thumb ov173
  *
  * The game's own records
  * ----------------------

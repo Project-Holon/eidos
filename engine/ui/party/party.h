@@ -35,6 +35,7 @@
 #include "../ui_lang.h"
 #include "../kit.h"
 #include "../theme.h"
+#include "../theme_pages.h"
 #include "../textbox.h"
 #include "port.h"
 #include "dsmem.h"
@@ -46,6 +47,7 @@
 
 extern u32   POKE_TOOL_GetPartyValue(void *mon, u32 paramId, u32 arg) BW_WEAK;
 extern u32   POKE_TOOL_GetBoxValue(void *box, u32 paramId, u32 arg) BW_WEAK;
+#include "../core/hooked.h"  /* a mod's hook on these, as on the game's own screen */
 
 extern u32   POKE_TOOL_IsShiny(void *mon) BW_WEAK;
 
@@ -75,6 +77,7 @@ extern u32   POKE_TOOL_IsShiny(void *mon) BW_WEAK;
 #define BANK_SUMMARY    158     /* 0x9E: the summary's labels               */
 
 #define BANK_NATURE      24
+#define BANK_MEMO       188     /* 0xBC: the summary's notes, 0 to 24 "X nature." */
 
 #define BANK_ITEM        54
 
@@ -253,6 +256,10 @@ static inline void draw_hints(EidosUiCtx *c, const char *const *pairs, const u32
 
 #define PA_MODE        0x34
 
+#define PA_ITEM        0x44      /* u16: the item used or given, the TM           */
+
+#define PA_MOVE        0x46      /* u16: the move taught                          */
+
 /* PlistPlate */
 #define PP_MON         0x00
 
@@ -312,6 +319,8 @@ static inline void draw_hints(EidosUiCtx *c, const char *const *pairs, const u32
 #define SP_NEWMOVE     0x14
 
 #define SP_CANUSE      0x20
+
+#define SK_ISMOVEHELD  0x14
 
 #define SK_CURSOR      0x29
 
@@ -423,7 +432,20 @@ const void *party_app_work(int overlay, const void **proc_out, const void **arg_
 void party_modal_rect(const EidosUiCtx *c, int *x, int *y, int *w, int *h);
 int party_click_outside(const EidosUiCtx *c, int x, int y, int w, int h);
 
+/* A move's words, kept while it is the same. */
+typedef struct PartyMoveWords {
+    u32 move;
+    char name[64], text[300];
+} PartyMoveWords;
+
 /* list.c */
+int party_second_pick(int phase);
+void party_second_prompt(int phase, char *out, int cap);
+int party_wants_egg(int mode);
+void party_page_move(struct UiPageMove *m, u32 mv, int pp, int maxpp, PartyMoveWords *w);
+/* The list's own words, for a page without the game's list (the style chooser's): "Choose a Pokemon.", what stands for
+ * no held item, the points to the next level. */
+void party_words(char *choose, char *nothing, char *next, int cap);
 extern const EidosUiRecipe party_recipe_list;
 void party_prompt_now(void *sel_mon, char *out, int cap);
 int  party_label_now(int i, u32 frame);
@@ -433,9 +455,18 @@ extern int g_party_move_hover;
 extern const EidosUiRecipe party_recipe_summary;
 int  party_summary_now(SummaryView *s);
 extern int g_party_one_screen;
+const u8 *party_ribbon_table(void);
+
+/* summary_page.c */
+/* The tab that is open on the style's own page (UI_SUM_*), or -1 where another page is drawn; *apart: UiSummaryPage's. */
+int  party_summary_tab(const SummaryView *s, int *apart);
+void party_summary_page(EidosUiCtx *c, const SummaryView *s, const EidosUiFrame *in, u32 edge);
 
 /* pages.c */
 void party_move_info(u32 move, MoveInfo *mi);
+u32 party_exp_for_level(u32 species, u32 form, u32 level);
+u32 party_exp_bar(void *mon, int *now, int *all);
+u32 party_nature_stat_base(u32 val, int sign);
 void party_draw_card(EidosUiCtx *c, const SummaryView *s, int x, int y, int w, int h,
                       const EidosUiFrame *in);
 int party_nature_stat_sign(u32 nature, int stat_slot);
@@ -454,6 +485,14 @@ void party_draw_forget_page(EidosUiCtx *c, const SummaryView *s, int x, int y, i
                              const EidosUiFrame *in);
 
 /* forget.c */
+int party_move_pp(u32 mv);
+/* The game's page for a move to forget, as it stands: a move is picked (its slot), or the page is on its way. */
+typedef struct PartyForget {
+    int column;                 /* in: the page has the moves one under the other, not two by two */
+    int picking, held, busy;
+} PartyForget;
+void party_forget_keys(const SummaryView *s, u32 frame, PartyForget *f);
+void party_forget_click(const PartyForget *f, int slot);
 extern int g_party_forget_next;
 extern int g_party_forget_refused;
 extern u32 g_party_forget_refusal_seen;
@@ -468,6 +507,7 @@ void party_draw_ev_page(EidosUiCtx *c, const SummaryView *s, int x, int y, int w
 void party_draw_iv_page(EidosUiCtx *c, const SummaryView *s, int x, int y, int w, int h, int beside);
 
 /* evolution.c */
+const void *party_message_picture(u32 since, int *lines);
 int party_game_message(EidosUiCtx *c, u32 since, int x, int y, int w, int h);
 extern const EidosUiRecipe party_recipe_evolution;
 

@@ -77,6 +77,9 @@ import sys
 import time
 from collections import Counter, defaultdict
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import games
+
 DS_LO = 0x02000000
 DS_HI = 0x07FFFFFF
 
@@ -1060,12 +1063,45 @@ def analyse(src: str):
 _IOREG_ADDR_RE = re.compile(r"\bIOREG_ADDR\(\s*(0[xX][0-9A-Fa-f]+[uUlL]*)\s*\)")
 
 
+# (s32)ov190_id: the linker's overlay id symbol, its address the overlay's
+# number.  The host build reads such a symbol through a variable, which a
+# table's initializer cannot do (Black 2's ov327/wbt_download_sys.c).
+_OVERLAY_ID_RE = re.compile(r"\(\s*(?:sptr|uptr|s32|u32|int)\s*\)\s*ov(\d{3})_id\b")
+
+
+def overlay_ids_in_tables(src: str) -> str:
+    """`src` with the overlay ids of its file-scope and static initializers
+    as numbers."""
+    if not _OVERLAY_ID_RE.search(src):
+        return src
+    m = mask(src)
+    at_file_scope = _scope_map(m)
+
+    def number(h):
+        at = h.start()
+        line = m[m.rfind("\n", 0, at) + 1:at].lstrip()
+        table = m[at] == "(" and not line.startswith("#") and (at_file_scope(at) or _in_static_init(m, at))
+        return str(int(h.group(1))) if table else h.group(0)
+    return _OVERLAY_ID_RE.sub(number, src)
+
+
+# (const u32 *)SEALED_CHECK_RunFirst: Black 2 adds up the first machine words
+# of its protection library's functions before it calls one.  In a wasm
+# module a function has no words at its address, so its build gives them
+# (BW_CODE_WORDS, games/bw2/wasm.cmake); elsewhere the macro is its argument.
+_CODE_WORDS_RE = re.compile(r"(\(const u32 \*\))\s*(SEALED_CHECK_Run\w+|DSPROT_CallRunChecks)\b(?!\s*\()")
+CODE_WORDS_DECL = ("#ifdef BW_CODE_WORDS\nconst unsigned int *bw2_code_words(void);\n"
+                   "#else\n#define BW_CODE_WORDS(function) function\n#endif")
+
+
 def rewrite(src: str, name: str):
     """The rewritten text of `src` (identical when there is nothing to
     rewrite) and the analysis behind it."""
     src = _IOREG_ADDR_RE.sub(r"\1", src)
+    src = overlay_ids_in_tables(src)
+    src, code_words = _CODE_WORDS_RE.subn(r"\1BW_CODE_WORDS(\2)", src)
     rewrites, residue = analyse(src)
-    if not rewrites:
+    if not rewrites and not code_words:
         return src, rewrites, residue
     parts, pos = [], 0
     for s in rewrites:
@@ -1081,7 +1117,7 @@ def rewrite(src: str, name: str):
     body = "".join(parts)
     shown = name.replace("\\", "/").replace('"', '\\"')
     prelude = ("/* tools/dsaddr.py: fixed DS addresses go through bw_ds_ptr */\n"
-               "%s\n#line 1 \"%s\"\n" % (PRELUDE_DECL, shown))
+               "%s\n#line 1 \"%s\"\n" % (PRELUDE_DECL + ("\n" + CODE_WORDS_DECL if code_words else ""), shown))
     return prelude + body, rewrites, residue
 
 
@@ -1626,10 +1662,16 @@ def build_report(root: str) -> str:
     return "\n".join(out)
 
 
+WIDTH_PATCHES = games.table("WIDTH_PATCHES", True)
+
+
 def _need(source: str, old: str, new: str) -> str:
     """A patch of aletheia's text that must find that text.  Without it the
     copy keeps the DS layout silently, so a change in aletheia stops the
-    build here instead."""
+    build here instead.  (These patches are for 8-byte pointers; another
+    game that has only a 32-bit build takes none: WIDTH_PATCHES.)"""
+    if not WIDTH_PATCHES:
+        return source
     if old not in source:
         raise SystemExit("dsaddr.py: the text to patch is gone; review the "
                          "patch against aletheia: %r" % old)
@@ -1638,6 +1680,8 @@ def _need(source: str, old: str, new: str) -> str:
 
 def _need_re(pattern, repl, source: str, flags: int = 0) -> str:
     """_need for a pattern."""
+    if not WIDTH_PATCHES:
+        return source
     out, count = re.subn(pattern, repl, source, flags=flags)
     if count == 0:
         raise SystemExit("dsaddr.py: the text to patch is gone; review the "
@@ -1763,12 +1807,14 @@ def main(argv=None) -> int:
                                 "(((workSize + sizeof(void *) - 1) & ~(sizeof(void *) - 1)) + sizeof(struct TcblTask))")
         source = _need(source, "tcbl->workSize = workSize;",
                                 "tcbl->workSize = (workSize + sizeof(void *) - 1) & ~(sizeof(void *) - 1);")
-        source = "#define tcbl_File sub_0203101C_File\n" + source
+        if WIDTH_PATCHES:
+            source = "#define tcbl_File sub_0203101C_File\n" + source
     if a.cut_list or a.cut_asm:
         import gamecut
         drop = set()
         keep = set()
         renames = {}
+        uses = {}
         if a.cut_list and os.path.exists(a.cut_list):
             key = os.path.normcase(os.path.abspath(src_path)).replace("\\", "/")
             with open(a.cut_list, encoding="utf-8") as fh:
@@ -1784,12 +1830,20 @@ def main(argv=None) -> int:
                             old, _, new = pair.partition("=")
                             if old and new:
                                 renames[old] = new
+                        # the fifth: the names of a file's own functions in
+                        # its other functions (tools/bootlink.py, own_calls)
+                        for pair in (cols[4] if len(cols) > 4 else "").split(","):
+                            old, _, new = pair.partition("=")
+                            if old and new:
+                                uses[old] = new
                         # the fourth: cut names whose prototypes stay (a
                         # patch that keeps the game's signature)
                         keep.update(n for n in (cols[3] if len(cols) > 3 else "").split(",") if n)
         source, _cut = gamecut.cut(source, drop, a.cut_asm, a.cut_decls, keep)
         if renames:
             source = gamecut.rename_defs(source, renames)
+        if uses:
+            source = gamecut.rename_uses(source, uses)
         spath = os.path.abspath(src_path).replace("\\", "/")
         if "/src/game/" in spath:
             # declarations that widen an 8/16-bit return (gamecut.fix_returns)

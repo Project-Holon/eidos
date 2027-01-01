@@ -84,6 +84,7 @@
 
 #include <stddef.h>
 
+#include "game_numbers.h"
 #include "types.h"
 
 #ifdef __cplusplus
@@ -107,7 +108,7 @@ typedef enum {
  * Sky Forme.  A cry is one file read into a buffer of 0x5C30 bytes, the size
  * of the largest (arm9 pm_voice.c, PM_VOICE_BUFFER_SIZE; PM_VOICE_LoadWave
  * does not look at the size). */
-#define BW_SDATM_CRY_LAST  650u
+#define BW_SDATM_CRY_LAST  GAME_CRY_ARCHIVES
 #define BW_SDATM_CRY_BYTES 0x5C30u
 
 /* One parsed declaration line. */

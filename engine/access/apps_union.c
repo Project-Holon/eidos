@@ -84,7 +84,21 @@ static void trade_poll(int entering)
             acc_line_say(&l, ACC_NOW);
             acc_lines_hint();
         }
-    } else if (entering || n.phase != was.phase || n.place != was.place || n.side != was.side || strcmp(n.page, was.page) != 0) {
+    } else if (n.feeling >= 0) {
+        static const char *const word[4] = { "Smile", "Frown", "Heart", "Exclamation mark" };
+
+        if (n.feeling != was.feeling) {
+            AccLine l;
+
+            acc_line_start(&l);
+            if (was.feeling < 0) {
+                acc_part(&l, "%s", ui_tr("SEND A FEELING"));
+            }
+            acc_part(&l, "%s", ui_tr(word[n.feeling & 3]));
+            acc_position(&l, n.feeling + 1, 4);
+            acc_line_say(&l, ACC_NOW);
+        }
+    } else if (entering || n.feeling != was.feeling || n.phase != was.phase || n.place != was.place || n.side != was.side || strcmp(n.page, was.page) != 0) {
         place_say(&n, entering || n.phase != was.phase || n.side != was.side || strcmp(n.page, was.page) != 0,
                   entering || n.phase != was.phase ? ACC_QUEUE : ACC_NOW);
         if (entering && n.phase == TRADE_UI_BROWSE) {

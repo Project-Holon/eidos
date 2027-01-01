@@ -135,26 +135,6 @@ int         bw_mod_savedata_in_step(void);
 /* The helpers                                                         */
 /* ------------------------------------------------------------------ */
 
-/* Copy `src` into `dst`, cutting it at the buffer's end. */
-static void copy_text(char *dst, size_t size, const char *src)
-{
-    size_t n;
-
-    if (size == 0) {
-        return;
-    }
-    if (src == NULL) {
-        dst[0] = '\0';
-        return;
-    }
-    n = strlen(src);
-    if (n >= size) {
-        n = size - 1;
-    }
-    memcpy(dst, src, n);
-    dst[n] = '\0';
-}
-
 /* The path of the game's save file. */
 static int save_path(char *out, size_t size)
 {
@@ -273,20 +253,18 @@ static void clean_tree(void)
 /*
  * The peer session (sdk/mod_net.c): the port fills the transport under the
  * relay client, so the session's own calls are what the handoff uses.  The
- * test's session keeps the pieces that were sent, with the key they went
- * out under, and hands them back to the port's own session handler the way
+ * test's session keeps the pieces that were sent (tests/test_mod_net.c has
+ * their key) and hands them back to the handoff's own handler the way
  * the relay would.  The answers are the session's own ones.
  */
 static int              g_session;             /* the session is running   */
 static BwSessionHandler g_session_handler;     /* the handler that is bound */
-static char             g_session_key[64];     /* the key it is bound under */
 static u8               g_piece[T_PIECES_MAX][BW_MOD_NET_MESSAGE_MAX];
 static u32              g_piece_len[T_PIECES_MAX];
 static u32              g_piece_peer[T_PIECES_MAX];
-static char             g_piece_key[T_PIECES_MAX][64];
 static int              g_piece_count;
 
-int bw_mod_net_session_send(u32 peer, const void *buf, u32 size)
+int bw_mod_net_save_send(u32 peer, const void *buf, u32 size)
 {
     if (!g_session) {
         return BW_MOD_NET_E_NO_SESSION;
@@ -298,20 +276,13 @@ int bw_mod_net_session_send(u32 peer, const void *buf, u32 size)
     memcpy(g_piece[g_piece_count], buf, size);
     g_piece_len[g_piece_count] = size;
     g_piece_peer[g_piece_count] = peer;
-    copy_text(g_piece_key[g_piece_count], sizeof g_piece_key[0],
-              bw_mod_savedata_namespace());
     g_piece_count++;
     return BW_MOD_NET_OK;
 }
 
-void bw_mod_net_on_session(BwSessionHandler fn)
+void bw_mod_net_set_save_handler(BwSessionHandler fn)
 {
-    if (fn == NULL) {
-        return;
-    }
     g_session_handler = fn;
-    copy_text(g_session_key, sizeof g_session_key,
-              bw_mod_savedata_namespace());
 }
 
 /* Forget the pieces that were sent, and keep the session and the handler. */
@@ -461,10 +432,7 @@ int main(void)
     BW_CHECK_EQ("the save is on its way", bw_mod_handoff_send(2), 0);
     BW_CHECK_EQ("one message went out", g_piece_count, 1);
     BW_CHECK_EQ("it went to the peer", (long)g_piece_peer[0], 2);
-    BW_CHECK_EQ("under the port's own key", strcmp(g_piece_key[0], ""), 0);
     BW_REQUIRE("the port's own handler is bound", g_session_handler != NULL);
-    BW_CHECK_EQ("under the port's own key as well",
-                strcmp(g_session_key, ""), 0);
     {
         const u8 *piece = g_piece[0];
         const u8 *blob;

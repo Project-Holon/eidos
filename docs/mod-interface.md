@@ -136,20 +136,20 @@ the overlay's own region: the overlay's layer asks for each word it rewrote
 after the mod list changes (`bw_ovl_resolve_code_pointers`,
 `sdk/overlay_image.c`).
 
-**What a slot does not catch.** A call from inside the unit that defines the
-function binds by name and does not pass the slot, because a textual rename
-cannot tell a reference from the definition. The port's answer is the one it
-already uses when the port supplies a function of its own
-(`docs/game-tree.md`): the definition is cut out of that unit and put in a
-unit of its own, and the unit then holds only callers, which reach the slot.
-The generators do this for every declared row whose function its own unit
-calls - in the battle server, twenty-one functions move out of the merged
-unit - and report each move. A function that uses something only its own
-unit has cannot move, and the generator says so and leaves the limit.
+**The function's own file.** The build compiles a copy of the game's file, and
+in that copy the calls and pointers to a listed function are spelt as its slot.
 
-A raw hook on a function that its own unit also calls therefore reaches the
-calls from the other units, and the ones inside its own unit only when the
-definition could be moved.
+- In an overlay the slot is the one every other caller has. A row without
+  events is routed however its file uses it, because many are reached by a
+  pointer alone (the main function of an event).
+- In the ARM9, and for an overlay's row with an event that its file only points
+  at, it is a second slot, `bw_slot_..._own`. It asks for a hook and fires no
+  event: these calls never fired one, and a mod would see an action twice.
+
+The port's replacements of game functions reach a hook with `bw_mod_slot_or`.
+So do the one-screen pages, for what the DS screen calls (`engine/ui/core/
+hooked.h`). The mod services, the events' payloads and the test tools call the
+function itself.
 
 **Checking the seam without a build.** The generators are standalone tools,
 so their output can be read without compiling:
@@ -182,12 +182,21 @@ later versions can add keys (`sdk/vfs.c`, `read_manifest`).
 | `settings` | relative path | none | the mod's settings declaration (`docs/mod-services.md`) |
 | `ui_text` | relative path | none | the one-screen interface's words in the mod's language (`docs/mod-ui-text.md`); `ui_text.<lang>.txt` beside it holds the words for a game in that language (`docs/mod-strings.md`) |
 | `multiplayer` | integer from 1 | none | the mod's multiplayer compatibility number; only it has to match between players (`docs/multiplayer.md`) |
-| `game` | `black` or `white` | both | the game version the mod is made for; the port does not load it in the other one, and the mod lists show it as unavailable or leave it out (`sdk/vfs.c`) |
+| `game` | `black`, `white`, `black2` or `white2`, or a game code (`IRBO`, `IRAO`, `IREO`, `IRDO`, any language's) | Black and White | the one game the mod is made for; the port does not load it in another one, and the mod lists show it as unavailable or leave it out (`sdk/vfs.c`) |
+| `games` | those names, blanks or commas between them | the `game` line | the games the mod works on, for a mod that works on more than one. It wins over `game`, wherever the two lines stand. A name this eidos does not know is passed over (`sdk/vfs.c`, `bw_mod_games_list`). eidos 0.3.0 and older do not read it |
 | `eidos` | `X.Y.Z` | none | the oldest eidos the mod works on; an older eidos (0.2.8 on) does not load it, and the mod list shows it as unavailable with the version it needs (`sdk/vfs.c`). `features.json` beside the program lists the first version that reads each table, key and archive (kenon writes this line from it). A test build counts as the release it will be |
 | `description` | text, one line | none | what the mod does, for a mod list (the game's own mod manager shows it under the name and on the mod's side) |
 | `description.<lang>` | text, one line | `description` | the description in a game of that language (`docs/mod-strings.md`) |
 | `author` | text | none | who made it |
 | `version` | text | none | the mod's own version, as its maker counts it |
+
+With neither `game` nor `games` a mod is for Black and White alone, as every
+mod made before Black 2 and White 2 was. eidos 0.3.0 and older read `game`
+only, and refuse a value they do not know. So a mod for Black 2 or White 2
+alone writes both lines, `game = black2` and `games = black2 white2`, and one
+for all four writes `games = black white black2 white2` and no `game` line.
+Where the files of the second pair of games lie is in `docs/mods.md`, "Black 2
+and White 2".
 
 `name` and `order` are read by the data layer, which builds the mod list and
 the load order (`sdk/vfs.c`, `read_manifest`); the whole schema above is read
@@ -248,6 +257,61 @@ A packed mod is one `.bw` file with the same tree and manifest inside. The
 port unpacks it into its own cache at start-up and reads the directory
 (`docs/mod-rules.md`, section 2).
 
+### Checking a mod
+
+```
+eidos --check-mod PATH [--json] [--data-root DIR]...
+```
+
+says, for each of the four games, whether the mod in the folder or `.bw` file
+`PATH` loads and why not, what is read of it, and what is wrong with it. No
+game starts, and the program of any of the games does it. The data of the
+games installed is found by itself; `--data-root` names a game's, once a game.
+For a game without data the mod's archives and member numbers are not
+compared, and the result says so. The exit code is 0 when nothing is wrong, 1
+when something is (a problem in a game the manifest names, a game it names and
+that does not load it, or no game at all), and 2 for a wrong command line.
+
+`--json` writes this to the standard output:
+
+| Field | What it is |
+|---|---|
+| `format` | 1. It goes up when a field changes its meaning or goes away |
+| `eidos` | the version that made the check |
+| `mod` | `PATH` |
+| `ok` | true for exit code 0 |
+| `games` | four entries, `game` = `black`, `white`, `black2`, `white2` |
+| `games[].loads` | true or false; false comes with `reason`, a `code` and a `text` |
+| `games[].compared` | the game's own files were there to compare with |
+| `games[].read` | what the game reads: `file` (an archive's folder, a table, a file of the mod's own) and `count`, the files in it |
+| `games[].problems` | what is wrong: `file` (the path in the package), `number` (the member's or the table row's, left out when there is none), `count` (how many files or rows), `code` and `text`, one sentence |
+| `games[].notes` | the same fields, for what is as it should be |
+
+The codes stay the same from release to release:
+
+| Code | Meaning |
+|---|---|
+| `in-part` | not loaded: Black 2 and White 2 take a mod only when all of it works there, and the problems say what does not |
+| `other-game` | not loaded: the manifest names other games |
+| `unknown-game` | not loaded: the manifest names no game eidos knows |
+| `needs-eidos` | not loaded: it asks for a newer eidos |
+| `wrong-api` | the mod's code or `api` line is for an interface this eidos does not have |
+| `unreadable` | a file or folder that cannot be read as what it should be, two files for one member, or the whole mod |
+| `games-line` | files in `games/bw2` and a manifest that does not name Black 2 or White 2 |
+| `missing-counterpart` | a file for Black and White, and none for Black 2 and White 2: a problem when the mod has no `games/bw2`, else a note |
+| `no-archive` | the game has no archive of this path (a note for a whole file, which a mod's code may read) |
+| `gap` | a member or text bank past the end of the archive that leaves empty ones before it, where the game does not ask for it by a species, item or move number |
+| `number-taken` | a species, item or move number the game uses itself |
+| `not-supported` | a rule, table, code or text that does not run in this game yet |
+| `missing-file` | the manifest names a file that is not there |
+| `left-out` | a note: the files of the other pair of games |
+| `unknown-table` | a note: a file in `eidos/tables` eidos does not read |
+
+The same look (`sdk/mod_check.c`) gives the log its lines at the start: why a
+mod that is on is not loaded, and one line for each kind of thing that is
+wrong. A player sees a mod that is not loaded in the Mods tab, where the help
+text says why it cannot be switched on.
+
 ## 4. Events and state
 
 The event and state API is `docs/mod-events.md`: the stable events (section 1),
@@ -278,11 +342,9 @@ code and needs no such trust.
 
 ## Still to build
 
-1. **A code pointer the game writes at run time** (a static initialiser, a
-   table filled later) keeps the plain function: the port cannot tell it from
-   any other pointer. The same limit holds for a code pointer in an overlay's
-   data to a function outside that overlay: the overlay's layer asks the
-   registry only for the overlay's own functions.
+1. **A code pointer in an overlay's data to a function outside that overlay**
+   keeps the plain function: the overlay's layer asks the registry only for the
+   overlay's own functions.
 2. **The game's own type names** in a prototype: the port normalises the
    plain types and the integer typedefs, and the build publishes the
    resolution of every type name the game's files define, so a stated

@@ -112,7 +112,8 @@ enum {
                                        0 the DS's 59.83 Hz by the clock    */
     EIDOS_OPT_UI_THEME,             /* the one-screen interface's style
                                        (engine/ui/theme.h): 0 Kosmos (the
-                                       default), 1 Plasma, 2 Harmonia      */
+                                       default), 1 Plasma, 2 Harmonia, and
+                                       the game's own (ui_styles.h)        */
     EIDOS_OPT_WEATHER_HAZE,         /* 0 off (the default), 1 on: in a
                                        real-map battle under a weather with
                                        fog, the Pokemon and the trainers
@@ -146,10 +147,18 @@ enum {
     EIDOS_OPT_SHADOW_INTENSITY,     /* how dark the soft and the sharp ones
                                        are, in the field and in a battle:
                                        0 light (the default), 1 dark       */
-    EIDOS_OPT_FRAME_RATE,           /* 0 original (the default): the field's
+    EIDOS_OPT_FRAME_RATE,           /* 0 original: the field's
                                        picture changes 30 times a second, as
-                                       on the DS; 1 display: a picture for
+                                       on the DS; 1 display (the default): a picture for
                                        each refresh (docs/frame-rate.md)   */
+    EIDOS_OPT_LIGHT_COLOUR,         /* how much of the hour's colour the
+                                       sprites of a battle take from the real
+                                       map: 0 full (the default), 1 half
+                                       (docs/sprite-shading.md)            */
+    EIDOS_OPT_GLOW,                 /* the light a Pokemon's own flames and
+                                       lamps throw on it in a battle: 0 off,
+                                       1 gentle, 2 stronger (the default)
+                                       (docs/sprite-shading.md)            */
 #ifdef EIDOS_PS4
     EIDOS_OPT_AA,                   /* the 3D's edge anti-aliasing: 0 auto (the
                                        default: not in a battle on the real map,
@@ -278,11 +287,12 @@ int         eidos_settings_net_control_port(void);
 void        eidos_settings_net_set_control_port(int port);
 const char *eidos_settings_net_name(void);
 void        eidos_settings_net_set_name(const char *name);
+#define AVATAR_SETTINGS 6            /* (avatar.h's AVATAR_LOOK_BYTES) */
 /* The player's look ([avatar], engine/avatar/avatar.h): body (0 Hilbert,
- * 1 Hilda), then the hair, accent, trousers and skin choices (0: the
+ * 1 Hilda), then the hair, accent, trousers, skin and visor choices (0: the
  * game's own). */
-void        eidos_settings_avatar(int out[5]);
-void        eidos_settings_avatar_set(const int v[5]);
+void        eidos_settings_avatar(int out[AVATAR_SETTINGS]);
+void        eidos_settings_avatar_set(const int v[AVATAR_SETTINGS]);
 /* The relay sessions use: the player's own, else the build's public relay
  * (EIDOS_DEFAULT_RELAY); "" when there is neither. */
 const char *eidos_settings_net_relay_in_use(void);
@@ -444,11 +454,11 @@ u32  eidos_settings_host_buttons(void);
  * different file, for tests and for a launcher; NULL restores the default. */
 const char *eidos_settings_path(void);
 void eidos_settings_set_path(const char *path);
-/* A second file that every save of the settings also writes, so two places
- * keep the same settings: a standalone game's two game profiles (Pokemon
- * Black's and Pokemon White's, engine/boot/), whose player has one set
- * of settings whichever version is played.  Its folder is not made here.
- * NULL: none. */
+/* One more file that every save of the settings also writes, so all of them
+ * keep the same settings: a standalone game's game profiles (Pokemon Black's,
+ * White's, Black 2's and White 2's, engine/boot/), whose player has one set of
+ * settings whichever game is played.  Its folder is not made here.  NULL: none
+ * from here on. */
 void eidos_settings_share_with(const char *path);
 
 /* Defaults, then the file.  0 loaded, 1 no file (defaults), -1 unreadable

@@ -23,6 +23,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "game_numbers.h"
 #include "types.h"
 #include "vfs.h"
 #include "vfs_sdat.h"
@@ -35,15 +36,11 @@
 
 extern u8 *NNS_SndArcGetSeqParam(int entryNo) GAME_FN;
 
-#define GAME_SE_FIRST   0x546u
-#define GAME_SE_END     0x81Bu      /* the game's sound effects end here */
-#define FIRST_MOD_SEQ   0x81Cu      /* the game's sequence count: a mod's from here */
-
 int GFL_USE_GetSeSlot(u32 seqNo)
 {
     u8 *param;
 
-    if (seqNo < GAME_SE_FIRST || (seqNo >= GAME_SE_END && seqNo < FIRST_MOD_SEQ)) {
+    if (seqNo < GAME_SE_FIRST || (seqNo >= GAME_SE_END && seqNo < GAME_SEQ_COUNT)) {
         return 1;
     }
     param = NNS_SndArcGetSeqParam((int)seqNo);
@@ -70,8 +67,6 @@ extern void *bw_dsref__SndArc GAME_FN;
 extern void *bw_dsref__SndArcPath GAME_FN;
 extern void *bw_dsref__SndHeapBuf GAME_FN;
 
-#define SND_HEAP_SIZE   0x95AD0u    /* GFL_USE_InitSound's */
-#define SOUND_ARCHIVE   "wb_sound_data.sdat"
 
 /* The head of gfl_use.c's struct SndState, up to the heap pointer. */
 typedef struct SndStateHead {
@@ -92,25 +87,25 @@ static void *sound_heap_buffer(u32 *size)
     const u8 *img;
     u32 img_size, handle, extra;
 
-    *size = SND_HEAP_SIZE;
+    *size = GAME_SOUND_HEAP;
     /* the merge runs at the archive's first open: have it now */
-    if (bw_vfs_acquire(SOUND_ARCHIVE, &img, &img_size, &handle) == 1) {
+    if (bw_vfs_acquire(GAME_SOUND_ARCHIVE, &img, &img_size, &handle) == 1) {
         bw_vfs_release(handle);
     }
     extra = bw_sdat_sound_heap_extra();
     if (extra == 0) {
         return bw_dsref__SndHeapBuf;
     }
-    if (g_heap_buf == NULL || g_heap_buf_size < SND_HEAP_SIZE + extra) {
-        u8 *p = (u8 *)realloc(g_heap_buf, SND_HEAP_SIZE + extra);
+    if (g_heap_buf == NULL || g_heap_buf_size < GAME_SOUND_HEAP + extra) {
+        u8 *p = (u8 *)realloc(g_heap_buf, GAME_SOUND_HEAP + extra);
 
         if (p == NULL) {
             fprintf(stderr, "eidos: no memory for a %u-byte sound heap: the game's is used\n",
-                    (unsigned)(SND_HEAP_SIZE + extra));
+                    (unsigned)(GAME_SOUND_HEAP + extra));
             return bw_dsref__SndHeapBuf;
         }
         g_heap_buf = p;
-        g_heap_buf_size = SND_HEAP_SIZE + extra;
+        g_heap_buf_size = GAME_SOUND_HEAP + extra;
         fprintf(stderr, "eidos: sound heap %u bytes, %u of them for the mods' sounds\n",
                 (unsigned)g_heap_buf_size, (unsigned)extra);
     }

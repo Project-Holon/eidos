@@ -171,12 +171,14 @@ static int room(void **p, unsigned *cap, unsigned need, size_t elem)
 }
 
 /* A polygon that stops the light: opaque, whatever its texture leaves out. */
+/* (A tree's root is a level plate on the ground, and hangs some units over it at many trees (Route 19): its shadow lay
+ * beside the trunk, on the side of the light.  On the ground it would lie under the plate.) */
 static int casts(const G3dPoly *p)
 {
     const u32 kind = p->tag & G3D_TAG_KIND;
 
     return (kind == G3D_TAG_MAP || kind == G3D_TAG_OBJECT || kind == G3D_TAG_BOARD)
-           && (p->tag & G3D_TAG_ALOFT) == 0u && gpu_poly_drawn(p)
+           && (p->tag & (G3D_TAG_ALOFT | G3D_TAG_ROOTED)) == 0u && gpu_poly_drawn(p)
            && (p->attr == 0u || G3D_ATTR_ALPHA(p->attr) >= 31u);
 }
 

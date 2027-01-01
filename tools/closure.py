@@ -67,6 +67,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import games  # noqa: E402  (the hand-kept tables of the game built)
 
 import cartridge  # noqa: E402
 
@@ -565,6 +566,7 @@ VENEERS = {
     0x02072788: 0x0208970C,   # veneer_02072788 -> SND_SetMasterVolume
     0x02072920: 0x02073F3C,
 }
+VENEERS = games.table("VENEERS", VENEERS)
 
 
 def listing_veneers(root):

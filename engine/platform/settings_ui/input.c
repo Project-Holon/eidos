@@ -303,6 +303,9 @@ static int input_step(unsigned pressed, unsigned held)
     if (g_sui_req_abs >= 0) {
         return sui_mp_take_row();
     }
+    if (sui_page_asked()) {
+        return sui_page_take();
+    }
     if (sui_question_gone()) {
         /* (its rows are the session's: built again as they stand now) */
         g_req_row = -1;

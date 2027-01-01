@@ -30,6 +30,8 @@ static void op_one_canvas(EidosGpu *g, int layer, const unsigned char *rgba, int
 { eidos_gl_one_canvas(gl(g), layer, rgba, w, h, rect); }
 static void op_one_bottom(EidosGpu *g, int px) { eidos_gl_one_bottom(gl(g), px); }
 static void op_one_box(EidosGpu *g, const SDL_Rect *box) { eidos_gl_one_box(gl(g), box); }
+static void op_one_insets(EidosGpu *g, int n, const SDL_Rect *dst, const SDL_Rect *src)
+{ eidos_gl_one_insets(gl(g), n, dst, src); }
 static int op_matches_3d(const EidosGpu *g, int screen, int out_w, int out_h)
 { return eidos_gl_3d_matches(glc(g), screen, out_w, out_h); }
 static int op_compose_2d(EidosGpu *g, const struct G2dGpuFrame *f, unsigned char *readback,
@@ -90,20 +92,27 @@ static void op_set_vsync(EidosGpu *g, int on)
 
 static void op_set_screen_fill(EidosGpu *g, int screen, unsigned level)
 { eidos_gl_set_screen_fill(gl(g), screen, level); }
+/* (a lost OpenGL context is not noticed) */
+static int op_recover(EidosGpu *g) { (void)g; return 0; }
+
+static int op_picture3d(EidosGpu *g, const struct G3dSnapshot *snap, int w, int h, unsigned char *out)
+{ return eidos_gl_picture3d(gl(g), snap, w, h, out); }
+static void op_picture_end(EidosGpu *g) { eidos_gl_picture_end(gl(g)); }
 
 static const EidosGpuOps g_gl_ops = {
     "OpenGL",
     op_destroy,
     op_upload, op_present, op_grab, op_upload_panel, op_present_panel,
-    op_one_set, op_one_canvas, op_one_bottom, op_one_box, op_matches_3d,
+    op_one_set, op_one_canvas, op_one_bottom, op_one_box, op_one_insets, op_matches_3d,
     op_compose_2d, op_ready_2d, op_pixels_2d,
     op_view_keep3d, op_view_upload, op_view_free, op_view_begin, op_view_draw, op_view_draw_fx,
     op_view_read, op_view_end,
     op_has3d, op_capture, op_show_capture, op_render3d, op_set_edges, op_set_3d, op_set_3d2d,
     op_set_3d_from2d, op_set_3d2d_shown, op_set_world_backdrop, op_set_3d_zero, op_set_3d_side,
-    op_read3d, op_read3d_1x,
+    op_read3d, op_read3d_1x, op_picture3d, op_picture_end,
     op_set_vsync,
     op_set_screen_fill,
+    op_recover,
 };
 
 EidosGpu *eidos_gpu_create_gl(SDL_Window *window)

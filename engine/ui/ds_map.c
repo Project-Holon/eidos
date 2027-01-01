@@ -188,7 +188,7 @@ static const u8 *bg_member(const char *path, int member, u32 *n)
 
 void ui_dsmap_bg_live(u8 *px, int w, int h, const char *path, int chr, int scr, int sub, int y0, int y1, int row)
 {
-    u32 cn = 0, sn = 0, size, sw, ents, i;
+    u32 cn = 0, sn = 0, size, sw, ents, i, deep;
     const u8 *c = bg_member(path, chr, &cn), *s = bg_member(path, scr, &sn);
 
     /* NCGR: the RAHC block's body at 0x18 (its data's size at +0x10, the data at +0x18); NSCR: NRCS's (width, height,
@@ -196,13 +196,14 @@ void ui_dsmap_bg_live(u8 *px, int w, int h, const char *path, int chr, int scr, 
     if (c == NULL || s == NULL || cn < 0x30 || sn < 0x24 || memcmp(c + 0x10, "RAHC", 4) != 0 || memcmp(s + 0x10, "NRCS", 4) != 0) {
         return;
     }
+    deep = rd32le(c + 0x1C) == 4u;                     /* 256 colours */
     size = rd32le(c + 0x28);
     size = size < cn - 0x30 ? size : cn - 0x30;
     sw = le16(s + 0x18);
     ents = rd32le(s + 0x20) / 2;
     for (i = 0; sw >= 8 && i < ents && 0x24u + i * 2u + 1u < sn; i++) {
         u32 e = le16(s + 0x24 + i * 2), t = e & 0x3FFu;
-        int tx = (int)(i % (sw / 8)) * 8, ty = (int)(i / (sw / 8)) * 8, x, y, r = (int)(e >> 12);
+        int tx = (int)(i % (sw / 8)) * 8, ty = (int)(i / (sw / 8)) * 8, x, y, r = deep ? 0 : (int)(e >> 12);
 
         if (row >= 0 && ty / 8 >= y0 && ty / 8 < y1) {
             r = row;
@@ -212,7 +213,10 @@ void ui_dsmap_bg_live(u8 *px, int w, int h, const char *path, int chr, int scr, 
                 int px2 = (e & 0x400u) ? 7 - x : x, py2 = (e & 0x800u) ? 7 - y : y, v;
                 u32 at = t * 32u + (u32)py2 * 4u + (u32)px2 / 2u;
 
-                v = at < size ? ((px2 & 1) ? c[0x30 + at] >> 4 : c[0x30 + at] & 15) : 0;
+                if (deep) {
+                    at = t * 64u + (u32)py2 * 8u + (u32)px2;
+                }
+                v = at >= size ? 0 : deep ? c[0x30 + at] : ((px2 & 1) ? c[0x30 + at] >> 4 : c[0x30 + at] & 15);
                 if (v != 0 && tx + x < w && ty + y < h) {
                     (void)live_colour(sub, 0, r * 16 + v, px + ((size_t)(ty + y) * (size_t)w + (size_t)(tx + x)) * 4u);
                 }

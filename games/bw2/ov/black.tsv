@@ -1,0 +1,362 @@
+# Black's overlay patches (stubs/ov) that are right in this game too
+# (tools/patchport.py, which compares the functions' machine code).
+# PATCH, or PATCH FUNCTION WHAT REASON (tab-separated).
+=	gNetSaveMainProc	ov197:021B50A8	the screen of overlay 190, as Mystery Gift (197) names it
+=	FX_SinCosTable_	arm9:020946BC	the start of the table (sin 0, cos 0); the other row is inside it
+#
+# the map, its people and its camera on wide screens
+patch_ov010_fldmmdl.c
+patch_ov010_fldmmdl.c	FLDMMDL_SysDeleteZoneChangeMmdl	-	ov/patch_ov012_fldmmdl_zone.c: this game's loop is another
+patch_ov020_event_mapchange.c
+patch_ov020_event_mapchange.c	~	#define EVENT_FLAG_CONTINUE_AT_SPECIAL 0x966 => #define EVENT_FLAG_CONTINUE_AT_SPECIAL 0x965	this game's flag (EVENT_MAPCHANGE_CreateContinueEvent)
+patch_ov020_event_mapchange.c	~	CreateNewGameStartEvent(struct GameSystem *gameSystem); => CreateNewGameStartEvent(struct GameSystem *gameSystem, GameInitWork *initWork);	it takes the start's request too
+patch_ov020_event_mapchange.c	~	CreateNewGameStartEvent(gameSystem); => CreateNewGameStartEvent(gameSystem, initWork);	the same
+patch_ov021_field_3dbg.c
+patch_ov021_field_camera.c
+patch_ov021_field_event_check.c
+patch_ov021_field_g3d_mapper.c
+patch_ov021_fieldmap.c
+patch_ov021_fieldmap.c	FIELDMAP_AddZoneNpcs	-	ov/patch_ov036_fieldmap_people.c: this game's takes the field too
+patch_ov021_weather_task_scroll.c
+#
+# the field under the sun's shadows (sdk/field_sun.c)
+patch_ov021_fldeff_shadow.c
+#
+# the ground under the Pokemon behind the player (sdk/follow.c); its rings: ov/patch_ov036_fldeff_ripple.c, which the
+# marsh has in this game too
+patch_ov021_fldeff_splash.c
+patch_ov021_fldeff_splash.c	FLDEFF_SPLASH_AddModel	+6:2111=2110	the splash is the effects' resource 0x10 here (the next row)
+patch_ov021_fldeff_splash.c	~	SPLASH_RESOURCE = 0x11 => SPLASH_RESOURCE = 0x10	the same; 0x11 is a balloon
+patch_ov021_fldeff_footmark.c
+patch_ov021_fldeff_reflect.c
+#
+# the field under the sun's shadows, continued
+patch_ov021_fieldmap_draw.c
+patch_ov021_fieldmap_draw.c	FIELDMAP_Draw3dNormal	145 places, 2B01C68A	FieldMap's members have other places (the next row); the parts and their order are the same
+patch_ov021_fieldmap_draw.c	FIELDMAP_DrawStart	+C:204B=204F	FieldMap.drawMode is at 0x13C
+patch_ov021_fieldmap_draw.c	FIELDMAP_DrawEnd	+2:214B=214F	the same
+patch_ov021_fieldmap_draw.c	~	    FM_WEATHER = 0x020, FM_MSGBG = 0x028, FM_EXPOBJ = 0x034, FM_MMDLSYS = 0x038, FM_MAPPER = 0x048, FM_EFFECT = 0x094, FM_UNIONEFF = 0x098,\n    FM_MAPEFF = 0x0A0, FM_CAMERA = 0x0A4, FM_LIGHT = 0x0A8, FM_BBD_MMDL = 0x0B0, FM_BBD_EFFECT = 0x0B4,\n    FM_BBD_GROUND = 0x0B8, FM_MAPFUNC = 0x0BC, FM_PROJ_OFFSET = 0x104, FM_FLD3DCI = 0x124, FM_DRAWMODE = 0x12C, FM_G3DOBJ = 0x130 =>     FM_WEATHER = 0x020, FM_MSGBG = 0x028, FM_EXPOBJ = 0x03C, FM_MMDLSYS = 0x040, FM_MAPPER = 0x050, FM_EFFECT = 0x09C, FM_UNIONEFF = 0x0A0,\n    FM_MAPEFF = 0x0B0, FM_CAMERA = 0x0B4, FM_LIGHT = 0x0B8, FM_BBD_MMDL = 0x0C0, FM_BBD_EFFECT = 0x0C4,\n    FM_BBD_GROUND = 0x0C8, FM_MAPFUNC = 0x0CC, FM_PROJ_OFFSET = 0x114, FM_FLD3DCI = 0x134, FM_DRAWMODE = 0x13C, FM_G3DOBJ = 0x140	ov036/fieldmap_types.h
+#
+# the pictures between two steps of the game (sdk/field_time.c)
+patch_ov021_fieldmap_update.c	FIELDMAP_SeqUpdate	122 places, 090AC0CF	the members have other places, and the Funfest Mission's task runs where the Entralink's ran (the next rows)
+patch_ov021_fieldmap_update.c	~	    FM_GAMESYSTEM = 0x004, FM_GAMEDATA = 0x008, FM_CAMERA = 0x010, FM_SUBSCREEN = 0x024, FM_MSGBG = 0x028, FM_PLACENAME = 0x030,\n    FM_MMDLSYS = 0x038, FM_NOGRID = 0x03C, FM_SCENEAREA = 0x040, FM_MAPPER = 0x048, FM_PLAYER = 0x08C, FM_EFFECT = 0x094, FM_UNIONEFF = 0x098, FM_MAPEFF = 0x0A0,\n    FM_MAPFUNC = 0x0BC, FM_MAINSTATE = 0x0C0, FM_ZONEID = 0x0D0, FM_LOCATION = 0x0D4, FM_TARGETPOS = 0x0F0, FM_NOWPOS = 0x0F4,\n    FM_CTRLFUNCS = 0x108, FM_TCBLSYS = 0x110, FM_DRAWMODE = 0x12C, FM_TASKMANAGER = 0x134, FM_UPDATESTOPPED = 0x140 =>     FM_GAMESYSTEM = 0x004, FM_GAMEDATA = 0x008, FM_CAMERA = 0x010, FM_SUBSCREEN = 0x024, FM_MSGBG = 0x028, FM_PLACENAME = 0x030,\n    FM_MMDLSYS = 0x040, FM_NOGRID = 0x044, FM_SCENEAREA = 0x048, FM_MAPPER = 0x050, FM_PLAYER = 0x094, FM_EFFECT = 0x09C, FM_UNIONEFF = 0x0A0, FM_MAPEFF = 0x0B0,\n    FM_MAPFUNC = 0x0CC, FM_MAINSTATE = 0x0D0, FM_ZONEID = 0x0E0, FM_LOCATION = 0x0E4, FM_TARGETPOS = 0x100, FM_NOWPOS = 0x104,\n    FM_CTRLFUNCS = 0x118, FM_TCBLSYS = 0x120, FM_DRAWMODE = 0x13C, FM_TASKMANAGER = 0x144, FM_UPDATESTOPPED = 0x150,\n    FM_FUNFEST = 0x034	ov036/fieldmap_types.h
+patch_ov021_fieldmap_update.c	~	 *   INTRUDE_FIELD_Update  0x0217AE20  thumb  ov018\n =>  *   (FUNFEST_INFO_Update is of this overlay)\n	this game has no such function
+patch_ov021_fieldmap_update.c	~	extern void INTRUDE_FIELD_Update(struct FieldMap *fieldMap, struct GameSystem *gameSystem, void *player); => extern void FUNFEST_INFO_Update(void *info);	the same
+patch_ov021_fieldmap_update.c	~	    } else {\n        INTRUDE_FIELD_Update(fieldMap, (struct GameSystem *)FM(FM_GAMESYSTEM), FM(FM_PLAYER));\n    }\n =>     }\n	the same
+patch_ov021_fieldmap_update.c	~	        FIELD_PLACE_NAME_Main(FM(FM_PLACENAME));\n    }\n =>         FIELD_PLACE_NAME_Main(FM(FM_PLACENAME));\n    }\n    if (FM(FM_FUNFEST) != 0) {\n        FUNFEST_INFO_Update(FM(FM_FUNFEST));\n    }\n	the Funfest Mission
+patch_ov094_btlv_effect_main.c	BTLV_EFFECT_Main	+18:3160=3168	BtlvEff.effvmActive is at 0x1F0
+patch_ov094_btlv_effect_main.c	~	VMACTIVE = 0x1E8 => VMACTIVE = 0x1F0	the same
+patch_ov094_btlv_camera_step.c
+patch_ov094_btlv_mcss_moves.c
+patch_ov021_fldeff_d06denki.c
+patch_ov021_fldeff_hide.c
+#
+# the texts, menus and items the interface draws
+patch_ov021_field_msgbg.c
+patch_ov021_fld3d_ci.c
+patch_ov021_fld_wipe_3dobj.c	SCRCMD_StartFld3dCiByTable	+3C:2E11=2E1F +3E:DBF4=D3F4	the table has 31 rows, not 17
+patch_ov021_fld_wipe_3dobj.c	~	i < 17; => i < 31;	the table's length
+patch_ov021_scrcmd_msgwin.c
+patch_ov021_scrcmd_trainer_audio_item.c
+patch_ov021_talkmsgwin.c
+patch_ov068_option_menu.c
+patch_ov068_option_menu.c	OPTION_MENU_UpdateList	size:512=548	X and Y keep the cursor inside the list here; the next row adds it
+patch_ov068_option_menu.c	~	    case OPTION_INPUT_SHORTCUT_X:\n        OPTION_MENU_DrawList(list, 1); =>     case OPTION_INPUT_SHORTCUT_Y:\n        list->cursor = list->cursor > OPTION_CURSOR_CANCEL ? OPTION_CURSOR_CANCEL : (list->cursor < 0 ? 0 : list->cursor);\n        break;\n    case OPTION_INPUT_SHORTCUT_X:\n        list->cursor = list->cursor > OPTION_CURSOR_CANCEL ? OPTION_CURSOR_CANCEL : (list->cursor < 0 ? 0 : list->cursor);\n        OPTION_MENU_DrawList(list, 1);	this game's two cases
+patch_ov068_option_menu.c	~	const char *names[4];\n    int values[4]; => const char *names[8];\n    int values[8];	room for this game's styles
+patch_ov068_option_menu.c	~	3, { "KOSMOS", "PLASMA", "HARMONIA" }, { 0, 1, 2 },\n      0, 2, 1, => 3, { "ACHROMA", "HOROS", "HELIX" }, { 0, 1, 2 },\n      0, 2, 1,	the same list as games/bw2/themes/styles.h
+#
+# the battle: what the interface's plates and ball bars read
+patch_ov094_btlv_ballbar.c	BTLV_EFFECT_CreatePartyBallBar	+4:241F=247E +8:0124=00A4 +1A:3C48=3C50	BtlvEff.heap is at 0x1F8; partyBallBar stays at 0x1A8
+patch_ov094_btlv_ballbar.c	~	gBtlvEff + 0x1F0 => gBtlvEff + 0x1F8	the same
+patch_ov094_btlv_effect.c
+patch_ov094_btlv_effect.c	BTLV_EFFECT_StartPokeSpriteTransitionTask	+12:201F=207E +14:0100=0080 +4E:217B=217D pool:0x538=0x602	BtlvEff's mask is at 0x1F4, its heap at 0x1F8
+patch_ov094_btlv_effect.c	~	gBtlvEff + 0x1EC => gBtlvEff + 0x1F4	the same
+patch_ov094_btlv_effect.c	~	gBtlvEff + 0x1F0 => gBtlvEff + 0x1F8	the same
+patch_ov094_btlv_effect.c	~	gBtlvEffectFileName, 0x538 => gBtlvEffectFileName, 0x602	the line the allocation names
+#
+# the registration after a catch: its fade under the one-screen card
+patch_ov207_zukan_toroku_graphic.c
+#
+# the encounter effects across a wide window
+patch_ov076_enceff_model_scene.c
+patch_ov077_enceff_cell_grid.c
+patch_ov077_enceff_cell_grid.c	ENCEFF_DrawCellGrid	pool:d_021F5A58/g_021F5A58=318_12_0	the scale (1, 1, 1) the function starts from
+patch_ov078_enceff_ripple.c
+#
+# a mod's species, moves, items and abilities in battle (eidos/tables, sdk/battle_handlers.c and the files beside it)
+patch_ov021_field_encount_form.c
+patch_ov021_field_encount_form.c	FIELD_ENCOUNT_RollSlotMon	size:102=104	the random numbers come from GFL_USE_GetRandom, which took FIELD_ENCOUNT_RandPercent's place (the next rows)
+patch_ov021_field_encount_form.c	FIELD_ENCOUNT_PickSlotByType	size:126=122	the random numbers come from GFL_USE_GetRandom, which took FIELD_ENCOUNT_RandPercent's place (the next rows)
+patch_ov021_field_encount_form.c	~	extern u32 FIELD_ENCOUNT_RandPercent(void); => extern u32 GFL_USE_GetRandom(u32 range);	this game has no such function
+patch_ov021_field_encount_form.c	~	FIELD_ENCOUNT_RandPercent() % (u32)(levelRange + 1) => GFL_USE_GetRandom(100) % (u32)(levelRange + 1)	the same
+patch_ov021_field_encount_form.c	~	FIELD_ENCOUNT_RandPercent() % count => GFL_USE_GetRandom(count)	the same
+patch_ov021_field_encount_form.c	~	 *   GFL_USE_GetRandomBelow      0x02005728  thumb\n =>  *   GFL_USE_GetRandomBelow      0x02005728  thumb\n *   GFL_USE_GetRandom           0x020056EC  thumb\n	the same
+patch_ov021_field_event_check_ability.c
+patch_ov091_plist_demo.c
+patch_ov091_plist_demo.c	PLIST_DEMO_UseItemOnMon	size:1472=1482	an HP Up on Shedinja ends the item here (the next row)
+patch_ov091_plist_demo.c	~	    if (POKE_TOOL_GetPartyValue(mon, PLIST_MON_SPECIES, 0) != PLIST_SPECIES_SHEDINJA && FILE_UTIL_GetItemRecordParam(itemRec, PLIST_ITEM_CHANGES_EV_HP)) {\n        amount = FILE_UTIL_GetItemRecordParam(itemRec, PLIST_ITEM_EV_HP_AMOUNT);\n =>     if (FILE_UTIL_GetItemRecordParam(itemRec, PLIST_ITEM_CHANGES_EV_HP)) {\n        amount = FILE_UTIL_GetItemRecordParam(itemRec, PLIST_ITEM_EV_HP_AMOUNT);\n        if (amount > 0 && POKE_TOOL_GetPartyValue(mon, PLIST_MON_SPECIES, 0) == PLIST_SPECIES_SHEDINJA) { GFL_HEAP_Free(itemRec); return 0; }\n	as this game has it
+patch_ov092_event_battle_return.c
+patch_ov092_event_battle_return_ball.c
+patch_ov093_btl_action_word_ability.c
+patch_ov093_btl_calc.c
+patch_ov093_btl_calc_moves.c
+patch_ov093_btl_client_ability.c
+patch_ov093_btl_client_ability.c	BTL_CLIENT_GetEscapeBlockerForSide	+6:2147=2149 +6E:2747=2749	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_ability.c	BTL_CLIENT_ShouldSwitchVsWonderGuard	size:142=144	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_ability.c	BTL_CLIENT_FindNaturalCureSwitch	size:186=184	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_ability.c	BTL_CLIENT_FindMemberWithAbility	+6:2046=2012 +A:0080=0100 +1C:2146=2112 +1E:0089=0109 +3C:2046=2012 +3E:0080=0100	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_ability.c	~	u32 args[8]; => u32 args[9];	a battle message has nine arguments here, eight in Black (ov167/btlv_core_types.h, hand_common_types.h)
+patch_ov093_btl_client_ability.c	~	rng) == 0x0F4 => rng) == 0x0FC	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_ability.c	~	sideData) == 0x118 => sideData) == 0x120	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_ability.c	~	slotCount) == 0x11C => slotCount) == 0x124	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_auto.c
+patch_ov093_btl_client_auto.c	BTL_CLIENT_FindCommandStepFn	pool:0x1A7=0x1AF	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_auto.c	~	#define CL_ID       0x1A6 => #define CL_ID       0x1AE	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_auto.c	~	#define CL_SENDSIZE 0x0DC => #define CL_SENDSIZE 0x0E4	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_auto.c	~	#define CL_AI       0x0F0 => #define CL_AI       0x0F8	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_auto.c	~	#define CL_ACTIONS  0x124 => #define CL_ACTIONS  0x12C	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_auto.c	~	#define CL_HEAP     0x19A => #define CL_HEAP     0x1A2	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_auto.c	~	#define CL_KIND     0x1A7 => #define CL_KIND     0x1AF	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_ball.c
+patch_ov093_btl_client_ball.c	~	u32 args[8]; => u32 args[9];	a battle message has nine arguments here, eight in Black (ov167/btlv_core_types.h, hand_common_types.h)
+patch_ov093_btl_client_gimmick.c
+patch_ov093_btl_client_gimmick.c	BTL_CLIENT_StepRunServerCommands	+32:30A0=30A8 +72:274D=274F +AC:204D=204F +DC:264D=264F +118:205F=2061 +12A:2306=2362 +12C:019B=009B pool:0x1AE=0x1B6	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_gimmick.c	~	(cl) + 0x1B2) => (cl) + 0x1BA)	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_gimmick.c	~	(cl) + 0x1AE) => (cl) + 0x1B6)	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_gimmick.c	~	(cl) + 0x1A9) => (cl) + 0x1B1)	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_gimmick.c	~	(cl) + 0x180) => (cl) + 0x188)	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_gimmick.c	~	(cl) + 0x17C) => (cl) + 0x184)	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_gimmick.c	~	(cl) + 0x178) => (cl) + 0x180)	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_gimmick.c	~	(cl) + 0x138) => (cl) + 0x140)	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_gimmick.c	~	(cl) + 0x134) => (cl) + 0x13C)	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_gimmick.c	~	(cl) + 0x0A0) => (cl) + 0x0A8)	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_moves.c
+patch_ov093_btl_client_moves.c	BTL_CLIENT_ShouldSwitchNoEffectiveMove	size:274=270	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_moves.c	BTL_CLIENT_ShouldSwitchWhileLocked	size:338=342	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_moves.c	BTL_CLIENT_FindSwitchByTypeMatchup	size:480=524	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_moves.c	BTL_CLIENT_FindMemberResistingType	+6:2046=2012 +A:0080=0100 +1E:2146=2112 +20:0089=0109 +3E:2046=2012 +40:0080=0100	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_moves.c	BTL_CLIENT_SortMonsByMovePower	+28:2146=2112 +2C:0089=0109	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_moves.c	~	u32 messageA[9];  => u32 messageA[10];	a battle message has nine arguments here, eight in Black (ov167/btlv_core_types.h, hand_common_types.h)
+patch_ov093_btl_client_moves.c	~	u32 messageB[9]; => u32 messageB[10];	a battle message has nine arguments here, eight in Black (ov167/btlv_core_types.h, hand_common_types.h)
+patch_ov093_btl_client_moves.c	~	rng) == 0x0F4 => rng) == 0x0FC	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_moves.c	~	sideData) == 0x118 => sideData) == 0x120	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_client_moves.c	~	slotCount) == 0x11C => slotCount) == 0x124	BtlClient's members after messageA are 8 bytes further on, its two messages being longer (ov167/btl_client_types.h)
+patch_ov093_btl_event.c
+patch_ov093_btl_event_moves.c
+patch_ov093_btl_main_ability.c
+patch_ov093_btl_pokeparam.c
+patch_ov093_btl_pokeparam_form.c
+patch_ov093_btl_pokeparam_form.c	BTL_POKEPARAM_Create	pool:0x272=0x27E	the source line the allocation names
+patch_ov093_btl_pokeparam_gimmick.c
+patch_ov093_btl_pokeparam_moves.c
+patch_ov093_btl_server.c
+patch_ov093_btl_server_cmd_gimmick.c
+patch_ov093_btl_server_flow.c
+patch_ov093_btl_server_flow.c	BTL_SERVER_FLOW_CommitCmdRecord	pool:0x1D74=0x1D78	BtlServerFlow's members from 0x1B08 on are 4 bytes further on (ov167/btl_server_flow_types.h)
+patch_ov093_btl_server_flow.c	~	+ 0x1D74) => + 0x1D78)	BtlServerFlow's members from 0x1B08 on are 4 bytes further on (ov167/btl_server_flow_types.h)
+patch_ov093_btl_server_flow_ability.c
+patch_ov093_btl_server_flow_ability.c	BTL_SERVER_FLOW_CalcMoveDamage	size:468=480	the damage of a Pokestar Studios battle does not vary (the next rows)
+patch_ov093_btl_server_flow_ability.c	BTL_SERVER_FLOW_ItemEffectTriggerEntryEvent	pool:0x1D74=0x1D78 pool:0x781=0x797	the source line the function gives the event frame, and BtlServerFlow's members from 0x1B08 on are 4 bytes further on (ov167/btl_server_flow_types.h)
+patch_ov093_btl_server_flow_ability.c	BTL_SERVER_FLOW_CalcMultiHitCount	pool:0x3090=0x30AF pool:0x30A7=0x30C6	the source line the function gives the event frame, and BtlServerFlow's members from 0x1B08 on are 4 bytes further on (ov167/btl_server_flow_types.h)
+patch_ov093_btl_server_flow_ability.c	BTL_SERVER_FLOW_SetHeldItem	+26:3947=393B +3A:3F45=3F39 +7C:3937=392B +8E:3E35=3E29 pool:0x1D74=0x1D78	BtlServerFlow's members from 0x1B08 on are 4 bytes further on (ov167/btl_server_flow_types.h)
+patch_ov093_btl_server_flow_ability.c	~	u8 fields01C[0x1D74 - 0x01C]; => u8 fields01C[0x1D78 - 0x01C];	BtlServerFlow's members from 0x1B08 on are 4 bytes further on (ov167/btl_server_flow_types.h)
+patch_ov093_btl_server_flow_ability.c	~	cmdLock) == 0x1D74 => cmdLock) == 0x1D78	BtlServerFlow's members from 0x1B08 on are 4 bytes further on (ov167/btl_server_flow_types.h)
+patch_ov093_btl_server_flow_ability.c	~	        if (!BTL_MAIN_ReturnZero(flow->mainModule, 7)) { =>         if (!BTL_MAIN_ReturnZero(flow->mainModule, 7) && BTL_SERVER_FLOW_UsesDamageRoll(flow)) {	as this game has it
+patch_ov093_btl_server_flow_ability.c	~	extern int BTL_MAIN_ReturnZero(struct BtlMain *main, int which); => extern int BTL_MAIN_ReturnZero(struct BtlMain *main, int which);\nextern int BTL_SERVER_FLOW_UsesDamageRoll(BtlServerFlow *flow);	the same
+patch_ov093_btl_server_flow_ball.c
+patch_ov093_btl_server_flow_capture.c
+patch_ov093_btl_server_flow_gimmick.c
+patch_ov093_btl_server_flow_gimmick.c	BTL_SERVER_FLOW_ProcPreTurnMoveCheck	15 places, 3D2E0096	BtlServerFlow's members from 0x1B08 on are 4 bytes further on (ov167/btl_server_flow_types.h); the rest is the same
+patch_ov093_btl_server_flow_gimmick.c	BTL_SERVER_FLOW_QueryForcedMoveEvent	pool:0x2C3F=0x2C5E	the source line the function gives the event frame
+patch_ov093_btl_server_flow_gimmick.c	BTL_SERVER_FLOW_CalcMovePower	pool:0x30C7=0x30E6	the source line the function gives the event frame
+patch_ov093_btl_server_flow_gimmick.c	BTL_SERVER_FLOW_CalcTypeMatchMultiplier	pool:0x3178=0x3199 pool:0x3189=0x31AA	the source line the function gives the event frame
+patch_ov093_btl_server_flow_gimmick.c	BTL_SERVER_FLOW_RollFlinch	pool:0x1D74=0x1D78 pool:0x1BAD=0x1BBD	the source line the function gives the event frame, and BtlServerFlow's members from 0x1B08 on are 4 bytes further on (ov167/btl_server_flow_types.h)
+patch_ov093_btl_server_flow_gimmick.c	BTL_SERVER_FLOW_QueryForceSwitchBlockedEvent	pool:0x22AD=0x22BD	the source line the function gives the event frame
+patch_ov093_btl_server_flow_gimmick.c	~	u32 args[8]; => u32 args[9];	a battle message has nine arguments here, eight in Black (ov167/btlv_core_types.h, hand_common_types.h)
+patch_ov093_btl_server_flow_gimmick.c	~	+ 0x1D74) => + 0x1D78)	BtlServerFlow's members from 0x1B08 on are 4 bytes further on (ov167/btl_server_flow_types.h)
+patch_ov093_btl_server_flow_moves.c
+patch_ov093_btl_server_flow_moves.c	BTL_SERVER_FLOW_ProcPursuitBeforeSwitch	pool:0x2C18=0x2C37	the source line the function gives the event frame
+patch_ov093_btl_server_flow_moves.c	BTL_SERVER_FLOW_ProcMoveSpecialEffect	pool:0x1D74=0x1D78 pool:0x237F=0x238F pool:0x2399=0x23A9	the source line the function gives the event frame, and BtlServerFlow's members from 0x1B08 on are 4 bytes further on (ov167/btl_server_flow_types.h)
+patch_ov093_btl_server_flow_moves.c	BTL_SERVER_FLOW_NotifyMoveSucceeded	pool:0x1D74=0x1D78 pool:0x11E7=0x11F7	the source line the function gives the event frame, and BtlServerFlow's members from 0x1B08 on are 4 bytes further on (ov167/btl_server_flow_types.h)
+patch_ov093_btl_server_flow_moves.c	BTL_SERVER_FLOW_NotifyMoveFailed	pool:0x1D74=0x1D78 pool:0x11F6=0x1206	the source line the function gives the event frame, and BtlServerFlow's members from 0x1B08 on are 4 bytes further on (ov167/btl_server_flow_types.h)
+patch_ov093_btl_server_flow_moves.c	BTL_SERVER_FLOW_CheckCriticalHit	pool:0x2EB0=0x2ECF pool:0x2EC7=0x2EE6	the source line the function gives the event frame
+patch_ov093_btl_server_flow_moves.c	BTL_SERVER_FLOW_RollMoveAddedEffectChance	pool:0x1FCE=0x1FDE	the source line the function gives the event frame
+patch_ov093_btl_server_flow_moves.c	~	u32 args[8]; => u32 args[9];	a battle message has nine arguments here, eight in Black (ov167/btlv_core_types.h, hand_common_types.h)
+patch_ov093_btl_server_flow_moves.c	~	+ 0x1D74) => + 0x1D78)	BtlServerFlow's members from 0x1B08 on are 4 bytes further on (ov167/btl_server_flow_types.h)
+patch_ov093_btl_sickcont_moves.c
+patch_ov093_btlv_scu.c
+patch_ov093_hand_common_moves.c
+patch_ov093_hand_item.c
+patch_ov093_hand_item.c	~	u8 message[0x24]; => u8 message[0x28];	a battle message has nine arguments here, eight in Black (ov167/btlv_core_types.h, hand_common_types.h)
+patch_ov093_hand_item_ability.c
+patch_ov093_hand_item_gimmick.c
+patch_ov093_hand_item_gimmick.c	~	u32 args[8]; => u32 args[9];	a battle message has nine arguments here, eight in Black (ov167/btlv_core_types.h, hand_common_types.h)
+patch_ov093_hand_item_moves.c
+patch_ov093_hand_item_moves.c	~	unsigned int args[8]; => unsigned int args[9];	a battle message has nine arguments here, eight in Black (ov167/btlv_core_types.h, hand_common_types.h)
+patch_ov093_hand_tokusei.c
+patch_ov093_hand_tokusei.c	~	u32 args[8]; => u32 args[9];	a battle message has nine arguments here, eight in Black (ov167/btlv_core_types.h, hand_common_types.h)
+patch_ov093_hand_tokusei_gimmick.c
+patch_ov093_hand_tokusei_moves.c
+patch_ov093_hand_waza.c
+patch_ov093_hand_waza.c	HAND_WAZA_UTurnSwitchOut	+40:304C=3054	a battle message has nine arguments here, eight in Black (ov167/btlv_core_types.h, hand_common_types.h)
+patch_ov093_hand_waza.c	HAND_WAZA_CamouflageChangeType	size:138=146	this game has two more kinds of battle place (the next rows)
+patch_ov093_hand_waza.c	~	u32 args[8]; => u32 args[9];	a battle message has nine arguments here, eight in Black (ov167/btlv_core_types.h, hand_common_types.h)
+patch_ov093_hand_waza.c	~	sizeof(BtlStrParam) == 0x24 => sizeof(BtlStrParam) == 0x28	a battle message has nine arguments here, eight in Black (ov167/btlv_core_types.h, hand_common_types.h)
+patch_ov093_hand_waza.c	~	+ 0x1D74) => + 0x1D78)	BtlServerFlow's members from 0x1B08 on are 4 bytes further on (ov167/btl_server_flow_types.h)
+patch_ov093_hand_waza.c	~	u8 pad28[0x24]; => u8 pad28[0x28];	the second message of the record too
+patch_ov093_hand_waza.c	~	case 1: case 2: case 3: case 8: case 9: case 15:\n => case 1: case 2: case 3: case 8: case 9: case 15: case 17:\n	as this game has it
+patch_ov093_hand_waza.c	~	        case 10:\n            type = POKETYPE_ROCK; =>         case 10: case 19:\n            type = POKETYPE_ROCK;	the same
+patch_ov093_hand_waza_ability.c
+patch_ov093_hand_waza_ability.c	~	u32 args[8]; => u32 args[9];	a battle message has nine arguments here, eight in Black (ov167/btlv_core_types.h, hand_common_types.h)
+patch_ov093_hand_waza_gimmick.c
+patch_ov093_hand_waza_gimmick.c	~	u32 args[8]; => u32 args[9];	a battle message has nine arguments here, eight in Black (ov167/btlv_core_types.h, hand_common_types.h)
+patch_ov094_btlv_effvm.c
+patch_ov094_btlv_effvm.c	BTLV_EFFVM_StartScript	+C4:2042=2041 +D2:2742=2741 +EE:37C9=37CA +144:2043=2042 +23C:2043=2042 +28A:2043=2042	the archives of the effect scripts have other numbers (the next rows)
+patch_ov094_btlv_effvm.c	BTLV_EFFVM_Create	+E:312F=3922 +1E:3845=3896 +24:3941=3992 +2A:3C39=3C8A pool:0x27D=0x2CE pool:d_0220AE68/g_0220AE68=d_x220AE68 pool:d_02209DCC/g_02209DCC=BR_RES_GetCurrentSetParam/d_x2209DCC	the source line the allocation names
+patch_ov094_btlv_effvm.c	BTLV_EFFVM_CmdLoadParticleResource	pool:0x715=0x778 pool:d_0220AE68/g_0220AE68=d_x220AE68	the source line the allocation names
+patch_ov094_btlv_effvm.c	BTLV_EFFVM_CmdSetPokePosition	-	ov/patch_ov168_btlv_effvm_pos.c: this game's sets the animation of the sprite too
+patch_ov094_btlv_effvm.c	~	((char *)(vm) + 0x14) => ((char *)(vm) + 0x20)	ScriptVm.pc: this game's interpreter has a second table of commands
+patch_ov094_btlv_effvm.c	~	LoadMember(0x42, member => LoadMember(0x41, member	a/0/6/5
+patch_ov094_btlv_effvm.c	~	LoadMember(0x43, effectId - MOVE_END => LoadMember(0x42, effectId - MOVE_END	a/0/6/6
+patch_ov094_btlv_effvm.c	~~	LoadMember(0x43, 0x33 => LoadMember(0x42, 0x33	a/0/6/6
+patch_ov094_btlv_effvm.c	~~	d_0220AE68 0x0220AE68 => d_x220AE68 0x00000000	the names of this game's data
+patch_ov094_btlv_effvm.c	~	d_02209DCC 0x02209DCC => d_x2209DCC 0x00000000	the names of this game's data
+patch_ov094_btlv_effvm.c	~~	d_0220AE68 => d_x220AE68	the names of this game's data
+patch_ov094_btlv_effvm.c	~~	d_02209DCC => d_x2209DCC	the names of this game's data
+patch_ov094_btlv_effvm_ball.c
+patch_ov094_btlv_effvm_ball.c	BTLV_EFFVM_CmdLoadClactFromPoke	+84:2181=21E7 +88:2182=21E8 +98:3482=34E8 +A2:3281=32E7 +A6:215F=215E	the balls' files have other numbers in the archive, and it has another number (the next rows)
+patch_ov094_btlv_effvm_ball.c	~	#define BTLV_EFFECT_CLACT_ARC 0x5f => #define BTLV_EFFECT_CLACT_ARC 0x5e	a/0/9/4
+patch_ov094_btlv_effvm_ball.c	~	charFile = ballId + 0x81; => charFile = ballId + 0xE7;	the first ball's
+patch_ov094_btlv_effvm_ball.c	~	palFile = ballId + 0x82; => palFile = ballId + 0xE8;	the same
+patch_ov094_btlv_effvm_ball.c	~	charFile, palFile, 0x81,\n                                                 0x82, => charFile, palFile, 0xE7,\n                                                 0xE8,	the same
+patch_ov094_btlv_mcss_size.c
+patch_ov095_btl_id_sets_ability.c
+patch_ov095_btl_id_sets_moves.c
+patch_ov095_btl_sick_moves.c
+patch_ov095_btl_sick_moves.c	BTL_SICK_ApplyBindDamage	call:0x689BD30=0x689BEC0 call:0x689BD40=0x689BED0 call:0x689BD50=0x689BEE0 call:0x689BD60=0x689BEF0 call:0x689BD70=0x689BF00 call:0x689BD80=0x689BF10 call:0x689BD90=0x689BF20 call:0x689BDA0=0x689BF30 call:0x689BDB0=0x689BF40 call:0x689BDC0=0x689BF50 call:0x689BDD0=0x689BF60	the calls go through the overlay's own jumps to the ARM9, which stand elsewhere in it, in the same order
+patch_ov095_btl_sick_moves.c	~	u32 args[8]; => u32 args[9];	a battle message has nine arguments here, eight in Black (ov167/btlv_core_types.h, hand_common_types.h)
+patch_ov095_btl_sick_moves.c	~	sizeof(BtlStrParam) == 0x24 => sizeof(BtlStrParam) == 0x28	a battle message has nine arguments here, eight in Black (ov167/btlv_core_types.h, hand_common_types.h)
+patch_ov095_hand_side_moves.c
+patch_ov095_hand_side_moves.c	~	u32 args[8]; => u32 args[9];	a battle message has nine arguments here, eight in Black (ov167/btlv_core_types.h, hand_common_types.h)
+patch_ov096_tr_ai.c
+patch_ov096_tr_ai_ability.c
+#
+# mods: who knows a move, link battles, a trainer's lines, the held item's form (sdk/mod_event*.c)
+patch_ov010_scrcmd_proc.c
+patch_ov019_union_oneself.c
+patch_ov021_scrcmd_trainer_lines.c
+patch_ov091_plist_menu.c
+patch_ov091_plist_menu_moves.c
+patch_ov091_plist_menu_moves.c	PLIST_MENU_GetSelectedCommand	+E:2017=2019	this game's menu has two entries more (the next row)
+patch_ov091_plist_menu_moves.c	~	#define NONE_YET     23 => #define NONE_YET     25	the same
+patch_ov091_pokelist_moves.c
+#
+# a mod's text and question in a battle (sdk/mod_text.h)
+patch_ov093_btlv_scu_message.c
+patch_ov093_btlv_scu_message.c	BTLV_SCU_PrintMessageInstant	size:88=100	the window's ground comes from BTLV_SCU_GetMsgWinColor, black in a film's battle (the next rows)
+patch_ov093_btlv_scu_message.c	BTLV_SCU_StartMessage	size:150=162	the window's ground comes from BTLV_SCU_GetMsgWinColor, black in a film's battle (the next rows)
+patch_ov093_btlv_scu_message.c	BTLV_SCU_UpdateMessage	size:432=440	the window's ground comes from BTLV_SCU_GetMsgWinColor, black in a film's battle (the next rows)
+patch_ov093_btlv_scu_message.c	~	extern void BTLV_SCU_StartMsgWinFadeIn(BtlvScuWinSlide *fade, int keepText); => extern void BTLV_SCU_StartMsgWinFadeIn(BtlvScuWinSlide *fade, int keepText, u32 color);\nextern int BTL_MAIN_GetStudioMode(struct BtlContext *main);\n#define BTLV_SCU_GetMsgWinColor(scu, color) ((u16)(BTL_MAIN_GetStudioMode((scu)->context) == 2 ? 0 : (color)))  /* (a static of the file) */	the fade takes the colour
+patch_ov093_btlv_scu_message.c	~	BTLV_SCU_StartMsgWinFadeIn(&scu->slide, scu->msgKeepText); => BTLV_SCU_StartMsgWinFadeIn(&scu->slide, scu->msgKeepText, BTLV_SCU_GetMsgWinColor(scu, 0xC));	the same
+patch_ov093_btlv_scu_message.c	~	#define BTLV_SCU_MSG_GROUND     0xC => #define BTLV_SCU_MSG_GROUND     BTLV_SCU_GetMsgWinColor(scu, 0xC)	the same
+patch_ov093_btlv_scu_message.c	~~	GF_FONT_SetTextColor(1, 9, BTLV_SCU_MSG_GROUND); => GF_FONT_SetTextColor(1, 9, (u8)BTLV_SCU_MSG_GROUND);	the same
+patch_ov093_btlv_scu_message.c	~	    u32 args[8]; =>     u32 args[9];	ov167/btlv_core_types.h
+#
+# the pictures of the types a mod adds (sdk/type_icons.c)
+patch_ov094_btlv_input.c	~~	d_0220AEB0 => d_x220AEB0	the name in this game's tree
+patch_ov094_btlv_input.c	~~	d_0220A38C => d_x220A38C	the name in this game's tree
+patch_ov094_btlv_input.c	~~	d_0220A3E4 => d_x220A3E4	the name in this game's tree
+patch_ov094_btlv_input.c	~~	d_0220A386 => d_x220A386	the name in this game's tree
+patch_ov094_btlv_input.c	~	u8 pad_224[0x23C - 0x224];\n    int infoWinEnabled;         /* 0x23C */\n    u16 heap;                   /* 0x240 */\n    u8 pad_242[0x25A - 0x242];\n    u8 enabled[8];              /* 0x25A => u8 pad_224[0x2C0 - 0x224];\n    int infoWinEnabled;         /* 0x2C0 */\n    u16 heap;                   /* 0x2C4 */\n    u8 pad_2c6[0x2DE - 0x2C6];\n    u8 enabled[8];              /* 0x2DE	BtlvInput has other members between
+patch_ov094_btlv_input.c	~	u8 pad_262[0x284 - 0x262];\n    u16 palBackup[16];          /* 0x284 */\n    void *pokeParam[3];         /* 0x2A4 */\n    int moveFlags[3][4];        /* 0x2B0 */ => u8 pad_2e6[0x308 - 0x2E6];\n    u16 palBackup[16];          /* 0x308 */\n    u8 pad_328;\n    u8 studioMode;              /* 0x329: the Pokestar Studios have their own graphics */\n    u8 pad_32a[0x330 - 0x32A];\n    void *pokeParam[3];         /* 0x330 */\n    int moveFlags[3][4];        /* 0x33C */	the same
+patch_ov094_btlv_input.c	~	heap) == 0x240 => heap) == 0x2C4	the same
+patch_ov094_btlv_input.c	~	palBackup) == 0x284 => palBackup) == 0x308	the same
+patch_ov094_btlv_input.c	~	enabled) == 0x25A => enabled) == 0x2DE	the same
+patch_ov094_btlv_input.c	~	pokeParam) == 0x2A4 => pokeParam) == 0x330	the same
+patch_ov094_btlv_input.c	~	moveFlags) == 0x2B0 => moveFlags) == 0x33C	the same
+patch_ov094_btlv_input.c	~	palBackup 0x284.\n => palBackup 0x284 (the places here: the struct below).\n	the same
+patch_ov094_btlv_input.c	BTLV_INPUT_LoadCommonGraphics	size:460=524	the files of this game, and the Pokestar Studios have their own (the next rows)
+patch_ov094_btlv_input.c	~	    ARC_UTIL_UploadBgCharFromHandle(input->arc, 0x5b, 4, 0, 0, 0, input->heap);\n    ARC_UTIL_UploadBgCharFromHandle(input->arc, 0x71, 7, 0, 0x8000, 0, input->heap);\n    ARC_UTIL_UploadBgPaletteFromHandle(input->arc, 0x72, 7, 0, 0, 0, input->heap);\n    PALANM_LoadHandlePaletteToSlot(input->palAnm, input->arc, 0x5c, input->heap, 1, 0x1e0, 0);\n    if (input->infoWinEnabled == 1)\n        MIi_CpuCopy16((const void *)(PALANM_GetDefaultWork(BTLV_EFFECT_GetPalanm(), 1) + 0x20), input->palBackup, 0x20);\n =>     if (input->studioMode != 2) {\n        u32 studio = input->studioMode != 0 ? 0x86u : 0u;       /* BTLV_INPUT_GetFileId */\n#ifdef EIDOS_BW2_WHITE2\n        u32 bgPal = 0x167u + studio;\n#else\n        u32 bgPal = 0x168u + studio;\n#endif\n\n        ARC_UTIL_UploadBgCharFromHandle(input->arc, 0x166u + studio, 4, 0, 0, 0, input->heap);\n        ARC_UTIL_UploadBgCharFromHandle(input->arc, 0x17du + studio, 7, 0, 0x8000, 0, input->heap);\n        ARC_UTIL_UploadBgPaletteFromHandle(input->arc, 0x17eu + studio, 7, 0, 0, 0, input->heap);\n        PALANM_LoadHandlePaletteToSlot(input->palAnm, input->arc, bgPal, input->heap, 1, 0x1e0, 0);\n        if (input->infoWinEnabled == 1)\n            MIi_CpuCopy16((const void *)(PALANM_GetDefaultWork(BTLV_EFFECT_GetPalanm(), 1) + 0x20), input->palBackup, 0x20);\n    }\n	the same
+patch_ov094_btlv_input.c	~	input->arc, 0x73, 0, 1 => input->arc, 0x1a4, 0, 1	the same
+patch_ov094_btlv_input.c	~	input->arc, 0x75, 0x76 => input->arc, 0x1a6, 0x1a7	the same
+patch_ov094_btlv_input.c	~	input->arc, 0x74, 1, 0 => input->arc, 0x1a5, 1, 0	the same
+patch_ov094_btlv_input.c	~	input->arc, 0x77, 0, 1 => input->arc, 0x1a8, 0, 1	the same
+patch_ov094_btlv_input.c	~	input->arc, 0x78, 0x79 => input->arc, 0x1a9, 0x1aa	the same
+patch_ov094_btlv_input.c	~	0xd8c); => 0x10e0);	the line of the source file
+patch_ov094_btlv_input.c	BTLV_INPUT_StartScreenTransition	+A:2009=20B1 +C:0180=0080 pool:0xD8C=0x10E0 pool:d_0220AEB0/g_0220AEB0=d_x220AEB0 pool:d_0220A38C/g_0220A38C=d_x220A38C pool:d_0220A3E4/g_0220A3E4=d_x220A3E4	BtlvInput.heap is at 0x2C4
+patch_ov094_btlv_input.c	BTLV_INPUT_InitButtonState	18 places, CB17BA82	the members have other places
+patch_ov131_p_sta_info.c
+patch_ov131_p_sta_skill.c
+patch_ov131_p_status.c
+patch_ov170_box2_seq.c	~~	BOX2_SEQ_AddActorSurfacePos => BOX2_SEQ_SetActorSurfacePos	the name in this game's tree
+patch_ov170_box2_seq.c	~	#define TYPE_ACTOR 0x1C  => #define TYPE_ACTOR 0x20 	the box has other actors and characters before them
+patch_ov170_box2_seq.c	~	#define TYPE_CHAR 40  => #define TYPE_CHAR 0x63 	the same
+patch_ov170_box2_seq.c	~	u8 pad_0000[0x9E74];\n    struct ClactActor *actors[0x60];    /* 0x9E74 */\n    int charRes[0x45];                  /* 0x9FF4 */\n    int palRes[0xB];                    /* 0xA108 */\n    int cellRes[0xC];                   /* 0xA134 */ => u8 pad_0000[0x9E98];\n    struct ClactActor *actors[0x91];    /* 0x9E98 */\n    int charRes[0x81];                  /* 0xA0DC */\n    u8 pad_a2e0[0xA4E4 - 0xA2E0];\n    int palRes[0xB];                    /* 0xA4E4 */\n    int cellRes[0xD];                   /* 0xA510 */	the same
+patch_ov170_box2_seq.c	~	actors) == 0x9E74 => actors) == 0x9E98	the same
+patch_ov170_box2_seq.c	~	charRes) == 0x9FF4 => charRes) == 0xA0DC	the same
+patch_ov170_box2_seq.c	~	cellRes) == 0xA134 => cellRes) == 0xA510	the same
+patch_ov170_box2_seq.c	BOX2_SEQ_LoadBoxScreen	size:388=424	the same, and one more picture (the next rows)
+patch_ov170_box2_seq.c	~	charRes[i + 40] = => charRes[i + TYPE_CHAR] =	the same
+patch_ov170_box2_seq.c	~	charRes[67] => charRes[0x7E]	the same
+patch_ov170_box2_seq.c	~	charRes[68] => charRes[0x7F]	the same
+patch_ov170_box2_seq.c	~	charRes[66] => charRes[0x7D]	the same
+patch_ov170_box2_seq.c	~	0, 0x1A0, 0x4C);\n => 0, 0x1C0, 0x4C);\n    ((BoxWork *)w)->charRes[0x80] = CLACT_RegisterCharacter(h, 0xAF, 0, 0, 0x4C);\n    ((BoxWork *)w)->cellRes[12] = CLACT_RegisterCellAnim(h, 0xAE, 0xAD, 0x4C);\n	the same
+patch_ov170_box2_seq.c	BOX2_SEQ_ShowHandSlot	+6:371C=3720 call:BOX2_SEQ_AddActorSurfacePos=BOX2_SEQ_SetActorSurfacePos/g_ov036_021CF6C8 +2E:341C=3420 call:BOX2_SEQ_AddActorSurfacePos=BOX2_SEQ_SetActorSurfacePos/g_ov036_021CF6C8	the same
+patch_ov170_box2_seq.c	BOX2_SEQ_ReleaseBoxGraphics	+1A:2C45=2C81 +4E:2C0C=2C0D pool:0x9FF4=0xA0DC pool:0xA108=0xA4E4 pool:0xA134=0xA510	the same
+patch_ov170_box2_seq.c	~	i < 0x45; i++ => i < 0x81; i++	the same
+patch_ov170_box2_seq.c	~	i < 0xC; i++ => i < 0xD; i++	the same
+patch_ov173_poke_summary_actor.c	~~	d_021B820C => d_x21B820C	the name in this game's tree
+patch_ov173_poke_summary_actor.c	~~	d_021B8250 => d_x21B8250	the name in this game's tree
+patch_ov173_poke_summary_actor.c	POKE_SUMMARY_ACTOR_InitSystem	pool:d_021B820C/g_021B820C=d_x21B820C pool:FIELD_RAIL_ClampLocation/d_021B8250=d_x21B8250/gHallOfFameTrainerBottomTemplate	the same
+patch_ov198_b_plist_draw.c	~~	d_02211DFC => d_x2211DFC	the name in this game's tree
+patch_ov198_b_plist_draw.c	B_PLIST_DRAW_CreateActors	pool:d_02211DFC/g_02211DFC=d_x2211DFC	the same
+patch_ov206_zukan_info.c	~~	d_021BC110 => d_x21BC110	the name in this game's tree
+patch_ov206_zukan_info.c	~~	d_021BC11C => d_x21BC11C	the name in this game's tree
+patch_ov206_zukan_info.c	~~	d_021BC174 => d_x21BC174	the name in this game's tree
+patch_ov206_zukan_info.c	ZUKAN_INFO_CreateWindows	pool:d_021BC174/g_021BC174=BEACON_DETAIL_GRA_StateInteract/d_x21BC174	the same
+patch_ov206_zukan_info.c	ZUKAN_INFO_DrawMainPage	14 places, 068B2CFF	the same with other registers
+patch_ov206_zukan_info.c	ZUKAN_INFO_DrawPage	size:672=676	the text stands at 4 in every language but Japanese, as in Black
+patch_ov206_zukan_info_types.c	~~	d_021BC128 => d_x21BC128	the name in this game's tree
+patch_ov206_zukan_info_types.c	~~	d_021BC150 => d_x21BC150	the name in this game's tree
+patch_ov206_zukan_info_types.c	ZUKAN_INFO_LayoutFormPairEx	pool:RESEARCH_LIST_ShowEntryLabels/d_021BC128=T_DOWNLOAD_ReceivedTouch/d_x21BC128 pool:d_021BC150/g_021BC150=d_x21BC150	the same
+patch_ov210_zknsearch_list.c	~~	d_021C0C48 => d_x21C0C48	the name in this game's tree
+patch_ov210_zknsearch_list.c	ZKNSEARCH_LIST_InitFrameList2	+8:209F=209D +3E:2261=2263 +5E:2249=224B pool:EVENT_RECOVERY_ActivateParty/d_021C0C48=d_x21C0C48/ghiDoSecuringSession	the Pokedex pictures are in another archive (the next rows)
+patch_ov210_zknsearch_list.c	~	CreateHandle(159, 0x807b) => CreateHandle(157, 0x807b)	the same
+patch_ov210_zknsearch_list.c	~	archive, 97, 0, 0) => archive, 98, 0, 0)	the same
+patch_ov210_zknsearch_list.c	~	archive, 73, 2, 3) => archive, 74, 2, 3)	the same
+patch_ov210_zknsearch_main.c	~~	d_021C072E => d_x21C072E	the name in this game's tree
+patch_ov210_zknsearch_main.c	ZKNSEARCH_MAIN_LookupEntryId	pool:d_021C072E/g_021C072E=d_x21C072E/g_ov293_021A40AE	the same
+patch_ov210_zknsearch_main.c	ZKNSEARCH_MAIN_LookupSavedEntryId	pool:d_021C072E/g_021C072E=d_x21C072E/g_ov293_021A40AE	the same
+patch_ov212_zukan_search_engine.c	ZUKAN_SEARCH_ENGINE_Filter	+28:2062=2061	the archive of the lists (the next row)
+patch_ov212_zukan_search_engine.c	ZUKAN_SEARCH_ENGINE_LoadSpeciesIds	+4A:2062=2061	the same
+patch_ov212_zukan_search_engine.c	~~	g_021C9968 => g_x21C9968	the name in this game's tree
+patch_ov212_zukan_search_engine.c	ZUKAN_SEARCH_ENGINE_LoadFormIds	pool:g_021C9968=DWCi_SceneInit/g_x21C9968	the same
+patch_ov212_zukan_search_engine.c	~	ARC_TOOL_CreateHandle(98, heap) => ARC_TOOL_CreateHandle(97, heap)	the same
+patch_ov212_zukan_search_engine.c	~	#define FIRST_MOD_ID   715u => #define FIRST_MOD_ID   754u	the first number a mod adds
+patch_ov180_hall_of_fame_scene.c
+patch_ov180_hall_of_fame_scene.c	HALL_OF_FAME_StateTrainerScene	pool:0x79D=0x79C pool:0x79E=0x79D	the sounds have other numbers (the next rows)
+patch_ov180_hall_of_fame_scene.c	~	GFL_USE_PlaySeDefaultVolume(0x79D) => GFL_USE_PlaySeDefaultVolume(0x79C)	the same
+patch_ov180_hall_of_fame_scene.c	~	GFL_USE_PlaySeDefaultVolume(0x79E) => GFL_USE_PlaySeDefaultVolume(0x79D)	the same
+patch_ov180_hall_of_fame_sprites.c
+patch_ov180_hall_of_fame_sprites.c	HALL_OF_FAME_CreateTrainerSceneObjects	+78:20D8=20D5	the archive has another number (the next row)
+patch_ov180_hall_of_fame_sprites.c	~	ARC_TOOL_CreateHandle(216, 0x808d) => ARC_TOOL_CreateHandle(213, 0x808d)	the same
+#
+# playing together: trades and battles over the radio, Mystery Gift from the relay
+patch_ov119_pokemontrade_nego.c
+patch_ov119_pokemontrade_save.c
+patch_ov119_POKETRADE_3D_EmitCubeVertex.c
+patch_ov121_mystery.c
+patch_ov121_mystery.c	MYSTERY_TaskNetExit	pool:0xA68=0xA6A pool:d_021DFB80/g_021DFB80=STA_ACT_LIGHT_SetActorFlagB/d_x21DFB80 pool:ov114_id/ov114_id=ov190_id/ov190_id	the line number of the allocation, its file name and the overlay of the Wi-Fi screen (the next rows)
+patch_ov121_mystery.c	~	 *   d_021DFB80 0x021DFB80 data ov121 a1\n =>  *   (the file name stands below)\n	the file name is written out here
+patch_ov121_mystery.c	~	extern const char d_021DFB80[]; => static const char sFile[] = "mystery.c";	the same
+patch_ov121_mystery.c	~	d_021DFB80, 2664 => sFile, 2666	the same
+patch_ov121_mystery.c	~	 *   ov115_id 0x00000073 data a1\n =>  *   (and the number of the Wi-Fi screen, overlay 190)\n	the overlay of the Wi-Fi connection and save screen
+patch_ov121_mystery.c	~	extern char ov115_id[]; => enum { WIFI_SCREEN = 190 };	the same
+patch_ov121_mystery.c	~	(unsigned int)(size_t)ov115_id => WIFI_SCREEN	the same
+patch_ov121_mystery_net.c
+#
+# a multiplayer game's intro without the questions the player's name and avatar answer; the scenes are laid out as Black's
+# up to the older boy's name, which stays (the other half: ov/patch_ov162_newgame_intro.c)
+patch_ov204_intro_cmd.c
+patch_ov204_intro_cmd.c	~	SCENARIO_AFTER_QUESTION 11u => SCENARIO_AFTER_QUESTION 14u	this game has 14 scenes, not 11
+patch_ov204_intro_cmd.c	~	SCENARIO_AFTER_NAME     12u => SCENARIO_AFTER_NAME     15u	the same

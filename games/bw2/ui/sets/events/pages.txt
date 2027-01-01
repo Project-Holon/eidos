@@ -1,0 +1,7 @@
+sdk/mod_event_battle.c
+sdk/mod_event_field.c
+sdk/mod_event_items.c
+sdk/mod_event_mon.c
+sdk/mod_event_session.c
+sdk/mod_event_v6.c
+sdk/party_moves.c

@@ -27,6 +27,7 @@
 #include "theme.h"
 #include "item_show.h"
 #include "port.h"
+#include "assets.h"
 
 #define HL      0x008BACu       /* the interface's accent (the card's well) */
 #define CYAN    0x00D5C5u
@@ -551,33 +552,14 @@ void item_show_draw(EidosUiCtx *c, float f, float live, int cx, int cy, int card
  * the polish stages; each object names its 16-colour bank).  Decoded once,
  * 64 x 64 with the cell's origin in the middle.
  */
+#define BADGE_CHARS  27u
+#define BADGE_CELLS  45u
+#define BADGE_COLORS 2u
 #define BADGE_PX 64
 
 static UiImage g_badge[8];
 static u8 g_badge_px[8][BADGE_PX * BADGE_PX * 4];
 static int g_badge_state;                   /* 0 not tried, 1 ok, -1 failed */
-
-static u8 *arc_load(const char *path, u32 member, u32 *size)
-{
-    BwArcFile f;
-    long n;
-    u8 *buf = NULL;
-
-    if (bw_arc_open(&f, path) != 0) {
-        return NULL;
-    }
-    n = bw_arc_member_size(&f, member);
-    if (n > 0 && (buf = (u8 *)malloc((size_t)n)) != NULL &&
-        bw_arc_read_member(&f, member, buf, (u32)n) != n) {
-        free(buf);
-        buf = NULL;
-    }
-    bw_arc_close(&f);
-    if (buf != NULL) {
-        *size = (u32)n;
-    }
-    return buf;
-}
 
 static const u8 *find_magic(const u8 *p, u32 n, const char *m)
 {
@@ -599,8 +581,8 @@ static void badges_load(void)
         { { 8, 16 }, { 8, 32 }, { 16, 32 }, { 32, 64 } },
     };
     u32 nc = 0, np = 0, ne = 0;
-    u8 *chr = arc_load("a/0/4/0", 27, &nc), *pal = arc_load("a/0/4/0", 2, &np);
-    u8 *cer = arc_load("a/0/4/0", 45, &ne);
+    u8 *chr = ui_arc_member(UI_ARC_CARD, BADGE_CHARS, &nc), *pal = ui_arc_member(UI_ARC_CARD, BADGE_COLORS, &np);
+    u8 *cer = ui_arc_member(UI_ARC_CARD, BADGE_CELLS, &ne);
     const u8 *rahc, *ttlp, *kbec, *tiles, *colours, *cells, *oams;
     u32 tsize, ncol, ncell, csize;
     int b;

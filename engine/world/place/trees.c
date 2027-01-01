@@ -14,8 +14,15 @@ static const char *const k_tree_names[] = {
     "ki00a2", "ki00b2", "ki00d2", "ki02ax", "ki02bx", "ki02dx", "ki03ax", "ki03bx", "ki03dx",
     "wf_tree_a", "wf_tree_a2", "wf_tree_b", "wf_tree_c", "wf_tree_k",
     "dtree_01_01", "dtree_02_01", "dtree_02_02", "stump_01_01", "stump_01_02", "stump_02_01", "stump_02_02",
+    /* Black 2 and White 2 only: the palms, the round trees (green and in autumn), the trees in the ice, those of map01_21 */
+    "ki04ax", "ki04bx", "ki04dx", "54ki02ax", "54ki02ay", "54ki02bx", "54ki02by", "54ki02dx", "54ki02dy",
+    "2c8_ki02ax", "2c8_ki02bx", "2c8_ki02dx", "c8k_ki02ax", "c8k_ki02bx", "c8k_ki02dx",
+    "out52_ki03", "out52_ki03_f", "out52_ki03_r", "C12_ki01",
 };
-static const char *const k_tree_shadow_names[] = { "ki00c2", "ki02c" };
+static const char *const k_tree_shadow_names[] = {
+    "ki00c2", "ki02c",
+    "ki04c", "54ki02c", "2c8_ki02c", "c8k_ki02c", "out52_ki03_g", "C12_ki02",   /* (Black 2 and White 2) */
+};
 
 /* The trees of the placed scene, for the camera's clearance (battle_view.c).
  *
@@ -34,6 +41,11 @@ static const char *const k_tree_shadow_names[] = { "ki00c2", "ki02c" };
  * A forest's long wall of joined cards (one piece over a thousand units wide) and its wide canopy sheets are split
  * into their panels first, each a foliage piece of its own (up to 40 wide), so the panel the camera stands in goes
  * without the rest of the wall; a tree may then be up to 44 wide. */
+
+int bmap_tree_picture(const BmapScene *s, const BmapDraw *d)
+{
+    return NAMED(s, d, k_tree_names) || NAMED(s, d, k_tree_shadow_names);
+}
 
 /* The placed objects (a building with its door, a gravestone, a bench, the ferry: every triangle of a placed model
  * that is no tree, not the map's own mesh), each with a tag of its own after the trees' (1..253 round again) on all
@@ -158,23 +170,102 @@ typedef struct {
     unsigned npc0, cap;
     unsigned *gpar;                     /* by piece: its way to its tree's first piece */
     unsigned *cidx, nc;                 /* the pieces that are of trees */
+    BmapTreePic *pic;                   /* by picture */
+    unsigned top;                       /* the highest number of a placed object */
 } Forest;
+
+/* What a picture is of a tree: by its name, and by how many of its texels are see-through (over 2 in 100: cut out of a
+ * card).  A picture stays what it is, so the search for a place, which asks here for a hundred places one after another,
+ * keeps the answers (BmapSight.trees). */
+static void look_at(const BmapScene *s, const BmapDraw *d, BmapTreePic *p)
+{
+    const BmapTexture *t = &s->t[d->tex];
+    unsigned long clear = 0;
+    int q;
+
+    for (q = 0; q < t->w * t->h; q++) {
+        clear += t->rgba[q * 4 + 3] < 128;
+    }
+    p->seen = 1;
+    p->named = (unsigned char)NAMED(s, d, k_tree_names);
+    p->cut = clear * 50ul > (unsigned long)(t->w * t->h);
+    p->dark = (unsigned char)NAMED(s, d, k_tree_shadow_names);
+    if (getenv("BMAP_NAME_LOG") != NULL) {      /* research: what the names take */
+        fprintf(stderr, "bmap: name tree %s green %d cutout %d dark %d object %d (picture %d, %dx%d, draw %u)\n",
+                t->name[0] ? t->name : "-", !d->translucent && p->named, p->cut, p->dark,
+                (s->v[d->first].obj & 0x3FFFFFFFu) != 0u, d->tex, t->w, t->h, (unsigned)(d - s->d));
+    }
+}
+
+/* The pictures of this scene's draws.  (Whether a tree's is foliage here, the first draw that wears it says.) */
+static void know_pictures(Forest *w)
+{
+    const BmapScene *s = w->s;
+    unsigned i;
+
+    for (i = 0; i < s->nt; i++) {
+        w->pic[i].met = w->pic[i].green = 0;
+    }
+    for (i = 0; i < s->nd; i++) {
+        const BmapDraw *d = &s->d[i];
+
+        if (mesh_draw(s, d) && d->tex >= 0 && (unsigned)d->tex < s->nt && !w->pic[d->tex].met) {
+            BmapTreePic *p = &w->pic[d->tex];
+
+            if (!p->seen) {
+                look_at(s, d, p);
+            }
+            p->met = 1;
+            p->green = !d->translucent && p->named;
+        }
+    }
+}
+
+static const BmapTreePic *picture_of(const Forest *w, const BmapDraw *d)
+{
+    static const BmapTreePic none;
+
+    return d->tex >= 0 && (unsigned)d->tex < w->s->nt ? &w->pic[d->tex] : &none;
+}
+
+/* Is the triangle of the draw d that starts at j of no use here: of the map's own mesh, whose pieces lie within one draw
+ * each, in a draw with no tree's picture and no tree's shadow?  (Most of a map: such a piece is of no tree.) */
+static int no_tree(const Forest *w, const BmapDraw *d, unsigned j)
+{
+    const BmapTreePic *p = picture_of(w, d);
+    const unsigned o = w->s->v[j].obj & 0x3FFFFFFFu;
+
+    return !p->green && !p->dark && (o == 0u || o > w->top);
+}
+
+/* lroundf for numbers an int holds, without the call. */
+static int nearest(float x)
+{
+    const int i = (int)x;
+    const float part = x - (float)i;
+
+    return i + (part >= 0.5f) - (part <= -0.5f);
+}
 
 /* Each corner joined to the first corner at its place in its draw (the map's mesh) or to its object's first, and to its
  * triangle's.  0: no memory. */
 static int join_corners(Forest *w)
 {
     const BmapScene *s = w->s;
-    unsigned *slot, *objv, cap = 1u, top = 0, i, j;
+    unsigned *slot, *objv, cap = 1u, top = 0, n = 0, i, j;
 
-    while (cap < 2u * s->nv) {
-        cap <<= 1;
-    }
     for (i = 0; i < s->nv; i++) {
         const unsigned o = s->v[i].obj & 0x3FFFFFFFu;
 
         top = o > top && o < 0x100000u ? o : top;
         w->par[i] = i;
+    }
+    w->top = top;
+    for (i = 0; i < s->nd; i++) {
+        n += mesh_draw(s, &s->d[i]) && (picture_of(w, &s->d[i])->green || picture_of(w, &s->d[i])->dark) ? s->d[i].count : 0u;
+    }
+    while (cap < 2u * n) {
+        cap <<= 1;
     }
     slot = (unsigned *)malloc((size_t)cap * sizeof *slot);
     objv = (unsigned *)malloc(((size_t)top + 1u) * sizeof *objv);
@@ -192,13 +283,17 @@ static int join_corners(Forest *w)
             const BmapVertex *v = &s->v[j];
             const unsigned o = v->obj & 0x3FFFFFFFu;
 
+            if ((j - d->first) % 3u == 0u && no_tree(w, d, j)) {
+                j += 2u;
+                continue;
+            }
             if (o != 0u && o <= top) {
                 if (objv[o] == 0xFFFFFFFFu) {
                     objv[o] = j;
                 }
                 w->par[tree_root(w->par, j)] = tree_root(w->par, objv[o]);
             } else {
-                const int qx = (int)lroundf(v->x * 32.0f), qy = (int)lroundf(v->y * 32.0f), qz = (int)lroundf(v->z * 32.0f);
+                const int qx = nearest(v->x * 32.0f), qy = nearest(v->y * 32.0f), qz = nearest(v->z * 32.0f);
                 unsigned h = ((unsigned)qx * 73856093u ^ (unsigned)qy * 19349663u ^ (unsigned)qz * 83492791u ^ i * 2654435761u) & (cap - 1u);
 
                 for (;; h = (h + 1u) & (cap - 1u)) {
@@ -209,8 +304,8 @@ static int join_corners(Forest *w)
                         break;
                     }
                     if (k >= d->first && k < d->first + d->count && (s->v[k].obj & 0x3FFFFFFFu) == 0u
-                        && (int)lroundf(s->v[k].x * 32.0f) == qx && (int)lroundf(s->v[k].y * 32.0f) == qy
-                        && (int)lroundf(s->v[k].z * 32.0f) == qz) {
+                        && nearest(s->v[k].x * 32.0f) == qx && nearest(s->v[k].y * 32.0f) == qy
+                        && nearest(s->v[k].z * 32.0f) == qz) {
                         w->par[tree_root(w->par, j)] = tree_root(w->par, k);
                         break;
                     }
@@ -230,7 +325,7 @@ static int join_corners(Forest *w)
 static int count_pieces(Forest *w)
 {
     const BmapScene *s = w->s;
-    unsigned i, j;
+    unsigned i, j, n = 0;
 
     for (i = 0; i < s->nv; i++) {
         w->pcof[i] = w->vpc[i] = -1;
@@ -239,15 +334,21 @@ static int count_pieces(Forest *w)
         const BmapDraw *d = &s->d[i];
 
         for (j = d->first; mesh_draw(s, d) && j < d->first + d->count; j++) {
-            const unsigned r = tree_root(w->par, j);
+            unsigned r;
 
+            if ((j - d->first) % 3u == 0u && no_tree(w, d, j)) {
+                j += 2u;
+                continue;
+            }
+            r = tree_root(w->par, j);
             if (w->pcof[r] < 0) {
                 w->pcof[r] = (int)w->npc++;
             }
+            n++;
         }
     }
     w->npc0 = w->npc;
-    w->cap = w->npc + s->nv / 3u + 1u;
+    w->cap = w->npc + n / 3u + 1u;
     w->pc = (Piece *)calloc(w->cap, sizeof *w->pc);
     w->gpar = (unsigned *)malloc((size_t)w->cap * sizeof *w->gpar);
     w->cidx = (unsigned *)malloc((size_t)w->cap * sizeof *w->cidx);
@@ -262,58 +363,24 @@ static int count_pieces(Forest *w)
     return 1;
 }
 
-/* What a draw's picture is of a tree: by its name, and by how many of its texels are see-through (over 2 in 100: cut
- * out of a card). */
-typedef struct { unsigned char seen, green, cut, dark; } TreePic;
-
-static void look_at(const BmapScene *s, const BmapDraw *d, TreePic *p)
-{
-    const BmapTexture *t = &s->t[d->tex];
-    unsigned long clear = 0;
-    int q;
-
-    for (q = 0; q < t->w * t->h; q++) {
-        clear += t->rgba[q * 4 + 3] < 128;
-    }
-    p->seen = 1;
-    p->green = !d->translucent && NAMED(s, d, k_tree_names);
-    p->cut = clear * 50ul > (unsigned long)(t->w * t->h);
-    p->dark = (unsigned char)NAMED(s, d, k_tree_shadow_names);
-    if (getenv("BMAP_NAME_LOG") != NULL) {      /* research: what the names take */
-        fprintf(stderr, "bmap: name tree %s green %d cutout %d dark %d object %d (picture %d, %dx%d, draw %u)\n",
-                t->name[0] ? t->name : "-", p->green, p->cut, p->dark, (s->v[d->first].obj & 0x3FFFFFFFu) != 0u, d->tex, t->w,
-                t->h, (unsigned)(d - s->d));
-    }
-}
-
-/* The pieces: their boxes, their foliage.  0: no memory. */
-static int measure_pieces(Forest *w)
+/* The pieces: their boxes, their foliage. */
+static void measure_pieces(Forest *w)
 {
     const BmapScene *s = w->s;
-    TreePic *pic = (TreePic *)calloc(s->nt > 0 ? s->nt : 1u, sizeof *pic);
     unsigned i, j;
 
-    if (pic == NULL) {
-        return 0;
-    }
     for (i = 0; i < s->nd; i++) {
-        static const TreePic none;
         const BmapDraw *d = &s->d[i];
-        const TreePic *p = &none;
+        const BmapTreePic *p = picture_of(w, d);
 
-        if (!mesh_draw(s, d)) {
-            continue;
-        }
-        if (d->tex >= 0 && (unsigned)d->tex < s->nt) {
-            p = &pic[d->tex];
-            if (!p->seen) {
-                look_at(s, d, &pic[d->tex]);
-            }
-        }
-        for (j = d->first; j < d->first + d->count; j++) {
+        for (j = d->first; mesh_draw(s, d) && j < d->first + d->count; j++) {
             const BmapVertex *v = &s->v[j];
             Piece *b;
 
+            if ((j - d->first) % 3u == 0u && no_tree(w, d, j)) {
+                j += 2u;
+                continue;
+            }
             w->vpc[j] = w->pcof[tree_root(w->par, j)];
             b = &w->pc[w->vpc[j]];
             if (v->y > -900.0f) {
@@ -325,8 +392,6 @@ static int measure_pieces(Forest *w)
             }
         }
     }
-    free(pic);
-    return 1;
 }
 
 /* Do the triangles at j and j + 3 share two corners (a card's two halves)? */
@@ -358,9 +423,13 @@ static void split_walls(Forest *w)
 
     for (i = 0; i < s->nd; i++) {
         const BmapDraw *d = &s->d[i];
+        const BmapTreePic *p = picture_of(w, d);
         const unsigned end = d->first + d->count;
 
-        for (j = d->first; mesh_draw(s, d) && j + 2u < end; j += 3u) {
+        if (!mesh_draw(s, d) || !p->green || !p->cut) {
+            continue;
+        }
+        for (j = d->first; j + 2u < end; j += 3u) {
             const int pi = w->vpc[j];
             const Piece *b = pi >= 0 ? &w->pc[pi] : NULL;
             unsigned np, n;
@@ -374,12 +443,10 @@ static void split_walls(Forest *w)
             n = j + 5u < end && w->vpc[j + 3u] == pi && card_halves(&s->v[j]) ? 6u : 3u;
             for (q = 0; q < n; q++) {
                 w->vpc[j + q] = (int)np;
+                if (s->v[j + q].y > -900.0f) {
+                    box_take(w->pc[np].lo, w->pc[np].hi, &s->v[j + q]);
+                }
             }
-        }
-    }
-    for (i = 0; i < s->nv; i++) {
-        if (w->vpc[i] >= (int)w->npc0 && s->v[i].y > -900.0f) {
-            box_take(w->pc[w->vpc[i]].lo, w->pc[w->vpc[i]].hi, &s->v[i]);
         }
     }
 }
@@ -561,7 +628,8 @@ static void paint_trees(const Forest *w)
     }
 }
 
-void bmap_find_trees(BmapScene *s)
+/* known: by picture, what earlier calls for the same map found of it (all zero before the first one), or NULL. */
+void bmap_find_trees(BmapScene *s, BmapTreePic *known)
 {
     Forest w;
     unsigned i;
@@ -583,7 +651,12 @@ void bmap_find_trees(BmapScene *s)
     w.par = (unsigned *)malloc((size_t)s->nv * sizeof *w.par);
     w.pcof = (int *)malloc((size_t)s->nv * sizeof *w.pcof);
     w.vpc = (int *)malloc((size_t)s->nv * sizeof *w.vpc);
-    if (w.par != NULL && w.pcof != NULL && w.vpc != NULL && join_corners(&w) && count_pieces(&w) && measure_pieces(&w)) {
+    w.pic = known != NULL ? known : (BmapTreePic *)calloc(s->nt > 0 ? s->nt : 1u, sizeof *w.pic);
+    if (w.pic != NULL) {
+        know_pictures(&w);
+    }
+    if (w.pic != NULL && w.par != NULL && w.pcof != NULL && w.vpc != NULL && join_corners(&w) && count_pieces(&w)) {
+        measure_pieces(&w);
         split_walls(&w);
         choose_pieces(&w);
         join_trees(&w);
@@ -595,6 +668,9 @@ void bmap_find_trees(BmapScene *s)
         if (getenv("BMAP_DEBUG_TREES") != NULL) {
             paint_trees(&w);
         }
+    }
+    if (w.pic != known) {
+        free(w.pic);
     }
     free(w.par);
     free(w.pcof);

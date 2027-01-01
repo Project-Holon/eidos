@@ -6,6 +6,9 @@
 
 extern u32 WAZA_TOOL_GetParam(u32 move, u32 param)
     __attribute__((weak));                                    /* 0x0201BD28 */
+extern u32 POKE_TOOL_GetPartyValue(void *mon, u32 id, u32 arg)
+    __attribute__((weak));
+#include "../core/hooked.h"  /* a mod's hook on these, as on the game's own screen */
 
 /* ------------------------------------------------------------------ */
 /* Battle party list (ov198)                                           */
@@ -28,6 +31,15 @@ static void pl_read(u8 *p, PlV *v)
     v->list_type = gptr_ok(v->host) ? v->host[0x1F] : 0;
     v->cursor = gptr_ok(cm) ? cm[0x0D] : 0;
     v->row = gptr_ok(v->host) ? v->host[0x20] : 0;
+}
+
+#define PL_PICKED 0x249C           /* two pairs of u16: the Pokemon already chosen to come in, 0xFF free */
+
+/* Whether the list lets the player leave it: not after a faint (kinds 1 and 2), where the DS shows a dark arrow, except
+ * to take back the first of two choices. */
+static int pl_can_back(const PlV *v)
+{
+    return (v->list_type != 1 && v->list_type != 2) || rd16(v->p, PL_PICKED) != 0xFF || rd16(v->p, PL_PICKED + 4) != 0xFF;
 }
 
 /* The summary record behind a visible row, or NULL when the row is empty. */
@@ -104,7 +116,7 @@ static void pl_move(const u8 *s, int i, int new_id, PlMove *m)
         m->type = kit_type((int)WAZA_TOOL_GetParam((u32)new_id, 0));
         m->category = (int)WAZA_TOOL_GetParam((u32)new_id, 2);
         m->power = (int)WAZA_TOOL_GetParam((u32)new_id, 3);
-        m->accuracy = (int)WAZA_TOOL_GetParam((u32)new_id, 4);
+        m->accuracy = ui_move_accuracy((u32)new_id);
         m->pp = m->maxpp = (int)WAZA_TOOL_GetParam((u32)new_id, 5);
     }
 }
@@ -293,7 +305,353 @@ static void pl_summary(EidosUiCtx *c, const PlV *v, int ix, int iy, int iw, int 
 
 #define PL_SWAP_FROM 0x2498u     /* B_PlistWork.flag2498: the row the swap started from */
 
-static void pl_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, u8 *plist);
+static void pl_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, u8 *plist, const Bt *b);
+
+/* The list's own cursor put on entry `to` (a CursorMove: +0x0D now, +0x0E before). */
+static void pl_set_cursor(PlV *v, int to)
+{
+    u8 *cm = rdp(v->p, 0x2184);
+
+    if (gptr_ok(cm)) {
+        eidos_ui_sound(0x552);
+        cm[0x0E] = cm[0x0D];
+        cm[0x0D] = (u8)to;
+        v->cursor = to;
+    }
+}
+
+static const int row_x[6] = { 63, 191, 63, 191, 63, 191 };
+static const int row_y[6] = { 23, 31, 71, 79, 119, 127 };
+
+/* The line under the list: its question, or the reason a Pokemon cannot be
+ * chosen ("already in battle", "no energy left to battle"), which the game has
+ * in its string buffer while it shows it (states 21 to 24).  1: a reason. */
+static int pl_line(const PlV *v, char *msg, size_t cap)
+{
+    const u8 *plist = v->p;
+    const int swap = v->mode == 8;
+    const int id = swap ? 10 : v->list_type == 3 ? 7 : v->list_type == 2 ? 9 : v->list_type == 8 ? 10 : 6;
+    char buf[80], why[96];
+
+    snprintf(msg, cap, "%s", label(MSG_PLIST_UI, (u32)id, "Choose a Pok\xC3\xA9mon.", buf, sizeof(buf)));
+    if ((rd32(plist, 0x2178) == 29 && rd32(plist, 0x217C) == 21) ||
+        (rd32(plist, 0x2178) >= 21 && rd32(plist, 0x2178) <= 24)) {
+        if (strbuf_text(rdp(plist, 0x1EA8), why, (int)sizeof(why))) {
+            snprintf(msg, cap, "%s", why);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* The menu's first entry: SHIFT, or why not. */
+static const char *pl_first(const PlV *v, const u8 *s, char *buf, int cap)
+{
+    if (s != NULL && (int)rd16(s, 0x10) == 0) {
+        return label(MSG_PLIST_UI, 26, "CANNOT BATTLE", buf, cap);
+    }
+    if (s != NULL && v->row < (int)v->host[0x22]) {
+        return label(MSG_PLIST_UI, 27, "IN BATTLE", buf, cap);
+    }
+    return label(MSG_PLIST_UI, 21, "SHIFT", buf, cap);
+}
+
+static void page_party_mon(UiPageMon *w, const u8 *s)
+{
+    char name[40];
+
+    w->egg = (s[0x16] >> 7) != 0;
+    if (w->egg) {
+        snprintf(name, sizeof(name), "%s", ui_tr("EGG"));
+    } else if (!bt_nickname(rdp(s, 0), name, sizeof(name))) {
+        species_name((int)rd16(s, 4), name, sizeof(name));
+    }
+    w->name = bt_page_keep(name);
+    w->species = (int)rd16(s, 4);
+    w->form = (int)(u8)rd32(s, 0x28);
+    w->gender = s[0x17] & 7;
+    w->level = s[0x16] & 0x7F;
+    w->hp = (int)rd16(s, 0x10);
+    w->maxhp = (int)rd16(s, 0x12);
+    w->status = pl_status_badge(s);
+    w->held = w->egg ? 0 : ui_held_kind(rd16(s, 0x1A));
+    w->icon = ui_mon_icon((u16)w->species, (u8)w->form, w->gender, 0);
+    w->icon2 = ui_mon_icon((u16)w->species, (u8)w->form, w->gender, 1);
+}
+
+/* The rest of the summary: types, Ability and experience. */
+static void facts_more(UiBattle *m, const u8 *s)
+{
+    char t[300];
+    char *p;
+
+    m->type[0] = m->type[1] = m->to_next = m->to_next_part = UI_NO_VALUE;
+    m->mon_ability = m->mon_ability_text = "";
+    if (s == NULL || (s[0x16] & 0x80) != 0) {
+        return;
+    }
+    if (POKE_TOOL_GetPartyValue != NULL) {
+        const u32 one = POKE_TOOL_GetPartyValue(rdp(s, 0), 0xAE, 0), two = POKE_TOOL_GetPartyValue(rdp(s, 0), 0xAF, 0);
+
+        m->type[0] = kit_type((int)one);
+        m->type[1] = two != one ? kit_type((int)two) : UI_NO_VALUE;
+    }
+    if (msg_line(MSG_ABILITY, rd16(s, 0x18), t, sizeof t)) {
+        m->mon_ability = bt_page_keep(t);
+    }
+    if (msg_line(MSG_ABILITY_DESC, rd16(s, 0x18), t, sizeof t)) {
+        for (p = t; *p != '\0'; p++) {
+            *p = *p == '\n' ? ' ' : *p;
+        }
+        m->mon_ability_text = bt_page_keep(t);
+    }
+    {
+        const u32 now = rd32(s, 0x1C), from = rd32(s, 0x20), next = rd32(s, 0x24);
+        const int last = (s[0x16] & 0x7F) >= 100 || next <= from;
+
+        m->to_next = last || now >= next ? 0 : (int)(next - now);
+        m->to_next_part = last || now <= from ? 0 : now >= next ? 1000 : (int)((u64)(now - from) * 1000u / (next - from));
+    }
+}
+
+/* One of the party for a theme that draws the battle whole: its figures, its
+ * moves, a move to forget.  The entries are the game's own (pl_summary): in
+ * mode 2 < and > and CHECK MOVES; in mode 3 the moves, < and > and SUMMARY; in
+ * modes 4 and 5 the moves; in mode 6 the moves and the new one; in mode 7
+ * FORGET and BACK.  BACK of the others is B. */
+static void facts_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, const Bt *b, PlV *v, u32 sig)
+{
+    static const int k_state[8] = { 0, 0, UI_BTL_SUMMARY, UI_BTL_MON_MOVES, UI_BTL_MON_MOVES, UI_BTL_MON_MOVES, UI_BTL_FORGET, UI_BTL_FORGET };
+    static const int list_tap[5][2] = { { 63, 71 }, { 191, 71 }, { 63, 119 }, { 191, 119 }, { 127, 167 } };
+    static const int page_tap[4][2] = { { 107, 159 }, { 147, 159 }, { 107, 175 }, { 147, 175 } };
+    static const int foot_tap[3][2] = { { 19, 171 }, { 59, 171 }, { 147, 171 } };
+    static const int forget_tap[2][2] = { { 103, 171 }, { 235, 171 } };
+    static const char *const figures[5] = { "Attack", "Defense", "Sp. Atk", "Sp. Def", "Speed" };
+    static const u32 figure_at[5] = { 6, 8, 12, 14, 10 };
+    const int mode = v->mode, moves = mode == 6 ? 5 : mode == 2 || mode == 7 ? 0 : 4, foot = mode == 2 || mode == 3 ? moves : -1;
+    const int new_id = gptr_ok(v->host) ? (int)rd16(v->host, 0x26) : 0, n = foot >= 0 ? foot + 3 : mode == 7 ? 2 : moves;
+    const u8 *s = pl_row(v, v->row);
+    UiBattle *m = bt_page_begin(c, in, b, k_state[mode]);
+    const UiBattle *was = bt_page_was();
+    PlMove mv[5];
+    EidosUiRect at[7];
+    int i, to, cur = v->cursor, hovered = -1, en[7];
+    char t[96];
+
+    memset(mv, 0, sizeof mv);
+    m->say.letters = NULL;
+    m->can_back = 1;
+    m->n_mon = 6;
+    m->chosen = v->row;
+    for (i = 0; i < 6; i++) {
+        m->mon[i].name = "";
+        m->mon[i].status = UI_NO_VALUE;
+        if (pl_row(v, i) != NULL) {
+            page_party_mon(&m->mon[i], pl_row(v, i));
+        }
+    }
+    m->title = mode == 6 ? ui_tr("FORGET A MOVE") : m->mon[v->row].name;
+    for (i = 0; i < 5; i++) {
+        m->figure_name[i] = ui_tr(figures[i]);
+        m->figure[i] = s != NULL ? (int)rd16(s, figure_at[i]) : 0;
+        if (s != NULL) {
+            pl_move(s, i, new_id, &mv[i]);
+        }
+    }
+    facts_more(m, s);
+    if (s != NULL && rd16(s, 0x1A) != 0) {
+        m->held = bt_page_keep(item_name((int)rd16(s, 0x1A), t, sizeof t));
+    }
+    m->n_row = foot >= 0 ? moves + 1 : mode == 7 ? 2 : moves;
+    for (i = 0; i < m->n_row; i++) {
+        UiBattleRow *r = &m->row[i];
+
+        r->words = r->right = "";
+        r->type = UI_NO_VALUE;
+        if (i >= moves) {
+            continue;
+        }
+        r->empty = mv[i].id == 0;
+        if (!r->empty) {
+            (void)bt_move_name(mv[i].id, t, sizeof t);
+            r->words = bt_page_keep(t);
+            r->type = mv[i].type;
+            r->fresh = i == 4;
+            snprintf(t, sizeof t, "%d/%d", mv[i].pp, mv[i].maxpp);
+            r->right = bt_page_keep(t);
+        }
+    }
+    if (foot >= 0) {
+        m->turns = 1;
+        m->row[moves].words = bt_page_keep(mode == 2 ? label(MSG_PLIST_UI, 25, "CHECK MOVES", t, sizeof t)
+                                                     : label(MSG_PLIST_UI, 24, "SUMMARY", t, sizeof t));
+    } else if (mode == 7) {
+        const int give_up = gptr_ok(v->host) && v->host[0x4B] == 4;
+
+        m->row[0].words = bt_page_keep(give_up ? label(MSG_PLIST_UI, 0x45, "GIVE UP", t, sizeof t)
+                                               : label(MSG_PLIST_UI, 0x44, "FORGET", t, sizeof t));
+        m->row[1].words = ui_tr("BACK");
+    }
+
+    for (i = 0; i < n; i++) {
+        const UiSpot *spot = foot >= 0 && i >= foot ? (i == foot ? &was->prev : i == foot + 1 ? &was->next : &was->row[moves].spot)
+                                                    : &was->row[i].spot;
+        const int (*tap)[2] = foot >= 0 && i >= foot ? &foot_tap[i - foot] : mode == 7 ? &forget_tap[i] : mode == 4 ? &page_tap[i] : &list_tap[i];
+        const int st = ui_spot_hit(spot);
+
+        en[i] = i >= moves || mv[i].id != 0;
+        at[i] = bt_page_box(spot);
+        hovered = (st & EIDOS_UI_HOVER) && en[i] ? i : hovered;
+        if ((st & EIDOS_UI_CLICK) && en[i]) {
+            bt_tap_request((*tap)[0], (*tap)[1], sig, in->frame);
+        }
+    }
+    to = bt_page_step(at, en, n, cur);
+    if (to < 0 && (cur < 0 || cur >= n || !en[cur])) {
+        to = foot >= 0 ? foot + 2 : 0;          /* (the game's own BACK is no entry here) */
+    }
+    if (to >= 0 && to != cur) {
+        pl_set_cursor(v, to);
+        cur = to;
+    }
+    cur = hovered >= 0 && !eidos_ui_keys_lit() ? hovered : cur;
+    m->turn_cur = foot >= 0 && (cur == foot || cur == foot + 1) ? cur - foot : -1;
+    bt_page_cursor(m, m->turn_cur >= 0 ? -1 : foot >= 0 && cur == foot + 2 ? moves : cur, g_bt_pend);
+    i = mode == 7 ? (gptr_ok(v->host) ? v->host[0x4B] : 0) : m->cur;
+    if (i >= 0 && i < (mode == 7 ? 5 : moves) && mv[i].id != 0) {
+        bt_page_move_info(&m->info, mv[i].id, mv[i].type, mv[i].category, mv[i].power, mv[i].accuracy, mv[i].pp, mv[i].maxpp);
+        m->title = mode == 7 ? m->info.name : m->title;
+    }
+    /* the game's own sentence over a page while it waits for a key (pl_draw) */
+    if ((v->p[0x2193] == 1 || (rd32(v->p, 0x2178) >= 23 && rd32(v->p, 0x2178) <= 24)) && strbuf_text(rdp(v->p, 0x1EA8), t, (int)sizeof t)) {
+        m->refusal = bt_page_keep(t);
+        if (eidos_ui_hit((EidosUiRect){ 0, 0, m->in.w, m->in.h }) & EIDOS_UI_CLICK) {
+            eidos_ui_press(BW_KEY_A, 2);
+        }
+    }
+    if (eidos_ui_right_click()) {
+        eidos_ui_press(BW_KEY_B, 2);
+    }
+    bt_tap_service(sig, in->frame);
+    bt_page_hint(m, "A", mode == 6 || mode == 7 || mode == 5 ? "Choose" : "Select");
+    bt_page_hint(m, "B", "Back");
+    bt_page_hint(m, "Arrows", "Move");
+    bt_page_draw(c, view, m, ui_theme_pages()->battle_party);
+}
+
+/* The Pokemon's menu of a theme that draws only the lists: LEFT and RIGHT go through its four entries; UP and DOWN
+ * change the row when they stand two by two. */
+static int menu_step(const EidosUiRect *at, int cur)
+{
+    static const int order[4] = { 0, 1, 2, 3 }, all[4] = { 1, 1, 1, 1 };
+    const u32 k = eidos_ui_keys_pressed();
+    const int rows = at[2].w > 0 && at[2].y > at[0].y, to = cur + ((k & BW_KEY_UP) ? -2 : 2);
+    int next;
+
+    if (rows && (k & (BW_KEY_UP | BW_KEY_DOWN)) && to >= 0 && to < 4) {
+        eidos_ui_take_keys(BW_KEY_UP | BW_KEY_DOWN);
+        return to;
+    }
+    g_bt_column_across = 1;
+    next = bt_column_step(order, 4, all, cur);
+    g_bt_column_across = 0;
+    return next;
+}
+
+/* The list and its menu for a theme that draws the battle whole. */
+static void party_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, const Bt *b, PlV *v, u32 sig)
+{
+    static const int tx[4] = { 127, 51, 155, 235 }, ty[4] = { 77, 171, 171, 171 };
+    const int swap = v->mode == 8, swap_from = swap ? (int)v->p[PL_SWAP_FROM] : -1;
+    char msg[96], b1[40], b2[40], b3[40], b4[40];
+    const int why = pl_line(v, msg, sizeof msg), menu = v->mode == 1 && !why, lists = ui_theme_pages()->battle_lists;
+    UiBattle *m = bt_page_begin(c, in, b, menu ? UI_BTL_PARTY_MENU : UI_BTL_PARTY);
+    const UiBattle *was = bt_page_was();
+    int i, n, cur = v->cursor, to, hovered = -1, en[6];
+    EidosUiRect at[6];
+
+    m->title = ui_tr("POK\xC3\x89MON");
+    m->say.letters = NULL;
+    m->say.words = bt_page_keep(msg);
+    m->n_mon = 6;
+    m->chosen = v->row;
+    m->can_back = menu || pl_can_back(v);
+    for (i = 0; i < 6; i++) {
+        const u8 *s = pl_row(v, i);
+
+        m->mon[i].name = "";
+        m->mon[i].status = UI_NO_VALUE;
+        if (s != NULL) {
+            page_party_mon(&m->mon[i], s);
+            m->mon_mark[i] = i == swap_from ? 3 : gptr_ok(v->host) && i < (int)v->host[0x22] ? (swap && m->mon[i].hp == 0 ? 2 : 1) : 0;
+        }
+    }
+    if (menu) {
+        m->n_row = 3;
+        m->row[0].words = bt_page_keep(pl_first(v, pl_row(v, v->row), b1, sizeof b1));
+        m->row[1].words = bt_page_keep(label(MSG_PLIST_UI, 24, "SUMMARY", b2, sizeof b2));
+        m->row[2].words = bt_page_keep(label(MSG_PLIST_UI, 25, "CHECK MOVES", b3, sizeof b3));
+        if (lists) {
+            m->n_row = 4;
+            m->row[3].words = bt_page_keep(label(MSG_PLIST_UI, 69, "CANCEL", b4, sizeof b4));
+        }
+    }
+    n = menu ? m->n_row : 6;
+    for (i = 0; i < n; i++) {
+        const UiSpot *s = menu ? &was->row[i].spot : &was->mon[i].spot;
+        const int st = ui_spot_hit(s);
+
+        if (menu) {
+            m->row[i].right = "";
+            m->row[i].type = UI_NO_VALUE;
+        }
+        en[i] = menu || m->mon[i].species != 0;
+        at[i] = bt_page_box(s);
+        hovered = (st & EIDOS_UI_HOVER) && en[i] ? i : hovered;
+        if ((st & EIDOS_UI_CLICK) && en[i]) {
+            bt_tap_request(menu ? tx[i] : row_x[i], menu ? ty[i] : row_y[i], sig, in->frame);
+        }
+    }
+    if (!lists) {
+        to = bt_page_step(at, en, n, cur);
+    } else {
+        to = menu ? menu_step(at, cur) : -1;
+    }
+    if (!lists && to < 0 && (cur < 0 || cur >= n || !en[cur])) {
+        for (i = n - 1; i >= 0; i--) {
+            to = en[i] ? i : to;                /* (the game's own BACK is no entry here) */
+        }
+    }
+    if (to >= 0 && to != cur) {
+        pl_set_cursor(v, to);
+        cur = to;
+    }
+    cur = hovered >= 0 && !eidos_ui_keys_lit() ? hovered : cur;
+    for (i = 0; i < 6 && !menu; i++) {
+        m->mon[i].hover = i == hovered;
+    }
+    if (lists && !menu && cur >= 6) {
+        m->back_hover = 1;              /* the game's entry 6 */
+        cur = -1;
+    }
+    bt_page_cursor(m, cur, g_bt_pend);
+    if (ui_spot_hit(&was->back) & EIDOS_UI_CLICK) {
+        bt_tap_request(235, 171, sig, in->frame);
+    }
+    m->back_hover |= !eidos_ui_keys_lit() && (ui_spot_hit(&was->back) & EIDOS_UI_HOVER) != 0;
+    if (eidos_ui_right_click()) {
+        eidos_ui_press(BW_KEY_B, 2);
+    }
+    bt_tap_service(sig, in->frame);
+    bt_page_hint(m, "A", lists ? "Select" : "Choose");
+    if (m->can_back) {
+        bt_page_hint(m, "B", "Back");
+    }
+    if (!lists) {
+        bt_page_hint(m, "Arrows", "Move");
+    }
+    bt_page_draw(c, view, m, ui_theme_pages()->battle_party);
+}
 
 static void pl_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
@@ -302,7 +660,7 @@ static void pl_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (!bt_read(&b) || b.plist == NULL) {
         return;
     }
-    pl_draw(c, view, in, b.plist);
+    pl_draw(c, view, in, b.plist, &b);
 }
 
 /* The same list outside a battle: the evolution scene (ov195) opens it to
@@ -322,24 +680,22 @@ int eidos_ui_plist_outside(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame 
     if (plist == NULL) {
         return 0;
     }
-    pl_draw(c, view, in, plist);
+    pl_draw(c, view, in, plist, NULL);
     return 1;
 }
 
-static void pl_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, u8 *plist)
+/* b: the battle it is part of, NULL: none. */
+static void pl_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, u8 *plist, const Bt *b)
 {
     static const char *const h0[] = { "A", "Select", "B", "Back" };
     static const u32 keys[] = { BW_KEY_A, BW_KEY_B };
-    static const int row_x[6] = { 63, 191, 63, 191, 63, 191 };
-    static const int row_y[6] = { 23, 31, 71, 79, 119, 127 };
     PlV v;
     Modal m;
     EidosUiRect saved;
-    char buf[80], msg[96];
+    char msg[96];
     u32 sig;
     int i, ix, iy, iw, ih;
     const char *sub;
-    int msg_id;
 
     cursor_wake(rdp(plist, 0x2184));
     pl_read(plist, &v);
@@ -356,6 +712,15 @@ static void pl_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, u8
         }
     }
     view->mode = EIDOS_VIEW_WORLD;
+    if (b != NULL && UI_THEME_PAGE(battle_party) && !(ui_theme_pages()->battle_lists && v.mode >= 2 && v.mode <= 7)) {
+        view->hide_2d = 1;
+        (void)bt_held_view(view);
+        if (ui_theme_pages()->battle_lists) {
+            bt_plates_under(c, b);
+        }
+        (v.mode >= 2 && v.mode <= 7 ? facts_page : party_page)(c, view, in, b, &v, sig);
+        return;
+    }
     view->blur = 1;
     (void)bt_held_view(view);
     m = bt_modal_rect(c, 84, 320, 460, 84, 190, 260);
@@ -464,20 +829,8 @@ static void pl_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, u8
             }
         }
         /* the game's own question */
-        msg_id = swap ? 10 : v.list_type == 3 ? 7 : v.list_type == 2 ? 9 : v.list_type == 8 ? 10 : 6;
-        snprintf(msg, sizeof(msg), "%s", label(MSG_PLIST_UI, (u32)msg_id, "Choose a Pok\xC3\xA9mon.",
-                                              buf, sizeof(buf)));
-        /* a Pokemon that cannot be chosen: the game's reason ("already in
-         * battle", "no energy left to battle") is in its string buffer while
-         * the game shows it (states 21 to 24), and the menu steps aside */
-        if ((rd32(plist, 0x2178) == 29 && rd32(plist, 0x217C) == 21) ||
-            (rd32(plist, 0x2178) >= 21 && rd32(plist, 0x2178) <= 24)) {
-            char why[96];
-
-            if (strbuf_text(rdp(plist, 0x1EA8), why, (int)sizeof(why))) {
-                snprintf(msg, sizeof(msg), "%s", why);
-                menu_open = 0;
-            }
+        if (pl_line(&v, msg, sizeof(msg))) {
+            menu_open = 0;      /* (it steps aside for the reason) */
         }
         ui_panel(c, ix, msg_y, iw, msg_h, UI_CUT_TL | UI_CUT_BR, 5, UI_BODY, UI_EDGE, 235);
         /* a theme's menu stands as a row at the box's foot: the words go to
@@ -537,13 +890,7 @@ static void pl_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, u8
                 ui_fill(c, 0, 0, m.w, m.h, UI_INK, 120);
                 ui_panel(c, mx, my, mw, mh, UI_CUT_TL | UI_CUT_BR, 6, UI_BODY2, UI_SKY, 250);
             }
-            if (s != NULL && (int)rd16(s, 0x10) == 0) {
-                first = label(MSG_PLIST_UI, 26, "CANNOT BATTLE", b1, sizeof(b1));
-            } else if (s != NULL && v.row < (int)v.host[0x22]) {
-                first = label(MSG_PLIST_UI, 27, "IN BATTLE", b1, sizeof(b1));
-            } else {
-                first = label(MSG_PLIST_UI, 21, "SHIFT", b1, sizeof(b1));
-            }
+            first = pl_first(&v, s, b1, sizeof(b1));
             names[0] = first;
             names[1] = label(MSG_PLIST_UI, 24, "SUMMARY", b2, sizeof(b2));
             names[2] = label(MSG_PLIST_UI, 25, "CHECK MOVES", b3, sizeof(b3));

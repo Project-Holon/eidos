@@ -796,6 +796,21 @@ static int index_of(int32_t id)
     return -1;
 }
 
+/* The ids of the controllers that are there, at most `max`; how many. */
+int sw2_pads(int32_t *id, int max)
+{
+    int i, n = SDL_NumJoysticks();
+
+    n = n < 0 ? 0 : n < max ? n : max;
+    for (i = 0; i < n; i++) {
+        id[i] = SDL_JoystickGetDeviceInstanceID(i);
+    }
+    return n;
+}
+
+/* What waits in the queue is dropped, but for the system's own events. */
+void sw2_flush(void) { SDL_FlushEvents(SDL_KEYDOWN, SDL_LASTEVENT); }
+
 int sw2_pad_is_gamepad(int32_t id)
 {
     int i = index_of(id);
@@ -970,3 +985,6 @@ void sw2_unlock(void *m) { SDL_UnlockMutex((SDL_mutex *)m); }
 void *sw2_cond(void) { return SDL_CreateCond(); }
 void sw2_cond_wait(void *c, void *m) { SDL_CondWait((SDL_cond *)c, (SDL_mutex *)m); }
 void sw2_cond_broadcast(void *c) { SDL_CondBroadcast((SDL_cond *)c); }
+void sw2_mutex_free(void *m) { SDL_DestroyMutex((SDL_mutex *)m); }
+void sw2_cond_free(void *c) { SDL_DestroyCond((SDL_cond *)c); }
+void sw2_thread_wait(void *t, int *status) { SDL_WaitThread((SDL_Thread *)t, status); }

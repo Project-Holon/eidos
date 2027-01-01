@@ -43,6 +43,7 @@
 #include <string.h>
 
 #include "bw_limits.h"
+#include "game_numbers.h"
 #include "type_icons.h"
 #include "vfs.h"
 
@@ -74,9 +75,9 @@ extern int bw_mod_text_set_for(const char *root, u32 archive, u32 file, u32 entr
 /* The Pokedex search's names (a/0/0/2 bank 277): an added type's at line
  * SEARCH_NAME_LINE + type - 17, copied from bank 199 (the game's type names)
  * at apply; ov210 asks for it (patch_ov210_zknsearch_main.c). */
-#define SEARCH_NAME_BANK 277u
+#define SEARCH_NAME_BANK GAME_TEXT_DEX_SEARCH
 #define SEARCH_NAME_LINE 256u
-#define TYPE_NAME_BANK   199u
+#define TYPE_NAME_BANK   GAME_TEXT_TYPES
 
 /* The game's functions this calls (weak: tools that link the library
  * without the game). */
@@ -295,7 +296,7 @@ static void read_types(void)
         if (root == NULL || strlen(root) + 32 > sizeof path) {
             continue;
         }
-        sprintf(path, "%s/eidos/tables/types.txt", root);
+        (void)bw_mod_table_path(path, sizeof path, root, "types.txt");
         if ((f = fopen(path, "rb")) == NULL) {
             continue;
         }
@@ -512,6 +513,19 @@ int bw_type_ui_color(u32 type, u32 *rgb)
         return 0;
     }
     *rgb = t->has_color ? t->color : t->first_rgb;
+    return 1;
+}
+
+int bw_type_icon_member(u32 type, u32 *member, u16 colors[2])
+{
+    const AddedType *t = added(type);
+
+    if (t == NULL || !t->variants) {
+        return 0;
+    }
+    *member = t->icon;
+    colors[0] = t->colors[0];
+    colors[1] = t->colors[1];
     return 1;
 }
 

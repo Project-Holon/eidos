@@ -17,6 +17,7 @@ camera.
 | `engine/world/map/wfbc.c` (Black City, White Forest) | Their buildings and trees are not in their maps: the game stamps 8x8-tile blocks chosen from the save into them (ov021 `field_wfbc.c`, `land_data_patch.c`). `bmap_wfbc_grid` chooses the blocks the same way (the residents, the player's id) and the build stamps them, buildings and walk tiles. A battle takes the save's; the spot editor shows the place full. |
 | `engine/world/place/` | Moves the scene into battle space: the spot under the own Pokemon, the angle, one fixed scale. It can search near a start point for a clear spot. |
 | `engine/world/bmap_spots.c` | The spot table: one row for each place a battle can start, and how its battle is placed. |
+| `engine/world/bmap_views.c` | The measured views: ready placements for the areas nobody placed by hand (see Measured views). |
 | `engine/platform/plat_gl3d.c` | Draws the scene behind the game's polygons. |
 | `tools/spot-editor/eidos_spots.c` | The spot editor, a program of its own (not built by default, not packaged). |
 | `tools/battle_spots.py` | Builds the spot table from the game's data and merges the editor's file back into the source. |
@@ -33,8 +34,9 @@ the height under it.
 Rules that every placement keeps:
 
 - The foe is where the player looks. For a trainer, the angle points from
-  the player at the trainer, with no turn. For a wild battle, the search may
-  turn at most 45 degrees either way.
+  the player at the trainer, with no turn. A wild battle looks the player's
+  way wherever that gives a good view. Where it does not, the battle may turn
+  any way ("The second look", below).
 - Nothing is removed from the view. The search tests lines from the
   battle's two longest-held cameras (the command menu's and the intro's) to
   the feet, middle and head of each Pokemon; a surface across a line, or
@@ -101,9 +103,155 @@ Water tiles are left out: the water's surface is no tile's floor.
 
 A checked row keeps the search it was checked with. A row checked before
 this search keeps the one before it (any spot of the area, wherever the
-player stands). A row marked checked from now on is saved with the mode
-`auto-near` (`BmapSpot.auto_near`) and keeps this one. Older programs read
-`auto-near` as `auto`.
+player stands). A row checked with this search alone has the mode `auto-near`
+(`BmapSpot.auto_near`). A row marked checked from now on is saved as
+`auto-sight` and keeps this search with the second look. Older programs read
+both as `auto`.
+
+### Measured views
+
+`engine/world/battle_views.tsv` holds ready views for rows on Auto. Each was
+found beforehand by a wider search than a battle has time for and measured
+with the battle's own drawing: how much of each Pokemon is covered, whether
+both stand level, whether the map ends in the picture. A saved view shows
+the same picture wherever the player stands, so the tiles near it share it.
+
+A view with nothing wrong is not replaced.
+`engine/world/battle_views_use.tsv` lists the starts that take one: there
+the place from the near search was measured the same way and has a fault (a
+Pokemon is covered, something is at the lens, the ground is not level or not
+the player's floor, the map's edge shows, or it is more than 4.5 tiles away).
+A few starts whose view was picked by eye are listed too. At every other
+start, measured or not, the search decides as before. The list's
+columns are row, tile x of the first tile, tile z, and one hex digit for each
+tile from west to east with a bit for each facing (1 north, 2 west, 4 south,
+8 east).
+
+`bmap_views_apply` runs after the row is chosen, for a single battle on a
+row that is on Auto and not checked. It looks only at views of that row
+within 4 tiles of the player on the player's floor (8.5 map units) and on their side of the waterline
+(a surfing player gets no view on land, a walking one none on water), and
+takes the lowest sum of the way to it, the turn from the player's facing and
+the view's own cost. The tile a view was found for takes that view
+(if it is on the list above). A view
+marked as alone serves only that tile. With no fitting view the near search
+above runs as before. Rows placed by hand, checked rows, double, triple and
+rotation battles never use these views.
+
+Columns: row, height of the ground, x, z, angle in degrees, distance between
+the two Pokemon, cost, x and z of the start it was found for (-1: none),
+alone. On water the height is the walk grid's, as the player's own is, not
+the drawn water's (Route 18: -16, drawn at -27). After a change to either file:
+
+    python tools/battle_spots.py views
+
+`BMAP_PLACE_LOG=1` prints the number of the view a battle took, -1 for none.
+In the measuring tool `BMAP_NO_MEASURED=1` turns the views off.
+
+### The second look
+
+The search's own sight lines run down the middle of a Pokemon at the height
+of the player's ground, to a camera the command menu does not use, and they
+count faces the battle never draws. So it took places where a wall or a rock
+hides half a Pokemon. For a row on Auto that nobody checked, and a place
+without a row, `engine/world/place/sight.c` measures what the search has
+chosen as a battle there would show it:
+
+- the figure of a Pokemon: how often each cell of 12 pixels is filled in the
+  standing pictures of all of them, so a tail only a wide one has counts
+  little;
+- each Pokemon on its own ground, at its own size, and in a double, triple or
+  rotation battle at the place it has there;
+- the cameras the battle waits at: the command menu's (each Pokemon's in a
+  double or a triple), the target choice's and the default one between moves;
+- only what is drawn: no face turned away, no clear part of a picture, no
+  tree or object the battle leaves out there.
+
+From that come the part of each Pokemon that is hidden, that lies past the
+top or a side of the picture, that has no floor under it and, for a foe, that
+is behind the command menu's panel. What is past the edge counts three times,
+up to the whole Pokemon: a foe without its head is as good as hidden.
+Under an eighth of one Pokemon in all (`SEE_ENOUGH`), the search's choice
+stays as it is. That is the usual case. Above that, another place is taken
+only in two cases:
+
+- it mends a clear fault: one Pokemon loses a quarter or more (`SEE_FAULT`),
+  and loses at least an eighth less at the new place (`SEE_GAIN`);
+- it stands at least 2 tiles nearer to the player (`SEE_NEARER`) and shows no
+  less.
+
+One thing is no part of any sum. Every Pokemon has to stand on the ground the
+player stands on (`engine/world/place/level.c`):
+
+- up to half a tile higher or lower is the same ground, up to one tile only
+  where a slope or stairs lead there with no step of more than half a tile
+  between two tiles (of 789 views placed or checked by hand, 780 have the two
+  Pokemon within 5 map units of each other);
+- water and land are kept apart, by the level stood on: under a bridge the
+  tile's class is the bridge's (`bmap_water_at`);
+- the ground goes on under the whole foot, not only under its middle.
+
+A place that breaks this is never taken. Where the search's own choice breaks
+it, any other place wins that has no clear fault the first choice does not
+have. When none is left at the usual distance or a nearer
+one, the search looks 4 tiles further (`WIDER`), and a trainer's battle may
+turn up to 90 degrees. When there is still none, the first choice stays: such
+a place needs a spot set by hand.
+
+Else every open tile within 6 tiles is tried again every 15 degrees, any way
+round. From the two best places it goes on by steps of a quarter and half a
+tile and of 5 and 10 degrees, as long as each step shows more (`SEE_STEP`).
+Where no whole tile is better, it takes those steps from the first choice. A
+place costs its own cost (`near_sum` without its sight lines) and:
+
+| Weight | Cost |
+|---|---|
+| `SEE_NEAR` 600 | a whole Pokemon hidden, past the edge or with no floor |
+| `SEE_NEAR_TURN` 70 | 45 degrees off the player's facing |
+| `SEE_NEAR_DIST` 35 | a tile from the player |
+| `SEE_LOW` 0.83 of it | a foe behind the panel |
+| `SEE_BLACK` 0.25 of it | a Pokemon before black, in a room |
+| `SEE_WALL` 0.67 of it | the whole picture behind something upright |
+
+Then the same places are tried with the foe nearer. The usual distance is 11.5
+battle units for a wild Pokemon and 13 for a trainer's. The second look goes on
+to 11, 10 and 9 (`k_apart`, the views placed by hand go down to 9), and not
+below. A nearer foe costs `SEE_NEAR_SHORT` 40 and `SEE_NEAR_APART` 14 a unit,
+and it is taken only where what is hidden, the turn and the way together come
+out cheaper by more than that. What your own Pokemon covers of the foe more
+than at the usual distance counts as hidden. Sizes and cameras do not change.
+A row placed by hand or checked keeps its own distance.
+
+Nothing comes first in this sum. Half a Pokemon behind a wall is worth a turn
+right round, and a covered tail is worth no more than a step or two. A place
+is taken only when it shows more than the first one, both in all and of the
+Pokemon that loses most. The foe behind the command menu's panel counts in the
+first alone: the panel is gone once the menu is.
+
+The first three weights are fitted to nine places with a known pick among
+three filmed views each (two in Relic Castle, three in Celestial Tower, a single and a
+double in Pinwheel Forest, the Desert Resort, Challenger's Cave). All the
+picks come out but one. In the Desert Resort a view turned by 120 degrees was
+liked a little better than one turned by 105 at the player's own tile, and
+the sum has them the other way round. The ground rule came after the picks
+and overrules two of them: the first pick in the Desert Resort (the foe a tile
+higher) and the double's in Pinwheel Forest. The other weights, the eighth and the
+smallest step are set by hand: the picks do not say what they should be. At
+most 100 places are looked at before the finer steps (`LOOK_MOST`) and 30 at
+each nearer distance (`LOOK_SHORT`), the likeliest first.
+
+A row's start without an area (a trainer's, a story fight's) has the second
+look too, inside its own rules: its reach, its turn and its rectangle stay
+(but for the ground rule above). So a trainer's battle still looks from the player at the trainer, and a few
+of them (in Twist Mountain and Celestial Tower) still hide the foe. Those need
+a spot set by hand.
+
+The spot editor shows a zone with the maps it starts with. The game may have
+put others there later in the story (seen in Relic Castle, where the two
+choose differently).
+
+The battle's camera sways a little while it waits. What that uncovers or hides
+is known and not measured.
 
 `eidos_spots --check-auto FILE` places wild areas for a list of player
 places (lines `ID X Z DEGREES`: map units, 0 north, 90 west) as rows nobody
@@ -438,7 +586,7 @@ The map's work runs on a thread beside the game, and none of it waits on a frame
 
 In the 64-bit build the game's threads are fibers that take turns, so a fiber that built a map stopped the game
 for as long as it worked. There the map's work runs on the host's job thread (`host/par.c`,
-`bw_thread_start_beside`): a real thread at a low priority that runs the module's code on an instance of its
+`bw_thread_start_beside`): a real thread that runs the module's code on an instance of its
 own, as the compositors' workers do. What runs there keeps to what holds between real threads: the heap, the C
 library's file list and formatted output (`sdk/wasm_heap.c`), `bw_shared_lock`. Where the host has no such
 thread, nothing is built ahead.
@@ -468,6 +616,9 @@ A battle's camera looked in under them, and a rock stood in the sea with its wat
   (`sea_gake02`) goes round the rock instead of the ring its picture had. On a beach it ends where the waves do
   not always reach. A rock keeps its ring when the ground under its middle is not the sea's water (a river's
   is a painted floor), and on the maps that have no such foam.
+- **The water of the caves**. Its bed is a solid picture and its surface a moving picture with holes two units over
+  it (Wellspring Cave, Victory Road, Giant Chasm, Challenger's Cave). The surface stays where the map has it and is
+  a floor too (`cave_film` in `shallows.c`). A picture that moves is never taken for tall grass.
 
 ## Pictures that change
 

@@ -43,6 +43,7 @@
 #include <string.h>
 
 #include "bcam_sim.h"
+#include "overlay_image.h"
 #include "port.h"
 
 typedef struct { fx32 x, y, z; } V3;
@@ -70,34 +71,12 @@ static void data_check(void);   /* (all of these are one game's: read again for 
 
 static int ovl_load(void)
 {
-    char path[1024];
-    static const char *const dirs[] = { "overlays_dec", "overlays" };
-    int i;
+    u32 n = 0;
 
     free(g_ovl);
-    g_ovl = NULL;
-    for (i = 0; i < 2 && !g_ovl; i++) {
-        FILE *f;
-        long n;
-
-        snprintf(path, sizeof(path), "%s/../%s/y9_0094.bin", bw_data_root(), dirs[i]);
-        f = fopen(path, "rb");
-        if (!f)
-            continue;
-        fseek(f, 0, SEEK_END);
-        n = ftell(f);
-        fseek(f, 0, SEEK_SET);
-        if (n > 0 && (g_ovl = (u8 *)malloc((size_t)n)) != NULL) {
-            if (fread(g_ovl, 1, (size_t)n, f) != (size_t)n) {
-                free(g_ovl);
-                g_ovl = NULL;
-            } else {
-                g_ovl_len = (size_t)n;
-            }
-        }
-        fclose(f);
-    }
-    return g_ovl ? 0 : -1;
+    g_ovl = bw_ovl_file_copy(94u, &n);
+    g_ovl_len = g_ovl != NULL ? n : 0u;
+    return g_ovl != NULL ? 0 : -1;
 }
 
 static int tables_load(void)

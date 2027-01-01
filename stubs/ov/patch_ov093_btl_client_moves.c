@@ -164,6 +164,9 @@ static int blocked(struct BtlvMessage *outMessage, struct BtlPokeParam *mon, u32
     return 1;
 }
 
+/* sdk/mod_slot.h: a mod's hook on the function, else the function */
+extern void *bw_mod_slot_or(unsigned int region, unsigned int addr, void *fn);
+
 int BTL_CLIENT_IsMoveSelectionBlocked(void *client, struct BtlPokeParam *mon, u32 move, struct BtlvMessage *outMessage)
 {
     u32 lockedMoveId;
@@ -522,7 +525,8 @@ int BTL_CLIENT_HasMoveWithAffinityVsTarget(AiClient *client, struct BtlPokeParam
         for (i = 0; i < moveCount; i++) {
             moveId = BTL_POKEPARAM_GetMoveId(mon, (u8)i);
             if (BTL_POKEPARAM_GetMovePPChecked(mon, (u8)i) && WAZA_TOOL_IsDamaging(moveId)
-                && BTL_CLIENT_IsMoveSelectionBlocked(client, mon, moveId, 0) == 0) {
+                && ((int (*)(void *, struct BtlPokeParam *, u32, struct BtlvMessage *))bw_mod_slot_or(
+                       93u, 0x021CF5B0u, (void *)BTL_CLIENT_IsMoveSelectionBlocked))(client, mon, moveId, 0) == 0) {
                 if (ai_affinity(WAZA_TOOL_GetType(moveId), (struct BtlPokeParam *)target) >= minAffinity)
                     return 1;
             }

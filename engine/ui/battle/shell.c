@@ -4,6 +4,7 @@
  */
 
 #include "battle.h"
+#include "../title/style_plain.h"
 
 /* The canvas row under the foes' plates when they stand at the right of
  * the screen (Harmonia), 0 when they stand at the left. */
@@ -24,14 +25,42 @@ int eidos_ui_battle_right_free_y(void)
     return g_foe_right_bottom;
 }
 
+/* A theme's page says it itself. */
+void bt_right_free(int y)
+{
+    g_foe_right_bottom = y;
+}
+
+/* The plates, the balls and the weather as they are, for a page that a theme draws over them (UiThemePages.battle_lists). */
+void bt_plates_under(EidosUiCtx *c, const Bt *b)
+{
+    UiBattleLayout l;
+    Shell s;
+
+    bt_shell_layout(c, b, &s);
+    bt_battle_begin(c, &s, &l, UI_BATTLE_MESSAGE);
+    bt_shell_draw(c, b, &s, NULL, 0);
+}
+
+/* The own plates' column, and the row over n of them. */
+static void shell_column(const EidosUiCtx *c, Shell *s)
+{
+    s->pw = ui_clamp(c->canvas->w * 35 / 100, 150, 166);
+    s->px = c->canvas->w - s->pw - 6;
+}
+
+static int shell_top(const EidosUiCtx *c, int n)
+{
+    return c->canvas->h - ui_bar_h(c) - 6 - n * (PLATE_H + PLATE_GAP) + PLATE_GAP - 4;
+}
+
 void bt_shell_layout(EidosUiCtx *c, const Bt *b, Shell *s)
 {
-    int w = c->canvas->w, h = c->canvas->h;
+    int h = c->canvas->h;
     int vp, i, n = 0, room;
     u8 *chooser = rdp(b->core, 0xBC);
 
-    s->pw = ui_clamp(w * 35 / 100, 150, 166);
-    s->px = w - s->pw - 6;
+    shell_column(c, s);
     for (vp = 2; vp <= 6; vp += 2) {
         u8 *poke = bt_poke_at_view(b, vp);
         MonView m;
@@ -66,7 +95,7 @@ void bt_shell_layout(EidosUiCtx *c, const Bt *b, Shell *s)
         n = room;
     }
     s->n = n;
-    s->top = h - ui_bar_h(c) - 6 - n * (PLATE_H + PLATE_GAP) + PLATE_GAP - 4;
+    s->top = shell_top(c, n);
     if (g_bt_rot) {
         int tot = 0;
 
@@ -150,6 +179,16 @@ void bt_battle_place(EidosUiCtx *c, const Shell *s, UiBattleLayout *l, int what)
     }
 }
 
+/* The field's weather (snow, a sandstorm's grains) over the real map, under the battle's own parts: the theme's
+ * backdrop too (Plasma's band under the commands, Harmonia's tile under the moves are parts of the interface; the
+ * grains were drawn over them). */
+void bt_weather(EidosUiCtx *c, int w, int h)
+{
+    if (bw_battle_view_ready_w != NULL && bw_battle_view_ready_w()) {
+        ui_weather_layer(c, 0, 0, w, h, bw_input_frame_number());
+    }
+}
+
 /* A battle screen's start: what it shows, its layout, and the theme's
  * backdrop under everything drawn after. */
 void bt_battle_begin(EidosUiCtx *c, Shell *s, UiBattleLayout *l, int what)
@@ -183,17 +222,26 @@ void bt_battle_begin(EidosUiCtx *c, Shell *s, UiBattleLayout *l, int what)
             ui_touchpad_note(r);
         }
     }
-    /* the field's weather (snow, a sandstorm's grains) over the real map, under the battle's own parts: the
-     * theme's backdrop too (Plasma's band under the commands, Harmonia's tile under the moves are parts of the
-     * interface; the grains were drawn over them) */
-    if (bw_battle_view_ready_w != NULL && bw_battle_view_ready_w()) {
-        ui_weather_layer(c, 0, 0, l->w, l->h, bw_input_frame_number());
-    }
+    bt_weather(c, l->w, l->h);
     if (t->battle_backdrop != NULL) {
         t->battle_backdrop(c, l, what);
     }
 }
 extern int ov094_BTLV_EFFECT_GetCompetitorType(void) __attribute__((weak));
+
+/* The interface's own line in the message's box. */
+static void shell_prompt(EidosUiCtx *c, const UiBattleLayout *l, const char *prompt, int wide)
+{
+    battle_box(c, l->msg.x, l->msg.y, l->msg.w, l->msg.h, 225);
+    if (wide) {
+        /* wider than its place and the place is tall: two lines about the same middle */
+        draw_wrapped(c, l->msg.x + 10, l->msg.y + ui_text_y(l->msg.h, UI_FONT_LARGE) - 7, l->msg.w - 16, prompt,
+                     UI_FONT_LARGE, 14, 2, UI_WHITE, (s32)UI_EDGE);
+    } else {
+        ui_text(c, l->msg.x + 10, l->msg.y + ui_text_y(l->msg.h, UI_FONT_LARGE), prompt, UI_WHITE,
+                UI_EDGE, UI_FONT_LARGE, 1);
+    }
+}
 
 void bt_shell_draw(EidosUiCtx *c, const Bt *b, const Shell *s, const char *prompt,
                        int own)
@@ -340,15 +388,70 @@ void bt_shell_draw(EidosUiCtx *c, const Bt *b, const Shell *s, const char *promp
         int wide = ui_text_w(prompt, UI_FONT_LARGE) > l.msg.w - 16 && l.msg.h >= 34;
 
         if (own || wide || !bt_draw_battle_message(c, b, l.msg.x, l.msg.y, l.msg.w, l.msg.h)) {
-            battle_box(c, l.msg.x, l.msg.y, l.msg.w, l.msg.h, 225);
-            if (wide) {
-                /* wider than its place and the place is tall: two lines about the same middle */
-                draw_wrapped(c, l.msg.x + 10, l.msg.y + ui_text_y(l.msg.h, UI_FONT_LARGE) - 7, l.msg.w - 16, prompt,
-                             UI_FONT_LARGE, 14, 2, UI_WHITE, (s32)UI_EDGE);
-            } else {
-                ui_text(c, l.msg.x + 10, l.msg.y + ui_text_y(l.msg.h, UI_FONT_LARGE), prompt, UI_WHITE,
-                        UI_EDGE, UI_FONT_LARGE, 1);
-            }
+            shell_prompt(c, &l, prompt, wide);
         }
     }
+}
+
+/* A theme counts the frames since the commands came up by the calls of its backdrop, and has the buttons rise in the first
+ * ones: `n` calls that draw nothing. */
+static void backdrop_quiet(EidosUiCtx *c, const UiBattleLayout *l, int what, int n)
+{
+    const EidosUiRect clip = c->clip;
+
+    c->clip.w = c->clip.h = 0;
+    while (n-- > 0) {
+        ui_theme_active()->battle_backdrop(c, l, what);
+    }
+    c->clip = clip;
+}
+
+/*
+ * A wild battle of a made-up player (engine/ui/title/style_plain.h) on its
+ * commands, the first one chosen: one Pokemon a side and no battle behind it.
+ * A wild battle shows no row of balls.
+ */
+int bt_command_plain(EidosUiCtx *c, const UiStyleSample *s, const StylePlainMon *mon)
+{
+    const UiThemeOps *t = ui_theme_active();
+    const int rot = g_bt_rot, free_y = g_foe_right_bottom;
+    char prompt[96];
+    UiBattleLayout l;
+    Shell sh;
+
+    memset(&sh, 0, sizeof sh);
+    shell_column(c, &sh);
+    sh.n = 1;
+    sh.own_vp[0] = 2;
+    sh.top = shell_top(c, 1);
+    g_bt_rot = 0;
+    sh.what = UI_BATTLE_COMMANDS;
+    bt_battle_place(c, &sh, &l, sh.what);
+    if (t->battle_backdrop != NULL) {
+        backdrop_quiet(c, &l, sh.what, 30);     /* (they stand) */
+        t->battle_backdrop(c, &l, sh.what);
+    }
+    bt_commands_draw(c, &l, 0);
+
+    ui_plate(c, l.foe_x, l.foe_y, l.foe_w, mon[6].name, s->foe.gender, s->foe.level, mon[6].hp, mon[6].maxhp, 0, 0);
+    ui_plate_status(c, l.foe_x, l.foe_y, l.foe_w, s->foe.level, -1);
+
+    ui_plate(c, l.own[0].x, l.own[0].y, l.own[0].w, mon[0].name, s->party[0].gender, s->party[0].level, mon[0].hp,
+             mon[0].maxhp, 2, 5);
+    ui_plate_status(c, l.own[0].x, l.own[0].y, l.own[0].w, s->party[0].level, -1);
+    bt_prompt_for(mon[0].name, prompt, (int)sizeof prompt);
+    if (ui_text_w(prompt, UI_FONT_LARGE) > l.msg.w - 16 && l.msg.h >= 34) {
+        shell_prompt(c, &l, prompt, 1);
+    } else {
+        /* where the game's own letters stand (bt_draw_battle_message): the first of its window's two lines of 16 */
+        battle_box(c, l.msg.x, l.msg.y, l.msg.w, l.msg.h, 225);
+        ui_text(c, l.msg.x + 10, l.msg.y + ui_text_y(l.msg.h, UI_FONT_LARGE) - 8, prompt, UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
+    }
+    bt_commands_hints(c, 0);
+    if (t->battle_backdrop != NULL) {
+        backdrop_quiet(c, &l, UI_BATTLE_MESSAGE, 1);    /* a battle's commands rise again */
+    }
+    g_bt_rot = rot;
+    g_foe_right_bottom = free_y;
+    return 1;
 }

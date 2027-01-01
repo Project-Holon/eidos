@@ -80,6 +80,7 @@ typedef struct {
 
 static HostFiber g_fib[FIBERS_MAX];
 static int g_cur;
+static int g_leaving;               /* host_fibers_home: the first fiber goes back to host/main.c */
 
 #if (defined(__APPLE__) && defined(__aarch64__)) || defined(HOST_FIBER_ASM)
 /* Referenced by the assembly entry below. */
@@ -87,7 +88,7 @@ __attribute__((used, noinline))
 #endif
 static void fiber_run(int id)
 {
-    w2c_game_bw_fiber_main(&g_game, (u32)id);
+    g_mod->fiber_main(&g_game, (u32)id);
     fprintf(stderr, "eidos_host: fiber %d returned\n", id);   /* never */
     abort();
 }
@@ -350,7 +351,7 @@ static void reap(void)
 
 static void switch_to(int id)
 {
-    u32 *sp = w2c_game_0x5F_stack_pointer(&g_game);
+    u32 *sp = &g_game.w2c_0x5F_stack_pointer;
     int from = g_cur;
 
     if (id < 0 || id >= FIBERS_MAX || g_fib[id].fiber == NULL) {
@@ -368,7 +369,37 @@ static void switch_to(int id)
     swapcontext(&g_fib[from].fiber->uc, &g_fib[id].fiber->uc);
 #endif
     /* this fiber runs again */
+    if (g_leaving) {
+        host_left();
+    }
     reap();
+}
+
+void host_fibers_home(void)
+{
+    if (g_cur != 0) {
+        g_leaving = 1;
+        switch_to(0);           /* (which goes on in switch_to, on the first fiber) */
+    }
+    host_left();
+}
+
+/* The module's fibers are gone; the first one, which is this thread's own,
+ * is the next module's too. */
+void host_fibers_leave(void)
+{
+    int i;
+
+    g_leaving = 0;
+    for (i = 1; i < FIBERS_MAX; i++) {
+        if (g_fib[i].fiber != NULL) {
+            native_free(g_fib[i].fiber);
+        }
+        memset(&g_fib[i], 0, sizeof g_fib[i]);
+    }
+    g_cur = 0;
+    g_fib[0].sp = 0;
+    g_fib[0].dead = 0;
 }
 
 void w2c_eidos_fiber_create(struct w2c_eidos *e, u32 id, u32 stack_top)

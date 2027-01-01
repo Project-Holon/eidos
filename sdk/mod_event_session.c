@@ -233,6 +233,8 @@ extern void bw_dex_ext_new_game(void) __attribute__((weak));    /* sdk/dex_save.
 extern void bw_dex_ext_save_loaded(void) __attribute__((weak)); /* sdk/dex_save.c */
 extern void bw_tm_pocket_new_game(void) __attribute__((weak));    /* sdk/tm_pocket.c */
 extern void bw_tm_pocket_save_loaded(void) __attribute__((weak)); /* sdk/tm_pocket.c */
+extern void bw_mod_export_set_game_data(void *game_data) __attribute__((weak));  /* sdk/mod_export.c */
+extern void bw_mod_avatar_set_game_data(void *game_data) __attribute__((weak));  /* sdk/mod_avatar.c */
 
 static void build_game_new(const BwEventCall *call, BwEventPayload *out)
 {
@@ -269,6 +271,7 @@ static void build_game_new(const BwEventCall *call, BwEventPayload *out)
  * the way a failed write drops it.
  */
 extern void bw_dex_ext_save(void) __attribute__((weak));       /* sdk/dex_save.c */
+extern void bw_follow_save(struct SaveControl *save) __attribute__((weak));     /* sdk/follow.c */
 extern void bw_tm_pocket_save(void *bagBlock) __attribute__((weak));   /* sdk/tm_pocket.c */
 extern void *SAVE_CONTROL_GetBlock(struct SaveControl *saveControl, u32 blockId) __attribute__((weak));
 #define SAVE_BLOCK_MY_ITEM 0x19     /* the bag (game_data.c: GAME_DATA_GetMyItem's block) */
@@ -289,6 +292,10 @@ static void build_save_begin(const BwEventCall *call, BwEventPayload *out)
     /* the dex extension (sdk/dex_save.c) is stored with the save */
     if (bw_dex_ext_save != NULL) {
         bw_dex_ext_save();
+    }
+    /* the Pokemon behind the player is no person of the save */
+    if (bw_follow_save != NULL) {
+        bw_follow_save((struct SaveControl *)save);
     }
     /* and the TM pocket goes back into the bag block, its overflow into
      * the mods' files (sdk/tm_pocket.c), before the game writes the save */
@@ -426,6 +433,12 @@ void bw_event_build_save_load_start(const BwEventCall *call, BwEventPayload *out
      * reach the loaded game: the game data is bound here, before the field
      * that would bind it otherwise. */
     bw_mod_state_set_game_data((void *)c.a[0]);
+    if (bw_mod_export_set_game_data != NULL) {
+        bw_mod_export_set_game_data((void *)c.a[0]);
+    }
+    if (bw_mod_avatar_set_game_data != NULL) {
+        bw_mod_avatar_set_game_data((void *)c.a[0]);
+    }
     build_save_load(&c, out);
 }
 

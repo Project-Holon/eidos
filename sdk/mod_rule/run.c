@@ -39,6 +39,9 @@ static int run_rule(BwRule *rule, BwEvent *event)
     if (bw_mod_event_target_ns() != NULL && strcmp(bw_mod_event_target_ns(), rule->ns) != 0) {
         return 0;
     }
+    if (rule->api < bw_mod_event_api()) {
+        return 0;       /* (its mod was made before this event came from here) */
+    }
     vm.rule = rule;
     vm.event = event;
     vm.owner = rule->ns[0] != '\0' ? rule_owner_get(rule->ns) : NULL;

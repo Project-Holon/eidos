@@ -21,7 +21,7 @@ struct VSOut
     float4 pos : SV_Position;
     float2 st : TEXCOORD0;
     float3 rgb : TEXCOORD1;
-    float cw : TEXCOORD2;       // the clip w, perspective-correct: w at the pixel
+    float cw : TEXCOORD2;       // perspective-correct clip w in world units
 };
 
 VSOut vs_main(VSIn i)
@@ -29,9 +29,11 @@ VSOut vs_main(VSIn i)
     VSOut o;
     o.st = i.st;
     o.rgb = i.rgb;
-    o.cw = i.pos.w;
+    // Scale all four 20.12 coordinates together to keep reciprocal w in
+    // range on mobile rasterizers, as in plat_gl3d.c.
     // depth 0..1 from GL's -1..1, so the depth values are GL's
-    o.pos = float4(i.pos.x, i.pos.y, 0.5 * (i.pos.z + i.pos.w), i.pos.w);
+    o.pos = float4(i.pos.x, i.pos.y, 0.5 * (i.pos.z + i.pos.w), i.pos.w) / 4096.0;
+    o.cw = o.pos.w;
     return o;
 }
 
@@ -141,7 +143,7 @@ FSOut fs_main(VSOut i, bool front : SV_IsFrontFace)
     // (a sprite at the depth of its place: its cells keep their own order, each cell's depth against the sprite's
     // first cell's carried on at a twentieth)
     o.z = e.x > 0.0 ? clamp(e.x + (i.pos.z - e.y) * 0.05, 0.0, 1.0)
-        : d.x == 1 ? clamp(i.cw / 16777216.0, 0.0, 1.0) : i.pos.z;
+        : d.x == 1 ? clamp(i.cw / 4096.0, 0.0, 1.0) : i.pos.z;
     o.depth = o.z;
 #endif
     return o;

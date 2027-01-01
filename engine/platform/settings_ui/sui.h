@@ -54,6 +54,14 @@ static inline int in_game(void)
     return bw_settings_in_game != NULL && bw_settings_in_game();
 }
 
+/* A game whose program has no network (games/): no Network tab. */
+extern int eidos_game_lacks_network(void) __attribute__((weak));
+
+static inline int no_network(void)
+{
+    return eidos_game_lacks_network != NULL && eidos_game_lacks_network();
+}
+
 /* The Accessibility tab is there where the game can speak (engine/access/hooks.h). */
 static inline int strip_speaks(void)
 {
@@ -63,7 +71,7 @@ static inline int strip_speaks(void)
 /* The port's own sections on the strip, and their order. */
 static inline int strip_fixed(void)
 {
-    return (in_game() ? TAB_STRIP_GAME : TAB_STRIP) + strip_speaks();
+    return (in_game() ? TAB_STRIP_GAME : no_network() ? TAB_STRIP - 1 : TAB_STRIP) + strip_speaks();
 }
 
 /* The order of the tabs.  Multiplayer is a screen of its own, opened
@@ -72,11 +80,12 @@ static const int k_tab_order[] = { 0, 1, 2, 3, 4, 5, 6, 9 };      /* (9: TAB_ACC
 /* From inside the game (the field menu's OPTIONS, sdk/mod_title.h bw_settings_in_game): no Mods (a mod's switch
  * restarts the run), no Network (its rows ask for the game's keyboard, which this screen cannot push from there),
  * no tabs of the mods' own. */
+static const int k_tab_order_offline[] = { 0, 1, 2, 3, 4, 6, 9 };
 static const int k_tab_order_game[] = { 8, 0, 1, 2, 3, 6, 9 };     /* (8: TAB_GAME, the game's own options first) */
 
 static inline const int *strip_order(void)
 {
-    return in_game() ? k_tab_order_game : k_tab_order;
+    return in_game() ? k_tab_order_game : no_network() ? k_tab_order_offline : k_tab_order;
 }
 
 /* The mods' own tabs (`tab` lines, version 7) come after the port's: a
@@ -146,13 +155,35 @@ static inline int strip_tab(int pos)
  * clear action and the folders no mod claims. */
 #define HELP_MOD_SWITCH1 ""
 
-#define HELP_MOD_FOR_WHITE  "This mod is for Pokemon White."
+#define HELP_MOD_FOR_WHITE  "This mod is for Pokémon White."
 
-#define HELP_MOD_FOR_BLACK  "This mod is for Pokemon Black."
+#define HELP_MOD_FOR_BLACK  "This mod is for Pokémon Black."
 
-#define HELP_MOD_FOR_NONE   "Not for Pokemon Black or White."
+#define HELP_MOD_FOR_BW     "For Pokémon Black and White."
+
+#define HELP_MOD_FOR_BLACK2 "This mod is for Pokémon Black 2."
+
+#define HELP_MOD_FOR_WHITE2 "This mod is for Pokémon White 2."
+
+#define HELP_MOD_FOR_BW2    "For Pokémon Black 2 and White 2."
+
+#define HELP_MOD_FOR_NONE   "This mod is for another game."
 
 #define HELP_MOD_NOT_LOADED "Not loaded in this game."
+
+#define HELP_MOD_FILES_OFF1 "Not made for this game:"
+
+#define HELP_MOD_FILES_OFF2 "some of its files do not fit it."
+
+#define HELP_MOD_RULES_OFF  "Its rules do not work in this game."
+
+#define HELP_MOD_TABLES_OFF "The data it adds does not work in this game."
+
+#define HELP_MOD_CODE_OFF   "Its code does not work in this game."
+
+#define HELP_MOD_HOOKS_OFF  "Parts of it do not work in this game."
+
+#define HELP_MOD_WORDS_OFF  "Its own texts do not work in this game."
 
 #define HELP_MOD_NEEDS_EIDOS  "Made for a newer eidos."
 
@@ -407,9 +438,9 @@ typedef struct ValueName { int id; int index; const char *text; } ValueName;
 
 #define STR_MP_ROOM_JOIN     "Join room"
 
-#define STR_MP_WORLD_IS_WHITE "World requires Pokemon White"
+#define STR_MP_WORLD_IS_WHITE "World requires Pokémon White"
 
-#define STR_MP_WORLD_IS_BLACK "World requires Pokemon Black"
+#define STR_MP_WORLD_IS_BLACK "World requires Pokémon Black"
 
 #define STR_MP_WORLD_NO_MOD  "Requires a mod to join worlds"
 
@@ -844,5 +875,12 @@ extern int g_sui_gl_n;
 extern int g_sui_req_abs, g_sui_req_abs_zone;
 int sui_mp_take_row(void);
 int sui_mp_take_host_game(void);
+
+/* text.c */
+void sui_option_value_of(int id, int v, char *out, int n);
+
+/* page.c */
+int sui_page_asked(void);
+int sui_page_take(void);
 
 #endif /* EIDOS_ENGINE_PLATFORM_SUI_H */

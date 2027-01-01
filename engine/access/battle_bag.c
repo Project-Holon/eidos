@@ -104,7 +104,7 @@ static int focus_item(const Bag *v)
     int which = 0, q;
 
     if (v->page == 0) {
-        const int f = bt_bag_theme_focus(&which);
+        const int f = bt_bag_theme_focus(&which, NULL);
 
         if (f >= 0) {
             return f == 1 ? which : 0;
@@ -127,7 +127,7 @@ static void back_part(AccLine *l)
 static void pockets_line(const Bag *v, AccLine *l)
 {
     char name[96], buf[64];
-    int which = 0, f = bt_bag_theme_focus(&which);
+    int which = 0, position, f = bt_bag_theme_focus(&which, &position);
 
     if (f < 0) {
         f = v->cur >= 0 && v->cur < 4 ? 0 : v->cur == 4 ? 1 : 2;
@@ -139,7 +139,7 @@ static void pockets_line(const Bag *v, AccLine *l)
         pocket_name(which, name, (int)sizeof name);
         acc_part(l, "%s", name);
         acc_part(l, ui_trf(n == 1 ? "%d item" : "%d items"), n);
-        acc_position(l, which + 1, 4);
+        acc_position(l, (position >= 0 ? position : which) + 1, 4);
     } else if (f == 1) {
         const int item = focus_item(v);
 
@@ -197,7 +197,7 @@ static void bag_poll(int entering)
         }
         return;
     }
-    focus = v.page == 0 ? bt_bag_theme_focus(&which) * 8 + which : 0;
+    focus = v.page == 0 ? bt_bag_theme_focus(&which, NULL) * 8 + which : 0;
     item = focus_item(&v);
     page_new = !g_bag.up || v.page != g_bag.page || (v.page == 1 && v.pocket != g_bag.pocket);
     if (!page_new && v.cur == g_bag.cur && v.scroll == g_bag.scroll && focus == g_bag.focus && item == g_bag.item) {

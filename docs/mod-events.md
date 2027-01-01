@@ -321,8 +321,14 @@ game: each is a lookup or the answer to this game's own call.
   answer; a mod that sets it makes the prompt show as if the move were
   learned, and the member in `slot` is the one in the cut-in. It never
   fires for an egg, and nothing is cached: the game asks again each time.
-  `BW_MOVE_SITE_PARTY_MENU` (the party screen's field-move buttons) is
-  reserved and not fired yet. The test switch `EIDOS_DEBUG_MOVE_KNOWN=<slot>`
+  From version 8 the party screen asks too, with `site`
+  `BW_MOVE_SITE_PARTY_MENU`, for each of the 13 field moves the chosen
+  Pokemon does not know (Cut, Surf, Waterfall, Strength, Fly, Flash, Teleport,
+  Dig, Sweet Scent, Chatter, Dive, Milk Drink, Soft-Boiled, in this order):
+  a mod that answers known gives it a button there (`sdk/party_moves.c`).
+  The menu has eight entries at most, so the moves the Pokemon knows come
+  first and QUIT always stays. Only a mod whose manifest states `api = 8` or
+  later is asked for this site; one with rules alone states it too. The test switch `EIDOS_DEBUG_MOVE_KNOWN=<slot>`
   answers known for that slot without a mod.
 - `egg.species` is in the surface and is not fired yet: `SODATEYA_BuildEgg`
   runs every step of the egg (the base species, then the Nidoran, Volbeat,

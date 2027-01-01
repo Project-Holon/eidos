@@ -296,6 +296,13 @@ int bw_mod_event_register(u32 kind, BwEventHandler fn);
  */
 void bw_mod_event_set_registering_state(void *state);
 
+/* The api the registering mod states (0: the port's own number), for its handlers and its rules.  An event that a later
+ * version fires from one more place (bw_mod_event_fire_since) does not reach the mods made before it. */
+void bw_mod_event_set_registering_api(u32 api);
+u32  bw_mod_event_registering_api(void);
+int  bw_mod_event_fire_since(u32 api, u32 kind, BwEventPayload *payload);
+u32  bw_mod_event_api(void);     /* of the event that runs; 0: it is for all */
+
 /*
  * Multiplayer (docs/multiplayer.md): whether the mod that is registering
  * takes the other players' events too (its manifest's `multiplayer`).

@@ -25,6 +25,7 @@
 
 #include <stddef.h>
 
+#include "game_numbers.h"
 #include "types.h"
 
 #ifdef __cplusplus
@@ -212,8 +213,8 @@ int  bw_bh_arg(const char *key, int index, int fallback);
  * one line each; bank 14 lines are sets of three (the player's Pokemon, a
  * wild one, a foe's), as the game's are.
  */
-#define BW_BH_LINE_BANK_STD      15u
-#define BW_BH_LINE_BANK_SET      14u
+#define BW_BH_LINE_BANK_STD      GAME_TEXT_BATTLE_LINES  /* (bank 15 below) */
+#define BW_BH_LINE_BANK_SET      GAME_TEXT_BATTLE_SETS   /* (bank 14 below) */
 #define BW_BH_LINE_MISTY_START   400u   /* bank 15 */
 #define BW_BH_LINE_MISTY_END     401u   /* bank 15 */
 #define BW_BH_LINE_FAIRY_LOCK    402u   /* bank 15 */

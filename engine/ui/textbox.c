@@ -37,6 +37,7 @@
 #include "textbox.h"
 #include "kit.h"
 #include "theme.h"
+#include "theme_pages.h"
 
 #define WEAK __attribute__((weak))
 
@@ -335,6 +336,33 @@ int ui_letters_line(EidosUiCtx *c, const void *bmp, int line, int x, int y, u32 
     return 1;
 }
 
+int ui_letters_said(EidosUiCtx *c, const void *bmp, int line, int x, int y, u32 ink, u32 accent, u32 shadow, int *w)
+{
+    WinBmp b;
+    int xx, yy, right = 0, arrow;
+
+    if (w != NULL) *w = 0;
+    if (line < 0 || !bmp_scan((const u8 *)bmp, &b) || b.ink < 0 || (line + 1) * 16 > b.h) {
+        return 0;
+    }
+    arrow = more_arrow(&b);
+    for (yy = line * 16; yy < line * 16 + 16; yy++) {
+        for (xx = 0; xx < b.w; xx++) {
+            const int v = ui_tile4_px(b.px, b.w, xx, yy);
+
+            if (v == b.ground || (arrow && xx >= b.w - KC_W && yy >= b.h - KC_H)) {
+                continue;
+            }
+            right = xx + 1 > right ? xx + 1 : right;
+            if (c != NULL) {
+                ui_fill(c, x + xx, y + yy - line * 16, 1, 1, v == b.ink ? ink : (b.letters >> v) & 1u ? accent : shadow, 255);
+            }
+        }
+    }
+    if (w != NULL) *w = right;
+    return right > 0;
+}
+
 void ui_letters_dump(const void *bmp, const char *path)
 {
     WinBmp b;
@@ -438,7 +466,7 @@ static void tail_rim(const EidosUiCtx *c, int side, int x, int y, int w, int h, 
         int py = c->oy + (side == 3 || side == 4 ? my : side == 1 || side == 5 || side == 6 ? y + i : y + h - 1 - i);
 
         if (px >= 0 && py >= 0 && px < c->canvas->w && py < c->canvas->h) {
-            const u8 *p = c->canvas->rgba + ((size_t)py * (size_t)c->canvas->w + (size_t)px) * 4u;
+            const u8 *p = ui_canvas_at(c->canvas, px, py);
 
             rim[i] = UI_RAW(((u32)p[0] << 16) | ((u32)p[1] << 8) | p[2]);
         }
@@ -522,6 +550,9 @@ int ui_textbox_band(void)
 }
 
 static int g_band_lift;
+/* The box being drawn is a card in a corner (the money window), never a
+ * band across the screen: a band lay over the words of whoever speaks. */
+static int g_card;
 
 void ui_textbox_band_lift(int rows)
 {
@@ -532,7 +563,7 @@ int ui_textbox_place(EidosUiCtx *c, int kind, int y, int h)
 {
     int top;
 
-    if (!ui_textbox_band() || kind == UI_TEXTBOX_BALLOON) {
+    if (!ui_textbox_band() || kind == UI_TEXTBOX_BALLOON || g_card) {
         return y;
     }
     top = ui_hints_top();
@@ -548,6 +579,23 @@ int ui_textbox_h(const void *bmpwin)
         return 0;
     }
     return b.h + 10;
+}
+
+int ui_textbox_said(const void *bmpwin, int kind, struct UiSaid *o)
+{
+    static const u8 kind_of[3] = { UI_SAID_PLAIN, UI_SAID_PERSON, UI_SAID_SYSTEM };     /* by UI_TEXTBOX_* */
+    WinBmp b;
+
+    memset(o, 0, sizeof *o);
+    o->who_x = o->who_y = UI_NO_VALUE;
+    if (!win_bmp((const u8 *)bmpwin, &b) || b.ink < 0 || b.top >= b.bottom) {
+        return 0;
+    }
+    o->text = ui_bmpwin_bmp(bmpwin);
+    o->lines = b.h / 16;
+    o->kind = kind_of[kind];
+    o->more = more_arrow(&b);
+    return 1;
 }
 
 static void textbox_draw(EidosUiCtx *c, int kind, int x, int y, int w, const void *bmpwin,
@@ -569,7 +617,7 @@ static void textbox_draw(EidosUiCtx *c, int kind, int x, int y, int w, const voi
     }
     if (ui_theme_active()->textbox != NULL) {
         themed = 1;
-        ui_theme_active()->textbox(c, kind | 16, x, y, w, h, &fill, &edge, &ink, &shadow);
+        ui_theme_active()->textbox(c, g_card ? kind : kind | 16, x, y, w, h, &fill, &edge, &ink, &shadow);
     } else {
         ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 7, fill, edge, 255);
     }
@@ -724,24 +772,69 @@ int ui_textbox_field_drawn(void)
     return g_field_drawn;
 }
 
+/* The information window (the money a vending machine or a shop counter
+ * shows: FIELDMAP_GetInfoWindow, a FieldMsgWin whose BmpWin is at +0x00). */
+static const u8 *info_window(void *fm)
+{
+    const u8 *iw = ov021_FIELDMAP_GetInfoWindow != NULL ? (const u8 *)ov021_FIELDMAP_GetInfoWindow(fm) : NULL;
+
+    return iw != NULL ? rdp(iw, 0) : NULL;
+}
+
+u32 ui_textbox_field_said(void *fm, float ox, float oy, float s, const void *skip, struct UiSaid *said, int max, int *n,
+                          const void **money)
+{
+    static const u8 kind_of[3] = { UI_SAID_PLAIN, UI_SAID_PERSON, UI_SAID_SYSTEM };     /* by UI_TEXTBOX_* */
+    FieldWin w[8];
+    u32 hide;
+    const int all = field_wins(fm, w, 8, &hide, skip);
+    const u8 *info = info_window(fm);
+    int i;
+
+    *n = 0;
+    *money = NULL;
+    g_field_drawn = 0;
+    for (i = 0; i < all; i++) {
+        WinBmp b;
+        UiSaid *o;
+        int px, py, side;
+
+        if (!win_bmp(w[i].bmpwin, &b) || b.ink < 0 || b.top >= b.bottom) {
+            continue;                       /* nothing printed in it yet */
+        }
+        g_field_drawn++;
+        if (w[i].bmpwin == info) {
+            *money = ui_bmpwin_bmp(w[i].bmpwin);
+            continue;
+        }
+        if (*n == max) {
+            memmove(said, said + 1, (size_t)(max - 1) * sizeof *said);
+            (*n)--;
+        }
+        o = &said[(*n)++];
+        o->text = ui_bmpwin_bmp(w[i].bmpwin);
+        o->lines = b.h / 16;
+        o->kind = kind_of[w[i].kind];
+        o->more = more_arrow(&b);
+        o->who_x = o->who_y = UI_NO_VALUE;
+        if (w[i].kind == UI_TEXTBOX_BALLOON && w[i].talkwin != NULL && bw_ui_talk_target_get != NULL
+            && bw_ui_talk_target_get(w[i].talkwin, &px, &py, &side)) {
+            o->who_x = (int)(ox + (float)px * s);
+            o->who_y = (int)(oy + (float)py * s);
+        }
+    }
+    return hide;
+}
+
 u32 ui_textbox_field(EidosUiCtx *c, void *fm, float ox, float oy, float s, const void *skip)
 {
     FieldWin w[8];
     u32 hide;
     int n = field_wins(fm, w, 8, &hide, skip), i;
     int cw = c->canvas->w, ch = c->canvas->h;
-    const u8 *info = NULL;
+    const u8 *info = info_window(fm);       /* a card at the top right, the way the bar shows status */
 
     g_field_drawn = 0;
-
-    /* the information window (the money a vending machine or a shop
-     * counter shows: FIELDMAP_GetInfoWindow, a FieldMsgWin whose BmpWin is
-     * at +0x00) is a card at the top right, the way the bar shows status */
-    if (ov021_FIELDMAP_GetInfoWindow != NULL) {
-        const u8 *iw = (const u8 *)ov021_FIELDMAP_GetInfoWindow(fm);
-
-        info = iw != NULL ? rdp(iw, 0) : NULL;
-    }
 
     for (i = 0; i < n; i++) {
         const u8 *bw = w[i].bmpwin;
@@ -778,7 +871,9 @@ u32 ui_textbox_field(EidosUiCtx *c, void *fm, float ox, float oy, float s, const
                 ty = (int)(oy + (float)py * s);
             }
         }
+        g_card = bw == info;
         textbox_draw(c, w[i].kind, x, y, bwid, bw, tx, ty, side);
+        g_card = 0;
         {
             WinBmp b;
 

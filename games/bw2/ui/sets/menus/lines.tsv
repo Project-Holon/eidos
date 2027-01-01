@@ -1,0 +1,7 @@
+# Single lines that differ: file, Black's line, this game's, reason.
+engine/ui/menus/trainer_picture.c	#define PIC_CHARS   0x1F	#define PIC_CHARS   0x24	the card's archive, members moved
+engine/ui/menus/trainer_picture.c	#define PIC_SCREEN  0x2B	#define PIC_SCREEN  0x32	the same: 0x32 Nate, 0x33 Rosa
+engine/ui/menus/trainer_picture.c	#define PIC_PALETTE 6	#define PIC_PALETTE 8	the same: the figures' colours are in 8 to 14 and 18 to 23
+engine/ui/menus/cgear_help.c	#define HELP_BANK    21	#define HELP_BANK    (24 | 0x4000)     /* OWN_BANK */	gCgHelp: CG_HELP_MSG_ARCHIVE
+engine/ui/menus/cgear_help.c	#define HELP_PAGES   12	#define HELP_PAGES   15	CG_HELP_LAST_PAGE + 1
+engine/ui/menus/cgear_help.c	#define HELP_TOPICS  0             /* 1: several pages have one title, and a title names its topic in quotes */	#define HELP_TOPICS  1	seven topics

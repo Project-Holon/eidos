@@ -283,6 +283,7 @@ extern struct GameEvent *GAMESYSTEM_GetEvent(const struct GameSystem *gameSystem
 extern void *bw_dsref__GameSystemGlobal __attribute__((weak));
 extern void *GAMESYSTEM_GetGameData(struct GameSystem *gameSystem) __attribute__((weak));
 extern void bw_mod_export_set_game_data(void *game_data) __attribute__((weak));
+extern void bw_mod_avatar_set_game_data(void *game_data) __attribute__((weak));
 extern void *ov021_FIELDMAP_GetFieldPlayer(void *fieldMap) __attribute__((weak));
 extern struct GameEvent *FIELD_SOUND_SYSTEM_StartFadeOutAndResetTask(struct GameSystem *gameSystem, u16 fadeOutFrames) __attribute__((weak));
 /* POKE_TOOL_PARAM_IS_EGG (src/game/arm9/poke_tool_param.h). */
@@ -2144,6 +2145,9 @@ void bw_mod_state_frame(void)
         g_game_data = GAMESYSTEM_GetGameData(gs);
         if (g_game_data != NULL && bw_mod_export_set_game_data != NULL) {
             bw_mod_export_set_game_data(g_game_data);   /* as the events bind it */
+        }
+        if (g_game_data != NULL && bw_mod_avatar_set_game_data != NULL) {
+            bw_mod_avatar_set_game_data(g_game_data);
         }
     }
     /* The field player: nothing bound it, so player_pos always failed.  It

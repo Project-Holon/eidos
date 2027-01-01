@@ -5,6 +5,9 @@
 
 #include "title.h"
 #include "game_addr.h"
+#include "../choice_list.h"
+#include "../textbox.h"
+#include "../theme_pages.h"
 
 extern void *bw_dsref_ov088_d_0209DF9C TT_WEAK;     /* intro cutscene ProcData */
 extern int bw_overlay_is_loaded(u32 id) TT_WEAK;
@@ -14,7 +17,7 @@ static int boot_match(void)
     TtProc *p = root_proc();
 
     /* the professor's words at the game's own size */
-    if (title_intro_cmd_work() != NULL) {
+    if (title_intro_cmd_work() != NULL && !UI_THEME_PAGE(begin)) {
         eidos_ui_want_ds_scale();
     }
 
@@ -234,6 +237,111 @@ static int intro_choices(EidosUiCtx *c, const EidosUiFrame *in)
     return 0;
 }
 
+/*
+ * The same questions as a theme's page (pages/opening.h).  The game's scene
+ * stands behind it: the page has the words, the list and the hints, the
+ * game's own windows are left out of the screen.  Returns 1 while the intro
+ * runs.
+ */
+static int intro_page(EidosUiCtx *c, const EidosUiFrame *in)
+{
+    static UiBeginPage m;
+    static u32 seen, opened, since;
+    static int was;
+    const float sc = (float)c->canvas->h / 192.0f, ox = ((float)c->canvas->w - 256.0f * sc) * 0.5f;
+    u8 *cmd = title_intro_cmd_work(), *msg = cmd != NULL ? *(u8 **)(cmd + 0x18) : NULL;
+    const EidosUiRect all = { 0, 0, c->canvas->w, c->canvas->h };
+    const u8 *tw, *mw;
+    void *list;
+    u32 *g, hide = 0;
+    int i, hint, asks;
+
+    if (msg == NULL) {
+        return 0;
+    }
+    if (in->frame - seen > 2u) {
+        memset(&m, 0, sizeof m);
+        opened = since = in->frame;
+        was = -1;
+    }
+    seen = in->frame;
+    tw = *(const u8 **)(msg + 0x1C);
+    mw = *(const u8 **)(msg + 0x38);
+    list = *(void **)(msg + 0x24);
+    if (tw != NULL && (*(const u16 *)tw & 0x7FFFu) == 0x7FB2u && tw[2] < 4) {
+        hide |= 1u << tw[2];
+    }
+    if (mw != NULL && (*(const u16 *)mw & 0x7FFFu) == 0x7FB2u && mw[2] < 4) {
+        hide |= 1u << mw[2];
+    }
+    if (g2d_hw_hide_main_bgs != NULL) {
+        g2d_hw_hide_main_bgs(hide);
+    }
+    ui_page_in(c, in, &m.in);
+    m.in.age = in->frame - opened;
+    m.in.closing = UI_NEVER;
+    m.top.title = m.top.right = m.top.clock = "";
+    m.scene = 1;
+    g = intro_gender(cmd);
+    g = g != NULL && (g[0] == 1u || g[0] == 4u) ? g : NULL;
+    m.cur = g != NULL ? g[1] != 0u : -1;
+    if (m.cur != was) {
+        was = m.cur;
+        since = in->frame;
+    }
+    m.cur_age = in->frame - since;
+    for (i = 0; i < 2; i++) {
+        m.who[i].label = "";
+        m.who[i].figure = NULL;
+        memset(&m.who[i].spot, 0, sizeof m.who[i].spot);
+        m.who[i].spot.r.x = (int)(ox + (float)(i * 128) * sc);
+        m.who[i].spot.r.w = (int)(128.0f * sc);
+        m.who[i].spot.r.h = (int)(144.0f * sc);      /* above the words */
+    }
+    m.say.words = "";
+    if (tw == NULL || !ui_textbox_said(tw, UI_TEXTBOX_NARRATION, &m.say.said)) {
+        memset(&m.say.said, 0, sizeof m.say.said);
+    }
+    m.say.said.who_x = UI_NO_VALUE;
+    asks = list != NULL && mw != NULL && ui_answers_read(list, in, &m.say.ask);
+    if (!asks) {
+        m.say.ask.n = 0;
+    }
+    m.stage = asks ? UI_BEGIN_SURE : g != NULL ? UI_BEGIN_WHICH : UI_BEGIN_SPEAKS;
+    m.hints.n = 0;
+    m.hints.right = "";
+    if (m.stage != UI_BEGIN_SPEAKS) {
+        ui_page_hint(&m.hints, "A", ui_tr("Choose"));
+        if (asks) {
+            ui_page_hint(&m.hints, "B", ui_tr("Back"));
+        }
+        ui_page_hint(&m.hints, "Arrows", ui_tr("Move"));
+    } else if (m.say.said.more) {
+        ui_page_hint(&m.hints, "A", ui_tr("Next"));
+    }
+    ui_theme_pages()->begin(c, &m);
+
+    hint = ui_page_hints_input(&m.hints);
+    if (asks) {
+        ui_answers_input(list, in, &m.say.ask);
+        if (eidos_ui_right_click()) {
+            eidos_ui_press(BW_KEY_B, 2);
+        }
+        return 1;
+    }
+    ui_choice_list_idle();
+    if (g != NULL) {
+        for (i = 0; i < 2 && hint < 0; i++) {
+            if ((ui_spot_hit(&m.who[i].spot) & EIDOS_UI_CLICK) && g[0] == 1u) {
+                eidos_ui_press((u32)i == g[1] ? BW_KEY_A : i == 0 ? BW_KEY_LEFT : BW_KEY_RIGHT, 2);
+            }
+        }
+    } else if (hint < 0 && (eidos_ui_hit(all) & EIDOS_UI_CLICK)) {
+        eidos_ui_press(BW_KEY_A, 2);
+    }
+    return 1;
+}
+
 static void boot_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     view->mode = EIDOS_VIEW_WORLD;
@@ -261,6 +369,13 @@ static void boot_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         int skip = !g_title_passed || (p != NULL && p->overlayId == 179);
         EidosUiRect all = { 0, 0, c->canvas->w, c->canvas->h };
 
+        if (!skip && view->ds_only) {
+            view->ds_only = 2;      /* the ground behind the professor fills the window */
+        }
+        if (!skip && UI_THEME_PAGE(begin) && intro_page(c, in)) {
+            view->sharp = 1;
+            return;
+        }
         if (!skip) {
             (void)intro_text(c);
         }

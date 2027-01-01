@@ -18,14 +18,15 @@
 #ifndef BW_PORT_SHOPS_H
 #define BW_PORT_SHOPS_H
 
+#include "game_numbers.h"
 #include "types.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#define BW_SHOP_MARTS 26
-#define BW_SHOP_BP    3
+#define BW_SHOP_MARTS GAME_SHOP_MARTS
+#define BW_SHOP_BP    GAME_SHOP_BP
 #define BW_SHOP_ITEMS 40
 
 /* Read every enabled mod's table again; a line that does not read is said

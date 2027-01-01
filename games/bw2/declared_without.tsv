@@ -1,0 +1,2 @@
+# Black functions with events that this game does not have (tools/declport.py).
+FIELD_ENCOUNT_RandPercent	only the roll of encounter.slot hung on it: ov/patch_ov036_field_encount.c hands that on

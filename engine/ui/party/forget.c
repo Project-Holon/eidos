@@ -15,8 +15,9 @@ int g_party_forget_to = -1;    /* the slot those steps lead to: lit from the pre
 static u32 g_forget_step_frame;
 
 /* The slot an arrow leads to on the page: 0 1 / 2 3 / the new move, 4. */
-static int forget_target(int cur, u32 keys)
+static int forget_target(int cur, u32 keys, int column)
 {
+    if (column) return (keys & BW_KEY_UP) ? (cur + 4) % 5 : (keys & BW_KEY_DOWN) ? (cur + 1) % 5 : cur;
     if (keys & BW_KEY_LEFT) return cur < 4 ? cur ^ 1 : cur;
     if (keys & BW_KEY_RIGHT) return cur < 4 ? cur ^ 1 : cur;
     if (keys & BW_KEY_UP) return cur == 4 ? 2 : cur >= 2 ? cur - 2 : 4;
@@ -24,26 +25,18 @@ static int forget_target(int cur, u32 keys)
     return cur;
 }
 
-static int move_pp_max(u32 mv)
+int party_move_pp(u32 mv)
 {
-    return WAZA_TOOL_GetParam != NULL ? (int)WAZA_TOOL_GetParam(mv, 5) : 0;
+    return mv != 0 && WAZA_TOOL_GetParam != NULL ? (int)WAZA_TOOL_GetParam(mv, 5) : 0;
 }
 
-void party_forget_view(EidosUiCtx *c, const SummaryView *s, int mx, int my, int mw, int mh,
-                        u32 in_frame)
+/* What the arrows do on the page, and what is still to press for them. */
+void party_forget_keys(const SummaryView *s, u32 in_frame, PartyForget *f)
 {
     const void *sk = rdp(s->work, SW_SKILL);
     int picking = sk != NULL && rds32(sk, SK_PICKING) != 0;
     int held = sk != NULL ? (int)rd8(sk, SK_HELD) : 5;
     int busy = sk == NULL || rds32(sk, SK_CONFIRMED) != 0 || s->seq != 4;
-    int ix = mx + 8, iy = my + 4 + 22 + 6, iw = mw - 16;
-    int nav_y = my + mh - 6 - 18, i, hov = -1, shown, st;
-    int mw2 = (iw - 24) / 2;
-    u32 newmove = rd16(s->param, SP_NEWMOVE);
-    char nick[40], q[48];
-    static const char *const hints_pick[] = { "A", "Forget", "B", "Back" };
-    static const char *const hints_list[] = { "A", "Choose", "B", "Give up" };
-    static const u32 keys[] = { BW_KEY_A, BW_KEY_B };
 
     if (held > 3) {
         picking = 0;
@@ -69,7 +62,7 @@ void party_forget_view(EidosUiCtx *c, const SummaryView *s, int mx, int my, int 
         eidos_ui_take_keys(BW_KEY_UP | BW_KEY_DOWN | BW_KEY_LEFT | BW_KEY_RIGHT);
         keys = eidos_ui_keys_pressed() & (BW_KEY_UP | BW_KEY_DOWN | BW_KEY_LEFT | BW_KEY_RIGHT);
         if (keys != 0 && g_party_forget_steps == 0 && s->cursor <= 4) {
-            int to = forget_target(s->cursor, keys), d = to - s->cursor;
+            int to = forget_target(s->cursor, keys, f->column), d = to - s->cursor;
 
             /* the game's column wraps through five slots: the shorter way */
             if (d > 2) d -= 5;
@@ -94,6 +87,44 @@ void party_forget_view(EidosUiCtx *c, const SummaryView *s, int mx, int my, int 
         eidos_ui_tap(76, k_party_slot_tap_y[g_party_forget_next], 3);
         g_party_forget_next = -1;
     }
+    f->picking = picking;
+    f->held = held;
+    f->busy = busy;
+}
+
+/* A click on one of the five moves. */
+void party_forget_click(const PartyForget *f, int slot)
+{
+    if (slot == 4) {
+        if (f->picking) {
+            eidos_ui_press(BW_KEY_B, 3);        /* the new move stays: back */
+        }
+    } else if (!f->picking) {
+        eidos_ui_tap(76, k_party_slot_tap_y[slot], 3);
+    } else if (slot != f->held) {
+        eidos_ui_press(BW_KEY_B, 3);
+        g_party_forget_next = slot;
+    }
+}
+
+void party_forget_view(EidosUiCtx *c, const SummaryView *s, int mx, int my, int mw, int mh,
+                        u32 in_frame)
+{
+    PartyForget f = { 0 };
+    int picking, held, busy;
+    int ix = mx + 8, iy = my + 4 + 22 + 6, iw = mw - 16;
+    int nav_y = my + mh - 6 - 18, i, hov = -1, shown, st;
+    int mw2 = (iw - 24) / 2;
+    u32 newmove = rd16(s->param, SP_NEWMOVE);
+    char nick[40], q[48];
+    static const char *const hints_pick[] = { "A", "Forget", "B", "Back" };
+    static const char *const hints_list[] = { "A", "Choose", "B", "Give up" };
+    static const u32 keys[] = { BW_KEY_A, BW_KEY_B };
+
+    party_forget_keys(s, in_frame, &f);
+    picking = f.picking;
+    held = f.held;
+    busy = f.busy;
     ui_panel(c, ix, iy, iw, nav_y - iy - 4, UI_CUT_TL | UI_CUT_BR, 5, UI_NAVY, 0x084A73u, 245);
     {
         const UiImage *icon = ui_mon_icon((u16)pv(s->mon, P_SPECIES), (u8)pv(s->mon, P_FORM), (int)pv(s->mon, P_GENDER), 0);
@@ -133,16 +164,7 @@ void party_forget_view(EidosUiCtx *c, const SummaryView *s, int mx, int my, int 
             hov = i;
         }
         if (hit & EIDOS_UI_CLICK) {
-            if (i == 4) {
-                if (picking) {
-                    eidos_ui_press(BW_KEY_B, 3);        /* the new move stays: back */
-                }
-            } else if (!picking) {
-                eidos_ui_tap(76, k_party_slot_tap_y[i], 3);
-            } else if (i != held) {
-                eidos_ui_press(BW_KEY_B, 3);
-                g_party_forget_next = i;
-            }
+            party_forget_click(&f, i);
         }
         party_move_info(mv, &m);
         (void)msg_text(BANK_MOVE, mv, name, (int)sizeof name, 0);
@@ -152,8 +174,8 @@ void party_forget_view(EidosUiCtx *c, const SummaryView *s, int mx, int my, int 
         sel = (picking && i == held) || hov == i ||
               (!picking && (g_party_forget_to >= 0 ? g_party_forget_to : s->cursor) == i && eidos_ui_keys_lit());
         ui_move_row(c, x2, y2, mw2, m.type, name,
-                    i < 4 ? (int)bv(s->box, P_PP1 + (u32)i) : move_pp_max(mv),
-                    i < 4 ? (int)bv(s->box, P_MAXPP1 + (u32)i) : move_pp_max(mv), sel);
+                    i < 4 ? (int)bv(s->box, P_PP1 + (u32)i) : party_move_pp(mv),
+                    i < 4 ? (int)bv(s->box, P_MAXPP1 + (u32)i) : party_move_pp(mv), sel);
         if (i == 4) {
             ui_text(c, x2 + mw2 + 8, y2 + ui_text_y(22, UI_FONT_SMALL), ui_tr("NEW"), UI_CYAN, UI_NAVY,
                     UI_FONT_SMALL, 1);

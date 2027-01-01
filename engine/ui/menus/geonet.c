@@ -12,13 +12,16 @@
  * Geonet (overlay 219, ov219/beacon_detail.c, the globe in the Pokemon
  * Centers' upper floor) as one screen (mock-up "geonet"): the globe fills
  * the window, the game's windows are the interface's system boxes (the
- * upper screen's on the top left, the lower screen's along the bottom),
+ * upper screen's on the top left, and along the bottom the lower screen's
+ * and those that stand in the lower half of the upper one: the place looked
+ * at is the middle of the globe, two boxes from the top would cover it),
  * and View and Quit are tiles with their keys (X, B).  The pointer held
  * on the globe is the stylus there, so the globe turns as the game turns
  * it for a drag.  The game's own windows and its grid are left out of the
  * screen (g2d_hw_hide_main_bgs: BG2 and BG3 of the engine with the 3D).
  *
- * BeaconDetailWork: bmp18 0xC018, bmp1C 0xC01C, bmp40 0xC040 (BmpWins).
+ * BeaconDetailWork: bmp18 0xC018, bmp1C 0xC01C, bmp40 0xC040 (BmpWins),
+ * drawState 0xC310 (the globe is drawn).
  */
 #define GEO_OVERLAY 219
 
@@ -31,6 +34,12 @@ static int geonet_match(void)
     }
     eidos_ui_want_ds_scale();
     return 1;
+}
+
+/* A window (BmpWin: plane, x, y, w, h in cells from byte 2 on) that stands in the lower half of the upper screen. */
+static int geo_win_low(const u8 *b)
+{
+    return b[2] >= 4 && b[4] * 2 + b[6] >= 24;
 }
 
 static int geo_win_live(const u8 *w)
@@ -70,7 +79,7 @@ static void geonet_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     const u8 *w = (const u8 *)app_work(GEO_OVERLAY);
     const u8 *wins[3];
-    int cw = c->canvas->w, ch = c->canvas->h, i, bw, bottom_top = ch - 4;
+    int cw = c->canvas->w, ch = c->canvas->h, i, bw, bottom_top = ch - 4, low_w = 0, low_h = 0, globe;
     float s = (float)ch / 192.0f;
     float ox = ((float)cw - 256.0f * s) * 0.5f;
     EidosUiRect all;
@@ -79,6 +88,10 @@ static void geonet_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     view->zoom = 1.0f;
     if (w == NULL) {
         return;
+    }
+    globe = rd32(w, 0xC310) != 0u;
+    if (!globe) {
+        in_view(view);              /* the greeting and its list: the globe comes after them */
     }
     if (g2d_hw_hide_main_bgs != NULL) {
         g2d_hw_hide_main_bgs(0x4u | 0x8u);  /* the windows and the grid */
@@ -111,14 +124,42 @@ static void geonet_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             if (!geo_win_live(b) || b[2] < 4) {
                 continue;
             }
+            if (geo_win_low(b)) {
+                continue;
+            }
             ui_textbox_draw(c, UI_TEXTBOX_SYSTEM, 4, y, b[5] * 8 + 20, b, -1, -1);
             y += b[6] * 8 + 14;
         }
+        /* those of the lower half on top of each other, as they stand in the game */
+        for (y = 23; y >= 0; y--) {
+            for (i = 0; i < 3; i++) {
+                const u8 *b = wins[i];
+
+                if (geo_win_live(b) && geo_win_low(b) && b[4] == y) {
+                    low_w = ui_max(low_w, b[5] * 8 + 20);
+                    low_h += b[6] * 8 + 10 + (low_h > 0 ? 4 : 0);
+                    ui_textbox_draw(c, UI_TEXTBOX_SYSTEM, 4, bottom_top - low_h, b[5] * 8 + 20, b, -1, -1);
+                }
+            }
+        }
+    }
+    if (!globe) {
+        if (eidos_ui_right_click()) {
+            eidos_ui_press(BW_KEY_B, 2);
+        }
+        return;
     }
     {
-        /* View (X) and Quit (B) */
+        /* View (X) and Quit (B): beside the low box when there is room for them, else over it */
         int tw = ui_text_w(ui_tr("Quit"), UI_FONT_LARGE) + 44, vw = ui_text_w(ui_tr("View"), UI_FONT_LARGE) + 44;
         int x = (cw + bw) / 2 - tw, y = bottom_top - 24;
+
+        if (low_h > 0 && 4 + low_w + 4 + vw + 4 + tw + 4 <= cw) {
+            x = cw - 4 - tw;
+        } else if (low_h > 0) {
+            y -= low_h + 2;
+        }
+        bottom_top = low_h > 0 ? bottom_top - low_h : bottom_top;
 
         if (geo_tile(c, x, y, tw, ui_tr("Quit"), "B", 0) & EIDOS_UI_CLICK) {
             eidos_ui_press(BW_KEY_B, 2);

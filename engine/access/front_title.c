@@ -10,6 +10,7 @@
 #include "front.h"
 #include "offsets.h"
 #include "title/title.h"
+#include "title/light_page.h"
 #include "platform.h"
 #include "settings.h"
 
@@ -97,12 +98,56 @@ static int style_match(void)
     return g_title_style_open && menu_work(&state) != NULL && state <= SM_STATE_SELECT;
 }
 
+/* The page after it: the shadows and the Glow switch. */
+static void light_poll(int entering)
+{
+    static int last = -1, was;
+    const char *name;
+    int glow;
+    const int cur = light_page_now(&name, &glow);
+    AccLine l;
+
+    if (!entering && cur == last && glow == was) {
+        return;
+    }
+    acc_line_start(&l);
+    if (entering) {
+        acc_part(&l, "%s", ui_tr("Choose the shadows"));
+        acc_part(&l, "%s", ui_tr("You can change this later in Settings, under Display."));
+    }
+    if (entering || cur != last) {
+        acc_part(&l, "%s", ui_tr(name));
+        acc_position(&l, cur + 1, 3);
+    }
+    if (glow >= 0 && (entering || glow != was)) {
+        acc_part(&l, "%s: %s", ui_tr("Glow"), ui_tr(glow ? "On" : "Off"));
+    }
+    if (entering) {
+        acc_part(&l, "%s", acc_keys(ui_tr("{LEFT} and {RIGHT} to change, {A} to choose")));
+        if (glow >= 0) {
+            acc_part(&l, "%s: %s", acc_keys("{Y}"), ui_tr("Glow"));
+        }
+    }
+    last = cur;
+    was = glow;
+    acc_line_say(&l, ACC_NOW);
+}
+
 static void style_poll(int entering)
 {
+    static int lights;
     static int last;
     const int cur = title_style_now();
     AccLine l;
 
+    if (light_page_up() != lights) {
+        lights = !lights;
+        entering = 1;
+    }
+    if (lights) {
+        light_poll(entering);
+        return;
+    }
     if (!entering && cur == last) {
         return;
     }
@@ -173,16 +218,6 @@ const AccScreen acc_screen_prepare = { "title prepare", prepare_match, prepare_p
 
 /* ---- the menu ---- */
 
-static int rows_of(const void *work, int kinds[8])
-{
-    int n;
-
-    for (n = 0; n < 8 && rd8(work, SM_ROWS + (u32)n) != 8u; n++) {
-        kinds[n] = (int)rd8(work, SM_ROWS + (u32)n);
-    }
-    return n;
-}
-
 static int menu_match(void)
 {
     int state;
@@ -250,31 +285,54 @@ static const char *card_hint(int slots)
     return slots > 1 ? acc_keys(ui_tr("{LEFT} and {RIGHT} for other saves")) : "";
 }
 
+/* The menu's Quit button: its question, once as it comes up. */
+static void quit_poll(void)
+{
+    static int was;
+    const int now = title_quit_asked();
+
+    if (now && !was) {
+        char yes[48];
+
+        (void)snprintf(yes, sizeof yes, "%s", acc_keys("{A}"));
+        acc_sayf(ACC_NOW, "%s %s: %s, %s: %s", ui_tr("Quit the game?"), yes, ui_tr("Quit"), acc_keys("{B}"), ui_tr("Cancel"));
+    }
+    was = now;
+}
+
 static void menu_poll(int entering)
 {
-    static int wait, last_cur, last_n, last_slot;
-    int state, kinds[8], n, cur, slot, first, card;
+    static int wait, pending_entry, last_cur, last_n, last_slot;
+    int state, kinds[TITLE_MENU_MAX_ROWS], n, cur, slot, card;
     const void *work = menu_work(&state);
+    const char *label;
     AccLine l;
 
+    quit_poll();
+    if (entering) {
+        /* Preserve the entry announcement until the first readable row. */
+        pending_entry = 1;
+        wait = 6;
+    }
     if (work == NULL || state != SM_STATE_SELECT) {
-        if (entering) {
-            wait = 6;
-        }
         return;
     }
-    first = acc_front_settled(&wait, entering);
+    (void)acc_front_settled(&wait, 0);
     if (wait > 0) {
         return;
     }
-    n = rows_of(work, kinds);
+    n = title_menu_rows(work, kinds);
     cur = (int)rd8(work, SM_CURSOR);
     slot = bw_slots_current != NULL ? bw_slots_current() : 0;
     if (cur >= n) {
         return;
     }
+    label = title_menu_label(kinds[cur]);
+    if (label[0] == '\0') {
+        return;
+    }
     card = kinds[cur] == 0;
-    if (!first && cur == last_cur && n == last_n && slot == last_slot) {
+    if (!pending_entry && cur == last_cur && n == last_n && slot == last_slot) {
         /* an arrow that does nothing on the card: say which one does */
         if (card && g_title_keys == 1 && (eidos_ui_keys_pressed() & (BW_KEY_UP | BW_KEY_DOWN)) != 0u
             && title_slot_count() <= 1) {
@@ -286,10 +344,10 @@ static void menu_poll(int entering)
     last_n = n;
     last_slot = slot;
     acc_line_start(&l);
-    if (first) {
+    if (pending_entry) {
         acc_part(&l, "%s", ui_tr("Main menu"));
     }
-    acc_part(&l, "%s", title_menu_label(kinds[cur]));
+    acc_part(&l, "%s", label);
     if (card) {
         EidosUiFrame at;
 
@@ -298,23 +356,24 @@ static void menu_poll(int entering)
         acc_title_card(&l, title_info_get((void *)work, &at, state), 0);
     }
     acc_position(&l, cur + 1, n);
-    if (first && card) {
+    if (pending_entry && card) {
         acc_part(&l, "%s", card_hint(title_slot_count()));
     }
+    pending_entry = 0;
     acc_line_say(&l, ACC_NOW);
 }
 
 /* The row; on CONTINUE the save on the card. */
 static void menu_lines(void)
 {
-    int state, kinds[8], n, cur;
+    int state, kinds[TITLE_MENU_MAX_ROWS], n, cur;
     const void *work = menu_work(&state);
     EidosUiFrame at;
 
     if (work == NULL || state != SM_STATE_SELECT) {
         return;
     }
-    n = rows_of(work, kinds);
+    n = title_menu_rows(work, kinds);
     cur = (int)rd8(work, SM_CURSOR);
     if (cur >= n) {
         return;
@@ -339,6 +398,11 @@ const char *acc_title_help(void)
     }
     /* (Saves, Mods and Version: port.c, by their keys) */
     (void)snprintf(out, sizeof out, "%s", acc_keys(ui_tr("In this menu, {SELECT}: style.")));
+    if (title_quit_on()) {
+        const size_t n = strlen(out);
+
+        (void)snprintf(out + n, sizeof out - n, " %s: %s.", acc_keys("{START}"), ui_tr("Quit"));
+    }
     return out;
 }
 

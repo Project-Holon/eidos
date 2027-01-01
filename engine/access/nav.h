@@ -175,7 +175,8 @@ int  acc_world_ride_at(void);
 /* The next thing to do on the way to a Gym's Leader (world_lead.c), when nothing
  * leads there yet: worked out from the machines' state now.  `reach` is all that
  * can be walked to.  0: nothing the player can do leads there. */
-enum { ACC_ACT_NONE, ACC_ACT_STEP, ACC_ACT_PUSH, ACC_ACT_PULL, ACC_ACT_READ, ACC_ACT_TALK, ACC_ACT_EXIT };
+enum { ACC_ACT_NONE, ACC_ACT_STEP, ACC_ACT_PUSH, ACC_ACT_PULL, ACC_ACT_READ, ACC_ACT_TALK, ACC_ACT_EXIT,
+       ACC_ACT_WAIT };         /* stand there until the Gym does something      */
 typedef struct AccLead {
     AccThing to;
     int act;                /* what to do there: ACC_ACT_STEP ..                */
@@ -185,6 +186,8 @@ typedef struct AccLead {
 struct AccSearch;
 enum { ACC_END_LEADER, ACC_END_OUT };       /* to the Leader; to the door out of the Gym */
 int  acc_world_lead(const struct AccSearch *reach, int end, AccLead *out);
+/* This Gym's Leader can be walked to, and who only does that does not arrive: the next thing to do comes first. */
+int  acc_world_lead_first(void);
 /* An exit that leads out of the Gym the player is in, also some doors on. */
 int  acc_world_leads_out(const AccThing *t);
 u32  acc_world_lead_state(void);

@@ -11,10 +11,16 @@
 
 SuiState g_sui;
 
+/* An option that does nothing in the game this program runs (games/): it has no row. */
+extern int eidos_game_lacks_option(int id) __attribute__((weak));
+
 /* One more row.  The list grows as it needs: the Mods section holds a
  * row per mod, per setting and per folder. */
 void sui_add_row(int type, int arg, int arg2)
 {
+    if (type == ROW_OPTION && eidos_game_lacks_option != NULL && eidos_game_lacks_option(arg)) {
+        return;
+    }
     if (g_sui.nrows >= g_sui.rowcap) {
         int cap = g_sui.rowcap != 0 ? g_sui.rowcap * 2 : 32;
         Row *rows = (Row *)realloc(g_sui.rows, (size_t)cap * sizeof(Row));
@@ -193,6 +199,8 @@ void sui_build_rows(void)
         if (sui_shadows_drawn()) {
             sui_add_row(ROW_OPTION, EIDOS_OPT_SHADOWS, 0);
             sui_add_row(ROW_OPTION, EIDOS_OPT_SHADOW_INTENSITY, 0);
+            sui_add_row(ROW_OPTION, EIDOS_OPT_LIGHT_COLOUR, 0);
+            sui_add_row(ROW_OPTION, EIDOS_OPT_GLOW, 0);
         }
 #ifdef EIDOS_PS4
         sui_add_row(ROW_OPTION, EIDOS_OPT_AA, 0);

@@ -49,22 +49,53 @@ float3 sharp(Texture2D<float4> t, SamplerState s, float2 uv, float2 texsize, flo
     return t.Sample(s, p / texsize).rgb;
 }
 
+// the DS screen's 2D at x, y of its rectangle (0 to 1), without the 3D
+float3 shown(float x, float y)
+{
+    uint w, h;
+    behind.GetDimensions(w, h);
+    return behind.Load(int3(clamp(int2(floor(float2(x, y) * float2(w, h))), int2(0, 0), int2(w, h) - 1), 0)).rgb;
+}
+
+// the ground beside the DS screen (crop 2): plat_gl.c's beside()
+float3 beside(float x, float y)
+{
+    for (int k = 0; k < 4; k++) {
+        float p = (k & 1) == 0 ? 16.0 / 256.0 : 16.0 / 300.0;
+        bool right = (x >= 1.0) == (k < 2);
+        bool same = true;
+        for (int i = 0; i < 5; i++) {
+            float t = (0.5 + 2.5 * float(i)) / 256.0;
+            float a = right ? 1.0 - t : t, b = right ? a - p : a + p;
+            if (any(abs(shown(a, y) - shown(b, y)) > 0.008)) same = false;
+        }
+        float at = right ? x - 1.0 : x;
+        at -= p * floor(at / p);
+        if (same) return shown(right ? 1.0 - p + at : at, y);
+    }
+    return shown(x < 0.0 ? 0.5 / dsr.z : 1.0 - 0.5 / dsr.z, y);
+}
+
 float4 fs_main(VSOut i) : SV_Target0
 {
     float2 texsize = sz2.xy, win = sz2.zw;
     float bfac = bd.a;
     float2 fc = i.pos.xy;                       // window pixel, y down
     float2 duv = (fc - dsr.xy) / dsr.zw;
-    // a cropped world's 3D was rendered at the DS rectangle's size
-    float4 g = g3d.Sample(s2, m2.x != 0 ? duv : fc / win);
+    // a cropped world's 3D was rendered at the DS rectangle's size (crop 1), 3: there is none
+    float4 g = m2.x == 3 ? float4(0.0, 0.0, 0.0, 0.0) : g3d.Sample(s2, m2.x == 1 ? duv : fc / win);
     float3 P = g.rgb;
     float A = g.a;
     if (m.x == 1) P = (1.0 - bfac) * P + bfac * A;
     else if (m.x == 2) P = (1.0 - bfac) * P;
     bool inside = m.w == 0 && duv.x >= 0.0 && duv.y >= 0.0 && duv.x < 1.0 && duv.y < 1.0;
     // a scene drawn for the DS's own frame: nothing outside its rectangle
-    if (m2.x != 0 && (duv.x < 0.0 || duv.y < 0.0 || duv.x >= 1.0 || duv.y >= 1.0))
+    // (crop 2 and 3: its ground goes on to the sides, under the 3D that is there)
+    if (m2.x != 0 && (duv.x < 0.0 || duv.y < 0.0 || duv.x >= 1.0 || duv.y >= 1.0)) {
+        if (m2.x > 1 && m.w == 0 && duv.y >= 0.0 && duv.y < 1.0)
+            return float4(P + (1.0 - A) * beside(duv.x, duv.y), 1.0);
         return float4(0.0, 0.0, 0.0, 1.0);
+    }
     // a move's effect background continues past the DS screen's left and
     // right edges as the hardware wraps BG3's 512-pixel map: DS column x
     // shows column x & 511, `behind` holds 0 to 255, `side` 256 to 511
@@ -92,7 +123,7 @@ float4 fs_main(VSOut i) : SV_Target0
             bool xflat = all(X == zero.Load(int3(eo, 0)).rgb) && all(X == zero.Load(int3(ec, 0)).rgb);
             if (any(T != X) && (max(X.r, max(X.g, X.b)) < 0.03 || xflat)) {
                 float w = clamp((T.g - X.g) / sent.g, 0.0, 1.0);
-                return float4(X + w * P, 1.0);
+                return float4(X + w * (m.x == 1 ? P - bfac * A : P), 1.0);
             }
         }
     }
@@ -129,6 +160,7 @@ float4 fs_main(VSOut i) : SV_Target0
         float3 X = zero.Load(int3(c, 0)).rgb;
         if (any(T != X)) {
             float w = clamp((T.g - X.g) / sent.g, 0.0, 1.0);
+            if (m.x == 1) d = max(d - bfac, 0.0);
             d = min(float3(1.0, 1.0, 1.0), sharp(zero, s3, duv, texsize, dstsize) + w * d);
         }
     }

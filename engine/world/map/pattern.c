@@ -48,8 +48,8 @@ static int name16(Buf b, size_t at, char out[17])
     return 1;
 }
 
-/* Material `name` in a placed model's BTP0 file. */
-static int pat_btp(Buf f, const char *name, PatPlay *o)
+/* Material `name` in a placed model's BTP0 file.  0: the file has nothing for it, or is damaged. */
+static int btp_read(Buf f, const char *name, PatPlay *o)
 {
     const size_t blk = rd32(f, 16);
     Dict anims, mats;
@@ -92,10 +92,35 @@ static int pat_btp(Buf f, const char *name, PatPlay *o)
                 }
                 o->at[fr] = (u8)pic;
             }
-            return o->npic > 1u;
+            return 1;
         }
     }
     return 0;
+}
+
+static int pat_btp(Buf f, const char *name, PatPlay *o)
+{
+    return btp_read(f, name, o) && o->npic > 1u;
+}
+
+/* Each material of md wears the picture that BTP0 file f gives it at `frame` (a live object, as the field had it: a hidden
+ * trainer's mound, whose flying earth is an empty picture until the trainer jumps out). */
+void bmap_pat_hold(Model *md, Buf f, int frame)
+{
+    unsigned i;
+
+    for (i = 0; i < md->nmats; i++) {
+        Mat *mt = &md->mats[i];
+        PatPlay p;
+
+        if (btp_read(f, mt->name, &p)) {
+            const unsigned at = p.at[frame < 0 ? 0u : (unsigned)frame < p.frames ? (unsigned)frame : p.frames - 1u];
+
+            memcpy(mt->tex, p.tex[at], sizeof mt->tex);
+            memcpy(mt->pal, p.pal[at], sizeof mt->pal);
+            mt->has_tex = mt->has_pal = 1;
+        }
+    }
 }
 
 /* One entry of the ground's table: its keys, and the places of its lists in the file. */

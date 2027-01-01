@@ -31,6 +31,7 @@
 #include <string.h>
 
 #include "theme_bw.h"
+#include "pages/bw_parts.h"
 #include "textbox.h"
 #include "ui_lang.h"
 
@@ -2488,6 +2489,17 @@ static void plasma_hof_champion(EidosUiCtx *c, UiHofChampion *m, int measure)
     }
 }
 
+/* For the pages drawn whole (pages/bw_parts.h). */
+void plasma_band(EidosUiCtx *c, int x, int y, int w, int h, int a)
+{
+    band(c, x, y, w, h, a);
+}
+
+void plasma_chip(EidosUiCtx *c, int x, int y, int w, int h, u32 tip, int sel, int a)
+{
+    chip(c, x, y, w, h, tip, sel, a);
+}
+
 const UiThemeOps ui_theme_plasma = {
     .id = "plasma",
     .name = "Plasma",
@@ -2571,6 +2583,7 @@ const UiThemeOps ui_theme_plasma = {
     .hof_champion = plasma_hof_champion,
     .taglog = plasma_taglog,
     .online = plasma_online,
+    .pages = &plasma_pages,
     .strip = rx_strip,
     .clock_tab = rx_clock_tab,
     .plate = rx_plate,

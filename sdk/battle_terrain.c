@@ -48,6 +48,7 @@
 #include "battle_terrain.h"
 #include "battle_gimmick.h"
 #include "battle_handlers.h"
+#include "game_numbers.h"
 #include "mod_api.h"
 
 /* The game's functions are weak, so that a link without the game (a test)
@@ -72,7 +73,7 @@ typedef struct {
 typedef struct {
     u16 strId;
     u16 typeAndCount;       /* strType, argCount, argFlag */
-    u32 args[8];
+    u32 args[GAME_MESSAGE_ARGS];
 } BtStrParam;
 typedef struct { u32 header; BtStrParam message; } BtMessage;
 typedef struct { u32 header; u16 amount; u8 pokeId; u8 pad07; BtStrParam message; } BtRecoverHp;

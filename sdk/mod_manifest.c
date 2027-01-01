@@ -86,6 +86,7 @@
  *     const char *bw_mod_manifest_settings(const void *manifest);
  *     const char *bw_mod_manifest_ui_text(const void *manifest);
  *     int  bw_mod_manifest_has_api(const void *manifest);
+ *     u32  bw_mod_manifest_api(const void *manifest);
  *     int  bw_mod_manifest_namespace_valid(const char *ns);
  *     char *bw_mod_manifest_default_namespace(const char *name);
  *     void bw_mod_manifest_set_port_version(const char *version);
@@ -2041,6 +2042,14 @@ int bw_mod_manifest_has_api(const void *manifest)
     const BwModManifest *m = (const BwModManifest *)manifest;
 
     return m != NULL ? m->has_api : 0;
+}
+
+/* The api it states; 7, the last a mod could leave out unnoticed, when it states none (rules and data alone). */
+u32 bw_mod_manifest_api(const void *manifest)
+{
+    const BwModManifest *m = (const BwModManifest *)manifest;
+
+    return m != NULL && m->has_api ? (u32)m->api : 7u;
 }
 
 const char *bw_mod_manifest_name(const void *manifest)

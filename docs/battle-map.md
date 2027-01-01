@@ -64,6 +64,15 @@ file says which maps it is for:
 `stadium.c` comes after the map is finished: it gives Nimbasa City's sports
 floors walls and a roof.
 
+`arena.c` does the same for the arena of the Pokemon World Tournament (Black 2
+and White 2): the map ends south of the ring, so the stands go on round it, made
+of the west stand and the north side's crowd, and every spectator faces the
+ring.
+
+The rooms of the Black Tower have a black cover behind the near wall, for the
+field's camera. `chunk.c` leaves it out, by the numbers of those rooms' meshes
+(`k_black_cover`).
+
 A repair is for named places or a named picture. It is not a rule that looks
 at colours or shapes and guesses. One rule of looks remains, and it is here so
 that nobody takes it for the game's: **a room's sky**. A room has no sky
@@ -111,6 +120,18 @@ the frame.
 
 A Pokémon on water, snow or sand stands a little under it (`sunk/`):
 [sunk-sprites.md](sunk-sprites.md).
+
+## An idea, not built: keeping a zone's map
+
+Every battle builds the map again and throws it away (`job_main`, `sdk/battle_view.c`), also when the last battle
+was in the same zone. The built map could be kept for the next one. It is small: over all zones the largest takes
+37 MB, nine in ten at most 21 MB, half about 1 MB.
+
+The catch is what is baked into it. A kept map is right only with the same zone, season, weather, field blocks,
+doors and other live objects, and the same light, which changes with the hour and the minute. The player's height and
+place also choose parts of it. Each of these would have to be compared before it is used again, and one forgotten
+gives a wrong picture that no error reports. If it is ever built: one zone at most, given back on a change of zone or
+when memory is short, and not on the Vita.
 
 ## Checking a change
 

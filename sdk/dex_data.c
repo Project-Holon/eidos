@@ -40,6 +40,7 @@
 #include <string.h>
 
 #include "bw_limits.h"
+#include "game_numbers.h"
 #include "port.h"
 #include "types.h"
 #include "vfs.h"
@@ -52,11 +53,11 @@
 
 extern void *GFL_HEAP_Alloc(u32 heapId, u32 size, int clear, const char *site, u16 tag) GAME_FN;
 
-#define REGIONAL_MEMBER 0x29Cu          /* a/0/1/6 member 668 */
+#define REGIONAL_MEMBER GAME_REGIONAL   /* the member of a/0/1/6 */
 #define NOT_REGIONAL    999u
 #define UNOVA_NEXT      0xFFFEu          /* a `unova` line, before its number is known */
 #define DEX_IDS         2048u           /* the species limit's ceiling + 1 */
-#define FIRST_MOD_ID    715u
+#define FIRST_MOD_ID    GAME_FIRST_SLOT
 #define DEX_FORMS       64u             /* forms a table line can name (0..63): the forms the Pokedex lists */
 
 static u16 *g_regional;                 /* rows: max(the game's, limit + 1) */
@@ -93,7 +94,7 @@ static char *read_text(const char *path)
     return buf;
 }
 
-/* Each line of a mod's eidos/tables/<name>.txt, comments and blanks gone,
+/* Each line of a mod's eidos/tables/<name>, comments and blanks gone,
  * in mod order (a later mod's line wins). */
 static void each_line(const char *name, void (*fn)(const char *path, u32 line, char *text))
 {
@@ -107,7 +108,7 @@ static void each_line(const char *name, void (*fn)(const char *path, u32 line, c
         if (root == NULL || strlen(root) + strlen(name) + 24 > sizeof path) {
             continue;
         }
-        sprintf(path, "%s/eidos/tables/%s.txt", root, name);
+        (void)bw_mod_table_path(path, sizeof path, root, name);
         if ((text = read_text(path)) == NULL) {
             continue;
         }
@@ -200,7 +201,7 @@ static void regional_build(void)
         g_regional[i] = i < game ? (u16)(raw[i * 2u] | raw[i * 2u + 1u] << 8) : (u16)NOT_REGIONAL;
     }
     free(raw);
-    each_line("regional_dex", regional_line);
+    each_line("regional_dex.txt", regional_line);
     /* `unova`: the numbers after the highest one, in species order */
     {
         u32 high = 0;
@@ -279,7 +280,7 @@ static void form_slots(void)
     }
     last = arc.count < DEX_IDS ? arc.count : DEX_IDS;
     for (id = 1; id < last; id++) {
-        u8 rec[0x40];           /* (a stats record is 0x3C bytes; a read wants room for all of it) */
+        u8 rec[GAME_STATS_BYTES + 4u];  /* (a read wants room for all of it) */
         u32 first, count, k;
 
         if ((id > 649u && id < FIRST_MOD_ID) || g_form_slot[id] || bw_arc_read_member(&arc, id, rec, sizeof rec) < 0x21) {
@@ -336,7 +337,7 @@ int bw_dex_species_exists(u32 species)
  * (651..726, in the form chain of member 0).  A species a mod adds, and each
  * of its forms (a stats slot from 715), has record 727 + (id - 715).
  */
-#define GAME_RECORDS 727u
+#define GAME_RECORDS GAME_DEX_RECORDS
 
 u32 bw_dex_record(u32 id)
 {
@@ -349,7 +350,7 @@ u32 bw_dex_record(u32 id)
 u32 bw_dex_mod_forms(u32 species, u32 *firstSlot)
 {
     BwArcFile arc;
-    u8 rec[0x3C];
+    u8 rec[GAME_STATS_BYTES];
     u32 count = 0, first = 0;
 
     if (bw_arc_open(&arc, "a/0/1/6") == 0) {
@@ -385,7 +386,7 @@ u32 bw_dex_form_record(u32 species, u32 form)
     if (g_chain == NULL) {
         BwArcFile arc;
 
-        if (bw_arc_open(&arc, "a/0/9/8") == 0) {
+        if (bw_arc_open(&arc, GAME_DEX_ARCHIVE) == 0) {
             long size = arc.count > 0 ? bw_arc_member_size(&arc, 0) : -1;
 
             if (size > 0 && (g_chain = (u16 *)malloc((size_t)size)) != NULL) {
@@ -433,7 +434,7 @@ u16 *bw_dex_links(u32 heap, u32 *rows)
         moved_first[s] = (u16)first;
     }
 
-    if (bw_arc_open(&arc, "a/0/9/8") == 0) {
+    if (bw_arc_open(&arc, GAME_DEX_ARCHIVE) == 0) {
         long size = arc.count > 0 ? bw_arc_member_size(&arc, 0) : -1;
 
         if (size > 0 && (raw = (u8 *)malloc((size_t)size)) != NULL
@@ -538,7 +539,7 @@ static void tables_build(void)
         return;
     }
     memset(g_shape, 0, DEX_IDS * DEX_FORMS);
-    each_line("pokedex", pokedex_line);
+    each_line("pokedex.txt", pokedex_line);
 }
 
 int bw_dex_shape(u32 species, u32 form)

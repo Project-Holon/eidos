@@ -392,7 +392,7 @@ static int load_table(const char *root, const char *name, Table *t, u32 kind,
     if (strlen(root) + strlen(name) + 24 > sizeof path) {
         return 0;
     }
-    sprintf(path, "%s/eidos/tables/%s", root, name);
+    (void)bw_mod_table_path(path, sizeof path, root, name);
     if ((f = fopen(path, "rb")) == NULL) {
         return 0;
     }
@@ -493,7 +493,7 @@ static void load_items(const char *root)
     if (strlen(root) + 48 > sizeof path) {
         return;
     }
-    sprintf(path, "%s/eidos/tables/gimmick_items.txt", root);
+    (void)bw_mod_table_path(path, sizeof path, root, "gimmick_items.txt");
     if ((f = fopen(path, "rb")) == NULL) {
         return;
     }

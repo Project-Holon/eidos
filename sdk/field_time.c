@@ -329,7 +329,12 @@ static void moves_forget(void)
     Person *people = m.people;
     Ride *rides = m.rides;
     Spread *frames = m.frames;
+    int i;
 
+    /* (the list outlives its count: a person left in it would go on from where it was, the length of a fast forward ago) */
+    for (i = 0; people != NULL && i < PEOPLE_MAX; i++) {
+        people[i].body.at = NULL;
+    }
     memset(&m, 0, sizeof m);
     m.people = people;
     m.rides = rides;

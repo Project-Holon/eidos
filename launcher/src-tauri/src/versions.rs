@@ -59,20 +59,23 @@ pub fn compare(a: &str, b: &str) -> Ordering {
     })
 }
 
+/// The names of the eidos program, the best one first (without `.exe`).
+const PROGRAMS: [&str; 3] = ["eidos", "eidos.AppImage", "eidos_boot"];
+
+/// The first released version that plays Black 2 and White 2 too.
+const FIRST_SEQUELS: &str = "0.3.1";
+
+/// The games version `id` plays: one program, which has all four from
+/// FIRST_SEQUELS on.  A local build is taken for a new one.
+pub fn plays(id: &str) -> Vec<Game> {
+    let all = id == LOCAL || compare(id, FIRST_SEQUELS) != Ordering::Less;
+    GAMES.into_iter().filter(|g| all || !g.sequel()).collect()
+}
+
 /// The eidos executable inside a folder (or one folder below it).
 pub fn find_exe(dir: &Path) -> Option<PathBuf> {
-    find_program(dir, Game::Black)
-}
-
-/// The games a folder's programs play.
-pub fn plays(dir: &Path) -> Vec<Game> {
-    GAMES.into_iter().filter(|&g| find_program(dir, g).is_some()).collect()
-}
-
-/// The program that plays `game` inside a folder (or one folder below it).
-pub fn find_program(dir: &Path, game: Game) -> Option<PathBuf> {
     let in_dir = |d: &Path| {
-        game.programs()
+        PROGRAMS
             .iter()
             .flat_map(|n| [d.join(format!("{n}.exe")), d.join(n)])
             .find(|p| p.is_file())
@@ -149,19 +152,18 @@ pub fn resolve(
     }
 }
 
-/// The same for one game: a version without that game's program is refused
-/// by name.
+/// The same for one game: a version that does not play it is refused by
+/// name.
 pub fn resolve_game(
     layout: &Layout,
     local_build: Option<&Path>,
     wanted: &str,
     game: Game,
 ) -> Result<Resolved, String> {
-    let mut v = resolve(layout, local_build, wanted)?;
-    v.exe = find_program(&v.dir, game).ok_or_else(|| {
-        let which = if v.id == LOCAL { "The local build".to_string() } else { format!("eidos {}", v.id) };
-        format!("{which} does not play Pokémon {}.", game.name())
-    })?;
+    let v = resolve(layout, local_build, wanted)?;
+    if !plays(&v.id).contains(&game) {
+        return Err(format!("eidos {} does not play Pokémon {}.", v.id, game.name()));
+    }
     Ok(v)
 }
 
@@ -274,19 +276,19 @@ mod tests {
     }
 
     #[test]
-    fn a_version_plays_what_it_has_a_program_for() {
+    fn one_program_plays_the_four_games_from_0_3_1_on() {
         let t = tempfile::tempdir().unwrap();
         let l = Layout::new(t.path());
         touch(&l.version("0.3.0").join("eidos.exe"));
-        touch(&l.version("0.4.0").join("in/eidos.exe"));
-        touch(&l.version("0.4.0").join("in/eidos_black2.exe"));
-        assert_eq!(plays(&l.version("0.3.0")), [Game::Black, Game::White]);
-        assert_eq!(plays(&l.version("0.4.0")), [Game::Black, Game::White, Game::Black2]);
-        let r = resolve_game(&l, None, LATEST, Game::Black2).unwrap();
-        assert!(r.exe.ends_with("eidos_black2.exe"));
+        touch(&l.version("0.3.1").join("in/eidos.exe"));
+        assert_eq!(plays("0.3.0"), [Game::Black, Game::White]);
+        assert_eq!(plays("0.3.1"), GAMES);
+        assert_eq!(plays(LOCAL), GAMES);
+        for g in GAMES {
+            assert!(resolve_game(&l, None, LATEST, g).unwrap().exe.ends_with("in/eidos.exe"));
+        }
         let e = resolve_game(&l, None, "0.3.0", Game::Black2).unwrap_err();
         assert_eq!(e, "eidos 0.3.0 does not play Pokémon Black 2.");
-        assert!(resolve_game(&l, None, LATEST, Game::White2).is_err());
         assert!(resolve_game(&l, None, "0.3.0", Game::White).unwrap().exe.ends_with("eidos.exe"));
     }
 

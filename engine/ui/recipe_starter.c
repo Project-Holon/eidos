@@ -36,6 +36,7 @@
 #include "textbox.h"
 #include "input.h"
 #include "dsmem.h"
+#include "theme_pages.h"
 
 #if defined(__GNUC__) || defined(__clang__)
 #define PS_WEAK __attribute__((weak))
@@ -52,6 +53,11 @@
 
 #define CUT_DEF         (UI_CUT_TL | UI_CUT_BR)
 #define PSEL_OVERLAY    223
+
+/* PSEL_Main's states */
+#define PSEL_ST_PROMPT  4               /* the closed box, under a prompt    */
+#define PSEL_ST_CHOICE  9               /* PSEL_GRAPHIC_Main                 */
+#define PSEL_ST_LEAVES  10              /* the fade out                      */
 
 /* PselWork (src/game/ov223/psel_types.h) */
 #define PW_HEAP         0x00u           /* u16                               */
@@ -491,6 +497,126 @@ static void message_box(EidosUiCtx *c, int x, int bottom, int w, const char *tex
     ui_wrap(text, w - 20, UI_FONT_LARGE, msg_line, &m);
 }
 
+/* The choice as a theme's page (pages/opening.h): the case stays in view and
+ * moves out from under what the page covers. */
+static void first_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, void *w, int sub, int sel)
+{
+    static UiFirstPage m;
+    static char names[3][64], lines[3][128], clock[16], msg[256];
+    char two[2][128];
+    static int read[3], was_stage, was_cur, was_ask;
+    static u32 seen, stage_at, cur_at, ask_at;
+    const float s = (float)c->canvas->h / 192.0f;
+    const int fresh = in->frame - seen > 2u, menu = sub == 11;
+    void *tm = rdp(w, PW_TASKMENU);
+    float ox;
+    int i, ask = -1, hint;
+
+    seen = in->frame;
+    if (fresh) {
+        memset(&m, 0, sizeof m);
+        read[0] = read[1] = read[2] = 0;
+        was_stage = was_cur = was_ask = -2;
+    }
+    ui_page_in(c, in, &m.in);
+    m.stage = sub < 2 ? UI_FIRST_COMES : menu ? UI_FIRST_SURE : UI_FIRST_CASE;
+    m.cur = sub >= 2 && sel >= 0 && sel <= 2 ? sel : -1;
+    if (m.stage != was_stage) {
+        was_stage = m.stage;
+        stage_at = in->frame;
+    }
+    if (m.cur != was_cur) {
+        was_cur = m.cur;
+        cur_at = in->frame;
+    }
+    m.stage_age = in->frame - stage_at;
+    m.cur_age = in->frame - cur_at;
+    ui_page_top(&m.top, ui_tr("CHOOSE A POK\xC3\x89MON"), "", clock, (int)sizeof clock);
+    m.n = 3;
+    ox = ((float)c->canvas->w - 256.0f * s) / 2.0f + (float)(m.room / 2);
+    for (i = 0; i < 3; i++) {
+        const int species = species_of(i), r = (int)((float)BALL_R * s);
+        int t2;
+
+        if (read[i] != species) {
+            names[i][0] = '\0';
+            (void)ui_species_name(species, names[i], (int)sizeof names[i]);
+            (void)caption_lines(w, i, two);
+            snprintf(lines[i], sizeof lines[i], "%s", two[0]);
+            read[i] = lines[i][0] != '\0' ? species : 0;
+        }
+        m.choice[i].mon = (UiPageMon){ .name = names[i], .species = species, .gender = UI_NO_VALUE, .level = UI_NO_VALUE, .status = UI_NO_VALUE };
+        m.choice[i].caption = lines[i];
+        ui_species_types(species, &m.choice[i].type, &t2);
+        m.choice[i].front = ui_mon_front_anim((u16)species, 0, in->frame - cur_at, &m.choice[i].front_ox, &m.choice[i].front_oy);
+        memset(&m.choice[i].spot, 0, sizeof m.choice[i].spot);
+        if (sub >= 2 && sub <= 7) {
+            m.choice[i].spot.r.x = (int)(ox + (float)g_ball_x[i] * s) - r;
+            m.choice[i].spot.r.y = (int)((float)g_ball_y[i] * s) - r;
+            m.choice[i].spot.r.w = m.choice[i].spot.r.h = 2 * r;
+        }
+    }
+    msg[0] = '\0';
+    if (sub >= 2) {
+        strbuf_text(rdp(w, PW_STRBUF), msg, (int)sizeof msg);
+    }
+    m.say.words = msg;
+    m.say.ask.n = m.say.ask.total = menu ? 2 : 0;
+    m.say.ask.longest = "";
+    if (menu) {
+        ask = tm != NULL && APP_TASKMENU_GetCursorPos != NULL ? APP_TASKMENU_GetCursorPos(tm) != 0 : 0;
+        for (i = 0; i < 2; i++) {
+            m.say.ask.label[i] = game_text(w, MSG_YES + (u32)i, i == 0 ? "YES" : "NO");
+            if (was_ask >= 0 && (ui_spot_hit(&m.say.ask.spot[i]) & EIDOS_UI_HOVER)) {
+                ask = i;
+            }
+        }
+        m.say.ask.longest = m.say.ask.label[ui_text_w(m.say.ask.label[1], UI_FONT_LARGE) > ui_text_w(m.say.ask.label[0], UI_FONT_LARGE)];
+    }
+    if (ask != was_ask) {
+        was_ask = ask;
+        ask_at = in->frame;
+    }
+    m.say.ask.cur = ask;
+    m.say.ask.cur_age = in->frame - ask_at;
+    m.say.ask.press_age = UI_NEVER;
+    m.hints.n = 0;
+    m.hints.right = "";
+    if (sub >= 3 && (sub <= 7 || menu)) {
+        ui_page_hint(&m.hints, "A", ui_tr("Choose"));
+        if (menu) {
+            ui_page_hint(&m.hints, "B", ui_tr("Back"));
+        }
+        ui_page_hint(&m.hints, menu ? "Up Down" : "Left Right", ui_tr("Move"));
+    }
+    ui_theme_pages()->first(c, &m);
+    view->side = m.room / 2;
+
+    hint = ui_page_hints_input(&m.hints);
+    if (menu) {
+        for (i = 0; i < 2 && hint < 0; i++) {
+            if (ui_spot_hit(&m.say.ask.spot[i]) & EIDOS_UI_CLICK) {
+                eidos_ui_tap(220, i == 0 ? 100 : 124, 3);
+            }
+        }
+        if (eidos_ui_right_click()) {
+            eidos_ui_press(BW_KEY_B, 2);
+        }
+        return;
+    }
+    for (i = 0; i < 3 && hint < 0 && sub >= 3 && sub <= 6; i++) {
+        if (ui_spot_hit(&m.choice[i].spot) & EIDOS_UI_CLICK) {
+            if (i != sel) {
+                eidos_ui_tap(g_ball_x[i], g_ball_y[i], 3);
+            } else if (sub == 6) {
+                eidos_ui_tap(128, 180, 3);      /* the DS's button under the case: here a second click on the ball */
+            } else {
+                eidos_ui_press(BW_KEY_A, 2);
+            }
+        }
+    }
+}
+
 static void starter_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     int outer = -1;
@@ -517,7 +643,7 @@ static void starter_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     }
     /* before the case opens the game waits for A or a touch under its own
      * prompt: a click is A */
-    if (outer == 4 && sub == 4) {
+    if (outer == PSEL_ST_PROMPT && sub == 4) {
         EidosUiRect all;
 
         pairs[0] = "A"; pairs[1] = "OK";
@@ -531,14 +657,23 @@ static void starter_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     /* after YES (14 to 16, then the fade out, state 10) the game closes its
      * YES / NO a frame later than it changes state: its 2D stays hidden to
      * the end, so the old menu never shows */
-    if ((outer == 9 && sub >= 14) || outer == 10) {
+    if ((outer == PSEL_ST_CHOICE && sub >= 14) || outer == PSEL_ST_LEAVES) {
         view->hide_2d = 1;
         g_last_sub = -1;
         return;
     }
+    if (outer == PSEL_ST_CHOICE && UI_THEME_PAGE(first)) {
+        if (sub == 8 && g_last_sub != 8 && sel >= 0 && sel <= 2) {
+            eidos_ui_cry((u32)species_of(sel));
+        }
+        g_last_sub = sub;
+        view->hide_2d = 1;
+        first_page(c, view, in, w, sub, sel);
+        return;
+    }
     /* the case (2 to 7, 12, 13) and the close-up (8 to 11); before, the
      * game's own pictures */
-    if (outer != 9 || sub < 2 || sub > 13) {
+    if (outer != PSEL_ST_CHOICE || sub < 2 || sub > 13) {
         g_last_sub = -1;
         return;
     }

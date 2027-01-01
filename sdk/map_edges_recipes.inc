@@ -160,3 +160,35 @@
     /* Route 13, the open sea without the three hedges left on it */
     { 0, 23, 6, 1,
       "c 0 0;g 271 0 0 32 32 0 0" },
+    /* Route 9, Opelucid City's road behind the gate */
+    { 0, 12, 5, 1,
+      "p 75;n c8_michi02b michi02b", 348 },
+    /* Route 11, the same road from the east */
+    { 0, 13, 5, 1,
+      "p 77;n c8_michi02b michi02b", 365 },
+    /* Route 10, the same road from the north */
+    { 0, 13, 4, 1,
+      "p 76;n c8_michi02b michi02b", 355 },
+    /* Route 1, Route 17's currents */
+    { 0, 22, 23, 1,
+      "p 23;d sea_nagare01;d nagare_iwa.1;d sea_asase02", 317 },
+    /* Route 2, Accumula Town behind the gate: the route's own ground goes on over it */
+    { 0, 23, 20, 1,
+      "p 6;g 6 30 0 32 32 32 0 1;g 6 30 0 32 32 34 0 1;g 6 30 0 32 32 36 0 1;g 6 30 0 32 32 38 0 1;"
+      "g 6 30 0 32 32 40 0 1;g 6 30 0 32 32 42 0 1;g 6 30 0 32 32 44 0 1;g 6 30 0 32 32 46 0 1", 319 },
+    /* Route 3, Nacrene City behind the gate: the same */
+    { 0, 21, 18, 1,
+      "p 15;g 15 0 0 2 32 -16 0 1;g 15 0 0 2 32 -14 0 1;g 15 0 0 2 32 -12 0 1;g 15 0 0 2 32 -10 0 1;"
+      "g 15 0 0 2 32 -8 0 1;g 15 0 0 2 32 -6 0 1;g 15 0 0 2 32 -4 0 1;g 15 0 0 2 32 -2 0 1", 321 },
+    /* Route 5, Nimbasa City behind the gate: forest round the gate's house */
+    { 0, 12, 13, 1,
+      "g 104 0 0 32 18 0 0;g 104 6 18 32 28 6 18;g 104 0 28 32 32 0 28;f grass01ax;g 104 0 18 6 28 0 18", 329 },
+    /* Route 5, the forest south of that */
+    { 0, 12, 14, 1,
+      "g 104 0 0 32 32 0 0", 329 },
+    /* Route 16, Nimbasa City from the east */
+    { 0, 13, 13, 1,
+      "g 104 0 0 32 18 0 0;g 104 0 18 24 32 0 18;f grass01ax;g 104 24 18 32 32 24 18", 383 },
+    /* Route 16, the forest south of that */
+    { 0, 13, 14, 1,
+      "g 104 0 0 32 32 0 0", 383 },

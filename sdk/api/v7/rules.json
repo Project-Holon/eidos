@@ -205,7 +205,7 @@
       "writable": true,
       "writable_declared": true,
       "since": 6,
-      "doc": "script work variable `w`: the saved ones (0x4000 to 0x413D), and the script's own (0x8000 to 0x805F) while a field script runs a command"
+      "doc": "script work variable `w`: the saved ones (0x4000 to 0x413D, in Black 2 and White 2 to 0x41AE), and the script's own (0x8000 to 0x805F) while a field script runs a command"
     },
     {
       "name": "personality",

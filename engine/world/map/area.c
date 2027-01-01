@@ -159,6 +159,7 @@ void bmap_area_free(Area *a)
  *   gake01a     the rock wall of 212 of the 282 ground texture sets
  *   ga_s01a     the Desert Resort's rock
  *   d0gake_001  the caves' rock (a black slit along the foot of every wall)
+ *   out57_gake01a  Black 2's Reversal Mountain and the end of its Route 13: gake01a in red
  *
  * The shape of the picture is no rule.  28 pictures of the ground sets have
  * their see-through pixels in their last rows only, and most are no wall on
@@ -177,7 +178,7 @@ void bmap_area_free(Area *a)
  */
 static float ragged_foot(const Image *img, const char *name)
 {
-    static const char *const k_rock[] = { "gake01a", "ga_s01a", "d0gake_001" };
+    static const char *const k_rock[] = { "gake01a", "ga_s01a", "d0gake_001", "out57_gake01a" };
     size_t k;
     int x, y, first = -1;
 

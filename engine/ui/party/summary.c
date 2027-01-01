@@ -79,7 +79,7 @@ static int summary_match(void)
 static u32 g_prev_buttons;
 int g_party_move_hover = -1;
 
-static const u8 *ribbon_table(void)
+const u8 *party_ribbon_table(void)
 {
     const u8 *t = (const u8 *)bw_ds_try_ptr(RIBBON_TABLE_ADDR);
     int i;
@@ -104,7 +104,7 @@ static void draw_ribbon_page(EidosUiCtx *c, const SummaryView *s, int x, int y, 
                              const EidosUiFrame *in)
 {
     const void *rw = rdp(s->work, SW_RIBBON);
-    const u8 *tab = ribbon_table();
+    const u8 *tab = party_ribbon_table();
     int n = rw != NULL ? (int)rd8(rw, RB_COUNT) : 0, i, rows, rowh = 17, listw;
     char name[80], d[300];
     EidosUiRect lr;
@@ -257,6 +257,18 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     view->zoom = 1.0f;
 
     if (!summary_read(&s)) {
+        return;
+    }
+    if (UI_THEME_PAGE(summary)) {
+        BwInputState st;
+        u32 now, edge;
+
+        bw_input_current(&st);
+        now = in->buttons | st.buttons;
+        edge = now & ~g_prev_buttons;
+        g_prev_buttons = now;
+        view->sharp = 1;
+        party_summary_page(c, &s, in, edge);
         return;
     }
     party_modal_rect(c, &mx, &my, &mw, &mh);

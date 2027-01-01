@@ -13,6 +13,8 @@
 #ifndef BW_PORT_MOD_RULE_H
 #define BW_PORT_MOD_RULE_H
 
+#include <stddef.h>
+
 #include "types.h"
 #include "mod_api.h"
 
@@ -45,6 +47,14 @@ int bw_mod_rule_bind(u32 kind, const char *path, const char *ns,
 int bw_mod_rule_bind_manifest(const char *root, const char *dir_name,
                               const char *event_name, const char *rel_path,
                               const char *ns, const char *label);
+
+/*
+ * A rule file read and checked as a bind reads it, and bound to nothing: 0, or
+ * -1 with the reason in `why` and its line in *line (0 for the whole file).
+ * `ns` is the mod's state namespace, NULL for a mod that names none.
+ */
+int bw_mod_rule_check(const char *path, const char *base, const char *event_name,
+                      const char *ns, char *why, size_t why_size, int *line);
 
 /*
  * Run the rules bound to an event.  Returns 1 when a rule refused.

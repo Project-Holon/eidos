@@ -525,6 +525,9 @@ void boot_render(void *user, u8 *top, u8 *bottom)
         return;
     }
     boot_ui_frame(run);
+    if (run->plat != NULL) {
+        eidos_platform_pictures(run->plat);
+    }
     if (run->ff_skip || run->lag_skip) {
         return;     /* fast forward, or badly behind: this frame is not shown (boot_frame) */
     }

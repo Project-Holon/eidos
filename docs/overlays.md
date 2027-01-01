@@ -92,6 +92,13 @@ has another normalised prototype panics in the trampoline instead of being
 called through the wrong type; a prototype that cannot be normalised (a
 struct by value, a float, `...`) makes a trampoline that only panics.
 
+An overlay's call does not take such a trampoline when exactly one compiled
+overlay defines a function of that name at the address
+(`Link.direct_name`): the calling overlay's forced header names that
+definition, and the C compiler passes the arguments. Nothing checks there
+that the overlay is resident. A call from a source outside the overlays still
+takes the trampoline.
+
 Five trampolines have a C library function's name: the game's own socket
 layer (GameSpy's `gsplatformsocket.c`, overlay 9) defines `connect`, `recv`,
 `send`, `shutdown` and `socket`, and overlay 114 calls them. A global

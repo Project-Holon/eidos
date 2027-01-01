@@ -100,6 +100,10 @@ struct EidosUiCtx {
     /* The top of a bottom hint bar made taller by safe_b this frame, in
      * canvas pixels (-1: none): the world is drawn above it. */
     int bar_top;
+    /* The leaning edges the calls of fine.h keep to (fx_clip_left, _right):
+     * `side` 1 a left edge, 2 a right one, both bits; canvas pixels. */
+    int side;
+    struct { float x, y, lean, turn; } edge[2];
 };
 
 /* The height of the hint bar on the bottom edge: 17, and on a phone the
@@ -167,6 +171,10 @@ int ui_safe_left(const EidosUiCtx *c);
 
 /* Start a frame: size the canvas to w x h at scale k and clear it. */
 void ui_begin(EidosUiCtx *c, EidosUiCanvas *canvas, int w, int h, int k);
+/* The same with `sub` buffer pixels a canvas pixel, each way (fine.h). */
+void ui_begin_fine(EidosUiCtx *c, EidosUiCanvas *canvas, int w, int h, int k, int sub);
+/* For fine.c: one colour blended over n of the buffer's pixels at d. */
+void ui_blend_run(u8 *d, int n, u32 rgb, int a);
 /* Move the origin by (dx, dy), saving the clip into *saved_clip (may be
  * NULL).  ui_pop moves the origin back and restores the saved clip.  Between
  * them ui_clip narrows the clip to a box in the current origin's pixels. */
@@ -231,6 +239,13 @@ typedef struct UiImage {
 } UiImage;
 
 void ui_image(EidosUiCtx *c, int x, int y, const UiImage *im, int k);
+/* A background of an archive (assets.h UI_ARC_*), w x h from its upper left
+ * corner: characters, screen and palette by their members.  Colour 0 is clear
+ * (its colour is there all the same).  The caller frees rgba; NULL when one of
+ * them is not there.  For page files, once when the page opens: it decodes. */
+UiImage ui_arc_screen(int slot, u32 chars, u32 screen, u32 palette, int w, int h);
+/* The same in the palette's rows from `row` on (16 colours each). */
+UiImage ui_arc_screen_row(int slot, u32 chars, u32 screen, u32 palette, int w, int h, int row);
 
 /* A battle gimmick's icon (engine/ui/gimmick_icons.c), 32 x 32: kind 1 Mega Evolution, 2 a Z-Move, 3 Dynamax,
  * 4 Terastallization (sdk/battle_gimmick.h).  `on`: in its colours; else the grey form of a control that is off.
@@ -273,6 +288,8 @@ void ui_blit_screen_half(EidosUiCtx *c, int x, int y, const u8 *screen,
 
 /* The game's own images, decoded on first use; NULL when unavailable. */
 const UiImage *ui_item_icon(u16 item);
+/* Ribbon `no` of the game's table, whose row gives the characters' member and the row of colours. */
+const UiImage *ui_ribbon_icon(int no, int member, int bank);
 /* gender (here and for the fronts): 0 male, 1 female, 2 none, as the game
  * gives it; a female has her own picture where the game has one. */
 const UiImage *ui_mon_icon(u16 species, u8 form, int gender, int frame);
@@ -285,6 +302,8 @@ typedef struct UiSheet {
     int chr, clr, cer, anr;     /* clr -1: the picture's red is the colour's number (row * 16 + index) */
 } UiSheet;
 const UiImage *ui_cell_picture(const UiSheet *sheet, int seq, int frame, s32 zoom, int *ox, int *oy);
+/* The frame the sequence shows `age` sixtieths of a second after its start. */
+int ui_cell_frame(const UiSheet *sheet, int seq, u32 age);
 /* A colour of the game's letters (the palette its text windows use, a/0/2/3
  * member 5): 0xRRGGBB. */
 u32 ui_text_colour(int index);
@@ -310,8 +329,9 @@ void ui_dsmap_sprite_live(u8 *px, int w, int h, void *actor, const UiSheet *shee
 /* The same, its place in the game's surface `space` (1: the lower screen's own), blended by eva and evb in the DS's
  * own five bits a colour (16 and 0: as it is). */
 void ui_dsmap_sprite_live_mix(u8 *px, int w, int h, void *actor, const UiSheet *sheet, int sub, int space, int eva, int evb);
-/* A text BG of an archive's 4-bit characters and screen over the picture, in the palette memory's colours (sub: the
- * sub engine's); rows y0 to y1 (in tiles) take the palette row `row` instead of their own (row < 0: their own). */
+/* A text BG of an archive's characters (of 16 or 256 colours) and screen over the picture, in the palette memory's
+ * colours (sub: the sub engine's); rows y0 to y1 (in tiles) take the palette row `row` instead of their own (row < 0:
+ * their own). */
 void ui_dsmap_bg_live(u8 *px, int w, int h, const char *path, int chr, int scr, int sub, int y0, int y1, int row);
 /* A text window's words at its place, moved by (dx, dy). */
 void ui_dsmap_words(u8 *px, int w, int h, const void *window, int dx, int dy);
@@ -376,6 +396,8 @@ int ui_party_row_take_held(void);
 void ui_party_row_height(int h);
 int  ui_party_row_height_now(void);
 const UiImage *ui_mon_front(u16 species, u8 form, int gender, int shiny);
+/* Added to the gender of the front's functions below: the Pokemon from behind, as the battle has the player's. */
+#define UI_MON_BACK 4
 /* The front as the game animates it: the idle loop at `t` frames, and
  * where the rig's origin (the point its frames line up on) falls in the
  * image.  The image lasts until the next call. */
@@ -383,6 +405,9 @@ const UiImage *ui_mon_front_anim(u16 species, int shiny, u32 t, int *ox, int *oy
 /* That loop drawn in a box: the largest whole scale that fits, standing on
  * the box's bottom, centred. */
 /* The same two for a form of the species (form 0: the two above). */
+/* The front at one moment of its idle animation, `tick` game frames in, and the row that lies on the ground; good until the
+ * next one asked for. */
+const UiImage *ui_mon_front_at(u16 species, int gender, u32 tick, int *ground);
 const UiImage *ui_mon_front_form_anim(u16 species, u8 form, int gender, int shiny, u32 t, int *ox, int *oy);
 void ui_mon_front_form_draw(EidosUiCtx *c, u16 species, u8 form, int gender, int shiny, u32 t, int x, int y, int w, int h);
 /* The same at `k` canvas pixels a pixel of the picture, whatever the box
@@ -392,6 +417,18 @@ void ui_mon_front_form_draw_at(EidosUiCtx *c, u16 species, u8 form, int gender, 
 /* The standing picture's drawn box in its own pixels (what the draw calls
  * centre in their box and stand on its bottom).  0 when there is one. */
 int ui_mon_front_form_size(u16 species, u8 form, int gender, int shiny, int *w, int *h);
+/* A picture made of one cell of a cell bank, or of a run of tiles `wide`
+ * across, from the members of the archive at `path` (the palette's row
+ * `row` first).  The caller keeps it and frees it.  NULL: not there. */
+const UiImage *ui_member_cell(const char *path, u32 chr, u32 pal, u32 bank, u32 cell, u32 row);
+const UiImage *ui_member_tiles(const char *path, u32 chr, u32 pal, u32 row, u32 first, int wide, int high);
+/* The same with `own` (BGR555) for the row's colours 1 to `own_n`. */
+const UiImage *ui_member_tiles_own(const char *path, u32 chr, u32 pal, u32 row, u32 first, int wide, int high,
+                                   const u16 *own, u32 own_n);
+void ui_picture_free(const UiImage *im);
+/* The front at t with its corner's place from the middle of the standing
+ * picture's feet (*dx, *dy) and that picture's drawn size (*w, *h). */
+const UiImage *ui_mon_front_form_stand(u16 species, u8 form, int gender, int shiny, u32 t, int *dx, int *dy, int *w, int *h);
 
 /* ------------------------------------------------------------------ */
 /* Pieces (docs/ui-kit.md, "Pieces")                                   */
@@ -419,6 +456,9 @@ void ui_header(EidosUiCtx *c, int x, int y, int w, const char *title,
                const char *sub, const char *right, u32 accent);
 /* The key hints bar along the bottom; each pair is (key, action); returns
  * the bar's height. Each hint is also a hit region that presses its key. */
+/* The room between two hints of a bar with `room` for all of them: 10, less in
+ * a narrow window, so that the last word is whole. */
+int  ui_hints_gap(const char *const *pairs, int n, int room);
 int  ui_hints(EidosUiCtx *c, int y, int w, const char *const *pairs, int n,
               const u32 *keys);
 
@@ -502,7 +542,7 @@ u32  ui_type_color(int type);
 /* recipe_dex.c: a species' name from the game's text (> 0 when found) and
  * its two types (the same number twice for one type). */
 int  ui_species_name(int species, char *out, int cap);
-/* recipe_dex.c: a type's name from the game's text (bank 199, > 0 when found). */
+/* A type's name from the game's text (bank 199, > 0 when found). */
 int  ui_type_game_name(int type, char *out, int cap);
 void ui_species_types(int species, int *t1, int *t2);
 /* recipe_starter.c: "The Fire-type Pokemon", the starter screen's line for a
@@ -518,6 +558,18 @@ void ui_species_form_types(int species, int form, int *t1, int *t2);
  * caught Pokemon's, which the screen shows (not the form the Pokedex shows for the species). */
 void ui_dex_registration(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, int species, int form, int gender, int shiny,
                          int open, int facts, int owned, int next);
+/* The same for a theme that draws the Pokedex as a page (UiThemePages.dex): the new entry, and the question about
+ * the nickname on it.  Returns the answer the pointer took, 0 YES or 1 NO, or -1. */
+typedef struct UiDexCatch {
+    int species, form, gender, shiny;
+    int fresh;                  /* it was not in the Pokedex before            */
+    int facts, owned;           /* as above                                    */
+    int question;               /* the question's side has begun               */
+    const void *asks;           /* its words: the game's window, NULL between two messages */
+    int answer;                 /* 0 YES or 1 NO is lit, -1 neither, -2: it does not ask now */
+    int takes_key;              /* a press does something now                  */
+} UiDexCatch;
+int ui_dex_new(EidosUiCtx *c, const EidosUiFrame *in, const UiDexCatch *k);
 
 /* Each returns the width it drew, where that depends on the text. */
 int  ui_keycap(EidosUiCtx *c, int x, int y, const char *label);
@@ -532,6 +584,13 @@ void ui_key(EidosUiCtx *c, int x, int y, int w, const char *label, int selected,
 /* Question box: text, then the choices at the bottom right; returns the height. */
 int  ui_dialog(EidosUiCtx *c, int x, int y, int w, const char *msg,
                const char *const *choices, int n, int cur, u32 accent);
+/* The box of a choice as the last question box drew it, for the pointer. */
+#define UI_DIALOG_CHOICES 6
+EidosUiRect ui_dialog_button(int i);
+/* For the styles' question boxes: a choice's box, and how wide the choices
+ * are (`w`, or more when a word would touch the edge). */
+void ui_dialog_box(int i, int x, int y, int w, int h);
+int  ui_dialog_choice_w(const char *const *choices, int n, int w);
 void ui_progress(EidosUiCtx *c, int x, int y, int w, int num, int den, u32 accent);
 void ui_spinner(EidosUiCtx *c, int x, int y, int frame, u32 accent);
 void ui_page_dots(EidosUiCtx *c, int x, int y, int n, int cur, u32 accent);

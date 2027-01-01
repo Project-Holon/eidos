@@ -1,0 +1,2 @@
+# Functions this game has its own of, or does without: file, function, reason.
+sdk/mod_event_v6.c	keep_roll	no function here answers the roll alone: ov/patch_ov036_field_encount_slot.c hands it on

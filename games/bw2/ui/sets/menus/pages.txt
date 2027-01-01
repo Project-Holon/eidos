@@ -1,0 +1,22 @@
+# save and options
+engine/ui/menus/common.c
+engine/ui/menus/save.c
+engine/ui/menus/options.c
+engine/ui/menus/trainer_picture.c
+# the Move Reminder
+engine/ui/menus/relearn.c
+engine/ui/menus/relearn_page.c
+engine/ui/menus/cgear_help.c
+# the PC's Mailbox and Hall of Fame record, the diplomas, WIRELESS
+engine/ui/menus/mail.c
+engine/ui/menus/hall.c
+engine/ui/menus/diploma.c
+engine/ui/menus/wireless.c
+# a trade with a person of the game (the scene is ov194's)
+engine/ui/menus/trade.c
+# the 3D scenes on one screen (ov293)
+engine/ui/menus/demo3d.c
+# an Egg hatching (ov307)
+engine/ui/menus/egg.c
+# the end of the story
+engine/ui/menus/ending.c

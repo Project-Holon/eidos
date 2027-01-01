@@ -1,0 +1,17 @@
+# Offsets without a name in the Town Map: file, as the source writes the read, this game's, the member.
+engine/ui/menus/townmap.c	rdp(w, 0x130	rdp(w, 0x13C	TownMapWork.args
+engine/ui/menus/townmap.c	rd32(args, 0	=	TownMapArgs.mode
+engine/ui/menus/townmap.c	rdp(w, 0xB0	rdp(w, 0xB4	TownMapWork.selection.win (gameData stands before it)
+engine/ui/menus/townmap.c	rdp(w, 0xC4	rdp(w, 0xCC	TownMapWork.panel.win
+engine/ui/menus/townmap.c	rdp(w, 0x134	rdp(w, 0x140	TownMapWork.hoverTown
+engine/ui/menus/townmap.c	rdp(w, 0x00	=	TownMapWork.gfx
+engine/ui/menus/townmap.c	rd32(w, 0x78 + 0x14	=	TownMapWork.scroll.scale
+engine/ui/menus/townmap.c	rd32(w, 0x78 + 0x20	=	TownMapWork.scroll.pos.x
+engine/ui/menus/townmap.c	rd32(w, 0x78 + 0x24	=	TownMapWork.scroll.pos.y
+engine/ui/menus/townmap.c	rd32(gfx, 0x1C	=	TownMapGfx: the characters
+engine/ui/menus/townmap.c	rdp(gfx, 0x04	=	TownMapGfx: the unit
+engine/ui/menus/townmap.c	rd32(w, 0xD4 + 0x18	rd32(w, 0xDC + 0x1C	TownMapWork.label.animating
+engine/ui/menus/townmap.c	rdp(w, 0xD4 + 0x10	rdp(w, 0xDC + 0x14	TownMapWork.label.marker
+engine/ui/menus/townmap.c	rdp(w, 0xD4	rdp(w, 0xE0	TownMapWork.label.box.win
+engine/ui/menus/townmap_page.c	rd32(args, 0	=	TownMapArgs.mode
+engine/ui/menus/townmap_page.c	rd16(info, rd32(town, TT_INDEX) * ROW_BYTES + 2u * col	=	TownMapInfoRow, 27 values in both games

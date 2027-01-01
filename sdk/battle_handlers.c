@@ -594,7 +594,7 @@ static void load_file(const char *root, const char *name, int type)
     if (strlen(root) + strlen(name) + 24 > sizeof path) {
         return;
     }
-    sprintf(path, "%s/eidos/tables/%s", root, name);
+    (void)bw_mod_table_path(path, sizeof path, root, name);
     if ((f = fopen(path, "rb")) == NULL) {
         return;
     }

@@ -79,7 +79,8 @@ int title_upd_screen(EidosUiCtx *c, const EidosUiFrame *in, int W, int H, int re
     u32 hint_keys[3], k = eidos_ui_keys_pressed();
     char msg[320];
     size_t n;
-    int bar = ui_bar_h(c), nch = 0, nh = 0, chosen = -1, dw, dh, dx, dy, i;
+    int bar = ui_bar_h(c), nch = 0, nh = 0, chosen = -1, dw, dh, dx, dy, i, styled;
+    UiAskIn ask = { 0 };
     /* (a console has no browser: the window only says the version is out) */
     const int browser = eidos_platform_open_url != NULL && eidos_settings_has_clipboard != NULL
                         && eidos_settings_has_clipboard();
@@ -103,6 +104,7 @@ int title_upd_screen(EidosUiCtx *c, const EidosUiFrame *in, int W, int H, int re
         k = 0;
     }
     eidos_ui_take_keys(BW_KEY_GAME);
+    k = ui_ask_keys(k);
     title_backdrop(c, W, H, (int)in->frame);
     snprintf(msg, sizeof msg, ui_trf("eidos %s is available. You have %s."), v,
              bw_mod_eidos_version != NULL ? bw_mod_eidos_version() : "?");
@@ -125,10 +127,30 @@ int title_upd_screen(EidosUiCtx *c, const EidosUiFrame *in, int W, int H, int re
     if (g_upd_cur >= nch) {
         g_upd_cur = nch - 1;
     }
-    ui_dialog(c, dx, dy, dw, msg, ch, nch, g_upd_cur, UI_CYAN);
-    /* the buttons ui_dialog draws: 56 wide, right aligned */
-    for (i = 0; i < nch; i++) {
-        const EidosUiRect br = { dx + dw - 10 - 62 * (nch - i) + 6, dy + dh - 24, 56, 18 };
+    hints[2 * nh] = "A";
+    hints[2 * nh + 1] = "Confirm";
+    hint_keys[nh++] = BW_KEY_A;
+    if (nch == 2) {
+        hints[2 * nh] = "\xE2\x86\x90\xE2\x86\x92";
+        hints[2 * nh + 1] = "Choose";
+        hint_keys[nh++] = BW_KEY_RIGHT;
+    }
+    hints[2 * nh] = "B";
+    hints[2 * nh + 1] = "Back";
+    hint_keys[nh++] = BW_KEY_B;
+    ask.words = msg;
+    ask.choice = ch;
+    ask.n = nch;
+    ask.cur = g_upd_cur;
+    ask.follow = &g_upd_cur;
+    ask.hint = hints;
+    ask.n_hint = nh;
+    styled = ui_ask(c, &ask, &chosen);
+    if (!styled) {
+        ui_dialog(c, dx, dy, dw, msg, ch, nch, g_upd_cur, UI_CYAN);
+    }
+    for (i = 0; i < nch && !styled; i++) {
+        const EidosUiRect br = ui_dialog_button(i);
         const int st = eidos_ui_hit(br);
 
         if (st & EIDOS_UI_HOVER) {
@@ -153,17 +175,8 @@ int title_upd_screen(EidosUiCtx *c, const EidosUiFrame *in, int W, int H, int re
         eidos_ui_sound(chosen == nch - 1 ? 0x551 : 0x54C);
         eidos_ui_crossfade();
     }
-    hints[2 * nh] = "A";
-    hints[2 * nh + 1] = "Confirm";
-    hint_keys[nh++] = BW_KEY_A;
-    if (nch == 2) {
-        hints[2 * nh] = "\xE2\x86\x90\xE2\x86\x92";
-        hints[2 * nh + 1] = "Choose";
-        hint_keys[nh++] = BW_KEY_RIGHT;
+    if (!styled) {
+        ui_hints(c, H - bar, W, hints, nh, hint_keys);
     }
-    hints[2 * nh] = "B";
-    hints[2 * nh + 1] = "Back";
-    hint_keys[nh++] = BW_KEY_B;
-    ui_hints(c, H - bar, W, hints, nh, hint_keys);
     return 1;
 }

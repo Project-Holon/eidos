@@ -1,0 +1,5 @@
+# Functions this game has its own of: file, function, reason.
+engine/ui/menus/card.c	card_rows_later	the rows of Funfest, Pokéstar Studios, the World Tournament and Join Avenue: card.c
+engine/ui/menus/card_page.c	card_leaders	the Leaders are pictures of Trainers, not textures: card.c
+engine/ui/menus/card_page.c	card_leader_figure	the Leaders are pictures of Trainers here: card.c
+engine/ui/menus/card_page.c	card_player_figure	the same

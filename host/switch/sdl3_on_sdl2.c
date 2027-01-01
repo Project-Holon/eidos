@@ -296,6 +296,11 @@ void SDL_UnlockMutex(SDL_Mutex *m) { if (m != NULL) sw2_unlock(m); }
 SDL_Condition *SDL_CreateCondition(void) { return (SDL_Condition *)sw2_cond(); }
 void SDL_WaitCondition(SDL_Condition *c, SDL_Mutex *m) { sw2_cond_wait(c, m); }
 void SDL_BroadcastCondition(SDL_Condition *c) { sw2_cond_broadcast(c); }
+void SDL_DestroyMutex(SDL_Mutex *m) { if (m != NULL) sw2_mutex_free(m); }
+void SDL_DestroyCondition(SDL_Condition *c) { if (c != NULL) sw2_cond_free(c); }
+void SDL_WaitThread(SDL_Thread *t, int *status) { if (t != NULL) sw2_thread_wait(t, status); }
+int SDL_GetAtomicInt(SDL_AtomicInt *a) { return __atomic_load_n(&a->value, __ATOMIC_SEQ_CST); }
+int SDL_SetAtomicInt(SDL_AtomicInt *a, int v) { return __atomic_exchange_n(&a->value, v, __ATOMIC_SEQ_CST); }
 
 /* An id is a slot number (from 1), given out the first time it is set;
  * each thread has its own row of slots.  The destructors are not run: the
@@ -343,6 +348,8 @@ SDL_Window *SDL_CreateWindow(const char *title, int w, int h, SDL_WindowFlags fl
     g_window = sw2_window_create(title, w, h);
     return (SDL_Window *)g_window;
 }
+
+bool SDL_SetWindowTitle(SDL_Window *win, const char *title) { (void)win; (void)title; return true; }
 
 void SDL_DestroyWindow(SDL_Window *win)
 {
@@ -637,6 +644,19 @@ bool SDL_PushEvent(SDL_Event *ev)
     return true;
 }
 
+/* (the one caller empties the queue from the keys to the last: host_sdl_leave) */
+void SDL_FlushEvents(Uint32 first, Uint32 last)
+{
+    (void)first;
+    (void)last;
+    if (g_event_lock != NULL) {
+        sw2_lock(g_event_lock);
+        g_pushed_n = 0;
+        sw2_unlock(g_event_lock);
+    }
+    sw2_flush();
+}
+
 void SDL_SetEventEnabled(Uint32 type, bool enabled) { (void)type; (void)enabled; }
 
 static Uint32 window_id(void) { return g_window != NULL ? 1u : 0u; }
@@ -803,6 +823,23 @@ bool SDL_WaitEventTimeout(SDL_Event *ev, Sint32 ms)
 /* ------------------------------------------------------------------ */
 /* Gamepads                                                            */
 /* ------------------------------------------------------------------ */
+
+SDL_JoystickID *SDL_GetJoysticks(int *count)
+{
+    enum { MAX = 16 };
+    int32_t id[MAX];
+    const int n = sw2_pads(id, MAX);
+    SDL_JoystickID *all = (SDL_JoystickID *)calloc((size_t)n + 1u, sizeof *all);
+    int i;
+
+    for (i = 0; all != NULL && i < n; i++) {
+        all[i] = (SDL_JoystickID)id[i];
+    }
+    if (count != NULL) {
+        *count = all != NULL ? n : 0;
+    }
+    return all;
+}
 
 bool SDL_IsGamepad(SDL_JoystickID id) { return sw2_pad_is_gamepad((int32_t)id) != 0; }
 SDL_Gamepad *SDL_OpenGamepad(SDL_JoystickID id) { return (SDL_Gamepad *)sw2_pad_open((int32_t)id); }

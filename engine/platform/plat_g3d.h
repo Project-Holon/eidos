@@ -30,6 +30,9 @@
  * since; the hardware does not draw one over another of the same ID), the top
  * bit marks every pixel the game drew, for the map's front pass. */
 #define STENCIL_GAME 0x80u
+/* ... for a see-through draw d: a battle's sprite that fades (the player's trainer after the throw) has no depth of its
+ * own there, and is not marked: the map's see-through parts, a glass floor behind it, were laid over it. */
+#define STENCIL_XLU(d) ((d)->zo > 0.0f ? 0u : STENCIL_GAME)
 #define STENCIL_IDS 0x7Fu
 
 /* A test switch's value, read from the environment once (the 3D passes ask

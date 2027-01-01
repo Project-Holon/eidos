@@ -11,6 +11,7 @@
  */
 
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -271,7 +272,7 @@ static volatile int g_rot_shown, g_rot_taken;
 
 /* The game's direction for one step of the count: 1 (Rotate right's to the
  * front) or 2 (Rotate left's). */
-int bw_rotation_preview_dir(int step)
+static int bw_rotation_preview_dir(int step)
 {
     return step == 1 ? BW_ROT_DIR_RIGHT : 1 - BW_ROT_DIR_RIGHT;
 }
@@ -286,15 +287,30 @@ int bw_rotation_preview_shown(void)
     return g_rot_shown;
 }
 
-void bw_rotation_preview_set(int shown, int taken)
+/* One frame of the turn: `battle` tells one battle from the next, `count` and `screen` are the move screen's (its
+ * count of the order, 0 to 2, and which screen is up), `turning` a turn under way.  The count is followed while the
+ * move screen is up or closed (a move chosen: the turn plays it); on any other screen (back to the commands, the
+ * Bag) the Pokemon turn back.  Returns the game's direction of the turn to start now, or -1. */
+int bw_rotation_preview_step(uintptr_t battle, int count, int screen, int turning)
 {
-    g_rot_shown = shown;
-    g_rot_taken = taken;
-}
+    static uintptr_t seen;
+    int target, step;
 
-int bw_rotation_preview_taken(void)
-{
-    return g_rot_taken;
+    if (battle != seen) {
+        seen = battle;
+        g_rot_shown = g_rot_taken = 0;
+    }
+    if (g_rot_taken) {
+        g_rot_taken = count != 0;
+        return -1;
+    }
+    target = (screen == 5 || screen == 0) && count <= 2 ? count : 0;
+    if (target == g_rot_shown || turning) {
+        return -1;                                          /* there, or a turn under way */
+    }
+    step = (target - g_rot_shown + 3) % 3;                  /* 1: Rotate right's way, 2: Rotate left's */
+    g_rot_shown = (g_rot_shown + step) % 3;
+    return bw_rotation_preview_dir(step);
 }
 
 /* The rotation the turn plays for side `side` in direction `dir` (the game's

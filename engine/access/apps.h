@@ -13,6 +13,7 @@ extern const AccScreen app_screen_card;         /* apps_card.c    */
 extern const AccScreen app_screen_townmap;      /* apps_map.c     */
 extern const AccScreen app_screen_cgear_help;   /* apps_rare.c    */
 extern const AccScreen app_screen_hall;
+extern const AccScreen app_screen_record;
 extern const AccScreen app_screen_call;
 extern const AccScreen app_screen_typed;        /* apps_typed.c: easy chat, mail, mailbox */
 extern const AccScreen app_screen_trade;        /* apps_union.c: the Union Room's trade */
@@ -20,6 +21,9 @@ extern const AccScreen app_screen_touch;        /* apps_touch.c: the Vs. Recorde
 extern const AccScreen app_screen_whiteout;     /* ... the words after a lost battle */
 extern const AccScreen app_screen_plain;        /* ... any screen without a reader, by its prints */
 extern const AccScreen app_screen_words;        /* apps_rare.c: every screen read by its words */
+
+/* The starter reader owns the Yes/No menu in the choice overlay. */
+int app_starter_owns_choice(const void *menu);
 
 /* L and R on the town map: to the place before or after.  Every frame. */
 void app_map_keys(void);

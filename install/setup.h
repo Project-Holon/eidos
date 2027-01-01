@@ -59,6 +59,9 @@
  * 0 on success, -1 if none of them gives a folder.
  */
 int  bw_setup_home(char *out, size_t n);
+/* The home every eidos program shares; bw_setup_home is this pair of games'
+ * place in it (BwFamily.home). */
+int  bw_setup_shared_home(char *out, size_t n);
 void bw_setup_set_home(const char *dir);   /* NULL forgets it */
 
 /* <home>/extract and <home>/config.txt. */
@@ -102,7 +105,8 @@ typedef struct BwSetupConfig {
     char data_root[BW_SETUP_PATH_MAX];  /* the extraction folder, "" unset */
     char rom[BW_SETUP_PATH_MAX];        /* the ROM it came from, "" unset */
     /* An install that holds both games (below, "The two games"): the
-     * folder played last ("played="), the folder each game was last played
+     * folder played last ("played=", for the whole install in the file of
+     * Black and White), the folder each game was last played
      * from ("game.black=", "game.white="), and the ROM of each cartridge
      * ("rom.IRAO=").  A version of eidos from before them keeps its two
      * lines and drops these, which only costs their memory.  `data_root`

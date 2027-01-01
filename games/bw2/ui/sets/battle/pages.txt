@@ -1,0 +1,17 @@
+# The battle's pages.
+engine/ui/battle/action.c
+engine/ui/battle/bag.c
+engine/ui/battle/choice.c
+engine/ui/battle/gauges.c
+engine/ui/battle/levelup.c
+engine/ui/battle/message.c
+engine/ui/battle/modal.c
+engine/ui/battle/move.c
+engine/ui/battle/page.c
+engine/ui/battle/party.c
+engine/ui/battle/plain.c
+engine/ui/battle/rotation.c
+engine/ui/battle/scene.c
+engine/ui/battle/shell.c
+engine/ui/battle/target.c
+engine/ui/battle/tiles.c

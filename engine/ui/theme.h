@@ -291,6 +291,7 @@ typedef struct UiTagLog {
     /* a style whose profile is a sheet brought in over the list sets sheet_style; `slide` is how far the sheet
      * is in (0 out, 256 in) */
     int sheet_style;            /* out */
+    int strip;                  /* out: the passers-by stand side by side: LEFT and RIGHT step through them */
     int slide;
 } UiTagLog;
 
@@ -601,6 +602,14 @@ typedef struct UiThemeOps {
     void (*taglog)(EidosUiCtx *c, UiTagLog *m);
     /* The C-Gear's ONLINE page and GAME SYNC's scene.  NULL: eidos's own (engine/ui/menus/). */
     void (*online)(EidosUiCtx *c, UiOnline *m);
+    /* 1: it draws at the window's own pixels (fine.h): the canvas's buffer
+     * has them, where the window leaves 640 x 360 canvas pixels. */
+    int fine;
+    /* The pages it draws whole (theme_pages.h).  NULL: none. */
+    const struct UiThemePages *pages;
+    /* Its version looks' names (Settings shows them after "as the game"),
+     * ended by NULL; NULL: it has one look. */
+    const char *const *looks;
 } UiThemeOps;
 
 /* The default pieces (eidos's look); a theme may call them. */
@@ -664,6 +673,9 @@ const UiThemeOps *ui_theme_at(int i);
 int ui_theme_add(const UiThemeOps *t);
 /* The theme in use; selecting an unknown id selects the default. */
 const UiThemeOps *ui_theme_active(void);
+/* Its version look: 0 or 1 (UiThemeOps.looks), the player's choice or the
+ * game's own version. */
+int ui_theme_look(void);
 void ui_theme_select(const char *id);
 
 /* A theme's screens by name, for its app_frame: a row names a screen (or,

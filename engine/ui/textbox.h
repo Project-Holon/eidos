@@ -54,6 +54,10 @@ int ui_bmpwin_up(const void *bmpwin);
 int  ui_letters(EidosUiCtx *c, const void *bmp, int x, int y, u32 ink, u32 shadow, int *w, int *h);
 /* One line (16 rows) of the same window alone, from its first letter: 0 when it is blank. */
 int  ui_letters_line(EidosUiCtx *c, const void *bmp, int line, int x, int y, u32 ink, u32 shadow, int *w);
+/* The same line from the window's own left end, so the lines of a message
+ * keep their places to each other: coloured words in `accent`, and the
+ * game's "more" arrow left out. */
+int  ui_letters_said(EidosUiCtx *c, const void *bmp, int line, int x, int y, u32 ink, u32 accent, u32 shadow, int *w);
 /* Debug: a Bmp's colour indices as a PGM file. */
 void ui_letters_dump(const void *bmp, const char *path);
 
@@ -63,6 +67,13 @@ void ui_letters_dump(const void *bmp, const char *path);
  * choice list's).  Returns the main-engine BGs to leave out of the
  * screen (g2d_hw_hide_main_bgs), 0 when nothing is open. */
 u32  ui_textbox_field(EidosUiCtx *c, void *fieldMap, float ox, float oy, float s, const void *skip);
+struct UiSaid;
+/* What a window of the game says, for a theme's page: 0 when nothing is printed in it. */
+int  ui_textbox_said(const void *bmpwin, int kind, struct UiSaid *said);
+/* The same windows for a theme's page (theme_pages.h): nothing is drawn.
+ * said[0..*n - 1], and the money window's picture. */
+u32  ui_textbox_field_said(void *fieldMap, float ox, float oy, float s, const void *skip, struct UiSaid *said, int max,
+                           int *n, const void **money);
 /* How many boxes the last ui_textbox_field drew (an open window with
  * nothing printed in it draws none). */
 int  ui_textbox_field_drawn(void);

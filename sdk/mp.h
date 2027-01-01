@@ -55,6 +55,11 @@ typedef enum BwMpState {
 #define BW_MP_REJOIN_EVERY_MS (5u * 1000u)
 #endif
 
+/* The bytes of a look, as in engine/avatar/avatar.h (this layer builds without the engine). */
+#ifndef AVATAR_LOOK_BYTES
+#define AVATAR_LOOK_BYTES 6
+#endif
+
 /* One player as the lobby shows it. */
 typedef struct BwMpPlayer {
     u32  peer;                       /* the relay's peer number (1 the host) */
@@ -67,8 +72,9 @@ typedef struct BwMpPlayer {
     char fp[33];                     /* who the player is to this host        */
     int  in_game;                    /* its game runs its multiplayer save    */
     char version[32];                /* its eidos version, "" until it said   */
-    u8   look[5];                    /* its trainer's look (engine/avatar):
-                                        body, hair, accent, trousers, skin;
+    u8   look[AVATAR_LOOK_BYTES];    /* its trainer's look (engine/avatar):
+                                        body, hair, accent, trousers, skin,
+                                        visor and shoes (Black 2, White 2);
                                         all 0 the game's own Hilbert      */
 } BwMpPlayer;
 
@@ -133,6 +139,7 @@ enum {
     BW_MP_BLOCK_NO_ANSWER,
     BW_MP_BLOCK_VERSION,
     BW_MP_BLOCK_SAVE_GAME,
+    BW_MP_BLOCK_OTHER_PAIR,     /* a Black or White player in a Black 2 or White 2 game, or the other way */
     BW_MP_BLOCK_MODS,
     BW_MP_BLOCK_NOT_HOST            /* only the host starts, from the lobby or a pause */
 };
@@ -209,6 +216,12 @@ void bw_mp_hold_wait(void);
 void bw_mp_set_local(char game, const char *mods);
 /* This game's own game: 'B' or 'W' ('B' until the port said). */
 char bw_mp_local_game(void);
+/* The games by their letters: B Black, W White, E Black 2, D White 2 (the
+ * cartridges' own letters for the second pair).  A name for the player, "" for
+ * another letter; and whether two of them play one story together: a pair's
+ * two versions do, the two pairs have other maps and other saves. */
+const char *bw_mp_game_name(char game);
+int bw_mp_games_together(char a, char b);
 
 /* The network's port handler (sdk/mod_net.h); bw_mp_host and bw_mp_join
  * install it.  Exposed for the tests. */

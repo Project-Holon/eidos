@@ -58,6 +58,16 @@ impl Game {
         }
     }
 
+    /// The game's number in a save and in a Pokemon's record.
+    pub fn version(self) -> u8 {
+        match self {
+            Game::Black => 21,
+            Game::White => 20,
+            Game::Black2 => 23,
+            Game::White2 => 22,
+        }
+    }
+
     pub fn from_code(code: &str) -> Option<Game> {
         GAMES.into_iter().find(|g| code.len() == 4 && code.starts_with(g.prefix()))
     }
@@ -73,24 +83,11 @@ impl Game {
     /// The languages eidos plays the game in: the last letter of the game
     /// code and the name in profile.json.
     pub fn languages(self) -> &'static [(char, &'static str)] {
-        match self {
-            Game::Black | Game::White => {
-                &[('O', "en"), ('F', "fr"), ('D', "de"), ('I', "it"), ('S', "es")]
-            }
-            Game::Black2 | Game::White2 => &[('O', "en")],
-        }
+        &[('O', "en"), ('F', "fr"), ('D', "de"), ('I', "it"), ('S', "es")]
     }
 
-    /// The program that plays it, the best name first (without `.exe`).
-    pub fn programs(self) -> &'static [&'static str] {
-        match self {
-            Game::Black | Game::White => &["eidos", "eidos.AppImage", "eidos_boot"],
-            Game::Black2 => &["eidos_black2", "eidos_bw2"],
-            Game::White2 => &["eidos_white2"],
-        }
-    }
-
-    /// Black 2 or White 2: another save layout, another program.
+    /// Black 2 or White 2: another save layout, and eidos plays them from
+    /// 0.3.1 on (versions.rs).
     pub fn sequel(self) -> bool {
         matches!(self, Game::Black2 | Game::White2)
     }

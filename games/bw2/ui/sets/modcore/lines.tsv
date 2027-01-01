@@ -1,0 +1,5 @@
+# Single lines that differ.
+sdk/mod_v6.c	#define INPUT_TITLE_BANK  0x51u   /* a/0/0/2 bank 81: the screen's titles */	#define INPUT_TITLE_BANK  0x65u   /* the screen's titles */	NAMEIN_GRAPHIC_Create
+sdk/mod_state.c	#define BW_EGG_MOVE_ARC     0x7Bu	#define BW_EGG_MOVE_ARC     0x7Cu	SODATEYA: the egg moves
+sdk/mod_v6.c	if (id == 223u) {	if (id == 316u) {	the starter screen's overlay (PSEL_Init)
+sdk/mod_v6.c	if (id == 93u) {	if (id == 167u) {	the battle's overlay

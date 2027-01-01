@@ -241,8 +241,11 @@ void bmap_place_prepare(BmapScene *s, int field)
                 continue;
             }
             dh = dh < 0.0f ? 0.0f : dh;
-            if (!lf && !wfg && !lgt && (d->translucent || !bmap_tile_encounter(s, cx, cz))) {
-                continue;
+            if (!lf && !wfg && !lgt && (d->translucent || !still_pic(s, d) || !bmap_tile_encounter(s, cx, cz)
+                                        || bmap_tile(s, cx, cz) == BMAP_TILE_WATER)) {
+                continue;               /* (no grass sheet moves: a cave's water does, whose film grew into tufts; no
+                                         * grass on water, where wild Pokemon appear too: Undella Bay's dark round
+                                         * over the ruins, a sheet on the sea's bed) */
             }
             {
                 /* a sheet the game walks the player on (a walk tile's height at it) is a floor, not grass: Route
@@ -500,7 +503,7 @@ static void trees_and_grass(BmapScene *s, const unsigned char *grass, unsigned n
 
     /* the trees first, among the map's own triangles: the grass that grows next is no tree, and its hundreds of
      * thousands of corners made this step several times as long */
-    bmap_find_trees(s);
+    bmap_find_trees(s, NULL);
     tag_kept_ground(s);
     t1 = clock();
     if (grass != NULL) {
@@ -556,9 +559,9 @@ void bmap_place_views(BmapScene *s, const BmapPlaceSpec *sp)
     }
 }
 
-void bmap_place_where(BmapScene *s, const BmapPlaceSpec *sp, float out[4])
+void bmap_place_where(BmapScene *s, const BmapPlaceSpec *sp, float out[5])
 {
-    out[0] = out[1] = out[2] = out[3] = 0.0f;
+    out[0] = out[1] = out[2] = out[3] = out[4] = 0.0f;
     g_where = out;
     bmap_place_spec(s, sp);
     g_where = NULL;
@@ -604,6 +607,7 @@ void bmap_place_spec(BmapScene *s, const BmapPlaceSpec *sp0)
         g_where[1] = at.z;
         g_where[2] = (float)at.a;
         g_where[3] = k;
+        g_where[4] = at.dz;
         g_bmap_tmask = NULL;
         return;
     }
@@ -634,7 +638,7 @@ void bmap_place_spec(BmapScene *s, const BmapPlaceSpec *sp0)
     s->place_a = (float)at.a;
     s->place_g[0] = p.gy;
     s->place_g[1] = bmap_stand_y(s, p.fx, p.fz);
-    s->foe_dz = sp->foe_dz;
+    s->foe_dz = at.dz;
     /* each Pokemon on its own ground: the own one where the map is
      * placed, the foe raised or lowered onto its own (battle_view.c
      * moves the foe's slot by foe_dy, and the cameras follow it,

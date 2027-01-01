@@ -353,6 +353,7 @@ void boot_start_game(BootRunNext next)
                             "this build; the game stays at the title\n");
             return;
         }
+        boot_menu_dark();
         boot_proc_set(BOOT_MENU_OVERLAY, menu, NULL);
         return;
     }
@@ -551,6 +552,8 @@ static int boot_run_start(EidosFrameHooks *hooks, int own_thread)
      * extended to match (sdk/limits.h): the mod list is final and the
      * game's data is bound, and nothing of the game has run yet. */
     (void)bw_limits_apply();
+    /* the Pokemon that follows the player, when a mod turns it on (sdk/follow.h) */
+    bw_follow_load();
     /* The mods' moves, abilities and items that work like a built-in one
      * (sdk/battle_handlers.h), read with the same final mod list. */
     bw_bh_load();

@@ -54,7 +54,7 @@
  *   BTLV_MCSS_GetSpriteAttrFlags 0x021FFF38 thumb ov094
  *   BTLV_EFFVM_IsMultiSideResourceId 0x021FEAA0 thumb ov094
  *   BTLV_EFFVM_StartBgmVolumeTweenTask 0x021FE410 thumb ov094
- *   BTLV_EFFVM_StartSePlayTask 0x021FBA64 thumb ov094
+ *   BTLV_EFFVM_StartSePlayTask 0x021F9858 thumb ov094
  *   BTLV_EFFVM_ResolveParticleKey 0x021FE38C thumb ov094
  *   BTLV_EFFVM_SetEmitterHandle 0x021FD19C thumb ov094
  *   BTLV_EFFVM_ParticleLoadTaskMain 0x021FE9BC thumb ov094
@@ -383,7 +383,7 @@ int BTLV_EFFVM_CmdPlaySoundByName(struct ScriptVm *vm, void *work);
 extern void bw_anim_effvm_flags(const u32 *flags);
 
 #define GAME_CMDS 78u
-#define PORT_CMDS 3u                /* PlaySoundByName (78), ParticleColor (79), ShowNewForm (80) */
+#define PORT_CMDS 3u                /* PlaySoundByName (78), ParticleColor (79), ShowNewForm (80); BW_MOD_SCRIPT_BATTLE_PORT */
 
 int BTLV_EFFVM_CmdParticleColor(struct ScriptVm *vm, void *work);
 

@@ -88,6 +88,21 @@ game asks as usual.
   redrawn art: their masks are the front's where the art is the same and
   the front's rules with the card's own hand-made cuts elsewhere
   (engine/avatar/avatar_mask.c).
+- In Black 2 and White 2 the player is Nate or Rosa, and a look has a fifth
+  choice, the visor and the shoes (Outfit is Nate's jacket and Rosa's
+  sleeves).  Which dot of a picture belongs to which part stands in lists we
+  made by hand, frame by frame: every field form, the battle's backs and
+  fronts (games/bw2/avatar/).  A list holds part numbers only and is found by
+  a check number over the picture's dots, so a picture it was not made for
+  keeps the game's colours.  The World Tournament's screen and its table
+  show the player too, in the look.
+- A picture of a hero that stands for somebody else is not in the player's
+  look: the battle's front (the player is seen from the back there) and any
+  picture of the body the player does not have.  It has the game's colours,
+  or, while the console is linked with a player of the session, that
+  player's look (engine/avatar/avatar.c, look_of_scene).  Not told apart: a
+  walking figure of the player's own body that the game itself makes for
+  another player, in the Colosseum and in the Battle Subway with a friend.
 
 ## The lobby and the start (built)
 

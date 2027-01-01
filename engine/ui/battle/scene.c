@@ -8,6 +8,7 @@
 
 extern u32 POKE_TOOL_GetPartyValue(struct PokemonParam *pp, u32 paramId, u32 arg)
     __attribute__((weak));                                    /* 0x02017E1C */
+#include "../core/hooked.h"  /* a mod's hook on these, as on the game's own screen */
 
 static int g_debug = -1;
 

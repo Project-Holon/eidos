@@ -118,7 +118,10 @@ static const char *k_vs3 =
     "    v_st = a_st;\n"
     "    v_rgb = a_rgb;\n"
     "    v_rng = a_rng;\n"
-    "    gl_Position = a_pos;\n"
+    /* Convert all four 20.12 coordinates together to keep reciprocal w
+     * out of the half-float subnormal range on mobile GPUs. The ratios
+     * x/w, y/w and z/w stay the same. */
+    "    gl_Position = a_pos / 4096.0;\n"
     "}\n";
 
 /*
@@ -362,6 +365,7 @@ static const char *k_fs3 =
     "    }\n"
     "    int a5 = u_alpha5;\n"
     "    ivec3 col = c;\n"
+    "    float fire = 0.0;\n"           /* how much of a battle's sprite is lit by its own fire (world/shade/shade.h) */
     "#ifdef SUNK\n"
     "    float dip = 0.0;\n"              /* how much lower the surface meets this texel */
     "#endif\n"
@@ -387,6 +391,9 @@ static const char *k_fs3 =
     "            }\n"
     "#endif\n"
     "        }\n"
+    "#ifdef SUN\n"
+    "        if (sun_mark(8) && tc.a >= 248) { fire = float(255 - tc.a) / 7.0; }\n"
+    "#endif\n"
     "        if (u_mode == 1) {\n"
     "            int ta = tc.a >> 3;\n"
     "            col = (tc.rgb * ta + c * (31 - ta)) / 31;\n"
@@ -403,7 +410,7 @@ static const char *k_fs3 =
     "    if (u_pass == 2 && a5 >= 31) { discard; }\n"
     "    if (a5 == 0 || a5 <= u_alpharef) { discard; }\n"
     "#ifdef SUN\n"
-    "    float dark = sun_dark();\n"        /* (after the discards: a pixel not drawn looks nothing up) */
+    "    float dark = sun_dark() * (1.0 - fire);\n"     /* (after the discards: a pixel not drawn looks nothing up) */
     "    vec3 sunlit = mix(vec3(1.0), u_lit.rgb, sun_w() * (1.0 - dark));\n"
     "    col = min(ivec3(vec3(col) * sunlit * mix(vec3(1.0), u_shade.rgb, u_shade.a * dark) + 0.5), ivec3(255));\n"
     "#endif\n"
@@ -447,15 +454,17 @@ static const char *k_fs3 =
     "    o = vec4(mix(vec3(col) / 255.0, u_sfog.rgb, u_sfog.a) * a, a);\n"
     "    o_id = uint(u_id);\n"
     "#ifndef OWN_DEPTH_ONLY\n"
+    /* The rasterizer now sees w / 4096. Dividing by 4096 again gives
+     * the original w / 2^24 depth in either fragment shader. */
     "    /* (a sprite at the depth of its place: its cells keep their own order, each\n"
     "       cell's depth against the sprite's first cell's carried on at a twentieth) */\n"
     "#ifdef SUNK\n"
     "    gl_FragDepth = (u_zover > 0.0) ? clamp(u_zover + (gl_FragCoord.z - u_zref) * 0.05 - under, 0.0, 1.0)\n"
-    "                 : (u_wbuf == 1) ? clamp((1.0 / gl_FragCoord.w) / 16777216.0, 0.0, 1.0)\n"
+    "                 : (u_wbuf == 1) ? clamp((1.0 / gl_FragCoord.w) / 4096.0, 0.0, 1.0)\n"
     "                                 : own_z;\n"
     "#else\n"
     "    gl_FragDepth = (u_zover > 0.0) ? clamp(u_zover + (gl_FragCoord.z - u_zref) * 0.05, 0.0, 1.0)\n"
-    "                 : (u_wbuf == 1) ? clamp((1.0 / gl_FragCoord.w) / 16777216.0, 0.0, 1.0)\n"
+    "                 : (u_wbuf == 1) ? clamp((1.0 / gl_FragCoord.w) / 4096.0, 0.0, 1.0)\n"
     "                                 : gl_FragCoord.z;\n"
     "#endif\n"
     "#endif\n"
@@ -2498,12 +2507,13 @@ static const char *p3d_source(const char *src, const char *say, int fs)
 /* The sun's and the moon's shadows (plat_sun.h)                        */
 /* ------------------------------------------------------------------ */
 
-#ifndef GL_CONTEXT_PROFILE_MASK
-#define GL_CONTEXT_PROFILE_MASK 0x9126
-#endif
 #ifndef GL_DEPTH_CLAMP
 #define GL_DEPTH_CLAMP 0x864F
 #endif
+
+/* OpenGL ES has no GL_DEPTH_CLAMP: what stands nearer the light than its box, or farther, is moved onto the box's end
+ * instead of cut off there. */
+#define SUN_CLAMP "#ifdef NO_DEPTH_CLAMP\n    gl_Position.z = clamp(gl_Position.z, -1.0, 1.0);\n#endif\n"
 
 static const char *k_vsun =
     "#version 330 core\n"
@@ -2516,6 +2526,7 @@ static const char *k_vsun =
     "    v_st = a_st;\n"
     "    v_rng = a_rng;\n"
     "    gl_Position = vec4(a_pos, 1.0);\n"
+    SUN_CLAMP
     "}\n";
 
 static const char *k_fsun =
@@ -2585,6 +2596,7 @@ static const char *k_vcast =
     "    v_st = a_st;\n"
     "    v_tag = a_rgb.a * 255.0;\n"
     "    gl_Position = vec4(vec3(dot(u_box[0], p), dot(u_box[1], p), dot(u_box[2], p)) * 2.0 - 1.0, 1.0);\n"
+    SUN_CLAMP
     "}\n";
 
 static const char *k_fcast =
@@ -2694,7 +2706,7 @@ static int sun_battle_init(EidosGl *g)
     if (g_bd.prog_plain == 0) {
         return 0;
     }
-    g_sun.cast = eidos_gl_compile_program(g, k_vcast, k_fcast);
+    g_sun.cast = eidos_gl_compile_program(g, p3d_source(k_vcast, g->es ? "#define NO_DEPTH_CLAMP 1\n" : "", 0), k_fcast);
     g_bd.prog_sun = eidos_gl_compile_program(g, k_vsb, p3d_source(k_fsb, sun_say(""), 1));
     if (g_sun.cast == 0 || g_bd.prog_sun == 0) {
         return 0;
@@ -2716,23 +2728,17 @@ static int sun_battle_init(EidosGl *g)
 /* The two programs, the depth picture and its framebuffer; 0: the shadows cannot be drawn here, not even the field's. */
 static int sun_init(EidosGl *g)
 {
-    GLint profile = 0;
     SunPicture one;
     int ok;
 
-    /* Not on OpenGL ES (the phones, the Switch): never run there, and the soft edge reads up to 41 places a pixel. */
-    glGetIntegerv(GL_CONTEXT_PROFILE_MASK, &profile);
-    if (profile == 0) {                 /* (OpenGL ES 3.0 has no such number and leaves it) */
-        return 0;
-    }
     p3d_take(g, &g_p3[2], eidos_gl_compile_program(g, p3d_source(k_vs3, "#define SUN 1\n", 0),
                                                    p3d_source(k_fs3, sun_say(""), 1)));
     p3d_take(g, &g_p3[3], eidos_gl_compile_program(g, p3d_source(k_vs3, "#define SUN 1\n", 0),
                                                    p3d_source(k_fs3, sun_say("#define OWN_DEPTH_ONLY 1\n"), 1)));
-    g_sun.prog = eidos_gl_compile_program(g, k_vsun, k_fsun);
+    g_sun.prog = eidos_gl_compile_program(g, p3d_source(k_vsun, g->es ? "#define NO_DEPTH_CLAMP 1\n" : "", 0), k_fsun);
     p3d_take(g, &g_p3[5], eidos_gl_compile_program(g, p3d_source(k_vs3, "#define SUN 1\n", 0),
                                                    p3d_source(k_fs3, sun_say("#define SUNK 1\n"), 1)));
-    g_sun.solid = eidos_gl_compile_program(g, k_vsun, k_fsolid);
+    g_sun.solid = eidos_gl_compile_program(g, p3d_source(k_vsun, g->es ? "#define NO_DEPTH_CLAMP 1\n" : "", 0), k_fsolid);
     if (g_p3[2].prog == 0 || g_sun.prog == 0 || g_sun.solid == 0) {
         return 0;
     }
@@ -2758,7 +2764,9 @@ static void sun_state(EidosGl *g)
     glDisable(GL_BLEND);
     glDisable(GL_STENCIL_TEST);
     glEnable(GL_DEPTH_TEST);
-    glEnable(GL_DEPTH_CLAMP);
+    if (!g->es) {
+        glEnable(GL_DEPTH_CLAMP);
+    }
     glDepthMask(GL_TRUE);
     glDepthFunc(GL_LESS);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
@@ -3014,7 +3022,9 @@ static int sun_battle(EidosGl *g, const G3dSnapshot *s)
     }
     sun_state(g);
     if (!sun_map(g, b, sc)) {
-        glDisable(GL_DEPTH_CLAMP);
+        if (!g->es) {
+            glDisable(GL_DEPTH_CLAMP);
+        }
         f->on = 0;
         return 0;
     }
@@ -3023,7 +3033,9 @@ static int sun_battle(EidosGl *g, const G3dSnapshot *s)
     glViewport(0, 0, SUN_MAP_SIZE, SUN_MAP_SIZE);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     sun_polygons(g, s);
-    glDisable(GL_DEPTH_CLAMP);
+    if (!g->es) {
+        glDisable(GL_DEPTH_CLAMP);
+    }
     return 1;
 }
 
@@ -3049,7 +3061,9 @@ static int sun_pass(EidosGl *g, const G3dSnapshot *s)
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     sun_send(g);
     sun_polygons(g, s);
-    glDisable(GL_DEPTH_CLAMP);
+    if (!g->es) {
+        glDisable(GL_DEPTH_CLAMP);
+    }
     return f->on;
 }
 
@@ -3362,37 +3376,42 @@ int eidos_gl3d_init(EidosGl *g)
 #endif
 }
 
+static void fb_delete(EidosGl *g, GlFb *f)
+{
+    if (f->fbo != 0) {
+        g->glDeleteFramebuffers(1, &f->fbo);
+    }
+    if (f->depth != 0) {
+#if defined(__vita__)
+        g->glDeleteRenderbuffers(1, &f->depth);
+#else
+        glDeleteTextures(1, &f->depth);
+#endif
+    }
+    if (f->color != 0) {
+        glDeleteTextures(1, &f->color);
+        glDeleteTextures(1, &f->pid);
+        glDeleteTextures(1, &f->color2);
+    }
+    if (f->post_fbo != 0) {
+        g->glDeleteFramebuffers(1, &f->post_fbo);
+    }
+    if (f->ms_fbo != 0) {
+        g->glDeleteFramebuffers(1, &f->ms_fbo);
+        g->glDeleteRenderbuffers(1, &f->ms_color);
+        g->glDeleteRenderbuffers(1, &f->ms_depth);
+        g->glDeleteRenderbuffers(1, &f->ms_id);
+    }
+    memset(f, 0, sizeof *f);
+}
+
 void eidos_gl3d_destroy(EidosGl *g)
 {
     unsigned i;
 
+    eidos_gl_picture_end(g);
     for (i = 0; i < 3; i++) {
-        GlFb *f = &g->fb[i];
-
-        if (f->fbo != 0) {
-            g->glDeleteFramebuffers(1, &f->fbo);
-        }
-        if (f->depth != 0) {
-#if defined(__vita__)
-            g->glDeleteRenderbuffers(1, &f->depth);
-#else
-            glDeleteTextures(1, &f->depth);
-#endif
-        }
-        if (f->color != 0) {
-            glDeleteTextures(1, &f->color);
-            glDeleteTextures(1, &f->pid);
-            glDeleteTextures(1, &f->color2);
-        }
-        if (f->post_fbo != 0) {
-            g->glDeleteFramebuffers(1, &f->post_fbo);
-        }
-        if (f->ms_fbo != 0) {
-            g->glDeleteFramebuffers(1, &f->ms_fbo);
-            g->glDeleteRenderbuffers(1, &f->ms_color);
-            g->glDeleteRenderbuffers(1, &f->ms_depth);
-            g->glDeleteRenderbuffers(1, &f->ms_id);
-        }
+        fb_delete(g, &g->fb[i]);
     }
     if (g->vbo3 != 0) {
         g->glDeleteBuffers(1, &g->vbo3);
@@ -4115,7 +4134,7 @@ static void draw_run(EidosGl *g, const G3dSnapshot *s, const GpuRun *d,
         GL_SWITCH(g, g->u_pass, 0);
         *prev_mask = d->xlu_depth;
     } else {
-        run_stencil(st, d->a5 >= 31 ? 0 : (xid | STENCIL_GAME));
+        run_stencil(st, d->a5 >= 31 ? 0 : (xid | STENCIL_XLU(d)));
         run_cmask(g, st, d->a5 >= 31);
         draw_tris((GLint)first, (GLsizei)verts);
     }
@@ -4498,53 +4517,11 @@ static void sunk_effects_draw(EidosGl *g, const G3dBackdrop *b, int w, int h, in
 }
 #endif
 
-static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
+/* The snapshot's pictures to the GPU.  0; 1: `most` nanoseconds are over and some are left (0: all at once); -1: no memory. */
+static int textures_up(EidosGl *g, const G3dSnapshot *s, unsigned long long most)
 {
-    unsigned i, nv = 0;
-    const int wvert = s->wbuffer && wbuf_by_vertex();
-    int zvert = 0;      /* the backdrop sprites' depth is in the vertices (sprite_z_vertices) */
-    float wv_c = 1.0f;
-    size_t need;
-    GpuClear clear;
-    s32 bound_tex = -2;
-    int prev_depth_eq = -1, prev_mask = -1;
-    GLfloat toon[96];
-    unsigned long long t_up, t_dr;
-    int use_ms, edges, fog, backdrop, range, sun = 0, fx_drawn = 0, fx_under = 0;
-    double cdepth;
-
-    if (g == NULL || !g->have3d || s == NULL || w < 1 || h < 1) {
-        return -1;
-    }
-    backdrop = s->backdrop.valid && g_bd.prog != 0 && !s->wbuffer;
-    /* Log the real internal target rather than the 720p output surface.
-     * No glFinish: the measurement must not stall the GPU. */
-    if (switch_runtime()) {
-        static unsigned long long last[2][3];
-        const unsigned mode = s->backdrop.valid != 0;
-        const unsigned target = fb == &g->fb[0] ? 0u : fb == &g->fb[1] ? 1u : 2u;
-        const unsigned long long now = bw_clock_ns();
-        if (last[mode][target] == 0 || now - last[mode][target] >= 5000000000ull) {
-            const BmapScene *sc = (const BmapScene *)s->backdrop.scene;
-            last[mode][target] = now;
-            fprintf(stderr, "eidos: build9 mode=%s target=%u size=%dx%d aa_request=%d aa_effective=%d samples=%d vertices=%u draws=%u shader=%s\n",
-                    mode ? "realmap" : "original/field", target, w, h,
-                    (s->disp3dcnt & 0x10u) != 0, wants_aa(s), g->integer_samples,
-                    sc ? (unsigned)sc->nv : 0u, sc ? (unsigned)sc->nd : 0u,
-                    g_bd.es2 ? "ES2-lite" : "GL330");
-        }
-    }
-#if defined(__vita__)
-    /* An error an earlier call left is not this frame's (the check at the
-     * end): vitaGL raises GL_INVALID_ENUM for each glPixelStorei parameter
-     * it does not know, which the presenter's uploads and its pictures
-     * set. */
-    while (glGetError() != GL_NO_ERROR) {
-    }
-#endif
-    if (fbo_resize(g, fb, w, h) != 0) {
-        return -1;
-    }
+    const unsigned long long t0 = bw_clock_ns();
+    unsigned i;
 
     /* textures: one GL texture per snapshot texture */
     while (g->n_gtex < s->n_tex) {
@@ -4579,7 +4556,6 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
      * are read as they come, and a row of RGBA texels is whole words) */
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
 #endif
-    t_up = eidos_prof_begin();
     /* Upload only what changed: the same snapshot is drawn twice in a frame
      * (the window's size and the DS size), and most textures stay from one
      * frame to the next.  Re-specifying a texture the GPU is still drawing
@@ -4617,11 +4593,51 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
                          (GLsizei)s->tex[i].h, 0, GL_RGBA, GL_UNSIGNED_BYTE,
                          s->tex[i].rgba);
 #endif
+            if (most != 0u && bw_clock_ns() - t0 > most) {
+                return 1;
+            }
         }
         g->tex_serial = s->serial;
         g->tex_serial_valid = 1;
     }
+    return 0;
+}
 
+static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
+{
+    unsigned i, nv = 0;
+    const int wvert = s->wbuffer && wbuf_by_vertex();
+    int zvert = 0;      /* the backdrop sprites' depth is in the vertices (sprite_z_vertices) */
+    float wv_c = 1.0f;
+    size_t need;
+    GpuClear clear;
+    s32 bound_tex = -2;
+    int prev_depth_eq = -1, prev_mask = -1;
+    GLfloat toon[96];
+    unsigned long long t_up, t_dr;
+    int use_ms, edges, fog, backdrop, range, sun = 0, fx_drawn = 0, fx_under = 0;
+    double cdepth;
+
+    if (g == NULL || !g->have3d || s == NULL || w < 1 || h < 1) {
+        return -1;
+    }
+    backdrop = s->backdrop.valid && g_bd.prog != 0 && !s->wbuffer;
+#if defined(__vita__)
+    /* An error an earlier call left is not this frame's (the check at the
+     * end): vitaGL raises GL_INVALID_ENUM for each glPixelStorei parameter
+     * it does not know, which the presenter's uploads and its pictures
+     * set. */
+    while (glGetError() != GL_NO_ERROR) {
+    }
+#endif
+    if (fbo_resize(g, fb, w, h) != 0) {
+        return -1;
+    }
+
+    t_up = eidos_prof_begin();
+    if (textures_up(g, s, 0u) != 0) {
+        return -1;
+    }
     eidos_prof_end(EIDOS_PROF_GLUP, t_up);
     t_dr = eidos_prof_begin();
 #if !defined(__vita__)
@@ -4987,7 +5003,8 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
          * the ID buffer and the depth from one sample (integer and depth
          * targets do not average), which the passes below read */
         static const GLenum c0[1] = { GL_COLOR_ATTACHMENT0 };
-        static const GLenum c1[1] = { GL_COLOR_ATTACHMENT1 };
+        /* OpenGL ES requires attachment i at index i, even for a single blit. */
+        static const GLenum c1[2] = { GL_NONE, GL_COLOR_ATTACHMENT1 };
         static const GLenum both[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
 
         gpu_slow("3D (OpenGL): polygons drawn", &t_gs);
@@ -4998,7 +5015,7 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
         g->glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
         if (edges || fog) {
             glReadBuffer(GL_COLOR_ATTACHMENT1);
-            g->glDrawBuffers(1, c1);
+            g->glDrawBuffers(2, c1);
             g->glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
             g->glBlitFramebuffer(0, 0, w, h, 0, 0, w, h,
                                  GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT, GL_NEAREST);
@@ -5163,6 +5180,176 @@ static int read_fb_finish(EidosGl *g, unsigned char *out, int w, int h)
     g->pbo_pending = 0;
     return rc;
 }
+
+/* ------------------------------------------------------------------ */
+/* A frame that is not the game's (engine/g3d/picture.h)               */
+/* ------------------------------------------------------------------ */
+
+#if defined(__vita__)
+/* (its video memory is the game's) */
+int eidos_gl_picture3d(EidosGl *g, const G3dSnapshot *s, int w, int h, unsigned char *out)
+{
+    (void)g; (void)s; (void)w; (void)h; (void)out;
+    return -1;
+}
+
+void eidos_gl_picture_end(EidosGl *g)
+{
+    (void)g;
+}
+#else
+#define PIC_NS 4000000u                 /* a frame's share of a map's upload: 4 ms */
+#define PIC_READ 3                      /* read this many frames after it was drawn: the GPU has it by then */
+
+/* Its own target, read buffer and set of the polygons' textures: those of the game's frames stay as they are. */
+static struct {
+    unsigned serial;
+    int begun, drawn;                   /* drawn: frames since then, 0: not yet */
+    unsigned kept;                      /* how many of the map's pictures were kept before the first one */
+    int sun;                            /* ... and the depth pictures of a battle's light were there */
+    GlFb fb;
+    GLuint pbo;
+    GLuint *gtex;
+    unsigned *gtex_key;
+    unsigned n_gtex, cap_gtex;
+} g_pic;
+
+static void pic_textures(EidosGl *g)
+{
+    GLuint *const tex = g->gtex;
+    unsigned *const key = g->gtex_key;
+    const unsigned n = g->n_gtex, cap = g->cap_gtex;
+
+    g->gtex = g_pic.gtex;
+    g->gtex_key = g_pic.gtex_key;
+    g->n_gtex = g_pic.n_gtex;
+    g->cap_gtex = g_pic.cap_gtex;
+    g_pic.gtex = tex;
+    g_pic.gtex_key = key;
+    g_pic.n_gtex = n;
+    g_pic.cap_gtex = cap;
+}
+
+int eidos_gl_picture3d(EidosGl *g, const G3dSnapshot *s, int w, int h, unsigned char *out)
+{
+    const BmapScene *sc = s->backdrop.valid ? (const BmapScene *)s->backdrop.scene : NULL;
+    const size_t bytes = (size_t)w * (size_t)h * 4u;
+
+    if (g == NULL || !g->have3d) {
+        return -1;
+    }
+    if (!g_pic.begun) {
+        g_pic.begun = 1;
+        g_pic.kept = g_n_kept;
+        g_pic.sun = g_sun.tried;
+        g->glGenFramebuffers(1, &g_pic.fb.fbo);
+    }
+    if (g_pic.serial != s->serial) {
+        g_pic.serial = s->serial;
+        g_pic.drawn = 0;
+    }
+    if (g_pic.drawn == 0) {
+        const unsigned serial = g->tex_serial;
+        const int valid = g->tex_serial_valid;
+        int rc;
+
+        if (sc != NULL && (g_bd.scene != sc || g_bd.gen != s->backdrop.scene_gen)) {
+            if (g_bd.prog == 0) {
+                return -1;
+            }
+            (void)backdrop_upload(g, sc, s->backdrop.scene_gen, PIC_NS);
+            return 1;                   /* (it is drawn in a frame of its own) */
+        }
+        g->tex_serial_valid = 0;
+        pic_textures(g);
+        rc = textures_up(g, s, PIC_NS);
+        if (rc == 0) {
+            rc = render_into(g, &g_pic.fb, s, w, h);
+            g_sun.frame.have = 0;       /* (the game's next frame has its own light) */
+        }
+        pic_textures(g);
+        g->tex_serial = serial;
+        g->tex_serial_valid = valid;
+        if (rc == 1) {
+            return 1;                   /* (some milliseconds of them a frame) */
+        }
+        if (rc != 0) {
+            return -1;
+        }
+        if (g_pic.pbo == 0) {
+            g->glGenBuffers(1, &g_pic.pbo);
+        }
+        g->glBindBuffer(GL_PIXEL_PACK_BUFFER, g_pic.pbo);
+        g->glBufferData(GL_PIXEL_PACK_BUFFER, (GLsizeiptr)bytes, NULL, GL_STREAM_READ);
+        g->glBindFramebuffer(GL_FRAMEBUFFER, g_pic.fb.fbo);
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, (void *)0);
+        g->glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        g->glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+        g_pic.drawn = 1;
+        return 1;
+    }
+    if (g_pic.drawn++ < PIC_READ) {
+        return 1;
+    }
+    {
+        const unsigned char *raw;
+        int rc = -1;
+
+        g->glBindBuffer(GL_PIXEL_PACK_BUFFER, g_pic.pbo);
+        raw = (const unsigned char *)g->glMapBuffer(GL_PIXEL_PACK_BUFFER, GL_READ_ONLY);
+        if (raw != NULL) {
+            gpu_unpremultiply(raw, out, w, h, 1);
+            g->glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+            rc = 0;
+        }
+        g->glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+        g_pic.serial = 0;
+        return rc;
+    }
+}
+
+void eidos_gl_picture_end(EidosGl *g)
+{
+    unsigned i;
+
+    if (!g_pic.begun) {
+        return;
+    }
+    backdrop_free_scene(0);
+    g_bd.gen = 0;
+    if (g_bd.vbo != 0) {                /* (a map's vertices: up to 78 MB) */
+        g->glBindVertexArray(0);
+        g->glBindBuffer(GL_ARRAY_BUFFER, g_bd.vbo);
+        g->glBufferData(GL_ARRAY_BUFFER, 0, NULL, GL_STATIC_DRAW);
+        g->glBindBuffer(GL_ARRAY_BUFFER, 0);
+    }
+    for (i = g_pic.kept; i < g_n_kept; i++) {
+        glDeleteTextures(1, &g_kept[i].tex);
+    }
+    g_n_kept = g_pic.kept < g_n_kept ? g_pic.kept : g_n_kept;
+    if (!g_pic.sun && g_sun.drawn != NULL) {
+        free(g_sun.drawn);
+        g_sun.drawn = NULL;
+        sun_picture_free(g, &g_sun.near_);
+        sun_picture_free(g, &g_sun.far_);
+        sun_picture_free(g, &g_sun.own);
+        g_sun.tried = 0;
+    } else if (g_sun.drawn != NULL) {
+        memset(g_sun.drawn, 0, sizeof *g_sun.drawn);
+    }
+    fb_delete(g, &g_pic.fb);
+    if (g_pic.pbo != 0) {
+        g->glDeleteBuffers(1, &g_pic.pbo);
+    }
+    for (i = 0; i < g_pic.n_gtex; i++) {
+        glDeleteTextures(1, &g_pic.gtex[i]);
+    }
+    free(g_pic.gtex);
+    free(g_pic.gtex_key);
+    memset(&g_pic, 0, sizeof g_pic);
+}
+#endif
 
 int eidos_gl_read3d(EidosGl *g, unsigned char *out, int w, int h)
 {

@@ -1,0 +1,10 @@
+# Single lines of the Pokedex pages that differ: file, Black's line, this game's, reason.
+engine/ui/recipe_dex.c	#define AREA_PLACES 61	#define AREA_PLACES 0x55	the areas on this map
+engine/ui/recipe_dex.c	for (i = 6; i >= 4; i--) {	for (i = 7; i >= 5; i--) {	cursor, chosen place and player stand one later: 4 is the habitat button
+engine/ui/recipe_dex.c	extern u32   ZUKAN_SAVE_IsNationalDexEnabled(void *save) DEX_WEAK;	extern u32   ZUKAN_SAVE_IsNationalDexEnabled(void *save) DEX_WEAK, ZUKAN_SAVE_IsHabitatListEnabled(void *save) DEX_WEAK;	asked below
+engine/ui/recipe_dex.c	#define LIST_SEARCH_X 35	#define LIST_SEARCH_X 80	the list's touch table
+engine/ui/recipe_dex.c	#define LIST_ORDER_X 103	#define LIST_ORDER_X 35	the list's touch table
+engine/ui/recipe_dex.c	return ZUKAN_SAVE_IsNationalDexEnabled != NULL && ZUKAN_SAVE_IsNationalDexEnabled(save) != 0;	return ZUKAN_SAVE_IsHabitatListEnabled != NULL && ZUKAN_SAVE_IsHabitatListEnabled(save) != 0;	SELECT goes round the lists, the habitat list among them
+engine/ui/recipe_dex.c	static const int g_tab_x[4] = { 72, 110, 150, 191 };	static const int g_tab_x[4] = { 64, 96, 128, 160 };	the detail bar's buttons stand closer (data_x21C8440)
+engine/ui/dex_page.c	#define AREAS_MAX  61           /* the places on the map */	#define AREAS_MAX  0x55         /* the places on the map */	TOWNMAP_GRH_PLACE_COUNT
+engine/ui/dex_page.c	#define SEASON_ROW 0x3Eu        /* a season's part of the area entry */	#define SEASON_ROW 0x56u        /* a season's part of the area entry */	ZukanDetailAreaEntry.seasons

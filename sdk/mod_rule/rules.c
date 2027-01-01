@@ -4,6 +4,7 @@
  */
 
 #include "rule.h"
+#include "../vfs.h"
 
 /* The bound rules, in load order. */
 BwRule *g_rule_lists[BW_RULE_MAX];
@@ -52,33 +53,34 @@ static void rule_release(BwRule *r)
 /*
  * Read a rule file, parse it and check it.  The rule is made when it
  * passes; the caller owns it.  NULL when it does not, with the reason in
- * the report.
+ * `err`, its line and the rule's name.
  */
-static BwRule *rule_compile(const char *path, const char *base,
-                             const BwRuleEvent *event,
-                             const char *ns, const char *label)
+static BwRule *rule_read(const char *path, const char *base,
+                         const BwRuleEvent *event,
+                         const char *ns, const char *label,
+                         char *name, size_t name_size,
+                         char *err, size_t err_size, int *err_line)
 {
     BwRule *rule;
     char *text;
     u32 len = 0;
     int rc;
-    int err_line = 0;
-    char err[192];
 
+    name[0] = '\0';
+    *err_line = 0;
     if (path == NULL || *path == '\0') {
-        rule_report(label, NULL, 0, "the rule has no file");
+        rule_copy_str(err, err_size, "the rule has no file");
         return NULL;
     }
     text = rule_read_file(path, &len);
     if (text == NULL) {
-        rule_report(label, NULL, 0, "the rule file %s could not be read",
-                    path);
+        snprintf(err, err_size, "the rule file %s could not be read", path);
         return NULL;
     }
     rule = (BwRule *)malloc(sizeof *rule);
     if (rule == NULL) {
         free(text);
-        rule_report(label, NULL, 0, "no room for the rule");
+        rule_copy_str(err, err_size, "no room for the rule");
         return NULL;
     }
     memset(rule, 0, sizeof *rule);
@@ -89,15 +91,50 @@ static BwRule *rule_compile(const char *path, const char *base,
     rule_copy_str(rule->label, sizeof rule->label, label);
     rule_copy_str(rule->ns, sizeof rule->ns, ns);
 
-    rc = rule_parse_file(rule, text, len, event, &err_line, err, sizeof err);
+    rc = rule_parse_file(rule, text, len, event, err_line, err, err_size);
     rule->base = NULL;      /* the caller's text: not kept */
     if (rc != 0) {
-        rule_report(label, rule->name[0] != '\0' ? rule->name : NULL,
-                    err_line, "%s", err);
+        rule_copy_str(name, name_size, rule->name);
         rule_release(rule);
         return NULL;
     }
     return rule;
+}
+
+/* The same, with the reason in the log. */
+static BwRule *rule_compile(const char *path, const char *base,
+                             const BwRuleEvent *event,
+                             const char *ns, const char *label)
+{
+    char err[1280], name[64];
+    int line;
+    BwRule *rule = rule_read(path, base, event, ns, label, name, sizeof name, err, sizeof err, &line);
+
+    if (rule == NULL) {
+        rule_report(label, name[0] != '\0' ? name : NULL, line, "%s", err);
+    }
+    return rule;
+}
+
+int bw_mod_rule_check(const char *path, const char *base, const char *event_name,
+                      const char *ns, char *why, size_t why_size, int *line)
+{
+    const BwRuleEvent *event = rule_event_by_name(event_name);
+    char name[64];
+    BwRule *rule;
+
+    *line = 0;
+    if (event == NULL) {
+        snprintf(why, why_size, "'%s' is not one of the port's events", event_name != NULL ? event_name : "");
+        return -1;
+    }
+    /* (a mod with no `state` line runs under its name: sdk/mod_loader.c) */
+    rule = rule_read(path, base, event, ns != NULL && ns[0] != '\0' ? ns : "mod", "", name, sizeof name, why, why_size, line);
+    if (rule == NULL) {
+        return -1;
+    }
+    rule_release(rule);
+    return 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -107,13 +144,21 @@ static BwRule *rule_compile(const char *path, const char *base,
 /* The rules the dispatch holds a handler for. */
 static int kind_register(u32 kind)
 {
+    u32 api;
+    int rc;
+
     if (kind == 0 || kind >= BW_RULE_KINDS_MAX) {
         return -1;
     }
     if (g_kind_registered[kind]) {
         return 0;
     }
-    if (bw_mod_event_register(kind, rule_handler) != 0) {
+    /* (one handler for the rules of every mod: run_rule asks for the api of each) */
+    api = bw_mod_event_registering_api();
+    bw_mod_event_set_registering_api(0);
+    rc = bw_mod_event_register(kind, rule_handler);
+    bw_mod_event_set_registering_api(api);
+    if (rc != 0) {
         fprintf(stderr, "eidos: the rule handler for the event %u was not "
                 "bound\n", (unsigned int)kind);
         return -1;
@@ -171,6 +216,7 @@ static int rule_bind_in(u32 kind, const char *path, const char *base,
         }
     }
 
+    rule->api = bw_mod_event_registering_api();
     g_rule_lists[g_rule_count] = rule;
     g_rule_count++;
     kind_register(kind);
@@ -204,8 +250,9 @@ int bw_mod_rule_bind_manifest(const char *root, const char *dir_name,
         /* The root the mod list holds is the mod's own folder (the vfs
          * splits it there: bw_add_mod_root takes the folder), so the rule's
          * path is relative to it, the way the library's is (the loader
-         * joins the root and the manifest's `code`). */
-        n = snprintf(path, sizeof path, "%s/%s", root, rel_path);
+         * joins the root and the manifest's `code`), or to the mod's folder
+         * for the game (sdk/vfs.h). */
+        n = bw_mod_own_path(path, sizeof path, root, rel_path);
     } else if (dir_name != NULL && *dir_name != '\0') {
         n = snprintf(path, sizeof path, "%s/%s", dir_name, rel_path);
     } else {

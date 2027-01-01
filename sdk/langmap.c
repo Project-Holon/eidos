@@ -95,6 +95,7 @@ static int g_rows_ovl;          /* made with the overlay table */
 /* The game reads its language here (src/game/version.h, PM_LANGUAGE_RUNTIME). */
 int g_pm_language = LANG_ENGLISH;
 /* ... and its version (VERSION_BLACK 1, VERSION_WHITE 2), the same way. */
+#define VERSION_OF(code) ((code)[2] == BW_LANG_SECOND ? 2 : 1)
 int g_pm_version = 1;
 
 static const BwLangMap *g_map;
@@ -120,7 +121,7 @@ static u8 *keep_copy(const u8 *src, u32 size)
     }
     return p;
 }
-static char g_code[5] = "IRBO";
+static char g_code[5] = BW_LANG_BASE_CODE;
 
 #define ARM9_BASE 0x02004000u   /* arm9_dec.bin's first byte (BW_ARM9_LOAD_ADDRESS) */
 
@@ -225,14 +226,14 @@ void bw_lang_init(void)
     }
     g_npending = 0;
     g_pm_language = LANG_ENGLISH;
-    g_pm_version = 1;
-    memcpy(g_code, "IRBO", 5);
+    memcpy(g_code, BW_LANG_BASE_CODE, 5);
+    g_pm_version = VERSION_OF(g_code);
     if (read_at("header.bin", 0x0C, code, 4) != 0) {
         return;
     }
     memcpy(g_code, code, 4);
     g_code[4] = '\0';
-    g_pm_version = code[2] == 'A' ? 2 : 1;      /* IRA*: White */
+    g_pm_version = VERSION_OF(code);
     switch (code[3]) {
     case 'F': g_pm_language = LANG_FRENCH; break;
     case 'D': g_pm_language = LANG_GERMAN; break;
@@ -246,7 +247,7 @@ void bw_lang_init(void)
         }
     }
     if (g_map != NULL) {
-        fprintf(stderr, "eidos: cartridge %s: laid out as English Black (%s map, %lu rows)\n",
+        fprintf(stderr, "eidos: cartridge %s: laid out as " BW_LANG_BASE_NAME " (%s map, %lu rows)\n",
                 g_code, g_map->target, (unsigned long)g_map->count);
     }
 }
@@ -416,7 +417,10 @@ static int to_english_any_overlay(u32 word, u32 *out)
     return (int)found;
 }
 
+/* (k_byte_words: with the table where the maps come with their own list) */
+#ifndef BW_LANG_HAS_BYTE_WORDS
 #include "langmap_bytes.h"
+#endif
 
 /* EIDOS_LANG_AUDIT=<English Black's extract> (tools/langmap_bytes.py): the
  * English image of the region translate_words is working on, so a word the

@@ -34,6 +34,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import time
 import urllib.request
 
 TRIAEVUM = ('https://raw.githubusercontent.com/dsxmello/TriAevumPS4/'
@@ -57,9 +58,20 @@ FILES = {
         'https://dri.freedesktop.org/libdrm/libdrm-2.4.125.tar.xz',
         'd4bae92797a50f81a93524762e0410a49cd84cfa0f997795bc0172ac8fb1d96a'),
     'libssl1.1_1.1.1f-1ubuntu2_amd64.deb': (
-        'http://security.ubuntu.com/ubuntu/pool/main/o/openssl/'
+        'https://launchpad.net/ubuntu/+archive/primary/+files/'
         'libssl1.1_1.1.1f-1ubuntu2_amd64.deb',
         '09ee28588a1fb5613ddc6c26a992d5a76931b3cf22c022930da413a5e580599e'),
+}
+# Other official addresses of the same files, for when the first refuses.
+# (archive.ubuntu.com and security.ubuntu.com answer Python's downloader with
+# 403: Launchpad and the snapshots have the same packages.)
+MIRRORS = {
+    'mesa-26.0.8.tar.xz': ('https://mesa.freedesktop.org/archive/mesa-26.0.8.tar.xz',),
+    'libdrm-2.4.125.tar.xz': (
+        'https://launchpad.net/ubuntu/+archive/primary/+files/libdrm_2.4.125.orig.tar.xz',),
+    'libssl1.1_1.1.1f-1ubuntu2_amd64.deb': (
+        'https://snapshot.ubuntu.com/ubuntu/20260101T000000Z/pool/main/o/openssl/'
+        'libssl1.1_1.1.1f-1ubuntu2_amd64.deb',),
 }
 
 
@@ -84,9 +96,19 @@ def download(cache, name):
     path = os.path.join(cache, 'downloads', name)
     if os.path.exists(path) and sha256(path) == want:
         return path
-    print('fetch_ps4: downloading', url, flush=True)
     tmp = path + '.part'
-    urllib.request.urlretrieve(url, tmp)
+    urls = [url, *MIRRORS.get(name, ())]
+    tries = [u for _ in range(3) for u in urls]
+    for n, u in enumerate(tries):
+        print('fetch_ps4: downloading', u, file=sys.stderr, flush=True)
+        try:
+            urllib.request.urlretrieve(u, tmp)
+            break
+        except OSError as e:
+            print('fetch_ps4: %s: %s' % (u, e), file=sys.stderr, flush=True)
+            if n + 1 == len(tries):
+                sys.exit('fetch_ps4: %s could not be downloaded' % name)
+            time.sleep(10)
     got = sha256(tmp)
     if got != want:
         os.remove(tmp)

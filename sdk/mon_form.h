@@ -16,6 +16,7 @@
 #ifndef BW_PORT_MON_FORM_H
 #define BW_PORT_MON_FORM_H
 
+#include "game_numbers.h"
 #include "types.h"
 
 #ifdef __cplusplus
@@ -40,7 +41,7 @@ typedef struct BwMonForm {
  * in the slot the Pokemon has, when a mod adds that record.  The game never
  * does it for its own forms (a wild Basculin of the second form keeps the
  * first form's ability), and they stay so. */
-#define BW_MON_GAME_RECORDS 668u        /* the game's own stats records (a/0/1/6), species and forms */
+#define BW_MON_GAME_RECORDS GAME_REGIONAL   /* the game's own stats records (a/0/1/6), species and forms */
 void bw_mon_form_ability(void *pp, u32 species, u32 form);
 
 /* The records in force (all the loaded files' and the ones set since). */

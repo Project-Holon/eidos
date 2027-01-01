@@ -1242,6 +1242,12 @@ static HandlerLog g_port_log;
 static int        g_port_ended;
 static char       g_port_reason[64];
 
+static int g_save_pieces;
+static void on_save_piece(u32 peer, int kind, const void *buf, u32 size)
+{
+    g_save_pieces += peer == 2 && kind == (int)BW_SESSION_MESSAGE && size == 10u && memcmp(buf, "hello save", 10) == 0;
+}
+
 static void on_port(u32 peer, int kind, const void *buf, u32 size)
 {
     if (kind == BW_MOD_NET_PORT_ENDED) {
@@ -1330,6 +1336,20 @@ static void test_port(void)
                 strcmp(g_port_log.msg_text, "hello port"), 0);
     BW_CHECK_EQ("the mod heard the join", g_alpha_session.joins, 1);
     BW_CHECK_EQ("but not the port's message", g_alpha_session.messages, 0);
+
+    /* a piece of a save (sdk/mod_handoff.c): a key of its own, both ways */
+    bw_mod_net_set_save_handler(on_save_piece);
+    BW_STEP("the save's send is taken", bw_mod_net_save_send(2, "piece", 5) == (int)BW_MOD_NET_OK);
+    BW_STEP("the client wrote a frame", relay_take(&frame) == 1);
+    BW_CHECK_EQ("under the save's key", strcmp(frame.payload, "2\n" BW_MOD_NET_SAVE_KEY "\npiece"), 0);
+    relay_say('D', "2\n" BW_MOD_NET_SAVE_KEY "\nhello save");
+    BW_CHECK_EQ("the handoff gets the piece", frame_until(&g_save_pieces, 1), 1);
+    BW_CHECK_EQ("the port does not", g_port_log.messages, 1);
+    BW_CHECK_EQ("nor the mod", g_alpha_session.messages, 0);
+    bw_mod_savedata_set_namespace(BW_MOD_NET_SAVE_KEY);
+    BW_CHECK_EQ("a mod that calls itself by the key sends nothing", bw_mod_net_session_send(2, "x", 1), BW_MOD_NET_E_ARG);
+    bw_mod_savedata_set_namespace(T_NS_A);
+    bw_mod_net_set_save_handler(NULL);
 
     relay_say('E', "removed");
     BW_CHECK_EQ("the port hears the end of the session",

@@ -709,7 +709,7 @@ const UiImage *ui_overworld(u16 sprite, int dir, int frame)
 /* Another player's figure in that player's look                       */
 /* ------------------------------------------------------------------ */
 
-#define LOOKS_KEPT 8
+#define LOOKS_KEPT 18            /* a lobby page holds the figures of 16 players at once */
 
 static struct {
     int used;

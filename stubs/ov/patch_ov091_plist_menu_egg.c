@@ -8,11 +8,15 @@
  * bw_egg_menu).  They are entries of the game's menu, so the keys, the
  * stylus, the mouse and the one-screen list (engine/ui/party/) take
  * them as they take the others.  A normal Egg and any other Bad Egg keep
- * their menu.  The rest is the game's function.
+ * their menu.  After the field moves the Pokemon knows come those a mod lets
+ * it use (sdk/party_moves.h), as many as there is room for.  The rest is the
+ * game's function.
  *
  * symbols:
  *   POKE_TOOL_GetPartyValue         0x02017E1C  thumb
  *   MSGDATA_AllocString             0x02045EC0  arm
+ *   MSGDATA_CreateFromArchive       0x02045B38  arm
+ *   MSGDATA_Delete                  0x02045C04  arm
  *   STRBUF_Create                   0x020457B0  arm
  *   STRBUF_SetStringN               0x02045994  arm
  *   POKELIST_GetFieldMoveMenuIndex  0x021B99E4  thumb
@@ -60,6 +64,8 @@ typedef struct PlistMenu {
 
 extern u32 POKE_TOOL_GetPartyValue(struct PokemonParam *pp, u32 paramId, PokeToolArg arg);
 extern struct Strbuf *MSGDATA_AllocString(void *bank, u32 index);
+extern void *MSGDATA_CreateFromArchive(u32 resident, u32 arcId, u16 fileId, u32 heapId);
+extern void MSGDATA_Delete(void *bank);
 extern struct Strbuf *STRBUF_Create(u32 capacity, u32 heapId);
 extern void STRBUF_SetStringN(struct Strbuf *strbuf, const u16 *srcChars, u32 charCount);
 extern void *gSpeciesNameBank;
@@ -73,6 +79,11 @@ extern int bw_egg_menu_page(u16 *ids, u16 *species, int cap);
 extern int bw_egg_menu_offered(const void *mon);
 extern int bw_egg_menu_label(int id, u16 *units, int cap);
 
+/* sdk/party_moves.c */
+extern int bw_party_moves(void *mon, u16 *ids, int cap);
+extern int bw_party_moves_move(int id);
+
+#define MOVE_NAMES  0xCB        /* (the bank PLIST_MENU_CreateCommandLabel opens) */
 #define EGG_RESTORE 0x60
 #define ITEM_END    16
 #define CMD_CANCEL  6
@@ -103,6 +114,15 @@ static struct Strbuf *egg_label(struct PokelistWork *work, PlistMenu *menu, int 
     return s;
 }
 
+static struct Strbuf *move_label(struct PokelistWork *work, int move)
+{
+    void *bank = MSGDATA_CreateFromArchive(0, 2, MOVE_NAMES, WORK_HEAP(work));
+    struct Strbuf *s = MSGDATA_AllocString(bank, (u32)move);
+
+    MSGDATA_Delete(bank);
+    return s;
+}
+
 void PLIST_MENU_BuildCommandList(struct PokelistWork *work, PlistMenu *menu, int *items)
 {
     u16 species[MENU_MAX] = { 0 };
@@ -123,6 +143,9 @@ void PLIST_MENU_BuildCommandList(struct PokelistWork *work, PlistMenu *menu, int
                     if (POKELIST_GetFieldMoveMenuIndex(WORK_MON(work), j))
                         append(menu, j + 16);
                 }
+                /* (what follows keeps its place, RESTORE too) */
+                j = MENU_MAX - menu->count - (n - i - 1) - (bw_egg_menu_offered(WORK_MON(work)) != 0);
+                menu->count = (u8)(menu->count + bw_party_moves(WORK_MON(work), &menu->ids[menu->count], j));
                 break;
             case 2:
                 for (j = 0; j < 4; j++) {
@@ -150,10 +173,11 @@ void PLIST_MENU_BuildCommandList(struct PokelistWork *work, PlistMenu *menu, int
         }
     }
     for (i = 0; i < menu->count; i++) {
-        menu->entries[i].label = menu->ids[i] >= EGG_RESTORE || species[i] != 0
+        v = bw_party_moves_move(menu->ids[i]);
+        menu->entries[i].label = v != 0 ? move_label(work, v) : menu->ids[i] >= EGG_RESTORE || species[i] != 0
                                      ? egg_label(work, menu, menu->ids[i], species[i])
                                      : PLIST_MENU_CreateCommandLabel(work, menu, menu->ids[i]);
-        if (menu->ids[i] >= 16 && menu->ids[i] <= 19 && WORK_MODE(work) != 5)
+        if (v != 0 || (menu->ids[i] >= 16 && menu->ids[i] <= 19 && WORK_MODE(work) != 5))
             menu->entries[i].color = 0x35e0;
         else
             menu->entries[i].color = 0x39e0;

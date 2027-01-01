@@ -116,7 +116,8 @@ typedef struct BwMod {
     char *root;
     char *name;
     int   order;
-    int   games;    /* BW_MOD_GAME_* bits: the games its manifest says it works on (0: its `game` line names none) */
+    int   games;    /* BW_MOD_GAME_* bits: the games its manifest says it works on (0: its line names none) */
+    int   listed;   /* the bits are its `games` line's, which its `game` line does not change */
     char  eidos[16];/* its `eidos` line: the oldest eidos it works on ("0.2.8"), "" for none */
 } BwMod;
 
@@ -228,40 +229,80 @@ static int lower(int c)
 }
 
 /*
- * A manifest's `game` value: `black` or `white` (any case), the mod works on
- * that game only, in every language.  A game code is read as its game, by
- * its third letter alone (IRBO, IRBF: Black; IRAO, IRAD: White): a mod made
- * with an English cartridge works on a French one.  An empty value: both.
- * 0 for anything else.
+ * A manifest's `game` value: `black`, `white`, `black2` or `white2` (any
+ * case), the mod works on that game only, in every language.  A game code is
+ * read as its game, by its third letter alone (IRBO, IRBF: Black; IRAO, IRAD:
+ * White; IREO: Black 2; IRDO: White 2): a mod made with an English cartridge
+ * works on a French one.  An empty value: Black and White.  0 for anything else.
  */
 int bw_mod_games_of(const char *value, size_t n)
 {
-    static const char black[] = "black", white[] = "white";
-    size_t i;
-    int b = n == 5, w = n == 5;
+    static const struct { const char *name; char letter; int bit; } games[] = {
+        { "black", 'b', BW_MOD_GAME_BLACK }, { "white", 'a', BW_MOD_GAME_WHITE },
+        { "black2", 'e', BW_MOD_GAME_BLACK2 }, { "white2", 'd', BW_MOD_GAME_WHITE2 },
+    };
+    const int code = n == 4 && value != NULL && lower((unsigned char)value[0]) == 'i' && lower((unsigned char)value[1]) == 'r';
+    size_t i, k;
 
     if (value == NULL || n == 0) {
-        return BW_MOD_GAME_BLACK | BW_MOD_GAME_WHITE;
+        return BW_MOD_GAME_BW;
     }
-    for (i = 0; i < n && n == 5; i++) {
-        b = b && lower((unsigned char)value[i]) == black[i];
-        w = w && lower((unsigned char)value[i]) == white[i];
-    }
-    if (b || w) {
-        return b ? BW_MOD_GAME_BLACK : BW_MOD_GAME_WHITE;
-    }
-    if (n == 4 && lower((unsigned char)value[0]) == 'i' && lower((unsigned char)value[1]) == 'r') {
-        const int v = lower((unsigned char)value[2]);
-
-        return v == 'b' ? BW_MOD_GAME_BLACK : v == 'a' ? BW_MOD_GAME_WHITE : 0;
+    for (k = 0; k < sizeof games / sizeof games[0]; k++) {
+        if (code && lower((unsigned char)value[2]) == games[k].letter) {
+            return games[k].bit;
+        }
+        for (i = 0; i < n && games[k].name[i] == lower((unsigned char)value[i]); i++) {
+        }
+        if (i == n && games[k].name[n] == '\0') {
+            return games[k].bit;
+        }
     }
     return 0;
+}
+
+/* A manifest's `games` value: the names above, blanks or commas between
+ * them.  A name of a game this eidos does not know is passed over: 0 when no
+ * other is left. */
+int bw_mod_games_list(const char *value, size_t n)
+{
+    int games = 0;
+    size_t i = 0, from;
+
+    while (value != NULL && i < n) {
+        while (i < n && (is_space(value[i]) || value[i] == ',')) {
+            i++;
+        }
+        from = i;
+        while (i < n && !is_space(value[i]) && value[i] != ',') {
+            i++;
+        }
+        if (i > from) {
+            games |= bw_mod_games_of(value + from, i - from);
+        }
+    }
+    return games;
+}
+
+/* The games of the bits, for the log. */
+static const char *games_text(int games, char *out, size_t size)
+{
+    static const char *const names[] = { "Black", "White", "Black 2", "White 2" };
+    size_t at = 0;
+    int k;
+
+    out[0] = '\0';
+    for (k = 0; k < 4; k++) {
+        if ((games >> k & 1) != 0 && at < size) {
+            at += (size_t)snprintf(out + at, size - at, "%s%s", at == 0 ? "" : (games >> k) == 1 ? " and " : ", ", names[k]);
+        }
+    }
+    return out;
 }
 
 /*
  * The game the data root holds: the cartridge's code, at 0x0C of the
  * header.bin beside the data folder (sdk/langmap.c reads the same four
- * letters); its third letter is A on White.  The data root's own file, never
+ * letters); its third letter says the game.  The data root's own file, never
  * a mod's.  0 when it cannot be read: nothing is refused then.
  */
 int bw_mod_game_loaded(void)
@@ -298,18 +339,19 @@ int bw_mod_game_loaded(void)
 static void read_manifest(BwMod *m);
 
 /* The games the mod in the folder `root` says it works on (its manifest's
- * `game` line; both when it has none, or no manifest). */
+ * `games` or `game` line; Black and White when it has none, or no manifest). */
 int bw_mod_games_at(const char *root)
 {
     BwMod m;
 
     if (root == NULL || root[0] == '\0') {
-        return BW_MOD_GAME_BLACK | BW_MOD_GAME_WHITE;
+        return BW_MOD_GAME_BW;
     }
     m.root = (char *)root;
     m.name = NULL;
     m.order = 0;
-    m.games = BW_MOD_GAME_BLACK | BW_MOD_GAME_WHITE;
+    m.games = BW_MOD_GAME_BW;
+    m.listed = 0;
     m.eidos[0] = '\0';
     read_manifest(&m);
     free(m.name);
@@ -330,7 +372,8 @@ int bw_mod_needs_eidos_at(const char *root, char *out, size_t size)
     m.root = (char *)root;
     m.name = NULL;
     m.order = 0;
-    m.games = BW_MOD_GAME_BLACK | BW_MOD_GAME_WHITE;
+    m.games = BW_MOD_GAME_BW;
+    m.listed = 0;
     m.eidos[0] = '\0';
     read_manifest(&m);
     free(m.name);
@@ -405,7 +448,14 @@ static void read_manifest(BwMod *m)
             }
             m->order = (int)v;
         } else if ((size_t)(ke - ks) == 4 && memcmp(ks, "game", 4) == 0) {
-            m->games = bw_mod_games_of(vs, (size_t)(ve - vs));
+            if (!m->listed) {
+                m->games = bw_mod_games_of(vs, (size_t)(ve - vs));
+            }
+        } else if ((size_t)(ke - ks) == 5 && memcmp(ks, "games", 5) == 0) {
+            if (ve > vs) {
+                m->games = bw_mod_games_list(vs, (size_t)(ve - vs));
+                m->listed = 1;
+            }
         } else if ((size_t)(ke - ks) == 5 && memcmp(ks, "eidos", 5) == 0) {
             if ((size_t)(ve - vs) < sizeof m->eidos) {
                 memcpy(m->eidos, vs, (size_t)(ve - vs));
@@ -443,6 +493,13 @@ void bw_clear_mods(void)
     g_player_order = 0;
     bw_vfs_flush();
     layer_cache_drop();
+}
+
+static BwModPartsFn *g_mod_parts;
+
+void bw_mod_set_parts_check(BwModPartsFn *fn)
+{
+    g_mod_parts = fn;
 }
 
 /* Append one root of length n (not terminated).  0, or -1. */
@@ -486,7 +543,8 @@ static int add_root_n(const char *path, size_t n)
     }
     m.name = base == NULL ? NULL : dup_n(base, strlen(base));
     m.order = 0;
-    m.games = BW_MOD_GAME_BLACK | BW_MOD_GAME_WHITE;
+    m.games = BW_MOD_GAME_BW;
+    m.listed = 0;
     m.eidos[0] = '\0';
     if (m.root == NULL || m.name == NULL) {
         free_mod(&m);
@@ -494,19 +552,22 @@ static int add_root_n(const char *path, size_t n)
     }
     read_manifest(&m);
     {
-        /* A mod made for the other game is not loaded: its files and its
+        /* A mod made for another game is not loaded: its files and its
          * code are that game's (a White mod's scripts over Black's maps).
          * One line says so. */
         const int have = bw_mod_game_loaded();
+        const int games = bw_mod_games_in(m.root, m.games, have);
+        char want[64], is[16];
 
         if (m.games == 0) {
-            fprintf(stderr, "eidos: mod %s: its game line names neither black nor white: not loaded\n", m.name);
+            fprintf(stderr, "eidos: mod %s: its %s line names no game this eidos knows (black, white, black2, white2): "
+                            "not loaded\n", m.name, m.listed ? "games" : "game");
             free_mod(&m);
             return -1;
         }
-        if (have != 0 && (m.games & have) == 0) {
+        if (have != 0 && (games & have) == 0) {
             fprintf(stderr, "eidos: mod %s is made for Pokemon %s, this game is Pokemon %s: not loaded\n", m.name,
-                    m.games == BW_MOD_GAME_WHITE ? "White" : "Black", have == BW_MOD_GAME_WHITE ? "White" : "Black");
+                    games_text(games, want, sizeof want), games_text(have, is, sizeof is));
             free_mod(&m);
             return -1;
         }
@@ -518,6 +579,17 @@ static int add_root_n(const char *path, size_t n)
                 EIDOS_RELEASE_VERSION);
         free_mod(&m);
         return -1;
+    }
+    if (g_mod_parts != NULL) {
+        /* A mod with a part that does not work in this game is not loaded
+         * at all (sdk/mod_check.c).  One line says so. */
+        char reason[256];
+
+        if (g_mod_parts(m.root, reason, sizeof reason) != 0u) {
+            fprintf(stderr, "eidos: mod %s: %s Not loaded (--check-mod says what it is).\n", m.name, reason);
+            free_mod(&m);
+            return -1;
+        }
     }
 
     if (g_mod_count == g_mod_cap) {
@@ -678,6 +750,116 @@ static int join(char *out, size_t out_size, const char *root, const char *rel)
     return 0;
 }
 
+/* The games of a mod in the list; of another folder, its manifest's. */
+static int games_of_root(const char *root)
+{
+    u32 i;
+
+    for (i = 0; i < g_mod_count; i++) {
+        if (strcmp(g_mods[i].root, root) == 0) {
+            return g_mods[i].games;
+        }
+    }
+    return bw_mod_games_at(root);
+}
+
+/* A name in a mod's folder that is something for Black or White: all but the
+ * manifest, the folder `games` and what is there to be read. */
+static int is_part(void *ctx, const char *name)
+{
+    static const char *const k_other[] = { "eidos_mod.txt", "games", "readme", "readme.txt", "license", "license.txt",
+                                           "credits.txt", "changelog.txt" };
+    const char *dot = strrchr(name, '.');
+    char low[32];
+    size_t n = strlen(name), i;
+
+    if (dot != NULL && (strcmp(dot, ".md") == 0 || strcmp(dot, ".png") == 0)) {
+        return 0;
+    }
+    if (n < sizeof low) {
+        for (i = 0; i <= n; i++) {
+            low[i] = name[i] >= 'A' && name[i] <= 'Z' ? (char)(name[i] + 32) : name[i];
+        }
+        for (i = 0; i < sizeof k_other / sizeof k_other[0]; i++) {
+            if (strcmp(low, k_other[i]) == 0) {
+                return 0;
+            }
+        }
+    }
+    *(int *)ctx = 1;
+    return 1;
+}
+
+int bw_mod_games_in(const char *root, int games, int game)
+{
+    char dir[1200];
+    int part = 0;
+
+    if ((game & BW_MOD_GAME_BW) == 0 || (games & game) == 0 || join(dir, sizeof dir, root, BW_MOD_GAMES_BW2) != 0
+        || bw_plat_path_kind(dir) != BW_PATH_DIR) {
+        return games;
+    }
+    (void)bw_plat_list_dir(root, is_part, &part);
+    return part ? games : (games & ~BW_MOD_GAME_BW) | BW_MOD_GAME_BW2;
+}
+
+int bw_mod_reads_own(const char *root, int games)
+{
+    char dir[1200];
+
+    return (games & BW_MOD_GAME_BW) != 0 ||
+           (join(dir, sizeof dir, root, BW_MOD_GAMES_BW2) == 0 && bw_plat_path_kind(dir) == BW_PATH_DIR);
+}
+
+/* Whether the loaded game, Black 2 or White 2, takes the game's files of the
+ * mod in `root` from its games/bw2. */
+static int own_folder(const char *root)
+{
+    static int family;              /* the loaded game's bits, asked once a data root */
+    static u32 asked = 0xFFFFFFFFu;
+
+    (void)bw_data_root();
+    if (asked != g_data_generation) {
+        family = bw_mod_game_loaded();
+        asked = g_data_generation;
+    }
+    return (family & BW_MOD_GAME_BW2) != 0 && bw_mod_reads_own(root, games_of_root(root));
+}
+
+static int join_own(char *out, size_t size, const char *root, const char *rel)
+{
+    const int n = snprintf(out, size, "%s/" BW_MOD_GAMES_BW2 "/%s", root, rel);
+
+    return n < 0 || (size_t)n >= size ? -1 : 0;
+}
+
+int bw_mod_game_path(char *out, size_t size, const char *root, const char *rel)
+{
+    return own_folder(root) ? join_own(out, size, root, rel) : join(out, size, root, rel);
+}
+
+int bw_mod_table_path(char *out, size_t size, const char *root, const char *name)
+{
+    char rel[128];
+    const int n = snprintf(rel, sizeof rel, "eidos/tables/%s", name);
+
+    if (n < 0 || (size_t)n >= sizeof rel || bw_mod_game_path(out, size, root, rel) != 0) {
+        if (size != 0) {
+            out[0] = '\0';          /* (no file has this name: a reader finds none) */
+        }
+        return -1;
+    }
+    return 0;
+}
+
+int bw_mod_own_path(char *out, size_t size, const char *root, const char *rel)
+{
+    if (own_folder(root) && join_own(out, size, root, rel) == 0 && bw_plat_path_kind(out) != BW_PATH_NONE) {
+        return 0;
+    }
+    return join(out, size, root, rel);
+}
+
 /*
  * bw_vfs_file_layer's last answers.  The game opens the same few archives
  * again and again (every ARC_TOOL read opens its file), every open asks
@@ -755,7 +937,7 @@ static int file_layer_look(const char *rel)
      * a member override (sdk/vfs_narc.c), not a replacement file.
      */
     for (i = g_mod_count; i > 0; i--) {
-        if (join(cand, sizeof(cand), g_mods[i - 1].root, rel) == 0 &&
+        if (bw_mod_game_path(cand, sizeof(cand), g_mods[i - 1].root, rel) == 0 &&
             bw_plat_path_kind(cand) == BW_PATH_FILE) {
             return (int)(i - 1);
         }
@@ -772,7 +954,7 @@ int bw_data_path(char *out, size_t out_size, const char *rel)
     int layer = bw_vfs_file_layer(rel);
 
     if (layer >= 0) {
-        return join(out, out_size, g_mods[layer].root, rel);
+        return bw_mod_game_path(out, out_size, g_mods[layer].root, rel);
     }
     return join(out, out_size, bw_data_root(), rel);
 }

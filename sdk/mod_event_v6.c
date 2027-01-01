@@ -91,7 +91,11 @@ int bw_mod_move_known_ask(int slot, int species, int move, int site, int known)
     p.move_known.species = (u16)species;
     p.move_known.move = (u16)move;
     p.move_known.known = known ? 1u : 0u;
-    (void)bw_mod_event_fire(BW_EVENT_MOVE_KNOWN, &p);
+    if (site == BW_MOVE_SITE_PARTY_MENU) {
+        (void)bw_mod_event_fire_since(8, BW_EVENT_MOVE_KNOWN, &p);
+    } else {
+        (void)bw_mod_event_fire(BW_EVENT_MOVE_KNOWN, &p);
+    }
     if (getenv("EIDOS_DEBUG_MOVE_KNOWN") != NULL) {
         fprintf(stderr, "eidos: move.known: slot %d species %d move %d site %d: %s\n", slot, species, move, site,
                 p.move_known.known ? "known" : "not known");

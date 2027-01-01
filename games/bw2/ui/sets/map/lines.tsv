@@ -1,0 +1,2 @@
+# Single lines of the Town Map that differ: file, Black's line, this game's, reason.
+engine/ui/menus/townmap_page.c	#define BANK_MAP    185         /* 0 "Fly to where?", the descriptions, what is there */	#define BANK_MAP    (0x179 | 0x4000)    /* OWN_BANK: the numbers come from this game's own table */	the rows give this game's lines

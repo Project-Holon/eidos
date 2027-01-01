@@ -1100,6 +1100,26 @@ void ui_debug_script(void)
     }
 }
 
+/* Tests: EIDOS_DEBUG_SHOP=N makes the clerk the player talks to sell what
+ * another shop sells: 0 to 19 a clerk's own goods (TMs among them), 253 the
+ * Battle Subway's machines and 254 its prizes, both for BP. */
+#define SHOPTASK_STATE   0x00u     /* u8: below 4 until the shop screen opens */
+#define SHOPTASK_KIND    0x02u     /* u8 */
+#define SHOPTASK_VARIANT 0x03u     /* u8 */
+
+extern const u8 *ui_shop_task_now(void); /* recipe_shop.c */
+
+void ui_debug_shop(void)
+{
+    const char *what = ui_getenv("EIDOS_DEBUG_SHOP");
+    u8 *task = what != NULL ? (u8 *)ui_shop_task_now() : NULL;
+
+    if (task != NULL && task[SHOPTASK_STATE] < 4) {
+        task[SHOPTASK_KIND] = (u8)atoi(what);
+        task[SHOPTASK_VARIANT] = (u8)atoi(what);
+    }
+}
+
 /* Tests: EIDOS_DEBUG_OPEN opens a screen the story puts far away, through
  * the game's own events, once the field has run 90 frames with no event:
  *   "clear N"     the game clear (EVENT_GAMECLEAR_Create): the Hall of
@@ -1131,9 +1151,11 @@ void ui_debug_script(void)
  *                 2 a sentence), as the field's interview scripts start it
  *                 (Black)
  *   "mailbox", "award N", "subway", "manual"
- *                 the PC's mailbox, the diploma for the regional (0) or the
+ *                 the PC's mailbox ("mailbox N": with N letters put in it),
+ *                 the diploma for the regional (0) or the
  *                 National Pokedex (1), the Battle Subway's map, the game's
  *                 manual, as the script commands open them (Black)
+ *   "geonet"      the Geonet globe of the Pokemon Centers (Black)
  *   "survey"      the C-Gear's Survey Radar
  *   "musical P"   the Musical with party slot P, from the dress-up to the show
  *   "ltrade"      the Union Room's link trade with no partner (its own
@@ -1165,6 +1187,49 @@ extern void *SYSTEM_DATA_GetConfig(void *save) __attribute__((weak));
 extern void *ZUKAN_SAVE_GetFromGameData(void *gd) __attribute__((weak));
 extern u32 ZUKAN_SAVE_IsNationalDexEnabled(void *zukan) __attribute__((weak));
 extern void *bw_dsref_ov010_gLocalTvtSysProcData __attribute__((weak));
+extern void *MAIL_Create(int heapId) __attribute__((weak));
+extern void  MAIL_InitForPlayer(void *mail, u8 design, u32 unused, void *gameData) __attribute__((weak));
+extern void  MAIL_SetWriterName(void *mail, const void *name) __attribute__((weak));
+extern void  MAIL_SetGender(void *mail, u8 gender) __attribute__((weak));
+extern void  MAIL_SetMessage(void *mail, void *pms, u32 index) __attribute__((weak));
+extern void  MAIL_SetMessageId(void *mail, u16 messageId) __attribute__((weak));
+extern void *MAIL_GetBox(void *gameData) __attribute__((weak));
+extern void  MAIL_SetSlot(void *box, u32 boxKind, int index, const void *src) __attribute__((weak));
+
+/* n letters from people of the story in the PC's mailbox: every paper, sentences with words and picture words. */
+static void debug_mails(void *gd, u32 n)
+{
+    static const char *const from[] = { "Bianca", "Cheren", "Lenora", "Burgh", "Elesa", "Iris", "Hilda" };
+    u32 i, k;
+
+    if (MAIL_Create == NULL || MAIL_SetSlot == NULL || MAIL_GetBox == NULL) {
+        return;
+    }
+    for (i = 0; i < n; i++) {
+        void *mail = MAIL_Create(4);
+        u16 name[8], pms[4];
+        const char *s = from[i % 7u];
+
+        MAIL_InitForPlayer(mail, (u8)(i % 12u), 0, gd);
+        memset(name, 0xFF, sizeof name);
+        for (k = 0; k < 7u && s[k] != 0; k++) {
+            name[k] = (u8)s[k];
+        }
+        MAIL_SetWriterName(mail, name);
+        MAIL_SetGender(mail, (u8)(i % 7u == 1u || i % 7u == 3u ? 0 : 1));
+        for (k = 0; k < 3u; k++) {
+            pms[0] = 5;                 /* the letters' sentences */
+            pms[1] = (u16)((3u * i + k) % 21u);
+            pms[2] = (u16)(25u * i + 7u * k + 1u);
+            pms[3] = (u16)(0x801u + (i + k) % 8u);
+            MAIL_SetMessage(mail, pms, k);
+        }
+        MAIL_SetMessageId(mail, (u16)(30u + i));
+        MAIL_SetSlot(MAIL_GetBox(gd), 0, (int)i, mail);
+        GFL_HEAP_Free(mail);
+    }
+}
+
 extern void *PMSI_PARAM_Create(u32 inputMode, u32 unused, void *initialSentence, u32 optionFlag, void *saveControl,
                                u32 heapId) __attribute__((weak));
 extern void *POKEPARTY_Create(u32 heap) __attribute__((weak));
@@ -1360,7 +1425,10 @@ void ui_debug_open(void)
         ev = FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, 110, (void *)(uintptr_t)GA_OV110_PROC_PMS,
                                                      PMSI_PARAM_Create(a, 0, NULL, 0, GAME_DATA_GetSaveControl(gd), 1),
                                                      debug_open_done, NULL);
-    } else if (strcmp(what, "mailbox") == 0) {
+    } else if (strcmp(what, "mailbox") == 0 || (sscanf(what, "mailbox %u", &a) == 1 && a <= 20u)) {
+        if (what[7] == ' ') {
+            debug_mails(gd, a);
+        }
         ev = open_program(gs, fm, 136, GA_OV136_PROC_MAILBOX, gd, 0);
     } else if (sscanf(what, "award %u", &a) == 1) {
         ev = open_program(gs, fm, a != 0u ? 222 : 221, a != 0u ? GA_OV222_PROC_AWARD : GA_OV221_PROC_AWARD, gd, 0);
@@ -1368,6 +1436,9 @@ void ui_debug_open(void)
         ev = open_program(gs, fm, 224, GA_OV224_PROC_SUBWAY_MAP, GAME_DATA_GetMyStatus(gd), 0);
     } else if (strcmp(what, "survey") == 0 && ov010_EVENT_RESEARCH_RADAR_CreateTopTask != NULL) {
         ev = ov010_EVENT_RESEARCH_RADAR_CreateTopTask(gs, fm);
+    } else if (strcmp(what, "geonet") == 0 && FIELD_STATUS_CreateSubProcCallbackEvent != NULL) {
+        /* as SCRCMD_PROC_FLD_CallOv219Event: the program takes the game's data itself */
+        ev = FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, 219, (void *)(uintptr_t)GA_OV219_PROC_GEONET, gd, debug_open_done, NULL);
     } else if (strcmp(what, "manual") == 0) {
         ev = open_program(gs, fm, 225, GA_OV225_PROC_MANUAL, gd, 0);
     } else if (sscanf(what, "musical %u", &a) == 1 && ov010_MUSICAL_EVENT_Create != NULL && GF_OVERLAY_Load != NULL) {

@@ -1,0 +1,30 @@
+# Single lines of the map's builder and of the battle's view: file, Black's line, this game's, reason.
+engine/world/map/area.c	unsigned index = (area >= 2u && area < 0xD2u) ? area + (unsigned)(c->season & 3) : area;	unsigned index = (area >= 2u && area < 0x11Au) ? area + (unsigned)(c->season & 3) : area;	the areas with four seasons end at 0x11A here (ZONEDATA_IsSeasonArea)
+engine/world/map/light.c	unsigned index = (area >= 2u && area < 0xD2u) ? area + (unsigned)(c->season & 3) : area;	unsigned index = (area >= 2u && area < 0x11Au) ? area + (unsigned)(c->season & 3) : area;	the areas with four seasons end at 0x11A here (ZONEDATA_IsSeasonArea)
+engine/world/map/area.c	static unsigned building_member(unsigned area, unsigned count)	static unsigned building_member(const Ctx *c, unsigned area, unsigned count)	the model set is in the area record here
+engine/world/map/area.c	unsigned m = area >= 0xD2u ? area - 0xD2u : area >= 2u ? (area - 2u) / 4u : 0u;	const unsigned index = (area >= 2u && area < 0x11Au) ? area + (unsigned)(c->season & 3) : area, m = index < AREA_RECORDS && (size_t)(index + 1u) * 10u <= c->area_file.n ? rd16(bb_of(&c->area_file), index * 10u) : 0u;	AreaData.modelSetId (ZONEDATA_GetAreaBuildModelId); Black counts it from the area
+engine/world/map/area.c	member = building_member(area, s->f.count);	member = building_member(c, area, s->f.count);	the same
+engine/world/map/light.c	if (bmap_arc_load(c, "a/0/8/1", 13u, &t) != 0) {	if (bmap_arc_load(c, "a/0/8/1", 29u, &t) != 0) {	the zones' table is the last member (ZONEDATA_Init)
+engine/world/map/light.c	u8 *f = bw_ovl_file_copy(28u, &n);	u8 *f = bw_ovl_file_copy(78u, &n);	the overlay of the fogs
+engine/world/map/light.c	{ 97u, { 130.0f, 366.0f, 302.0f, 522.0f }, 400.0f, { 133, 104, 69 } },	{ 0xFFFFu, { 0.0f, 0.0f, 0.0f, 0.0f }, 0.0f, { 0, 0, 0 } },	Driftveil's old Gym: another zone here
+engine/world/map/walk.c	ov = bw_ovl_file_copy(21u, &sz);	ov = bw_ovl_file_copy(36u, &sz);	the overlay of the field
+engine/world/map/chunk.c	{ 193u, 69u, -96 * 4096, -104 * 4096, 0.0f },	{ 0xFFFFFFFFu, 0u, 0, 0, 0.0f },	a fault of one of Black's maps
+engine/world/map/chunk.c	{ 193u, 69u, -104 * 4096, -56 * 4096, 0.0f },	{ 0xFFFFFFFFu, 0u, 0, 0, 0.0f },	the same
+engine/world/map/chunk.c	static const unsigned k_black_cover[] = { 0xFFFFFFFFu };	static const unsigned k_black_cover[] = { 992u, 994u, 995u, 997u, 1006u };	the rooms of the Black Tower (zones 481, 483, 484, 486, 493)
+engine/world/map/scene.c	if (zone == 0u || zone == 424u) {	if (zone == 0xFFFFFFFFu) {	Black City and White Forest: not built by the save here
+engine/world/map/scene.c	static const unsigned k_dark_halls[] = { 0xFFFFFFFFu };	static const unsigned k_dark_halls[] = { 193u };	the Pokemon World Tournament's arena: no stands on its south side
+engine/world/map/repair/arena.c	static const unsigned k_arena_zones[] = { 0xFFFFFFFFu };	static const unsigned k_arena_zones[] = { 193u };	the Pokemon World Tournament's arena
+engine/world/bweather.c	ov21 = overlay(21, &n21);	ov21 = overlay(36, &n21);	the overlay of the field
+engine/world/bweather.c	if (ovl < 24 || ovl > 28 || (ov = overlay(ovl, &n)) == NULL || !in_image(def_at, 0x4Cu, OVL_BASE, n)) {	if (ovl < 74 || ovl > 78 || (ov = overlay(ovl, &n)) == NULL || !in_image(def_at, 0x4Cu, OVL_BASE, n)) {	the overlays of the weathers
+sdk/battle_view.c	typedef struct { uint16_t magic; GRender *render; GAnime **anm; uint16_t nanm; } GObject;	typedef struct { GRender *render; GAnime **anm; uint16_t nanm, magic; } GObject;	G3dObject: another order here
+sdk/battle_view.c	#define STAGE_OBJ0  0x24u	#define STAGE_OBJ0  0x2Cu	BtlvStage.object
+sdk/battle_view.c	#define STAGE_OBJ1  0x28u	#define STAGE_OBJ1  0x30u	the same
+sdk/battle_view.c	if ((zone != 0u && zone != 424u) || !gptr_ok(gd) || GAME_DATA_GetMoveModelSys == NULL	if (zone != 0xFFFFFFFFu || !gptr_ok(gd) || GAME_DATA_GetMoveModelSys == NULL	Black City and White Forest: not built by the save here
+sdk/battle_view.c	snprintf(path, sizeof path, "%.*s/battle_spots.tsv", (int)(slash - set), set);	snprintf(path, sizeof path, "%.*s/battle_spots_bw2.tsv", (int)(slash - set), set);	this game's zones
+sdk/battle_view.c	snprintf(path, sizeof path, "%.*s/remade", (int)(slash - set), set);	snprintf(path, sizeof path, "%.*s/remade_bw2", (int)(slash - set), set);	this game's models
+engine/world/bmap_spots.c	        if (vx * vx + vz * vz > 1.0f) {	        if (vx * vx + vz * vz > 1.0f && vx * vx + vz * vz < 160.0f * 160.0f && (fabsf(vx) < 12.0f || fabsf(vz) < 12.0f)) {	a story fight starts away from its row, whose place is not read off the scene here (games/bw2/world/battle_spots.py): then the way the player looks
+sdk/battle_shade.c	#define ARC_FRONT     72u	#define ARC_FRONT     71u	POKEGRA_GetTrainerArcID: the trainers lie one archive lower
+sdk/battle_shade.c	#define ARC_BACK      73u	#define ARC_BACK      72u	the same
+engine/world/bmap_remade.c	const BmapRemade *bmap_remade_at(unsigned i)	const BmapRemade *bmap_remade_black_at(unsigned i)	the rows by this game's names: games/bw2/world/remade.c
+engine/world/bmap_remade.c	const BmapRemade *bmap_remade_find(const char *name)	const BmapRemade *bmap_remade_black(const char *name)	the same
+sdk/battle_view.c	#define CLACT_SLOT_COUNT   7u	#define CLACT_SLOT_COUNT   3u	BTLV_CLACT_SLOT_COUNT: after the three sprites of a move stand those of a film's strip

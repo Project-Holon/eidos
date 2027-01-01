@@ -67,6 +67,50 @@ They install inside the Ubuntu WSL distribution, so Windows stays clean.
 6. The Vita after that, with the GLES2 presenter first. Done (vitaGL,
    below): it runs in Vita3K.
 
+## Black 2 and White 2
+
+They are in the same program as Black and White ([bw2.md](bw2.md), "One program, two modules"), with one entry in the
+console's menu. What the package needs is the second module's generated C:
+
+- Switch: `host/switch/build.sh` takes it when the 64-bit host build has it
+  (`tools/build64.py --epigonoi-root`): `bw2_*.c` and `bw2.h` lie beside
+  `game_*.c` then.
+- PS4: `tools/build_ps4.py --epigonoi-root`, one package, one title.
+- Vita: its programs are compiled for ARM without the modules, so the package
+  has two, `eboot.bin` for Black and White and `bw2.bin` for Black 2 and
+  White 2, with one bubble. Changing the game ends one and starts the other
+  (`sceAppMgrLoadExec`, `engine/boot/pairs.c`), and `ux0:data/eidos/next.txt`
+  tells it which game to play. `bw2.bin` is built first (`-DEIDOS_GAME=bw2
+  -DEIDOS_ALL_GAMES=ON`, target `eidos_bw2.self`), and the package takes it with
+  `-DEIDOS_ALL_GAMES=ON -DEIDOS_VITA_BW2=<file>`. The release workflow has both
+  commands.
+
+None of these was built or played yet.
+
+### What a tester goes through
+
+Only a device can tell whether the change of the game works there: the module's
+memory is mapped a second time, and the graphics and the sound open again in
+the same window. Use saves you can lose, and send the log
+(`stderr.txt` in the eidos folder) with what you found.
+
+1. Start eidos with Black (or White) and Black 2 (or White 2) installed. The
+   title menu comes up, with sound.
+2. Choose VERSION on the title menu and go to the other pair, ten times, back
+   and forth. Each time the picture stands for a moment, goes black, and the
+   other title menu fades in. Note how long it takes the first and the tenth
+   time. Look for a white flash, a torn picture and a wrong size.
+3. After the tenth change: does the controller still work, and on a phone the
+   touch? Is there sound?
+4. Continue a save in Black 2, walk a few steps, open the X menu and save.
+   Leave to the title screen, change to Black and back, continue: you stand
+   where you saved.
+5. Fight a wild Pokémon in Black 2 after a change, and one in Black after the
+   next change. Pictures, sound, and does it end?
+6. Close eidos in Black 2 and start it again: it opens Black 2.
+7. Leave eidos in the background for a minute after a change (a phone: another
+   app; a console: its menu) and come back.
+
 ## The Switch build
 
 `host/switch/build.sh <host build dir> <wabt source> <SDL3 include dir>
@@ -282,8 +326,8 @@ settings, saves and log (`stderr.txt`) also go.
 | libdrm 2.4.125 | freedesktop.org | MIT | headers only |
 | OpenSSL 1.1.1f | Ubuntu 20.04 | OpenSSL | no (OpenOrbis's PkgTool loads it) |
 
-Building for oneself asks nothing. Whoever gives the `.pkg` to others should
-settle first what these licences ask for.
+eidos is under GPL-3.0 from 0.3.1, as OpenOrbis's C library is, so the release
+has the package (`eidos-ps4.pkg`, the job `ps4` of the release workflow).
 
 The pieces, in `host/ps4/`:
 

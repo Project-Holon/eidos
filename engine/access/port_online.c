@@ -9,11 +9,13 @@
  * a list: port_settings.c reads that.
  */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "acc_port.h"
 #include "../avatar/avatar.h"
 #include "../platform/port_keyboard.h"
+#include "mod_net.h"
 #include "mp.h"
 #include "settings.h"
 #include "settings_ui.h"
@@ -28,11 +30,7 @@ extern int bw_mod_title_in_settings(void);
 extern u32 bw_port_session_self_peer(void);
 
 /* recipe_multiplayer.c's own targets, after EIDOS_SUI_MP_ACT_* */
-#define TR_OPEN 900
-#define TR_NAME 901
-#define TR_BODY 902
-#define TR_DONE 907
-#define MP_ROW  1000
+#include "multiplayer_pages.h"
 
 #define VIEW_LOBBY   100
 #define VIEW_TRAINER 200
@@ -55,9 +53,9 @@ static int in_session(void)
 
 static const char *own_name(void)
 {
-    const char *name = eidos_settings_net_name();
+    const char *name = bw_mod_net_shown_name(eidos_settings_net_name());
 
-    return name != NULL && name[0] != '\0' && strcmp(name, "Player") != 0 ? name : ui_tr("Choose a name");
+    return name != NULL ? name : ui_tr("Choose a name");
 }
 
 static void game_parts(int i, AccLine *l)
@@ -87,25 +85,23 @@ static void game_parts(int i, AccLine *l)
 
 static void kept_part(int i, AccLine *l)
 {
-    char games[6][BW_MP_GAME_NAME_MAX];             /* as many as the view lists */
+    char (*games)[BW_MP_GAME_NAME_MAX] = i >= 0 ? (char (*)[BW_MP_GAME_NAME_MAX])malloc((size_t)(i + 1) * BW_MP_GAME_NAME_MAX) : NULL;
 
-    if (i >= 0 && i < bw_mp_game_list(games, 6)) {
+    if (games != NULL && i < bw_mp_game_list(games, i + 1)) {
         acc_part(l, "%s", games[i]);
     }
+    free(games);
 }
 
 static void look_parts(int part, AccLine *l, int name)
 {
-    static const char *const label[] = { "Trainer", "Hair", "Outfit", "Trousers", "Skin" };
     AvatarLook k;
 
     avatar_look(&k);
     if (name) {
-        acc_part(l, "%s", ui_tr(label[part]));
+        acc_part(l, "%s", mp_look_label(part));
     }
-    acc_part(l, "%s", part == 0 ? ui_tr(k.body ? "Hilda" : "Hilbert")
-                      : ui_tr(avatar_choice_name(part - 1, part == 1 ? k.hair : part == 2 ? k.accent
-                                                           : part == 3 ? k.pants : k.skin)));
+    acc_part(l, "%s", part == 0 ? mp_hero_name(k.body) : ui_tr(avatar_choice_name(part - 1, *mp_look_choice(&k, part))));
 }
 
 /* A row of the model's list; `name` 0: its value alone. */
@@ -158,7 +154,7 @@ static void focus_parts(int act, int arg, int pos, int count, AccLine *l)
         row_parts(act - MP_ROW, l, 1);
         return;
     }
-    if (act >= TR_BODY && act <= TR_BODY + 4) {
+    if (TR_IS_PART(act)) {
         look_parts(act - TR_BODY, l, 1);
         acc_position(l, pos, count);
         return;
@@ -175,6 +171,9 @@ static void focus_parts(int act, int arg, int pos, int count, AccLine *l)
         break;
     case TR_DONE:
         acc_part(l, "%s", ui_tr("Done"));
+        break;
+    case TR_LEAVE:
+        acc_part(l, "%s", ui_tr("Back"));
         break;
     case EIDOS_SUI_MP_ACT_COOP_NEW:
         acc_part(l, "%s", ui_tr("Co-op Adventure"));
@@ -219,6 +218,9 @@ static void focus_parts(int act, int arg, int pos, int count, AccLine *l)
         acc_part(l, "%s", ui_tr("Copy"));
         port_spell(bw_mp_code(), 0, code, (int)sizeof code);
         acc_part(l, ui_trf("Join code: %s"), code);
+        break;
+    case EIDOS_SUI_MP_ACT_LEAVE:
+        acc_part(l, "%s", ui_tr("Leave"));
         break;
     case EIDOS_SUI_MP_ACT_START:
         acc_part(l, "%s", ui_tr("Start"));
@@ -373,7 +375,7 @@ static u32 value_id(int act)
     acc_line_start(&l);
     if (act >= MP_ROW) {
         row_parts(act - MP_ROW, &l, 0);
-    } else if (act >= TR_BODY && act <= TR_BODY + 4) {
+    } else if (TR_IS_PART(act)) {
         look_parts(act - TR_BODY, &l, 0);
     } else if (act == TR_NAME || act == TR_OPEN) {
         acc_part(&l, "%s", own_name());
@@ -389,7 +391,21 @@ static void poll(int entering)
     u32 value, sh;
     AccLine l;
     const int on = eidos_ui_mp_focus(&act, &arg, &pos, &count, &trainer);
+    static int asked = -1;          /* the question's answer said last, -1 with none up */
+    const char *q, *help, *answer[2];
+    const int ask = eidos_sui_lobby_question(&q, &help, answer);
 
+    if (ask >= 0) {
+        if (entering || ask != asked) {
+            port_say_question(entering || asked < 0);
+        }
+        asked = ask;
+        return;
+    }
+    if (asked >= 0) {
+        asked = -1;
+        g_on.act = -9;                  /* the focus is said again */
+    }
     if (!on) {
         act = -9;
     }
@@ -415,7 +431,7 @@ static void poll(int entering)
     } else if (value != g_on.value) {
         if (act >= MP_ROW) {
             row_parts(act - MP_ROW, &l, 0);
-        } else if (act >= TR_BODY && act <= TR_BODY + 4) {
+        } else if (TR_IS_PART(act)) {
             look_parts(act - TR_BODY, &l, 0);
         } else {
             acc_part(&l, "%s", own_name());
@@ -443,6 +459,13 @@ static void lines(void)
 {
     int act = -9, arg = 0, pos = 0, count = 0, trainer = 0;
 
+    const char *q, *help, *answer[2];
+
+    if (eidos_sui_lobby_question(&q, &help, answer) >= 0) {
+        acc_lines_add("%s", q);
+        acc_lines_text(help);
+        return;
+    }
     if (eidos_ui_mp_focus(&act, &arg, &pos, &count, &trainer)) {
         focus_parts(act, arg, pos, count, acc_lines_each());
     }

@@ -40,7 +40,7 @@
     type RomView,
     type Save,
   } from "../lib/backend";
-  import { EDITABLE, fullName, shortName, type Game } from "../lib/games";
+  import { fullName, shortName, type Game } from "../lib/games";
   import { engineOf, modsPlaying, needs as needsOf } from "../lib/modfit";
   import { ago, drawSaves, pics, playTime, saveWords } from "../lib/saveart.svelte";
   import Badges from "../lib/Badges.svelte";
@@ -343,7 +343,7 @@
         {/each}
       </div>
       <div class="foot">
-        {#if canEdit && EDITABLE.includes(game)}<button disabled={running || !active} title={why} onclick={() => active && onEdit(active.slot)}><Icon name="edit" size={15} />Edit save</button>{/if}
+        {#if canEdit}<button disabled={running || !active} title={why} onclick={() => active && onEdit(active.slot)}><Icon name="edit" size={15} />Edit save</button>{/if}
         <button disabled={running} title={why} onclick={importFile}>Import save</button>
         <button disabled={running || !active} title={why} onclick={exportFile}>Export</button>
         <span class="grow"></span>

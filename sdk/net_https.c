@@ -624,6 +624,8 @@ static int one_get(Conn *c, const char *url, char *next, size_t next_size, int *
 int bw_https_get(const char *url, BwHttpsGet *g)
 {
     Conn c;
+    BwNetStream own;
+    void *line = NULL;          /* this request's connection: several run at once */
     char *cur, *next;
     int hop, rc = -1;
 
@@ -636,7 +638,12 @@ int bw_https_get(const char *url, BwHttpsGet *g)
         say(g, "the content type is not one header line");
         return -1;
     }
-    c.st = g->stream != NULL ? g->stream : bw_net_tls_stream();
+    c.st = g->stream;
+    if (c.st == NULL) {
+        own = *bw_net_tls_stream();
+        own.user = &line;
+        c.st = &own;
+    }
     c.buf = (u8 *)malloc(BUF_SIZE);
     cur = (char *)malloc(BW_HTTPS_URL_MAX + 1);
     next = (char *)malloc(BW_HTTPS_URL_MAX + 1);

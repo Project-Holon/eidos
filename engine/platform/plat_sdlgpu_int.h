@@ -50,6 +50,9 @@ typedef struct SdlGpu {
     SDL_Window *window;
     SDL_GPUDevice *dev;
     char driver[32];
+    int lost;                   /* the device is gone: nothing more goes into SDL (sg_cmd)  */
+    SDL_GPUTransferBuffer *tell;    /* tells whether the device is still there (sg_cmd)      */
+    int vsync;                  /* what set_vsync asked for last                            */
     SDL_GPUTextureFormat ds_format;
 
     /* the presenter */
@@ -76,6 +79,12 @@ typedef struct SdlGpu {
     int bottom;                 /* window pixels the world leaves free   */
     int has_box;                /* the world in `box`, not the window    */
     SDL_Rect box;               /* (window pixels; ds is from its corner) */
+    /* small copies of the world over it (op_one_insets), cut from the window at half its size */
+#define SG_INSETS 3
+    int n_inset;
+    SDL_Rect inset[SG_INSETS], inset_src[SG_INSETS];
+    SDL_GPUTexture *half;
+    int half_w, half_h;
     float bd[3];                /* the backdrop beyond the DS screen     */
     float fill[2];              /* around a DS rectangle, by screen      */
     SDL_Rect prect;             /* the panel's rectangle, w 0: none      */
@@ -130,6 +139,14 @@ typedef struct SdlGpu {
 } SdlGpu;
 
 /* plat_sdlgpu.c */
+SDL_GPUCommandBuffer *sg_cmd(SdlGpu *s);
+void sg_push_vs(SdlGpu *s, SDL_GPUCommandBuffer *cmd, const void *data, Uint32 size);
+void sg_push_fs(SdlGpu *s, SDL_GPUCommandBuffer *cmd, const void *data, Uint32 size);
+void sg_blit(SdlGpu *s, SDL_GPUCommandBuffer *cmd, const SDL_GPUBlitInfo *info);
+void sg_draw(SdlGpu *s, SDL_GPURenderPass *pass, Uint32 count, Uint32 first);
+void sg_draw_indexed(SdlGpu *s, SDL_GPURenderPass *pass, Uint32 count, Uint32 first);
+void sg_submit(SdlGpu *s, SDL_GPUCommandBuffer *cmd);
+SDL_GPUFence *sg_submit_fence(SdlGpu *s, SDL_GPUCommandBuffer *cmd);
 SDL_GPUTexture *sg_texture(SdlGpu *s, SDL_GPUTextureFormat f, int w, int h, int levels, int target);
 void sg_ensure_target(SdlGpu *s, SDL_GPUTexture **tex, int *tw, int *th, int w, int h);
 void sg_pic_set(SdlGpu *s, SgPic *p, const unsigned char *rgba, int w, int h);
@@ -154,6 +171,8 @@ int sg3d_render(SdlGpu *s, SDL_GPUCommandBuffer *cmd, int fbi, const struct G3dS
 int sg3d_render3d(SdlGpu *s, const struct G3dSnapshot *snap, int w, int h);
 int sg3d_read3d(SdlGpu *s, unsigned char *out, int w, int h);
 int sg3d_read3d_1x(SdlGpu *s, const struct G3dSnapshot *snap, unsigned char *out, int async);
+int sg3d_picture3d(SdlGpu *s, const struct G3dSnapshot *snap, int w, int h, unsigned char *out);
+void sg3d_picture_end(SdlGpu *s);
 
 /* plat_sdlgpu2d.c */
 struct G2dGpuFrame;

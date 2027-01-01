@@ -19,6 +19,7 @@
 #include <stdlib.h>
 
 #include "../access/hooks.h"
+#include "../g3d/picture.h"
 #include "icon_rgba.h"
 #include "input.h"
 #if defined(__wasm__)
@@ -34,6 +35,7 @@
 #include "prof.h"
 #include "settings.h"
 #include "ui.h"
+#include "ui_lang.h"
 
 #define MAX_PADS 8
 
@@ -65,6 +67,7 @@ struct EidosPlatform {
     u32  ui_gen;                   /* the canvas generation last uploaded    */
     int  ui_gen_ok;
     int  ui_cw, ui_ch, ui_ck;      /* the canvas shown: size and scale       */
+    int  ui_csub;                  /* ... and its buffer's pixels a canvas pixel */
     u32  ui_ov_gen;                /* the same for the layer over the canvas */
     int  ui_ov_ok, ui_ov_w, ui_ov_h;   /* (eidos_platform_set_ui_over)       */
     const struct EidosUiCanvas *ui_canvas;  /* ... itself, this frame's; NULL none */
@@ -91,6 +94,7 @@ struct EidosPlatform {
     int win_x, win_y;               /* windowed position, kept across fullscreen */
     SDL_DisplayID full_on;          /* the display exclusive fullscreen took, 0: none */
     int presented;                  /* a frame has been drawn at least once  */
+    int resend;                     /* the GPU was made again: both screens go up (gpu_recover) */
     int arr_w, arr_h;               /* the arrangement's size last seen      */
     SDL_ThreadID owner;             /* the thread that made the window and GL context */
     int pend_display, pend_layout;  /* a change asked for from another thread  */
@@ -742,15 +746,16 @@ static int world_screen(const EidosPlatform *p)
 /* The world's part of the window: all of it, less the strip a phone's
  * hint bar keeps at the bottom (EidosUiView.bottom). */
 /* The box the interface asked the world to be drawn in
- * (EidosUiView.box_*), when it is a real rectangle inside the window. */
+ * (EidosUiView.box_*), when it is a real rectangle of the window. */
 static int world_box(const EidosPlatform *p, SDL_Rect *box)
 {
     const EidosUiView *v = &p->ui_view;
     int ow, oh;
 
     out_size(p, &ow, &oh);
-    if (p->layout != EIDOS_LAYOUT_ONE || v->box_w <= 0 || v->box_h <= 0 || v->box_x < 0 || v->box_y < 0
-        || v->box_x + v->box_w > ow || v->box_y + v->box_h > oh) {
+    if (p->layout != EIDOS_LAYOUT_ONE || v->box_w <= 0 || v->box_h <= 0 || v->box_x + v->box_w <= 0 || v->box_y + v->box_h <= 0
+        || v->box_x >= ow || v->box_y >= oh
+        || (v->down == 0 && v->box_y + v->box_h > oh)) {     /* (it may go on past every side: EidosUiView.side, down, ui_page_world_foot, ui_page_world_right) */
         return 0;
     }
     box->x = v->box_x;
@@ -918,6 +923,8 @@ int eidos_platform_touch_world_stick(int *ax, int *ay, int *cx, int *cy)
     return 1;
 }
 
+static void event_push(SDL_Event *e);
+
 static EidosPlatform *g_plat_script;    /* the window the interface is drawn in */
 /* the mouse SDL makes of a touch's first finger, as the scripted finger's (SDL makes it below the event queue) */
 static struct { int on, id, x, y; } g_script_mouse;
@@ -948,7 +955,7 @@ void eidos_platform_test_finger(int id, int kind, int x, int y)
             e.button.button = SDL_BUTTON_LEFT;
             e.button.x = (float)x;
             e.button.y = (float)y;
-            SDL_PushEvent(&e);
+            event_push(&e);
         }
         if (kind == 2) {
             g_script_mouse.on = 3;      /* down until its release is read; the mouse stays where the finger left */
@@ -959,14 +966,20 @@ void eidos_platform_test_finger(int id, int kind, int x, int y)
     e.tfinger.fingerID = (SDL_FingerID)(id + 1);
     e.tfinger.x = ((float)x + 0.5f) / (float)ow;
     e.tfinger.y = ((float)y + 0.5f) / (float)oh;
-    SDL_PushEvent(&e);
+    event_push(&e);
 }
 
-/* The `pad` steps of a script: a gamepad SDL makes up, whose presses are SDL's own events (host/sdl.c). */
+#if defined(_WIN32) || defined(__linux__) || defined(__APPLE__)
+#include "test_pad.h"
+#endif
+
+/* The `pad` steps of a script: a gamepad SDL makes up, whose presses are SDL's own events (test_pad.h). */
 int eidos_platform_test_pad(const char *step)
 {
 #if defined(__wasm__)
     return bw_host_test_pad(step);
+#elif defined(_WIN32) || defined(__linux__) || defined(__APPLE__)
+    return test_pad_step(step);
 #else
     (void)step;
     return -1;
@@ -2041,6 +2054,18 @@ static void one_state(EidosPlatform *p, int ow, int oh)
             }
             eidos_gpu_one_box(p->gl, NULL);
         }
+        {
+            SDL_Rect to[EIDOS_VIEW_INSETS], from[EIDOS_VIEW_INSETS];
+            int i;
+
+            for (i = 0; i < p->ui_view.n_inset; i++) {
+                to[i] = (SDL_Rect){ p->ui_view.inset[i].x, p->ui_view.inset[i].y, p->ui_view.inset[i].w,
+                                    p->ui_view.inset[i].h };
+                from[i] = (SDL_Rect){ p->ui_view.inset[i].src_x, p->ui_view.inset[i].src_y, p->ui_view.inset[i].src_w,
+                                      p->ui_view.inset[i].src_h };
+            }
+            eidos_gpu_one_insets(p->gl, p->ui_view.n_inset, to, from);
+        }
         eidos_world_geometry(ww, wh, p->ui_view.zoom, &wg);
         eidos_gpu_one_bottom(p->gl, ww == ow ? oh - wh : 0);
         ds.x = wg.ds.x;
@@ -2065,7 +2090,8 @@ static void one_state(EidosPlatform *p, int ow, int oh)
                          (p->ui_view.ds_only ? 1 << 18 : 0) |
                          (p->ui_view.spare_world ? 1 << 19 : 0) |
                          (p->ui_view.held_backdrop ? (p->ui_view.held_backdrop & 3) << 20 : 0) |
-                         (p->ui_view.wide_bg ? 1 << 22 : 0));
+                         (p->ui_view.wide_bg ? 1 << 22 : 0) |
+                         (p->ui_view.ds_only == 2 ? 1 << 23 : 0));
     } else {
         eidos_gpu_one_set(p->gl, 0, 0, 0, NULL, 0, 0, 0);
     }
@@ -2674,8 +2700,10 @@ int eidos_platform_init(EidosPlatform **out, const EidosPlatformConfig *cfg)
     }
 
     /* A hidden window is a test run: it stays silent (EIDOS_NO_AUDIO does
-     * the same for a visible one). */
-    if (cfg->audio && getenv("EIDOS_WINDOW_HIDDEN") == NULL
+     * the same for a visible one), but for SDL's driver that writes the sound
+     * into a file (SDL_AUDIO_DRIVER=disk). */
+    if (cfg->audio && (getenv("EIDOS_WINDOW_HIDDEN") == NULL
+                       || (getenv("SDL_AUDIO_DRIVER") != NULL && strcmp(getenv("SDL_AUDIO_DRIVER"), "disk") == 0))
         && getenv("EIDOS_NO_AUDIO") == NULL) {
         p->audio_push = cfg->audio_push;
         VITA_STEP("game window: sound");
@@ -2690,6 +2718,16 @@ int eidos_platform_init(EidosPlatform **out, const EidosPlatformConfig *cfg)
 
     *out = p;
     return 0;
+}
+
+/* The interface closes the game: what the window's close button sends, read at the next pump like it. */
+void eidos_platform_ask_quit(void)
+{
+    SDL_Event e;
+
+    SDL_zero(e);
+    e.type = SDL_EVENT_QUIT;
+    (void)SDL_PushEvent(&e);
 }
 
 void eidos_platform_quit(EidosPlatform *p)
@@ -2733,13 +2771,70 @@ void eidos_platform_quit(EidosPlatform *p)
     SDL_Quit();
 }
 
-/* The pointer's presses, releases and wheel steps stay until the interface has read them or a frame was shown: in
- * fast forward the game steps several times for one frame shown, and a click between two of them was lost. */
+/* The pointer's presses, releases and wheel steps stay until the interface has read them, or, where there is none
+ * (the DS's two screens), until a frame was shown.  In fast forward the game steps several times for one frame shown;
+ * at the display's frame rate several pictures are shown for one step, and the interface reads once a step: a click
+ * between two of either was lost. */
 static int g_edges_seen = 1;
+static int g_mouse_read;        /* steps of the game for which the interface counts as reading the pointer still */
+#define MOUSE_READ_STEPS 8
+
+/* EIDOS_TEST_CLICK_LATE=N, tests: a scripted finger's events come N pumps later, so between two steps of the game too */
+static struct { SDL_Event e; int wait; } g_late[16];
+static int g_late_n;
+
+static void event_push(SDL_Event *e)
+{
+    static int late = -1;
+
+    if (late < 0) {
+        const char *v = getenv("EIDOS_TEST_CLICK_LATE");
+
+        late = v != NULL ? atoi(v) : 0;
+    }
+    if (late <= 0 || g_late_n >= (int)(sizeof g_late / sizeof g_late[0])) {
+        SDL_PushEvent(e);
+        return;
+    }
+    g_late[g_late_n].e = *e;
+    g_late[g_late_n++].wait = late;
+}
+
+static void late_events(void)
+{
+    int i, n = 0;
+
+    for (i = 0; i < g_late_n; i++) {
+        if (--g_late[i].wait <= 0) {
+            SDL_PushEvent(&g_late[i].e);
+        } else {
+            g_late[n++] = g_late[i];
+        }
+    }
+    g_late_n = n;
+}
 
 int eidos_platform_clicked(const EidosPlatform *p)
 {
     return p != NULL && !g_edges_seen && (p->m_pressed || p->m_rpressed || p->ui_f.pressed);
+}
+
+/* EIDOS_TEST_FAST=FROM-TO, tests: fast forward's control is held from the game's step FROM on up to TO */
+static void test_fast(EidosPlatform *p)
+{
+    static int read, from, to, n;
+
+    if (!read) {
+        const char *v = getenv("EIDOS_TEST_FAST");
+
+        read = v != NULL && sscanf(v, "%d-%d", &from, &to) == 2 ? 1 : 2;
+    }
+    if (read == 1) {
+        n += !p->between;
+        if (n >= from && n <= to) {
+            p->fast_held = p->fast_on = n < to;
+        }
+    }
 }
 
 int eidos_platform_pump_between(EidosPlatform *p)
@@ -2775,6 +2870,10 @@ int eidos_platform_pump(EidosPlatform *p)
         p->m_pressed = p->m_released = p->m_rpressed = p->m_wheel = 0;
         p->ui_f.pressed = p->ui_f.released = 0;
     }
+    if (!p->between && g_mouse_read > 0) {
+        g_mouse_read--;
+    }
+    late_events();
     if (eidos_embed_on()) {
         /* shown inside another program: its mouse, its size, its end */
         int ew, eh, cw = 0, ch = 0;
@@ -3058,6 +3157,7 @@ int eidos_platform_pump(EidosPlatform *p)
         }
         p->fast_on = eidos_platform_fast_step(p->fast_on, p->fast_held, was_held,
                                               eidos_settings_get(EIDOS_OPT_FAST_MODE) == 1, g_fast_forward_locked);
+        test_fast(p);
     }
     p->buttons_pressed = p->buttons & ~p->buttons_prev;
     read_stylus(p);
@@ -3115,6 +3215,28 @@ int eidos_platform_frame_scale(const EidosPlatform *p)
     return p == NULL ? 1 : (p->tex_n[0] > p->tex_n[1] ? p->tex_n[0] : p->tex_n[1]);
 }
 
+/* The graphics device lost to a driver reset is made again before the next frame, and what is sent only when it
+ * changes is sent once more.  When it cannot be made: a message, and the game stops as when its window is closed. */
+static void gpu_recover(EidosPlatform *p)
+{
+    int rc;
+
+    if (p->gl == NULL || p->quit || (rc = eidos_gpu_recover(p->gl)) == 0) {
+        return;
+    }
+    if (rc > 0) {
+        p->resend = 1;
+        p->ui_gen_ok = p->ui_ov_ok = p->panel_gen_ok = 0;
+        return;
+    }
+    p->quit = 1;
+    fprintf(stderr, "eidos: the graphics device was lost and could not be made again: the game stops\n");
+    if ((SDL_GetWindowFlags(p->window) & SDL_WINDOW_HIDDEN) == 0) {
+        eidos_gpu_sdl_message(p->window, ui_tr("The graphics driver was reset and the game cannot go on. "
+                                               "Your save file is untouched. Start the game again."));
+    }
+}
+
 void eidos_platform_present_n(EidosPlatform *p, const u8 *top,
                               const u8 *bottom, int n)
 {
@@ -3128,11 +3250,7 @@ void eidos_platform_present_nn(EidosPlatform *p, const u8 *top, int n_top,
     int nn[2];
     int i;
 
-    /* A click's edges stay until the interface has read them
-     * (eidos_platform_mouse).  A picture shown between two ticks reads
-     * nothing: a release pumped just before one was lost, and the tap only
-     * lit its button.  With no interface to read them, a picture ends them. */
-    if (p == NULL || eidos_platform_layout(p) != EIDOS_LAYOUT_ONE || !eidos_platform_presents_ui(p)) {
+    if (g_mouse_read == 0) {
         g_edges_seen = 1;
     }
     if (p == NULL) {
@@ -3171,7 +3289,7 @@ void eidos_platform_present_nn(EidosPlatform *p, const u8 *top, int n_top,
         bytes = (size_t)SCREEN_W * (size_t)nn[i] * SCREEN_H * (size_t)nn[i] * 4u;
         if (src[i] != NULL) {
             memcpy(p->shadow[i], src[i], bytes);
-        } else if (p->gl != NULL && p->gpu2d_frame[i] == NULL && p->presented) {
+        } else if (p->gl != NULL && p->gpu2d_frame[i] == NULL && p->presented && !p->resend) {
             continue;               /* not made this frame: nothing shows it */
         }
         if (p->gl != NULL) {
@@ -3207,7 +3325,9 @@ void eidos_platform_present_nn(EidosPlatform *p, const u8 *top, int n_top,
     }
 
     p->presented = 1;
+    p->resend = 0;
     render(p);
+    gpu_recover(p);
 }
 
 int eidos_platform_gpu3d(const EidosPlatform *p)
@@ -3227,6 +3347,25 @@ int eidos_platform_read3d_1x(EidosPlatform *p, const struct G3dSnapshot *snap,
         return -1;
     }
     return eidos_gpu_read3d_1x(p->gl, snap, out, async);
+}
+
+static int picture_draw(void *ctx, const G3dSnapshot *s, int w, int h, u8 *out)
+{
+    return eidos_gpu_picture3d((EidosGpu *)ctx, s, w, h, out);
+}
+
+static void picture_end(void *ctx)
+{
+    eidos_gpu_picture_end((EidosGpu *)ctx);
+}
+
+void eidos_platform_pictures(EidosPlatform *p)
+{
+    if (eidos_platform_gpu3d(p)) {
+        const G3dPictureTo to = { picture_draw, picture_end, p->gl };
+
+        g3d_picture_frame(&to);
+    }
 }
 
 void eidos_platform_set_3d_zero(EidosPlatform *p, const u8 *zero)
@@ -3296,7 +3435,7 @@ static int render_3d_for(EidosPlatform *p, int screen, const struct G3dSnapshot 
         int ow, oh;
 
         world_size(p, &ow, &oh);
-        if (p->ui_view.ds_only) {
+        if (p->ui_view.ds_only == 1) {
             /* the DS's own frame: the 3D is the DS rectangle's size */
             EidosWorldGeometry wg;
 
@@ -3430,7 +3569,7 @@ void eidos_platform_set_ui_canvas(EidosPlatform *p, const struct EidosUiCanvas *
         r.w = c->w * c->k;
         r.h = c->h * c->k;
         if (!p->ui_gen_ok || p->ui_gen != c->generation || p->ui_cw != c->w ||
-            p->ui_ch != c->h) {
+            p->ui_ch != c->h || p->ui_csub != ui_canvas_sub(c)) {
             up = c->rgba;                       /* only when it changed */
             p->ui_gen = c->generation;
             p->ui_gen_ok = 1;
@@ -3438,8 +3577,9 @@ void eidos_platform_set_ui_canvas(EidosPlatform *p, const struct EidosUiCanvas *
         p->ui_cw = c->w;
         p->ui_ch = c->h;
         p->ui_ck = c->k;
+        p->ui_csub = ui_canvas_sub(c);
         p->ui_canvas = c;
-        eidos_gpu_one_canvas(p->gl, 0, up, c->w, c->h, &r);
+        eidos_gpu_one_canvas(p->gl, 0, up, ui_canvas_pw(c), ui_canvas_ph(c), &r);
     }
 }
 
@@ -3467,7 +3607,7 @@ void eidos_platform_set_ui_over(EidosPlatform *p, const struct EidosUiCanvas *c)
     }
     p->ui_ov_w = c->w;
     p->ui_ov_h = c->h;
-    eidos_gpu_one_canvas(p->gl, 1, up, c->w, c->h, &r);
+    eidos_gpu_one_canvas(p->gl, 1, up, ui_canvas_pw(c), ui_canvas_ph(c), &r);
 }
 
 int eidos_platform_world_active(const EidosPlatform *p)
@@ -3480,7 +3620,6 @@ static int canvas_covers(const EidosPlatform *p)
 {
     const EidosUiCanvas *c = p->ui_canvas;
     int ow = 0, oh = 0;
-    size_t i, n;
 
     if (c == NULL || c->rgba == NULL) {
         return 0;
@@ -3489,13 +3628,7 @@ static int canvas_covers(const EidosPlatform *p)
     if (c->w * c->k < ow || c->h * c->k < oh) {
         return 0;
     }
-    n = (size_t)c->w * (size_t)c->h;
-    for (i = 0; i < n; i++) {
-        if (c->rgba[i * 4u + 3u] != 255u) {
-            return 0;
-        }
-    }
-    return 1;
+    return ui_all_opaque(c->rgba, (size_t)ui_canvas_pw(c) * (size_t)ui_canvas_ph(c));
 }
 
 int eidos_platform_world_needs(const EidosPlatform *p, int only3d_screen)
@@ -3526,7 +3659,7 @@ void eidos_platform_view_scale(const EidosPlatform *p, s32 *kx, s32 *ky)
     int ow = 0, oh = 0;
 
     wg.kx = wg.ky = 4096;
-    if (world_active(p) && !p->ui_view.ds_only && !p->ui_view.stretch) {
+    if (world_active(p) && p->ui_view.ds_only != 1 && !p->ui_view.stretch) {
         world_size(p, &ow, &oh);
         eidos_world_geometry(ow, oh, p->ui_view.zoom, &wg);
     }
@@ -3553,6 +3686,7 @@ int eidos_platform_mouse(const EidosPlatform *p, struct EidosUiMouse *m)
         return 0;
     }
     g_edges_seen = 1;
+    g_mouse_read = MOUSE_READ_STEPS;
     if (p->ui_f.on || p->ui_f.pressed || p->ui_f.released) {
         /* the second finger, while the first walks or holds the on-screen controller */
         m->x = p->ui_f.x;

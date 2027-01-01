@@ -117,6 +117,13 @@ u32 bw_ovl_resolve_code_pointers(void);
 const void *bw_ovl_file_bytes(u32 id, u32 offset, u32 size);
 
 /*
+ * The whole of overlay `id`'s file as a new buffer (the caller frees it), laid out as English Black's whatever cartridge
+ * it comes from, so the addresses of sdk/game_addr.h hold in it.  NULL when the file is missing, or when this cartridge
+ * cannot be laid out (said once in the log).  Any thread may ask.
+ */
+u8 *bw_ovl_file_copy(u32 id, u32 *size);
+
+/*
  * Use `size` bytes at `bytes` as overlay `id`'s file instead of the
  * extract's (copied).  For tests with a synthetic image; NULL clears it.
  */

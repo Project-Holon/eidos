@@ -3,7 +3,8 @@
 #
 #   bash host/ps4/build.sh <host build dir> <wabt source> <SDL3 source> <out dir> <Mesa build dir>
 #
-# <host build dir> is tools/build64.py's stage two (its game_*.c, game.h and gl_imports.c are the game).
+# <host build dir> is tools/build64.py's stage two (its game_*.c, game.h and gl_imports.c are the game; bw2_*.c and bw2.h
+# too when the program has Black 2 and White 2 in it).
 # host/ps4/env.sh says which environment it needs; host/ps4/sdl3.sh, run first, makes <out dir>/sdl3/libSDL3.a.
 set -euo pipefail
 SRC=$(cd "$1" && pwd)
@@ -21,6 +22,11 @@ COMMON="$PS4_CFLAGS -w -ffunction-sections -DWASM_RT_MEMCHECK_GUARD_PAGES=1 -DWA
  -DWASM_RT_TRAP_HANDLER=host_trap -I$SRC -I$WABT"
 COMMON=$(echo $COMMON)
 HOSTF="$COMMON -I$ROOT/host -I$ROOT/install -I$ROOT/sdk -I$ROOT/engine/platform -I$SDL3/include"
+MODULES=game
+if [ -f "$SRC/bw2.h" ]; then
+    MODULES="game bw2"
+    HOSTF="$HOSTF -DHOST_TWO_MODULES=1"
+fi
 export PS4_CC COMMON HOSTF OUT
 
 # 1. the game (what changed; all of it when the flags did)
@@ -28,7 +34,7 @@ if [ "$(cat "$OUT/game/flags.txt" 2>/dev/null)" != "$COMMON" ]; then
     rm -f "$OUT"/game/*.o
     printf '%s' "$COMMON" > "$OUT/game/flags.txt"
 fi
-ls "$SRC"/game_*.c | xargs -P "${JOBS:-5}" -I{} sh -c '
+for m in $MODULES; do ls "$SRC/$m"_*.c; done | xargs -P "${JOBS:-5}" -I{} sh -c '
   o=$OUT/game/$(basename {} .c).o
   [ "$o" -nt {} ] || $PS4_CC $COMMON -c {} -o "$o.tmp" && { [ ! -f "$o.tmp" ] || mv "$o.tmp" "$o"; } || { echo "FAIL {}"; exit 1; }'
 
@@ -37,10 +43,16 @@ cc() { $PS4_CC $HOSTF "${@:2}" -c "$1" -o "$OUT/host/$(echo "${1#$ROOT/}" | sed 
 rm -f "$OUT"/host/*.o
 cc "$WABT/wasm-rt-mem-impl.c" -Dmmap=ps4_mmap -Dmprotect=ps4_mprotect -Dmunmap=ps4_munmap
 cc "$ROOT/host/main.c" -Dmain=eidos_main
-for f in "$SRC/gl_imports.c" "$WABT/wasm-rt-impl.c" "$WABT/wasm-rt-exceptions-impl.c" \
+# (the numbers for the light on the battle's Pokemon, as host/CMakeLists.txt makes them)
+python3 "$ROOT/tools/sun_data.py" "$ROOT/assets/battle-sun.dat" "$OUT/sun_words.c"
+for f in "$OUT/sun_words.c" "$SRC/gl_imports.c" "$WABT/wasm-rt-impl.c" "$WABT/wasm-rt-exceptions-impl.c" \
          "$ROOT"/host/{fiber,par,net,wasi,sdl,sdl_gpu,speech}.c "$ROOT"/install/{picker,location}.c \
          "$ROOT"/sdk/{plat_save,plat_dir,crash_log,discord_ipc}.c "$ROOT/engine/platform/font.c" "$HERE"/{main,screen,vmem,malloc,usb,cxx}.c; do
     cc "$f" "-DEIDOS_PS4_VERSION=\"$(cat "$HERE/version.txt")\""
+done
+
+for m in $MODULES; do
+    $PS4_CC $HOSTF -DHOST_MODULE=$m "-DHOST_MODULE_HEADER=\"$m.h\"" -c "$ROOT/host/module.c" -o "$OUT/host/module_$m.o"
 done
 
 # 3. the program

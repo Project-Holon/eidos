@@ -244,6 +244,14 @@ int bt_balls_now(const Bt *b, int side, int kinds[6], u32 *t)
     return 1;
 }
 
+/* Does the game show the side's ball bar at this moment? */
+int bt_balls_shown(int side)
+{
+    int kinds[6];
+
+    return bw_ui_ballbar_of != NULL && bw_ui_ballbar_of(side, kinds, NULL);
+}
+
 /* A side's balls where the theme puts them (Kosmos's are on its plates:
  * bt_plate_with_balls). */
 void bt_ballbar_draw(EidosUiCtx *c, const Bt *b, int side, int x, int y, int right)

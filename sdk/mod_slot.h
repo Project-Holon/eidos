@@ -161,6 +161,97 @@ int bw_mod_slot_install_mode(unsigned int region, unsigned int addr,
 int bw_mod_slot_remove(unsigned int region, unsigned int addr, void *override,
                        const char *owner);
 
+/* ------------------------------------------------------------------ */
+/* Hooks that take their arguments as numbers (a .wasm mod's)          */
+/* ------------------------------------------------------------------ */
+/*
+ * A mod built for wasm has no function the game could call, so its hook is a
+ * callback that gets the arguments as 32-bit words.  The build makes two
+ * functions for each declared row:
+ *
+ *   - `thunk` has the row's own prototype.  It is what the chain holds for
+ *     such a hook, so a slot, a stored code pointer and a native mod's wrap
+ *     call it like any other hook.  It packs its arguments and calls
+ *     bw_mod_slot_words.
+ *   - `call` calls a function of the row's prototype with words.  The way
+ *     inward uses it to reach a native hook or the game's own function.
+ *
+ * `sig` says what the words are, a letter each, the result first: v none,
+ * w a value in one word, p a pointer in one word, l a value in two words
+ * (the low one first).
+ */
+typedef struct BwModSlotWords {
+    unsigned int region;
+    unsigned int addr;
+    const char  *sig;
+    void        *thunk;
+    long long  (*call)(void *fn, const unsigned int *words);
+} BwModSlotWords;
+
+/* The most words a row's arguments may take. */
+#define BW_MOD_SLOT_WORDS_MAX 20
+
+/* Publish the rows of a link (the boot's, the overlays'). */
+void bw_mod_publish_words(const BwModSlotWords *rows, unsigned int count);
+
+/* The row's `sig`, or NULL when the build made none for the pair. */
+const char *bw_mod_slot_words_sig(unsigned int region, unsigned int addr);
+
+/* One run of a hook, live while the hook runs.  The runner keeps it to go
+ * inward (bw_mod_slot_inward). */
+typedef struct BwModSlotFrame {
+    long long           result;     /* first: sdk/mod_wasm.c is built with other alignment (WAMR's) */
+    void               *slot;
+    void               *state;      /* the hook's own */
+    unsigned int        index;
+    unsigned int        link;       /* its place in the chain */
+    const char         *sig;
+    const unsigned int *words;      /* the arguments it was called with */
+    unsigned int        count;
+    int                 inward;     /* the way inward is running now */
+    int                 went;       /* it has been inward, with `result` */
+} BwModSlotFrame;
+
+/* Runs one hook.  BW_MOD_SLOT_RAN with the result in *out, BW_MOD_SLOT_FAILED
+ * when it did not come to an end (a trap): the registry then goes on with
+ * what the hook got from the way inward, or goes inward itself, once.
+ * BW_MOD_SLOT_SKIPPED: this hook is not for this call. */
+#define BW_MOD_SLOT_RAN      1
+#define BW_MOD_SLOT_FAILED   0
+#define BW_MOD_SLOT_SKIPPED (-1)
+typedef int (*BwModSlotRun)(BwModSlotFrame *frame, long long *out);
+
+/* Install such a hook in front of the chain, as a wrap.  0, or -1 when the
+ * build has no words for the pair or the chain is full.  The same `state`
+ * and `owner` a second time on one pair change the index and nothing else. */
+int bw_mod_slot_install_words(unsigned int region, unsigned int addr, BwModSlotRun run, void *state, unsigned int index,
+                              const char *owner);
+
+/* Take out every hook of `state`.  How many there were. */
+unsigned int bw_mod_slot_remove_state(const void *state);
+
+/* The next link inward from a running hook, with these words. */
+long long bw_mod_slot_inward(BwModSlotFrame *frame, const unsigned int *words);
+
+/* What the generated thunks call. */
+long long bw_mod_slot_words(unsigned int region, unsigned int addr, const unsigned int *words, unsigned int count);
+
+/*
+ * A pointer as a number and back.  What lies in the DS's memory, and the
+ * game's own data the port keeps elsewhere, is its DS address.  A pointer to
+ * anything else (a record on the caller's stack) is the host's own number.
+ */
+unsigned int bw_mod_slot_num(const void *p);
+void *bw_mod_slot_ptr(unsigned int number);
+
+/* How many bytes from `number` on can be read when it is no DS address, 0 for
+ * none. */
+unsigned int bw_mod_slot_room(unsigned int number);
+
+/* What a call reaches that the port's code makes in the place of the game's
+ * (a function it replaced): the hook of a mod, else `fn`.  No event fires. */
+void *bw_mod_slot_or(unsigned int region, unsigned int addr, void *fn);
+
 /* Publish the original function for (region, addr).  The build's generated
  * code calls this at start-up (bw_boot_link_init) or when an overlay loads
  * (sdk/overlay_image.c, provider_load), so a wrap can reach the original.

@@ -33,6 +33,8 @@ def run(args, **kw):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--module", required=True, help="eidos_boot.wasm (tools/build64.py's module/)")
+    ap.add_argument("--module-bw2", help="Black 2 and White 2's, eidos_bw2.wasm (module_bw2/); "
+                    "default: the one beside --module, if any")
     ap.add_argument("--build-dir", default="build-ios")
     ap.add_argument("--device", action="store_true", help="for devices, not the simulator")
     ap.add_argument("--deployment-target", default="15.0")
@@ -40,6 +42,9 @@ def main():
     ap.add_argument("--xcode", action="store_true", help="make and open an Xcode project for devices")
     ap.add_argument("--team", default="", help="the signing team's id, for --xcode")
     a = ap.parse_args()
+    bw2 = os.path.abspath(a.module_bw2 or os.path.join(os.path.dirname(os.path.abspath(a.module)), "eidos_bw2.wasm"))
+    if a.module_bw2 and not os.path.isfile(bw2):
+        ap.error("no file %s" % bw2)
 
     out = subprocess.check_output([sys.executable, os.path.join(ROOT, "tools", "fetch_sdl.py"),
                                    "--flavor", "source"], text=True)
@@ -71,6 +76,7 @@ def main():
         # page in at start
         "-DCMAKE_EXE_LINKER_FLAGS=-Wl,-dead_strip",
         "-DEIDOS_WASM_MODULE=" + os.path.abspath(a.module),
+        "-DEIDOS_WASM_MODULE_BW2=" + (bw2 if os.path.isfile(bw2) else ""),
         "-DWABT_ROOT=" + t["WABT_ROOT"], "-DWASM2C=" + t["WASM2C"], "-DWASM_OPT=" + t["WASM_OPT"],
         "-DEIDOS_HOST_SDL_SOURCE=" + sdl], env=env)
     if a.xcode:

@@ -109,11 +109,7 @@ pub fn read(image: &[u8]) -> Option<(Save, Game)> {
     let crc = crc16_ccitt(&out[BLACK.table..footer]).to_le_bytes();
     out[footer + 0xE..footer + 0x10].copy_from_slice(&crc);
     debug_assert!(BLACK.second + BLACK.copy <= IMAGE_SIZE);
-    let game = match code {
-        22 => Game::White2,
-        23 => Game::Black2,
-        _ => return None,
-    };
+    let game = [Game::Black2, Game::White2].into_iter().find(|g| g.version() == code)?;
     nds::save::read(&out).ok()?.map(|s| (s, game))
 }
 

@@ -134,9 +134,19 @@ def _language_condition(rest):
             py.append(" and ")
         elif t == "!":
             py.append(" not ")
+        elif t.startswith("LANGUAGE_"):
+            # Read as an unknown condition it would keep every branch, and
+            # the reader would miscount the braces of the whole unit.
+            raise ValueError("a language this tool does not know: %s" % t)
         else:
             return None
     return bool(eval("".join(py), {"__builtins__": {}}))
+
+
+# Macros no host build defines: mwcc's own, and the switch of the forms that
+# correct a mistake of the original (Black 2's tree writes both, one `if (...) {`
+# per branch).
+_NEVER_DEFINED = ("__MWERKS__", "BUGFIX")
 
 
 def host_branches(text):
@@ -144,7 +154,8 @@ def host_branches(text):
     `#ifndef __MWERKS__` blocks blanked (same length, so positions in it are positions in `text`), as
     the host compiler sees it.  aletheia writes host forms beside the DS
     ones this way (btlv_core.c gives one `if (...) {` per branch), and a
-    reader that keeps both branches miscounts the braces.  The branches of
+    reader that keeps both branches miscounts the braces.  `#ifdef BUGFIX`
+    goes the same way.  The branches of
     another cartridge language go the same way (`#if LANGUAGE ==
     LANGUAGE_JAPANESE`, btlv_core.c's BTLV_CORE_StepOpeningDemo gives one
     `if (...) {` per language).
@@ -152,11 +163,11 @@ def host_branches(text):
     The tree's per-file header pairs go too (`header_renames`): the name a
     unit renames the header's declaration of is not a macro of the unit, and
     the port renames that name itself."""
-    if "__MWERKS__" not in text and "LANGUAGE" not in text:
+    if "LANGUAGE" not in text and not any(m in text for m in _NEVER_DEFINED):
         return header_renames(text)
     lines = text.split("\n")
     # A stack of [kind, keep_current_branch, keep_outer, a_branch_taken]:
-    # kind "mw" for __MWERKS__, "lang" for LANGUAGE, None for the rest
+    # kind "mw" for one of _NEVER_DEFINED, "lang" for LANGUAGE, None for the rest
     stack = []
     keep = True
     for i, line in enumerate(lines):
@@ -164,7 +175,7 @@ def host_branches(text):
         if m:
             d, rest = m.group(1), m.group(2).strip()
             if d in ("ifdef", "ifndef", "if"):
-                mw = d in ("ifdef", "ifndef") and rest.split()[:1] == ["__MWERKS__"]
+                mw = d in ("ifdef", "ifndef") and rest.split()[:1] in [[m] for m in _NEVER_DEFINED]
                 lang = _language_condition(rest) if d == "if" else None
                 if mw:
                     branch = d == "ifndef"
@@ -335,7 +346,8 @@ def rename_defs(text, renames):
     """`text` with the definitions of the names in `renames` (old -> new)
     spelt with the new name: only the name in each definition's head
     changes, so every other use of the old name stays as it is (the port
-    maps it to the name's slot, tools/ovlink.py)."""
+    maps it to the name's slot, tools/ovlink.py).  The old name gets a
+    prototype there: a file may declare the function by its definition alone."""
     pieces = []
     last = 0
     for name, hs, bo, _be, _is_asm in functions(text):
@@ -348,9 +360,38 @@ def rename_defs(text, renames):
             pass
         if m is None:
             continue
-        pieces.append(text[last:hs + m.start()])
+        pieces.append(text[last:hs])
+        pieces.append(re.sub(r"^static\s+", "", re.sub(r"\s+", " ", head).strip()) + ";\n")
+        pieces.append(text[hs:hs + m.start()])
         pieces.append(new)
         last = hs + m.end()
+    pieces.append(text[last:])
+    return "".join(pieces)
+
+
+def rename_uses(text, renames):
+    """`text` with the names in `renames` (old -> new) spelt with the new name
+    in the bodies of the other functions.  The definition and its prototypes
+    keep theirs, and the first function that uses a new name gets its
+    prototype before it."""
+    funcs = functions(text)
+    heads = {n: text[hs:bo].strip() for n, hs, bo, _be, _a in funcs if n in renames}
+    pieces, last, told = [], 0, set()
+    for name, hs, bo, be, is_asm in funcs:
+        if is_asm:
+            continue
+        body, protos = text[bo:be], []
+        for old in heads:
+            word = r"\b%s\b" % re.escape(old)
+            if old == name or not re.search(word, _mask(body)):
+                continue
+            body = re.sub(word, renames[old], body)
+            if old not in told:
+                told.add(old)
+                protos.append(re.sub(word, renames[old], re.sub(r"^static\s+", "", heads[old])) + ";\n")
+        if body != text[bo:be]:
+            pieces += [text[last:hs], "".join(protos), text[hs:bo], body]
+            last = be
     pieces.append(text[last:])
     return "".join(pieces)
 

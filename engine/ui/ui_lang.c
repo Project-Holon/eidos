@@ -36,15 +36,18 @@ typedef struct UiLangRow {
 #include "ui_lang_table.h"
 
 /* The game's language ids (src/game/version.h). */
+#define LANG_ENGLISH 2
 #define LANG_FRENCH  3
 #define LANG_ITALIAN 4
 #define LANG_GERMAN  5
 #define LANG_SPANISH 7
 
 static int g_col = -1;          /* the table's column, -1 English */
+static int g_english = 1;       /* the game is the English one */
 
 void ui_lang_set(int game_language)
 {
+    g_english = game_language == LANG_ENGLISH;
     switch (game_language) {
     case LANG_FRENCH:  g_col = 0; break;
     case LANG_GERMAN:  g_col = 1; break;
@@ -52,6 +55,30 @@ void ui_lang_set(int game_language)
     case LANG_SPANISH: g_col = 3; break;
     default:           g_col = -1; break;
     }
+}
+
+unsigned ui_date_first(unsigned month, unsigned day)
+{
+    return g_col >= 0 ? day : month;
+}
+
+unsigned ui_date_second(unsigned month, unsigned day)
+{
+    return g_col >= 0 ? month : day;
+}
+
+void ui_date(char *out, size_t n, unsigned year, unsigned month, unsigned day, int pad)
+{
+    static const char between[5] = "/./-";          /* as the table's columns: French, German, Italian, Spanish */
+    const char s = g_col >= 0 ? between[g_col] : '/';
+
+    snprintf(out, n, pad ? "%02u%c%02u%c%04u" : "%u%c%u%c%u", ui_date_first(month, day), s, ui_date_second(month, day), s,
+             year);
+}
+
+int ui_lang_has_words(void)
+{
+    return g_col >= 0 || g_english;
 }
 
 static u32 fnv1a(const char *s)
@@ -410,6 +437,14 @@ const char *ui_tr(const char *en)
     dump(h, en);
     word = table_lookup(h, en);
     return word != NULL ? word : en;
+}
+
+const char *ui_tr_type_key(void)
+{
+    static const char key[] = "Type (a letter)";
+    const char *word = ui_tr(key);
+
+    return word == key ? "Type" : word;
 }
 
 const char *ui_tr_mod(const char *text)

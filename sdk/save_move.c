@@ -11,6 +11,7 @@
 #include "inflate.h"
 #include "plat_dir.h"
 #include "plat_save.h"
+#include "save_layout.h"
 #include "save_move.h"
 #include "save_slots.h"
 #include "save_tidy.h"
@@ -41,10 +42,7 @@ extern const char *bw_lang_gamecode(void) BW_MOVE_WEAK;
 #define STATE_MAX    (4u * 1024u * 1024u + STATE_HEADER)
 #define STATE_MODS   255         /* (with the save, a zip's ZIP_MEMBERS) */
 
-/* The game's version ids (aletheia src/game/version.h, PM_VERSION_ID: the
- * MyStatus rom code a new game writes). */
-#define VERSION_WHITE 20
-#define VERSION_BLACK 21
+#define EITHER NAME_BLACK " or " NAME_WHITE
 
 static int g_offered;
 
@@ -662,7 +660,7 @@ static int running_version(void)
     if (code == NULL || strlen(code) < 3 || code[0] != 'I' || code[1] != 'R') {
         return 0;
     }
-    return code[2] == 'A' ? VERSION_WHITE : code[2] == 'B' ? VERSION_BLACK : 0;
+    return code[2] == LETTER_WHITE ? VERSION_WHITE : code[2] == LETTER_BLACK ? VERSION_BLACK : 0;
 }
 
 /* The checks, in memory, before anything is written.  0 a save of this
@@ -672,20 +670,20 @@ static int judge(const u8 *save, u32 size, char *note, size_t note_size)
     int rom = -1, r, run = running_version();
 
     if (!bw_save_bytes_loadable(save, size)) {
-        say(note, note_size, "This file is not a Pokemon Black or White save.");
+        say(note, note_size, "This file is not a Pokemon " EITHER " save.");
         return BW_SAVEMOVE_NOT_SAVE;
     }
     /* the game's own loader, on the bytes in memory */
     r = bw_slots_judge_bytes(save, size, &rom);
     if (r == 0) {
-        say(note, note_size, "This file is not a Pokemon Black or White save.");
+        say(note, note_size, "This file is not a Pokemon " EITHER " save.");
         return BW_SAVEMOVE_NOT_SAVE;
     }
     if (r < 0) {
         fprintf(stderr, "eidos: saves: import: the game's loader is not running; the file's checksums decide\n");
     } else if (run != 0 && rom >= 0 && rom != run) {
-        say(note, note_size, rom == VERSION_WHITE ? "This is a Pokemon White save."
-                             : rom == VERSION_BLACK ? "This is a Pokemon Black save."
+        say(note, note_size, rom == VERSION_WHITE ? "This is a Pokemon " NAME_WHITE " save."
+                             : rom == VERSION_BLACK ? "This is a Pokemon " NAME_BLACK " save."
                                                     : "This save is from another game.");
         return BW_SAVEMOVE_OTHER_GAME;
     }
@@ -982,7 +980,7 @@ static void export_name(const char *player, const char *ext, char *out, size_t n
         k--;
     }
     who[k] = '\0';
-    snprintf(out, n, "Pokemon %s%s%s%s", run == VERSION_WHITE ? "White" : "Black", k > 0 ? " - " : "", who, ext);
+    snprintf(out, n, "Pokemon %s%s%s%s", run == VERSION_WHITE ? NAME_WHITE : NAME_BLACK, k > 0 ? " - " : "", who, ext);
 }
 
 int bw_saves_export_prepare(int slot, const char *player, char *src, size_t src_size, char *name, size_t name_size,
@@ -1125,7 +1123,7 @@ int bw_saves_pick_import(char *out, size_t n)
         snprintf(out, n, "%s", "No file dialog here.");
         return BW_SAVEPICK_UNAVAILABLE;
     }
-    return bw_pick_save(NULL, BW_SAVEPICK_ASK_IMPORT, "Choose a Pokemon Black or White save", "", "", out, n);
+    return bw_pick_save(NULL, BW_SAVEPICK_ASK_IMPORT, "Choose a Pokemon " EITHER " save", "", "", out, n);
 }
 
 int bw_saves_pick_export(const char *src, const char *name, char *out, size_t n)

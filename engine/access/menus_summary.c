@@ -18,7 +18,7 @@ extern unsigned int PLACE_NAME_GetIndex(unsigned int id) BW_WEAK;
 
 /* The pages as the player turns them: the game's own 0 to 2, and the
  * interface's EV and IV pages. */
-enum { PG_INFO, PG_SKILLS, PG_RIBBONS, PG_FORGET, PG_EV, PG_IV };
+enum { PG_INFO, PG_SKILLS, PG_RIBBONS, PG_FORGET, PG_EV, PG_IV, PG_MOVES, PG_STATUS, PG_ALL };      /* the last three: a style's tabs */
 
 #define SK_MOVING 0x14           /* PStaSkillWork.isMoveHeld */
 
@@ -110,7 +110,7 @@ static void lines_info(const SummaryView *s)
     u32 next;
 
     lines_panel(s);
-    acc_lines_add(ui_trf("%s nature."), ui_game_line(2, BANK_NATURE, pv(s->mon, P_NATURE)));
+    acc_lines_add("%s", ui_game_line(2, BANK_MEMO, pv(s->mon, P_NATURE)));
     if (POKE_TOOL_GetExpForLevel != NULL) {
         next = level < 100 ? POKE_TOOL_GetExpForLevel(species, form, level + 1) : 0;
         snprintf(v, sizeof v, "%u", (unsigned)(next > exp ? next - exp : 0));
@@ -156,6 +156,12 @@ static void lines_skills(const SummaryView *s)
     acc_lines_section(ui_game_line(2, BANK_SUMMARY, 116));
     acc_lines_add("%s", ui_game_line(2, BANK_ABILITY, ability));
     acc_lines_text(ui_game_line(2, BANK_ABILITY_D, ability));
+}
+
+static void lines_moves(const SummaryView *s)
+{
+    int i;
+
     /* what a sighted player sees of the first move, and of each with the cursor */
     for (i = 0; i < 4; i++) {
         const u32 mv = move_at(s, i);
@@ -217,15 +223,30 @@ static void lines_points(const SummaryView *s, int iv)
     if (!iv) {
         acc_lines_add(ui_trf("Left %u"), total < 510u ? (unsigned)(510u - total) : 0u);
     }
-    acc_lines_add(ui_trf("%s nature."), ui_game_line(2, BANK_NATURE, pv(s->mon, P_NATURE)));
+    acc_lines_add("%s", ui_game_line(2, BANK_MEMO, pv(s->mon, P_NATURE)));
 }
 
 /* ---- which page, and its words ---- */
 
+/* The tab of a style with a page of its own. */
+static int style_tab(const SummaryView *s, int *apart)
+{
+    return eidos_ui_enabled() ? party_summary_tab(s, apart) : -1;
+}
+
 static int page_now(const SummaryView *s)
 {
+    int apart;
+
     if (s->mode == 2) {
         return PG_FORGET;
+    }
+    switch (style_tab(s, &apart)) {
+    case UI_SUM_STATUS:  return apart != 0 ? PG_INFO : PG_STATUS;
+    case UI_SUM_SKILLS:  return PG_SKILLS;
+    case UI_SUM_MOVES:   return apart < 0 ? PG_ALL : PG_MOVES;
+    case UI_SUM_RIBBONS: return PG_RIBBONS;
+    default:             break;
     }
     if (eidos_ui_enabled() && ev_iv_enabled() && !s->egg && g_party_eviv_page != 0) {
         return g_party_eviv_page == 1 ? PG_EV : PG_IV;
@@ -235,7 +256,9 @@ static int page_now(const SummaryView *s)
 
 static int one_screen(const SummaryView *s)
 {
-    return eidos_ui_enabled() && g_party_one_screen && !s->egg;
+    int apart;
+
+    return eidos_ui_enabled() && g_party_one_screen && !s->egg && style_tab(s, &apart) < 0;
 }
 
 static const char *page_title(const SummaryView *s, int page)
@@ -244,6 +267,9 @@ static const char *page_title(const SummaryView *s, int page)
     case PG_INFO:    return s->egg ? "" : ui_tr("INFO");
     case PG_SKILLS:  return one_screen(s) ? "" : ui_tr("SKILLS");
     case PG_RIBBONS: return ui_tr("RIBBONS");
+    case PG_MOVES:   return ui_tr("MOVES");
+    case PG_STATUS:
+    case PG_ALL:     return ui_tr("STATUS");
     case PG_EV:      return one_screen(s) ? "EV, IV" : "EV";
     case PG_IV:      return "IV";
     default:         return "";
@@ -253,10 +279,11 @@ static const char *page_title(const SummaryView *s, int page)
 static void lines_page(const SummaryView *s, int page)
 {
     AccLine who;
+    int apart;
 
     acc_line_start(&who);
     who_part(&who, s);
-    if (page == PG_INFO || (page == PG_SKILLS && one_screen(s))) {
+    if (page == PG_INFO || page == PG_STATUS || page == PG_ALL || (page == PG_SKILLS && one_screen(s))) {
         acc_lines_section(ui_tr("INFO"));
     } else if (page == PG_RIBBONS) {
         acc_lines_section(ui_tr("RIBBONS"));
@@ -275,6 +302,20 @@ static void lines_page(const SummaryView *s, int page)
             lines_info(s);
         }
         lines_skills(s);
+        if (style_tab(s, &apart) < 0) {
+            lines_moves(s);
+        }
+        break;
+    case PG_MOVES:
+        lines_moves(s);
+        break;
+    case PG_STATUS:
+    case PG_ALL:
+        lines_info(s);
+        lines_skills(s);
+        if (page == PG_ALL) {
+            lines_moves(s);
+        }
         break;
     case PG_RIBBONS:
         lines_ribbons(s);
@@ -291,7 +332,7 @@ static void lines_page(const SummaryView *s, int page)
     default:
         break;
     }
-    if (page != PG_INFO && !(page == PG_SKILLS && one_screen(s))) {
+    if (page != PG_INFO && page != PG_STATUS && page != PG_ALL && !(page == PG_SKILLS && one_screen(s))) {
         acc_lines_section(ui_tr("INFO"));
         lines_panel(s);
     }
@@ -346,7 +387,7 @@ static int poll_moves(const SummaryView *s)
     if (at == 0xFF) {
         if (g_cursor != 0xFF) {
             g_cursor = g_held = 0xFF;
-            acc_say(ACC_NOW, one_screen(s) ? ui_tr("Summary") : ui_tr("SKILLS"));
+            acc_say(ACC_NOW, one_screen(s) ? ui_tr("Summary") : page_title(s, page_now(s)));
         }
         return 0;
     }
@@ -423,6 +464,11 @@ static void poll_forget(const SummaryView *s)
     g_u.fresh = 0;
 }
 
+static int with_moves(int page)
+{
+    return page == PG_SKILLS || page == PG_MOVES || page == PG_ALL;
+}
+
 static int u_match(void)
 {
     SummaryView s;
@@ -450,7 +496,7 @@ static void u_poll(int entering)
     if (one_screen(&s) && page == PG_INFO) {
         return;                 /* the interface turns it to its one page */
     }
-    if (page == PG_SKILLS && !g_u.fresh && s.pos == g_u_pos && page == g_u_page && poll_moves(&s)) {
+    if (with_moves(page) && !g_u.fresh && s.pos == g_u_pos && page == g_u_page && poll_moves(&s)) {
         return;
     }
     if (!g_u.fresh && s.pos == g_u_pos && page == g_u_page) {
@@ -472,7 +518,7 @@ static void u_lines(void)
         return;
     }
     page = page_now(&s);
-    if (page == PG_FORGET || (page == PG_SKILLS && !s.input_enabled && s.cursor < 4)) {
+    if (page == PG_FORGET || (with_moves(page) && !s.input_enabled && s.cursor < 4)) {
         if (g_cursor != 0xFF && move_at(&s, g_cursor) != 0) {
             move_line(acc_lines_each(), &s, g_cursor, 0);
         }

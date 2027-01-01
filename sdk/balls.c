@@ -37,6 +37,8 @@
 #include "bw_limits.h"
 #include "dsmem.h"
 #include "port.h"
+#include "game_numbers.h"
+#include "mod_slot.h"
 #include "vfs.h"
 
 #if defined(__GNUC__) || defined(__clang__)
@@ -529,7 +531,7 @@ void bw_balls_clear(void)
  * bytes taken from their records.  A mod's own table member is kept: only
  * the items past its end are added.
  */
-#define BATTLE_POCKET_ARC     "a/2/3/2"
+#define BATTLE_POCKET_ARC     GAME_ARC_BATTLE_POCKETS
 #define ITEM_DATA_ARC         "a/0/2/4"
 #define ITEM_RECORD_POCKETS   8u
 
@@ -588,7 +590,7 @@ void bw_balls_load(void)
         if (root == NULL || strlen(root) + 40 > sizeof path) {
             continue;
         }
-        snprintf(path, sizeof path, "%s/eidos/tables/balls.txt", root);
+        (void)bw_mod_table_path(path, sizeof path, root, "balls.txt");
         if ((f = fopen(path, "rb")) == NULL) {
             continue;
         }
@@ -862,6 +864,13 @@ extern u32 FILE_UTIL_GetItemParam(u32 item, u32 sel, u32 heap) GAME_FN;
 extern u32 ZONEDATA_GetPlaceNameId(u32 id) GAME_FN;
 extern int GPOWER_ApplyFriendshipBonus(int friendship) GAME_FN;
 
+/* (a mod's hook on the function, else the function) */
+static u32 party_value(struct PokemonParam *pp, u32 id, uintptr_t arg)
+{
+    return ((u32 (*)(struct PokemonParam *, u32, uintptr_t))bw_mod_slot_or(BW_MOD_REGION_ARM9, 0x02017E1Cu,
+                                                                           (void *)POKE_TOOL_GetPartyValue))(pp, id, arg);
+}
+
 /*
  * A friendship gain: the delta of the Pokemon's band (below 100, below 200,
  * from 200), one more in the Luxury Ball (the table's friendship_bonus), one
@@ -880,12 +889,12 @@ void NATSUKI_Apply(struct PokemonParam *pp, const s8 *deltas, int zoneId, u16 he
 
     placeId = (int)ZONEDATA_GetPlaceNameId((u32)zoneId);
     band = 0;
-    species = (u16)POKE_TOOL_GetPartyValue(pp, 0xAB, 0);
+    species = (u16)party_value(pp, 0xAB, 0);
     if (species == 0 || species == 650) {
         return;
     }
-    holdEffect = (u8)FILE_UTIL_GetItemParam((u16)POKE_TOOL_GetPartyValue(pp, 6, 0), 1, heap);
-    friendship = (int)POKE_TOOL_GetPartyValue(pp, 9, 0);
+    holdEffect = (u8)FILE_UTIL_GetItemParam((u16)party_value(pp, 6, 0), 1, heap);
+    friendship = (int)party_value(pp, 9, 0);
 
     if (friendship >= 100) {
         band++;
@@ -895,10 +904,10 @@ void NATSUKI_Apply(struct PokemonParam *pp, const s8 *deltas, int zoneId, u16 he
     }
     delta = deltas[band];
     if (delta > 0) {
-        delta = delta + bw_ball_friendship_bonus((int)POKE_TOOL_GetPartyValue(pp, 0x98, 0));
+        delta = delta + bw_ball_friendship_bonus((int)party_value(pp, 0x98, 0));
     }
     if (placeId != 0 && delta > 0) {
-        if (placeId == (int)POKE_TOOL_GetPartyValue(pp, 0x96, 0)) {
+        if (placeId == (int)party_value(pp, 0x96, 0)) {
             delta = delta + 1;
         }
     }
@@ -912,5 +921,7 @@ void NATSUKI_Apply(struct PokemonParam *pp, const s8 *deltas, int zoneId, u16 he
     if (friendship > 255) {
         friendship = 255;
     }
-    POKE_TOOL_SetPartyValue(pp, 9, (u32)friendship);
+    ((void (*)(struct PokemonParam *, u32, uintptr_t))bw_mod_slot_or(BW_MOD_REGION_ARM9, 0x02017E40u,
+                                                                     (void *)POKE_TOOL_SetPartyValue))(
+        pp, 9, (u32)friendship);
 }

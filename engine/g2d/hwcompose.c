@@ -2968,7 +2968,7 @@ int g2d_hw_render_dsmem(const u8 *rgba3d, u8 *top, u8 *bottom,
  * size in RGBA8.  `rgba3d` is the 3D layer (256 x 192 RGBA) or NULL for the
  * screen with its 3D layer off.  No capture runs and nothing is written.
  */
-int g2d_hw_main_graphics_dsmem(const u8 *rgba3d, u8 *out)
+static int graphics_dsmem(int engine, const u8 *rgba3d, u8 *out)
 {
     G2dHwState hw;
     u8 *tmp, *g6;
@@ -2987,7 +2987,7 @@ int g2d_hw_main_graphics_dsmem(const u8 *rgba3d, u8 *out)
         return -1;
     }
     g2d_tables_init();
-    rc = render_engine(&hw, G2D_HW_MAIN, 1u, rgba3d, tmp, &flags, g6, -1);
+    rc = render_engine(&hw, engine, 1u, rgba3d, tmp, &flags, g6, -1);
     if (rc == 0) {
         /* v * 255 / 63 from a table of every byte value, each pixel's four
          * bytes stored at once (the ending's stage asks for several
@@ -3008,6 +3008,16 @@ int g2d_hw_main_graphics_dsmem(const u8 *rgba3d, u8 *out)
     free(tmp);
     free(g6);
     return rc;
+}
+
+int g2d_hw_main_graphics_dsmem(const u8 *rgba3d, u8 *out)
+{
+    return graphics_dsmem(G2D_HW_MAIN, rgba3d, out);
+}
+
+int g2d_hw_sub_graphics_dsmem(u8 *out)
+{
+    return graphics_dsmem(G2D_HW_SUB, NULL, out);
 }
 
 int g2d_hw_main_shifted_dsmem(u32 shift, u8 *out)

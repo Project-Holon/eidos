@@ -1,0 +1,6 @@
+# Black's names the PC boxes use, this game's, what it is.
+GA_OV131_PROC_SUMMARY	ov207_gPokeStatusProcData	the summary's ProcData
+GA_OV070_PROC_BAG	ov142_gItemMenuProcData	the Bag's ProcData
+GA_OV194_PROC_NAME	ov280_gNameInProcData	the name entry's ProcData
+GA_OV170_UPDATE_SLOTS	ov255_BOX2_MAIN_UpdateBoxSlots	a function
+GA_OV170_STATE_USE_ITEM	ov255_BOX2_SEQ_StateUseItem	a function
