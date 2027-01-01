@@ -1997,6 +1997,14 @@ Letters =
 Erase = 
 Trainer Class = 
 Not received yet = 
+Mute when unfocused =
+Navigation detail =
+Brief =
+Detailed =
+Walking =
+Navigation guidance =
+Step by step =
+Full route =
 
 # Labels the interface draws that have no translation of its own yet.
 

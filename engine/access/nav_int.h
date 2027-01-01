@@ -25,6 +25,7 @@ void nav_browse_category(int step);
 void nav_list_tick(void);               /* a line that waits for nav_closed */
 /* The thing chosen (the nearest when none was); NULL: there is nothing. */
 const AccThing *nav_chosen(void);
+int nav_chosen_was_spoken(const AccThing *thing);
 void nav_choose(const AccThing *t);
 const AccThing *nav_via(const AccThing *t);
 /* The thing with this key; NULL: gone. */

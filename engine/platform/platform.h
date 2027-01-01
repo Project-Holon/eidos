@@ -367,7 +367,7 @@ int  eidos_platform_set_display(EidosPlatform *p, int mode, int win_w,
 int  eidos_platform_set_layout(EidosPlatform *p, int layout, int swap, int gap);
 /* Master volume, percent, applied to the final mixed samples with
  * saturation, in both the callback and the push path.  Default 100. */
-void eidos_platform_set_volume(EidosPlatform *p, int percent);
+void eidos_platform_set_volume(EidosPlatform *p, int percent, int mute_unfocused);
 /* The 2D pixel scale: 0 (auto) fills the window with sharp pixels, N shows
  * every DS pixel as exactly N x N output pixels (eidos_display_viewport_n). */
 void eidos_platform_set_pixel_scale(EidosPlatform *p, int scale);

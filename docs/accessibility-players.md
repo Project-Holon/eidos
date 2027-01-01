@@ -148,8 +148,15 @@ After R, L stays held: let it go, and the buttons are the map's again.
 - Going through the list starts nothing: it tells where each thing lies. K or Shift K
   starts. When you choose another thing, the directions to the old one end, and K leads to
   the new one at once.
-- Directions come a stretch at a time: "6 right, through tall grass". At the
-  end: "Arrived, face up, press A".
+- Directions come a stretch at a time, such as "6 steps right, through tall grass".
+  Navigation detail under Accessibility defaults to Brief. Starting guidance for
+  an item the scanner just named goes straight to the route. Detailed also says
+  the destination and total length. At the end, you hear "Arrived", with a facing
+  direction if you need to turn and extra instructions if the route requires an action.
+  Navigation guidance also has a Full route option. It reads the known stretches
+  together instead of repeating them at each turn. After an obstacle or a
+  required action, the next known segment is read when the route picks up again.
+  If the route changes, the new directions are read.
 - Story has what the story waits for on this map, right now: a place to step on
   ("story event"), or somebody to talk to ("story event, Fennel"). Shift J from
   Everything goes straight to it. No such section: nothing waits here, look
@@ -157,7 +164,7 @@ After R, L stays held: let it go, and the buttons are the map's again.
 - Hidden items are in the list only while the Dowsing Machine runs, first under
   Items: "hidden item, up and right". It shows the side, never how far, so that is
   all you hear. Follow the rods, which tell each turn, or press Shift K to be walked
-  after them. "Arrived, hidden item, press A": take it.
+  after them. "Arrived, hidden item": take it.
 - Doors lead into, out of and through a building: a house, a Pokemon Center, a
   Gym, a tower. Connections lead from one area to another: a route, a street, a
   forest, a bridge, a gate, a cave and its floors.

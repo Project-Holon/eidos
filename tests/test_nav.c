@@ -11,6 +11,7 @@
 
 #include "../engine/access/nav_int.h"
 #include "input.h"
+#include "settings.h"
 
 #define W 24
 #define H 12
@@ -161,7 +162,14 @@ int acc_on_pad(void) { return 0; }
 const char *ui_tr(const char *en) { return en; }
 const char *ui_trf(const char *fmt) { return fmt; }
 int eidos_ui_text_wanted(void) { return 0; }
-int eidos_settings_get(int id) { (void)id; return 0; }
+static int g_detail = 1, g_full_route;
+int eidos_settings_get(int id)
+{
+    if (id == EIDOS_OPT_NAV_DETAIL) {
+        return g_detail;
+    }
+    return id == EIDOS_OPT_NAV_GUIDANCE ? g_full_route : 0;
+}
 int bw_overlay_is_loaded(u32 id) { (void)id; return 0; }
 u32 bw_input_player_buttons(void) { return g_held; }
 u32 bw_input_frame_number(void) { static u32 n; return ++n; }
@@ -332,8 +340,35 @@ int main(void)
     g_t[PERSON].creature = 0;
     expect("where", key(P, 0, 1), "Test Route, Winter, 17:45, tile 3 5, facing up, ahead: free|");
 
+    g_detail = 0;
+    expect("brief route to spoken selection", key(K, 0, 1), "6 steps right|");
+    nav_route_stop(0);
+    nav_choose(&g_t[PERSON]);
+    expect("brief names an unspoken selection", key(K, 0, 1), "Youngster, 7 steps, 6 right|");
+    nav_route_stop(0);
+    (void)key(L, 0, 1);
+    g_full_route = 1;
+    expect("full route names both legs at once", key(K, 0, 1), "6 steps right, 1 step up|");
+    g_said[0] = '\0';
+    frames(12);
+    expect("full route is not repeated each frame", g_said, "");
+    g_held = BW_KEY_RIGHT;
+    frames(4 + 8 * 6);
+    g_held = 0;
+    frames(10);
+    expect("full route stays quiet at the announced turn", g_said, "");
+    g_held = BW_KEY_RIGHT;
+    frames(4);
+    g_held = 0;
+    frames(20);
+    expect("full route speaks a replacement after going off course", g_said, "2 steps up|");
+    nav_route_stop(0);
+    put(3, 5, ACC_UP);
+    g_full_route = 0;
+    g_detail = 1;
+
     /* the auto-walk stops beside the person and faces them */
-    expect("walk", key(K, SHIFT, 400), "Walking to Youngster, 7 steps|Arrived, Youngster, press A|");
+    expect("walk", key(K, SHIFT, 400), "Walking to Youngster, 7 steps|Arrived, Youngster|");
     if (g_p.at.x != 9 || g_p.at.z != 4 || g_p.dir != ACC_UP) {
         printf("FAIL: stands at %d %d facing %d\n", g_p.at.x, g_p.at.z, g_p.dir);
         g_failed++;
@@ -364,7 +399,7 @@ int main(void)
     frames(4 + 8 * 2);
     g_held = 0;
     frames(20);
-    expect("the end", g_said, "Arrived, face left, press A|");
+    expect("the end", g_said, "Arrived, face left|");
 
     /* any key stops; a battle does not */
     put(3, 5, ACC_UP);
@@ -390,7 +425,7 @@ int main(void)
     g_p.free = 1;
     g_said[0] = '\0';
     frames(300);
-    expect("on after a battle", g_said, "+Walking on|Arrived, Youngster, press A|");
+    expect("on after a battle", g_said, "+Walking on|Arrived, Youngster|");
 
     /* nothing leads there */
     put(3, 5, ACC_UP);
@@ -406,7 +441,7 @@ int main(void)
     g_change++;
     g_said[0] = '\0';
     frames(200);
-    expect("goes on", g_said, "Arrived, Youngster, press A|");
+    expect("goes on", g_said, "Arrived, Youngster|");
 
     /* the pad's table */
     put(3, 5, ACC_UP);
@@ -576,7 +611,7 @@ int main(void)
     g_puzzle = 3;
     g_change++;
     frames(120);
-    expect("and there", g_said, "Walking to Leader Test, 4 steps|Arrived, Leader Test, press A|");
+    expect("and there", g_said, "Walking to Leader Test, 4 steps|Arrived, Leader Test|");
 
     /* a Leader whom one could walk to, but not in time (the wind of Black 2's Mistralton Gym): first to a
      * place to wait at, where the walk stands until the Gym has done something, then the straight way */
@@ -608,7 +643,7 @@ int main(void)
     g_step.act = -1;
     g_p.free = 1;
     frames(120);
-    expect("then the straight way", g_said, "Walking to Leader Test, 3 steps|Arrived, Leader Test, press A|");
+    expect("then the straight way", g_said, "Walking to Leader Test, 3 steps|Arrived, Leader Test|");
     g_first = 0;
 
     /* nothing the player can do leads there: said, and no walk */
@@ -712,7 +747,7 @@ int main(void)
     g_rods = ACC_RODS_MARKED;
     g_maybe_n = 1;
     frames(120);
-    expect("marked", g_said, "Arrived, hidden item, press A|");
+    expect("marked", g_said, "Arrived, hidden item|");
     if (abs(g_p.at.x - 3) + abs(g_p.at.z - 2) != 1) {
         printf("FAIL not beside it: %d %d\n", g_p.at.x, g_p.at.z);
         g_failed++;

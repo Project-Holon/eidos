@@ -508,6 +508,9 @@ static void test_file(void)
     BW_CHECK_EQ("default pixel scale is auto",
                 eidos_settings_get(EIDOS_OPT_DISPLAY_PIXEL_SCALE), 0);
     BW_CHECK_EQ("default volume", eidos_settings_get(EIDOS_OPT_SOUND_VOLUME), 50);
+    BW_CHECK_EQ("focus mute defaults off", eidos_settings_get(EIDOS_OPT_MUTE_UNFOCUSED), 0);
+    BW_CHECK_EQ("navigation detail defaults to brief", eidos_settings_get(EIDOS_OPT_NAV_DETAIL), 0);
+    BW_CHECK_EQ("guidance defaults to step by step", eidos_settings_get(EIDOS_OPT_NAV_GUIDANCE), 0);
     BW_CHECK_EQ("default gap", eidos_settings_get(EIDOS_OPT_LAYOUT_GAP), 0);
     BW_CHECK_EQ("clean at start", eidos_settings_dirty(), 0);
 
@@ -519,6 +522,9 @@ static void test_file(void)
     eidos_settings_set(EIDOS_OPT_LAYOUT_SWAP, 1);
     eidos_settings_set(EIDOS_OPT_LAYOUT_GAP, 12);
     eidos_settings_set(EIDOS_OPT_SOUND_VOLUME, 35);
+    eidos_settings_set(EIDOS_OPT_MUTE_UNFOCUSED, 1);
+    eidos_settings_set(EIDOS_OPT_NAV_DETAIL, 1);
+    eidos_settings_set(EIDOS_OPT_NAV_GUIDANCE, 1);
     eidos_settings_set_key(0, -1, SDL_SCANCODE_J);
     eidos_settings_set_pad(2, 0, EIDOS_PADBIND_AXIS_POS, SDL_GAMEPAD_AXIS_RIGHTY);
     BW_CHECK_EQ("dirty", eidos_settings_dirty(), 1);

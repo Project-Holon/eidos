@@ -166,7 +166,9 @@ struct EidosPlatform {
     EidosAudioFn      audio_fn;
     void             *audio_user;
     u64               audio_frames;
-    volatile int      volume;       /* percent                               */
+    int               volume;       /* percent                               */
+    int               mute_unfocused;
+    int               audio_muted;
     int               audio_push;
     /* push mode: the device's own rate, and the resampler's state (the
      * last four input frames and the fractional input position). */
@@ -1640,10 +1642,40 @@ void eidos_platform_set_outlines(EidosPlatform *p, int mode)
     }
 }
 
-void eidos_platform_set_volume(EidosPlatform *p, int percent)
+static int audio_focus_muted(const EidosPlatform *p)
 {
-    if (p != NULL) {
-        p->volume = percent < 0 ? 0 : percent > 400 ? 400 : percent;
+    return p->mute_unfocused && p->window != NULL && !eidos_embed_on()
+        && (SDL_GetWindowFlags(p->window) & SDL_WINDOW_INPUT_FOCUS) == 0;
+}
+
+static void update_audio_focus(EidosPlatform *p)
+{
+    const int mute = audio_focus_muted(p);
+
+    if (p->audio_muted != mute) {
+        if (p->audio_dev != NULL) {
+            SDL_LockAudioStream(p->audio_dev);
+        }
+        p->audio_muted = mute;
+        if (p->audio_dev != NULL) {
+            SDL_UnlockAudioStream(p->audio_dev);
+        }
+    }
+}
+
+void eidos_platform_set_volume(EidosPlatform *p, int percent, int mute_unfocused)
+{
+    if (p == NULL) {
+        return;
+    }
+    p->mute_unfocused = mute_unfocused;
+    if (p->audio_dev != NULL) {
+        SDL_LockAudioStream(p->audio_dev);
+    }
+    p->volume = percent < 0 ? 0 : percent > 400 ? 400 : percent;
+    p->audio_muted = audio_focus_muted(p);
+    if (p->audio_dev != NULL) {
+        SDL_UnlockAudioStream(p->audio_dev);
     }
 }
 
@@ -1668,7 +1700,9 @@ static void audio_callback(void *user, SDL_AudioStream *stream, int additional,
             memset(buf, 0, sizeof(buf));
         }
         p->audio_frames += frames;
-        if (p->volume != 100) {
+        if (p->audio_muted) {
+            memset(buf, 0, frames * sizeof(s16) * EIDOS_AUDIO_CHANNELS);
+        } else if (p->volume != 100) {
             u32 n;
             for (n = 0; n < frames * 2u; n++) {
                 buf[n] = eidos_audio_gain(buf[n], p->volume);
@@ -1720,15 +1754,16 @@ void eidos_platform_queue_audio(EidosPlatform *p, const s16 *in, u32 frames)
     }
     p->audio_frames += frames;
     if (p->dev_rate == EIDOS_AUDIO_RATE) {
-        if (p->volume == 100) {
+        if (p->volume == 100 && !p->audio_muted) {
             SDL_PutAudioStreamData(p->audio_dev, in,
                                    (int)(frames * (u32)(sizeof(s16) * EIDOS_AUDIO_CHANNELS)));
         } else {
             u32 done = 0;
             while (done < frames) {
+                const int gain = p->audio_muted ? 0 : p->volume;
                 u32 n = frames - done < 4096u ? frames - done : 4096u, k;
                 for (k = 0; k < n * 2u; k++) {
-                    out[k] = eidos_audio_gain(in[done * 2u + k], p->volume);
+                    out[k] = eidos_audio_gain(in[done * 2u + k], gain);
                 }
                 SDL_PutAudioStreamData(p->audio_dev, out, (int)(n * 4u));
                 done += n;
@@ -1760,10 +1795,14 @@ void eidos_platform_queue_audio(EidosPlatform *p, const s16 *in, u32 frames)
                 i++;
                 pos -= 1.0;
             }
-            out[n * 2u] = cubic16(p->rs_hist[0][0], p->rs_hist[1][0],
-                                  p->rs_hist[2][0], p->rs_hist[3][0], pos);
-            out[n * 2u + 1u] = cubic16(p->rs_hist[0][1], p->rs_hist[1][1],
-                                       p->rs_hist[2][1], p->rs_hist[3][1], pos);
+            if (p->audio_muted) {
+                out[n * 2u] = out[n * 2u + 1u] = 0;
+            } else {
+                out[n * 2u] = cubic16(p->rs_hist[0][0], p->rs_hist[1][0],
+                                       p->rs_hist[2][0], p->rs_hist[3][0], pos);
+                out[n * 2u + 1u] = cubic16(p->rs_hist[0][1], p->rs_hist[1][1],
+                                            p->rs_hist[2][1], p->rs_hist[3][1], pos);
+            }
             n++;
             pos += step;
             if (n == 4096u) {
@@ -3087,6 +3126,7 @@ int eidos_platform_pump(EidosPlatform *p)
         }
     }
 
+    update_audio_focus(p);
     if (p->m_swallow && !eidos_embed_on() &&
         !(SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_MASK(SDL_BUTTON_LEFT))) {
         p->m_swallow = 0;               /* its release went elsewhere */

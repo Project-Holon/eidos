@@ -241,6 +241,7 @@ void sui_build_rows(void)
         sui_add_row(ROW_OPTION, EIDOS_OPT_MENU_VOLUME, 0);
         sui_add_row(ROW_OPTION, EIDOS_OPT_CRY_VOLUME, 0);
         sui_add_row(ROW_OPTION, EIDOS_OPT_MOVE_VOLUME, 0);
+        sui_add_row(ROW_OPTION, EIDOS_OPT_MUTE_UNFOCUSED, 0);
         break;
     case TAB_ACCESS:
         sui_add_row(ROW_OPTION, EIDOS_OPT_SPEECH, 0);
@@ -249,6 +250,8 @@ void sui_build_rows(void)
         }
         sui_add_row(ROW_OPTION, EIDOS_OPT_FOOTSTEPS, 0);
         sui_add_row(ROW_OPTION, EIDOS_OPT_WALK_SOUNDS, 0);
+        sui_add_row(ROW_OPTION, EIDOS_OPT_NAV_DETAIL, 0);
+        sui_add_row(ROW_OPTION, EIDOS_OPT_NAV_GUIDANCE, 0);
         sui_add_row(ROW_OPTION, EIDOS_OPT_PROGRESS, 0);
         for (i = 0; i < eidos_settings_button_count(); i++) {
             if (eidos_settings_button(i)->mask == EIDOS_PAD_SPEECH) {

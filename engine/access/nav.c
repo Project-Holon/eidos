@@ -30,6 +30,13 @@ static struct {
     u32 machines;
 } g_list = { -1, 0, 0, { 0 }, 0, { 0, 0, 0, 0 }, 0, 0, 0, 0, 0 };
 
+static struct {
+    u32 key;
+    AccTile place;
+    int zone, valid;
+    char name[sizeof(((AccThing *)0)->name)];
+} g_spoken;
+
 static AccSearch g_reach;
 static u32 g_reach_change;
 
@@ -394,6 +401,7 @@ static int chosen_place(void)
 
 void nav_choose(const AccThing *t)
 {
+    g_spoken.valid = 0;
     g_list.chosen = t->key;
     g_list.has_chosen = 1;
 }
@@ -411,6 +419,15 @@ const AccThing *nav_chosen(void)
         }
     }
     return t;
+}
+
+int nav_chosen_was_spoken(const AccThing *t)
+{
+    const AccPlayer *p = nav_player();
+
+    return g_spoken.valid && p != NULL && t->key == g_spoken.key
+        && p->zone == g_spoken.zone && p->at.map == g_spoken.place.map
+        && strcmp(t->name, g_spoken.name) == 0;
 }
 
 /* ---- the words ----------------------------------------------------- */
@@ -482,6 +499,7 @@ static void say_chosen(int with_category)
     char why[256] = "";
     AccLine l;
 
+    g_spoken.valid = 0;
     if (t != NULL && out_of_reach(t)) {
         const int closed = nav_closed(t, why, (int)sizeof why);
 
@@ -541,6 +559,11 @@ static void say_chosen(int with_category)
         acc_part(&l, "%s", why);
     }
     acc_position(&l, at + 1, g_list.n);
+    g_spoken.key = t->key;
+    g_spoken.place = nav_player()->at;
+    g_spoken.zone = nav_player()->zone;
+    memcpy(g_spoken.name, t->name, sizeof g_spoken.name);
+    g_spoken.valid = 1;
     acc_line_say(&l, ACC_NOW);
 }
 
@@ -583,6 +606,7 @@ static int can_browse(void)
         return 0;
     }
     if (acc_world_things() == 0) {
+        g_spoken.valid = 0;
         acc_say(ACC_NOW, ui_tr("Nothing here"));
         return 0;
     }
