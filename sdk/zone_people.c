@@ -27,7 +27,7 @@
  *
  * A copy goes once it is far away and off screen.  Copies leave the game
  * room: the field has 64 people slots and the game's own adds assume a free
- * one.  With two screens nothing changes: the game's own code runs.
+ * one, and so it is with the table of their pictures (picture_room).  With two screens nothing changes: the game's own code runs.
  */
 
 #include <stdio.h>
@@ -76,6 +76,7 @@ extern u32   ov010_FLDMMDL_CheckEventFlagBit(void *eventWork, int flag) WEAK;
 extern short ov010_FLDMMDL_GetGridNowX(void *mmdl) WEAK;
 extern short ov010_FLDMMDL_GetGridNowZ(void *mmdl) WEAK;
 extern void  ov010_FLDMMDL_GetPos(const void *mmdl, Vec *out) WEAK;
+extern void *ov010_FLDMMDL_SysGetBlActCont(void *sys) WEAK;
 extern void *ov021_FIELDMAP_GetMmdlSys(void *fieldMap) WEAK;
 extern u16   ov021_FIELDMAP_GetZoneId(void *fieldMap) WEAK;
 extern int   ov021_FIELDMAP_IsReady(void *fieldMap) WEAK;
@@ -91,6 +92,9 @@ extern int   ov021_FIELDMAP_IsReady(void *fieldMap) WEAK;
 #define ADD_Z          24
 #define DROP_X         40                /* and where it goes, once off screen */
 #define DROP_Z         30
+#define PICTURES       64                /* the most pictures the field's table holds (stubs/ov/patch_ov021_fldmmdl_blact.c) */
+#define PICTURES_ROOM  16                /* ... always left free for the game: the player's own (the bicycle, the rod, the
+                                          * water), a script's people, the following Pokemon, co-op avatars */
 #define ROOM           24                /* people slots always left free for the game (scripts, co-op avatars) */
 #define FADE_STEPS     30                /* steps after the field opens (behind its fade-in) where copies may be made in view */
 
@@ -316,6 +320,71 @@ static int listed(const Copy *c, void *eventWork)
     return 0;
 }
 
+/* The field's pictures of people: one entry for each object code (src/game/ov021/fldmmdl_blact_types.h). */
+typedef struct {
+    u16 code;                           /* 0xFFFF: free */
+    u16 slotIndex, flags, pad_06;
+} Picture;
+
+typedef struct {
+    int count;
+    const Picture *entries;
+} PictureTable;
+
+typedef struct {
+    u8 entryHookFlag, pad_01;
+    u16 resMax;
+    void *bbdActSys;
+    u16 slotBase;
+    u8 pad_0A[6];
+    void *mmdlSys;
+    PictureTable resTable;
+} PicturesHead;
+
+/*
+ * Whether a copy with this picture leaves the game room for its own.  The field keeps one picture for each object code
+ * in a table.  A code that finds it full is never entered, and whoever waits for that picture waits for good: in
+ * Accumula Town, with the people of Route 2 there as copies, the player heard the bicycle's music and never got on it.
+ */
+static int picture_room(u32 code)
+{
+    const PicturesHead *cont = ov010_FLDMMDL_SysGetBlActCont != NULL
+                                   ? (const PicturesHead *)ov010_FLDMMDL_SysGetBlActCont(g_sys) : NULL;
+    u16 in[PICTURES + 64];              /* (the table's codes, and those of people whose picture is on its way) */
+    int n = 0, free_ = 0, i, k;
+    u32 it = 0;
+    void *m;
+
+    if (cont == NULL || cont->resTable.entries == NULL) {
+        return 1;
+    }
+    for (i = 0; i < cont->resTable.count; i++) {
+        const u16 held = cont->resTable.entries[i].code;
+
+        if (held == 0xFFFFu) {
+            free_++;
+        } else if (n < PICTURES) {
+            in[n++] = held;
+        }
+    }
+    while (ov010_FLDMMDL_SysSearchUseMmdl(g_sys, &m, &it)) {
+        const u16 theirs = ov010_FLDMMDL_GetObjCode(m);
+
+        for (k = 0; k < n && in[k] != theirs; k++) {
+        }
+        if (k == n && n < (int)(sizeof in / sizeof in[0])) {
+            in[n++] = theirs;
+            free_--;
+        }
+    }
+    for (k = 0; k < n; k++) {
+        if (in[k] == code) {
+            return 1;
+        }
+    }
+    return free_ > PICTURES_ROOM;
+}
+
 /* The copies of one neighbour zone that are near enough and not there yet are made. */
 static void add_zone(int zone, int px, int pz, void *matrix, void *eventWork, int *room)
 {
@@ -328,7 +397,8 @@ static void add_zone(int zone, int px, int pz, void *matrix, void *eventWork, in
         void *m;
 
         if (!grid_placed(h) || !near(x, z, px, pz, ADD_X, ADD_Z) || copy_of(zone, (int)rd16(h)) != NULL
-            || ov010_MAP_MATRIX_GetZoneIdByPos(matrix, fx(x), fx(z)) != zone || !there(h, eventWork)) {
+            || ov010_MAP_MATRIX_GetZoneIdByPos(matrix, fx(x), fx(z)) != zone || !there(h, eventWork)
+            || !picture_room(ov010_FLDMMDL_GetEventWorkObjCode(eventWork, rd16(h + 2)))) {
             continue;
         }
         if (g_steps > FADE_STEPS) {

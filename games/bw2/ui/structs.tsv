@@ -24,6 +24,9 @@ sdk/field_time.c	Person	own	the port's
 sdk/field_time.c	Ride	own	the port's
 sdk/map_edges.c	EdgeVec	ov012/fldmmdl_types.h	VecFx32	x y z	a position
 sdk/zone_people.c	Vec	ov012/fldmmdl_types.h	VecFx32	x y z	a position
+sdk/zone_people.c	Picture	ov036/fldmmdl_blact_types.h	BlactResIndex	code slotIndex flags	a person's picture in the field's table
+sdk/zone_people.c	PictureTable	ov036/fldmmdl_blact_types.h	BlactResTable	count entries	that table
+sdk/zone_people.c	PicturesHead	ov036/fldmmdl_blact_types.h	BlactSys	first: entryHookFlag resMax bbdActSys slotBase mmdlSys resTable	its owner's head
 sdk/scene_walks.c	Vec	ov012/fldmmdl_types.h	VecFx32	x y z	a position
 sdk/map_edges.c	EdgeCell	ov036/field_g3d_mapper_types.h	FieldG3dMapperCell	gridIndex	the grid index, then the position
 sdk/field_time.c	AnmObj	arm9/nns_g3d_anm_types.h	NNSG3dAnmObj	first: frame res=resAnm	its first members

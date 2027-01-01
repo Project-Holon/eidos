@@ -1164,6 +1164,7 @@ void ui_debug_shop(void)
  * The save these run on is a test copy: the game clear saves. */
 
 extern void *ov010_EVENT_GAMECLEAR_Create(void *gsys, u32 mode) __attribute__((weak));
+extern void *ov010_FIELD_LINK_EVENT_Create(int index, void *gameSystem, void *fieldMap) __attribute__((weak));
 extern void *ov010_EVENT_POKE_STATUS_CreatePokeSelectEvent(void *gsys, u16 *retDecided, u16 *retSlot)
     __attribute__((weak));
 extern void *ov021_SCRCMD_CreateSubProcEvent(void *gsys, u32 procId, u16 *result) __attribute__((weak));
@@ -1339,6 +1340,8 @@ void ui_debug_open(void)
         demo_param[0x0D] = 12;
         ev = FIELD_STATUS_CreateSubProcCallbackEvent(gs, fm, 203, bw_dsref_ov010_gDemo3dProcData, demo_param,
                                                      debug_open_done, NULL);
+    } else if (strcmp(what, "bike") == 0 && ov010_FIELD_LINK_EVENT_Create != NULL) {
+        ev = ov010_FIELD_LINK_EVENT_Create(0, gs, fm);      /* (the registered Bicycle's) */
     } else if (sscanf(what, "clear %u", &a) == 1 && ov010_EVENT_GAMECLEAR_Create != NULL) {
         ev = ov010_EVENT_GAMECLEAR_Create(gs, a);
     } else if (sscanf(what, "hof %u", &a) == 1 && ov021_SCRCMD_CreateSubProcEvent != NULL) {

@@ -374,6 +374,7 @@ src/game/ov021/fldeff_splash.c	FLDEFF_SPLASH_AddModel	8896dbd312fd
 src/game/ov021/fldeff_splash.c	FLDEFF_SPLASH_DrawModelObj	4be23898c369
 src/game/ov021/fldeff_splash.c	FLDEFF_SPLASH_InitBoardObj	7f6194718dee
 src/game/ov021/fldeff_splash.c	FLDEFF_SPLASH_UpdateModelObj	32e127d7369e
+src/game/ov021/fldmmdl_blact.c	FLDMMDL_BLACT_CreateResTable	5a7a6666e251
 src/game/ov021/scrcmd_msgwin.c	SCRCMD_MSGWIN_CmdAddMenuItem	16598739f06f
 src/game/ov021/scrcmd_proc_fld.c	SCRCMD_PROC_FLD_BuildItemListByBadges	f34adeca19ae
 src/game/ov021/scrcmd_proc_fld.c	SCRCMD_PROC_FLD_BuildItemListFixed	8c87e524280f
