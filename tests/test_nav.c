@@ -162,13 +162,16 @@ int acc_on_pad(void) { return 0; }
 const char *ui_tr(const char *en) { return en; }
 const char *ui_trf(const char *fmt) { return fmt; }
 int eidos_ui_text_wanted(void) { return 0; }
-static int g_detail = 1, g_full_route;
+static int g_detail = 1, g_full_route, g_cardinal;
 int eidos_settings_get(int id)
 {
     if (id == EIDOS_OPT_NAV_DETAIL) {
         return g_detail;
     }
-    return id == EIDOS_OPT_NAV_GUIDANCE ? g_full_route : 0;
+    if (id == EIDOS_OPT_NAV_GUIDANCE) {
+        return g_full_route;
+    }
+    return id == EIDOS_OPT_NAV_DIRECTIONS ? g_cardinal : 0;
 }
 int bw_overlay_is_loaded(u32 id) { (void)id; return 0; }
 u32 bw_input_player_buttons(void) { return g_held; }
@@ -366,6 +369,25 @@ int main(void)
     put(3, 5, ACC_UP);
     g_full_route = 0;
     g_detail = 1;
+
+    g_cardinal = 1;
+    expect("grid up is north", nav_dir_word_at(ACC_UP, 1), "north");
+    expect("grid down is south", nav_dir_word_at(ACC_DOWN, 1), "south");
+    expect("grid left is west", nav_dir_word_at(ACC_LEFT, 1), "west");
+    expect("grid right is east", nav_dir_word_at(ACC_RIGHT, 1), "east");
+    expect("rail directions stay relative to the controls", nav_dir_word_at(ACC_RIGHT, 1 | ACC_MAP_CURVED), "right");
+    expect("unresolved movement directions stay relative to the controls", nav_dir_word_at(ACC_UP, -1), "up");
+    g_t[PERSON].turned = ACC_LEFT + 1;
+    expect("cardinal scanner and trainer facing", key(L, 0, 1), "Youngster, 2 north, 6 east, faces west, 1 of 1|");
+    g_t[PERSON].turned = 0;
+    expect("cardinal player heading", key(P, 0, 1), "Test Route, Winter, 17:45, tile 3 5, facing north, ahead: free|");
+    expect("cardinal step by step", key(K, 0, 1), "Youngster, 7 steps, 6 east|");
+    nav_route_stop(0);
+    g_full_route = 1;
+    expect("cardinal directions across two legs", key(K, 0, 1), "Youngster, 7 steps, 6 steps east, 1 step north|");
+    nav_route_stop(0);
+    g_full_route = 0;
+    g_cardinal = 0;
 
     /* the auto-walk stops beside the person and faces them */
     expect("walk", key(K, SHIFT, 400), "Walking to Youngster, 7 steps|Arrived, Youngster|");

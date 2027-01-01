@@ -326,7 +326,7 @@ static void beside(int quiet)
         if (nav_tones_on()) {
             nav_tone(st.kind == ACC_STEP_WARP ? NAV_TONE_DOOR : NAV_TONE_LEDGE, dir);
         } else {
-            acc_sayf(ACC_QUEUE, "%s, %s", name, nav_dir_word(dir));
+            acc_sayf(ACC_QUEUE, "%s, %s", name, nav_dir_word_at(dir, g_player.grid ? g_player.at.map : -1));
         }
     }
     g_walk.beside = seen;

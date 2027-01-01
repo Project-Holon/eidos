@@ -2005,6 +2005,21 @@ Walking =
 Navigation guidance =
 Step by step =
 Full route =
+Navigation directions =
+Up, down, left, right =
+Cardinal =
+north =
+south =
+west =
+east =
+northwest =
+southwest =
+northeast =
+southeast =
+faces north =
+faces south =
+faces west =
+faces east =
 
 # Labels the interface draws that have no translation of its own yet.
 

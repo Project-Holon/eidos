@@ -131,10 +131,12 @@ static void hold(u32 keys)
 
 static int dir_of(const char *s, size_t n)
 {
+    static const char *const compass[4] = { "north", "south", "west", "east" };
     int i;
 
     for (i = 0; i < 4; i++) {
-        if (strlen(k_dir[i]) == n && strncmp(s, k_dir[i], n) == 0) {
+        if ((strlen(k_dir[i]) == n && strncmp(s, k_dir[i], n) == 0)
+            || (strlen(compass[i]) == n && strncmp(s, compass[i], n) == 0)) {
             return i;
         }
     }

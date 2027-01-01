@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "nav_int.h"
+#include "settings.h"
 #include "ui_lang.h"
 
 #define ORDER_MAX    256
@@ -62,6 +63,21 @@ const char *nav_dir_word(int dir)
     static const char *const words[4] = { "up", "down", "left", "right" };
 
     return ui_tr(words[dir & 3]);
+}
+
+int nav_cardinal_at(s32 map)
+{
+    /* On the grid, Up moves along -Z and Right along +X. Rails use the
+     * line's movement axes, which turn with the camera. */
+    return map >= 0 && (map & ACC_MAP_CURVED) == 0
+        && eidos_settings_get(EIDOS_OPT_NAV_DIRECTIONS) != 0;
+}
+
+const char *nav_dir_word_at(int dir, s32 map)
+{
+    static const char *const words[4] = { "north", "south", "west", "east" };
+
+    return nav_cardinal_at(map) ? ui_tr(words[dir & 3]) : nav_dir_word(dir);
 }
 
 const AccThing *nav_thing_by_key(u32 key)
@@ -224,18 +240,20 @@ const AccThing *nav_via(const AccThing *t)
     return best;
 }
 
-void nav_offset(const AccThing *t, const AccTile *from, int *dx, int *dz)
+s32 nav_offset(const AccThing *t, const AccTile *from, int *dx, int *dz)
 {
     if (t->hops > 0) {
         const AccThing *via = nav_via(t);
 
-        *dx = *dz = 0;
         if (via != NULL) {
-            nav_offset(via, from, dx, dz);
+            return nav_offset(via, from, dx, dz);
         }
-        return;
+        *dx = *dz = 0;
+        return -1;
     }
     nav_offset_here(t, from, dx, dz);
+    /* Return the movement frame for those offsets, including rail transitions. */
+    return from->map < 0 || t->at.map < 0 ? -1 : from->map | (t->at.map & ACC_MAP_CURVED);
 }
 
 static void nav_offset_here(const AccThing *t, const AccTile *from, int *dx, int *dz)
@@ -436,16 +454,17 @@ void nav_part_offset(AccLine *l, const AccThing *t, const AccPlayer *p)
 {
     int dx, dz;
 
-    nav_offset(t, &p->at, &dx, &dz);
+    const s32 map = nav_offset(t, &p->at, &dx, &dz);
+
     if (dx == 0 && dz == 0) {
         acc_part(l, "%s", ui_tr("here"));
         return;
     }
     if (dz != 0) {
-        acc_part(l, "%d %s", abs(dz), nav_dir_word(dz < 0 ? ACC_UP : ACC_DOWN));
+        acc_part(l, "%d %s", abs(dz), nav_dir_word_at(dz < 0 ? ACC_UP : ACC_DOWN, p->grid ? map : -1));
     }
     if (dx != 0) {
-        acc_part(l, "%d %s", abs(dx), nav_dir_word(dx < 0 ? ACC_LEFT : ACC_RIGHT));
+        acc_part(l, "%d %s", abs(dx), nav_dir_word_at(dx < 0 ? ACC_LEFT : ACC_RIGHT, p->grid ? map : -1));
     }
 }
 
@@ -552,9 +571,13 @@ static void say_chosen(int with_category)
     }
     if (t->player != ACC_PLAYER_AWAY && !t->nowhere) {
         static const char *const faces[4] = { "faces up", "faces down", "faces left", "faces right" };
+        static const char *const compass[4] = { "faces north", "faces south", "faces west", "faces east" };
+        const AccPlayer *p = nav_player();
+        const s32 map = p->grid && ACC_SAME_MAP(p->at.map, t->at.map) ? p->at.map | t->at.map : -1;
+        const char *const *facing = nav_cardinal_at(map) ? compass : faces;
 
-        nav_part_offset(&l, t, nav_player());
-        acc_part(&l, "%s", t->turned > 0 ? ui_tr(faces[(t->turned - 1) & 3]) : "");
+        nav_part_offset(&l, t, p);
+        acc_part(&l, "%s", t->turned > 0 ? ui_tr(facing[(t->turned - 1) & 3]) : "");
         part_storey(&l, t);
         acc_part(&l, "%s", why);
     }
@@ -764,7 +787,7 @@ void nav_where_am_i(void)
     if (p->grid && (p->at.map & ACC_MAP_CURVED) == 0) {
         acc_part(&l, "%s %d %d", ui_tr("tile"), p->at.x, p->at.z);
     }
-    acc_part(&l, "%s %s", ui_tr("facing"), nav_dir_word(p->dir));
+    acc_part(&l, "%s %s", ui_tr("facing"), nav_dir_word_at(p->dir, p->grid ? p->at.map : -1));
     if (p->grid) {
         ahead = nav_ahead(p, p->dir, &st);
         ahead = ahead[0] != '\0' ? ahead : player_ahead(p);

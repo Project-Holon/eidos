@@ -17,6 +17,7 @@
 #include "game_mem.h"
 #include "game_state.h"
 #include "offsets.h"
+#include "nav_int.h"
 #include "ui_lang.h"
 #include "world_map.h"
 
@@ -119,8 +120,18 @@ const char *acc_world_rods_word(int level)
         "up", "down", "left", "right", "up and left", "down and left", "up and right", "down and right"
     };
 
+    static const char *const compass[4] = { "northwest", "southwest", "northeast", "southeast" };
+    const AccPlayer *p = nav_player();
+    const s32 map = p != NULL && p->grid ? p->at.map : -1;
+
     level = level < 0 ? g_rods.level : level;
-    return level >= 0 && level < 8 ? ui_tr(word[level]) : "";
+    if (level < 0 || level >= 8) {
+        return "";
+    }
+    if (level < 4) {
+        return nav_dir_word_at(level, map);
+    }
+    return ui_tr(nav_cardinal_at(map) ? compass[level - 4] : word[level]);
 }
 
 int acc_world_rods_maybe(int i, AccTile *t)

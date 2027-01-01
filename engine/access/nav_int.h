@@ -35,9 +35,11 @@ int nav_out_of_use(const AccThing *t);    /* not in the list: furniture nobody c
 int nav_not_now(const AccThing *t);       /* ... or it is a machine out of reach for now, or of another part of the room */
 void nav_too_dark(void);                /* says so, and what helps */
 int  nav_dark_told(void);               /* it did, since this was asked last */
-const char *nav_dir_word(int dir);      /* "up" */
+const char *nav_dir_word(int dir);      /* control direction, including in traces */
+int nav_cardinal_at(s32 map);           /* cardinal wording is safe on this grid */
+const char *nav_dir_word_at(int dir, s32 map);
 /* How far a thing is, in tiles right and down; the same as words. */
-void nav_offset(const AccThing *t, const AccTile *from, int *dx, int *dz);
+s32 nav_offset(const AccThing *t, const AccTile *from, int *dx, int *dz);
 void nav_part_offset(AccLine *l, const AccThing *t, const AccPlayer *p);
 void nav_where_am_i(void);
 /* What a step that way meets, in a few words; "" for plain free ground. */

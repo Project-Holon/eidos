@@ -157,6 +157,11 @@ After R, L stays held: let it go, and the buttons are the map's again.
   together instead of repeating them at each turn. After an obstacle or a
   required action, the next known segment is read when the route picks up again.
   If the route changes, the new directions are read.
+  Navigation directions defaults to up, down, left, and right. Cardinal uses
+  north, south, west, and east on ordinary grid maps, including for the
+  scanner, facing, and Dowsing Machine. Curved streets, bridges, and other
+  rail sections keep the control directions because the controls turn with the
+  path there.
 - Story has what the story waits for on this map, right now: a place to step on
   ("story event"), or somebody to talk to ("story event, Fennel"). Shift J from
   Everything goes straight to it. No such section: nothing waits here, look

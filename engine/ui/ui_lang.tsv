@@ -2010,3 +2010,18 @@ Walking	En marche	Unterwegs	In cammino	En camino
 Navigation guidance	Guidage de navigation	Navigationsführung	Guida alla navigazione	Guía de navegación
 Step by step	Étape par étape	Schritt für Schritt	Passo dopo passo	Paso a paso
 Full route	Itinéraire complet	Ganze Route	Percorso completo	Ruta completa
+Navigation directions	Directions de navigation	Navigationsrichtungen	Direzioni di navigazione	Direcciones de navegación
+Up, down, left, right	Haut, bas, gauche, droite	Oben, unten, links, rechts	Su, giù, sinistra, destra	Arriba, abajo, izquierda, derecha
+Cardinal	Points cardinaux	Himmelsrichtungen	Punti cardinali	Puntos cardinales
+north	nord	Norden	nord	norte
+south	sud	Süden	sud	sur
+west	ouest	Westen	ovest	oeste
+east	est	Osten	est	este
+northwest	nord-ouest	Nordwesten	nord-ovest	noroeste
+southwest	sud-ouest	Südwesten	sud-ovest	suroeste
+northeast	nord-est	Nordosten	nord-est	noreste
+southeast	sud-est	Südosten	sud-est	sureste
+faces north	regarde vers le nord	schaut nach Norden	guarda a nord	mira al norte
+faces south	regarde vers le sud	schaut nach Süden	guarda a sud	mira al sur
+faces west	regarde vers l'ouest	schaut nach Westen	guarda a ovest	mira al oeste
+faces east	regarde vers l'est	schaut nach Osten	guarda a est	mira al este

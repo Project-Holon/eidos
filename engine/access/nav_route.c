@@ -552,10 +552,17 @@ static void part_stretch(AccLine *l, int i, int with_steps)
 {
     const int end = stretch_end(i);
     const AccPathStep *s = &g_way.step[i];
-    const char *dir = nav_dir_word(s->dir);
+    s32 map = s->from.map;
+    const char *dir;
     int push = 0;
     int k, grass = 0, sand = 0;
 
+    /* One spoken stretch can cross from a grid onto a rail. Label the
+     * whole stretch with the controls if any part needs rail movement. */
+    for (k = i; k < end; k++) {
+        map |= (g_way.step[k].from.map | g_way.step[k].to.map) & ACC_MAP_CURVED;
+    }
+    dir = nav_dir_word_at(s->dir, map);
     if (s->kind == ACC_STEP_LEDGE) {
         acc_part(l, "%s, %s", dir, ui_tr("over the ledge"));
         return;
@@ -1147,7 +1154,7 @@ static int to_boulder(const AccPlayer *p, const AccThing *t)
 
 static void part_push(AccLine *l)
 {
-    acc_part(l, "%s %s", ui_tr("push"), nav_dir_word(g_push.push.dir));
+    acc_part(l, "%s %s", ui_tr("push"), nav_dir_word_at(g_push.push.dir, g_push.push.boulder.at.map));
     if (g_push.push.times > 1) {
         acc_part(l, "%d %s", g_push.push.times, ui_tr("steps"));
     }
@@ -1504,7 +1511,7 @@ static void lead_arrived(int face, int facing)
         acc_part(&l, "%s", ui_tr("Arrived"));
     }
     if (face >= 0 && face != facing && !(mode == NAV_WALK && g_lead.step.act == ACC_ACT_PUSH)) {
-        acc_part(&l, "%s %s", ui_tr("face"), nav_dir_word(face));
+        acc_part(&l, "%s %s", ui_tr("face"), nav_dir_word_at(face, p != NULL && p->grid ? p->at.map : -1));
     }
     acc_part(&l, "%s", lead_hint());
     end_route();
@@ -1538,6 +1545,7 @@ static const char *button_hint(void)
 
 static void arrived(int face, int facing)
 {
+    const AccPlayer *p = nav_player();
     AccLine l;
 
     if (g_lead.on && g_lead.stepping) {
@@ -1560,7 +1568,7 @@ static void arrived(int face, int facing)
         acc_part(&l, "%s", g_r.thing.name);
     }
     if (face >= 0 && face != facing) {
-        acc_part(&l, "%s %s", ui_tr("face"), nav_dir_word(face));
+        acc_part(&l, "%s %s", ui_tr("face"), nav_dir_word_at(face, p != NULL && p->grid ? p->at.map : -1));
     }
     if (face >= 0 || (g_r.thing.key & ~7u) == ACC_KEY_DIVE) {
         acc_part(&l, "%s", button_hint());
