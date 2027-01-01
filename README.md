@@ -17,6 +17,7 @@ Supports Windows, macOS, Linux, Android, and iOS, with experimental builds for N
 [![iOS](https://img.shields.io/badge/iOS-Download-147EFB?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/Project-Holon/eidos/releases/latest/download/eidos-ios.ipa)
 [![Switch](https://img.shields.io/badge/Switch-Download-E60012?style=for-the-badge)](https://github.com/Project-Holon/eidos/releases/latest)
 [![PS Vita](https://img.shields.io/badge/PS%20Vita-Download-003791?style=for-the-badge&logo=playstation&logoColor=white)](https://github.com/Project-Holon/eidos/releases/latest)
+[![PS4](https://img.shields.io/badge/PS4-Download-003791?style=for-the-badge&logo=playstation&logoColor=white)](https://github.com/Project-Holon/eidos/releases/latest)
 
 ### Desktop (Windows, macOS, Linux)
 
@@ -35,13 +36,14 @@ The desktop launcher installs and updates eidos, manages your ROMs, and installs
 - **iOS / iPadOS (15.0+):** Sideload the unsigned IPA using AltStore, Sideloadly, or a similar tool with your Apple ID.
 - **Your files:** Profiles (saves, settings, and mods) are stored in **On My iPhone > eidos** in the Files app on iOS. On Android, they go in `Documents/eidos` on shared storage if you allow all-files access when prompted (otherwise they stay in the app's private folder).
 
-### Console Homebrew (Switch, PS Vita)
+### Console Homebrew (Switch, PS Vita, PS4)
 
-Experimental builds are available on the [Releases page](https://github.com/Project-Holon/eidos/releases) for consoles running custom firmware (currently tested in emulators; see `docs/consoles.md`):
+Experimental builds are available on the [Releases page](https://github.com/Project-Holon/eidos/releases) for consoles running custom firmware (Switch and Vita are currently tested in emulators, PS4 on a PS4 Slim; see `docs/consoles.md`):
 
 - **Nintendo Switch:** Extract `eidos-nintendo-switch.zip` to the root of your SD card, place your `.nds` ROM in `sdmc:/switch/eidos/`, and launch eidos from the Homebrew Menu using title takeover (hold **R** while launching a game) for full memory access.
 - **PlayStation Vita:** Install `eidos-psvita.vpk` with VitaShell and copy your `.nds` ROM to `ux0:data/eidos/`. eidos needs the kernel plugin [kubridge](https://github.com/bythos14/kubridge/releases) 0.3 or later: copy `kubridge.skprx` to `ur0:tai/`, add the line `ur0:tai/kubridge.skprx` under `*KERNEL` in `ur0:tai/config.txt` (or in `ux0:tai/config.txt` if that file exists, since it is read first), and restart the console. GPU rendering also requires `libshacccg.suprx` in `ur0:data/`.
-- **On both:** Touch input works in menus. Import and export saves through the title menu's `SAVES` window using the `import` and `export` folders next to the ROM (`sdmc:/switch/eidos/` or `ux0:data/eidos/`). The in-game Mod Manager installs mods from the mod index (excluding code mods on Vita).
+- **On Switch and Vita:** Touch input works in menus. Import and export saves through the title menu's `SAVES` window using the `import` and `export` folders next to the ROM (`sdmc:/switch/eidos/` or `ux0:data/eidos/`). The in-game Mod Manager installs mods from the mod index (excluding code mods on Vita).
+- **PlayStation 4:** Install `eidos-ps4.pkg` on a console that runs unsigned packages (tested on firmware 13.52 with GoldHEN). Put your `.nds` ROM, as the only one, at the root of a USB drive or in `/data/eidos`, where the game data, settings, and saves also go.
 
 On first launch, eidos verifies the ROM in that directory and extracts the required game data.
 
@@ -51,7 +53,7 @@ Pokémon Black, White, Black 2, and White 2 (English, French, German, Italian, a
 
 ## Status & Features
 
-eidos runs Pokémon Black, White, Black 2, and White 2 natively (no emulator) on Windows, macOS, Linux, Android, and iOS, with Nintendo Switch and PS Vita builds tested in emulators. It supports English, French, German, Italian, and Spanish. The main story is playable, with a widescreen one-screen layout, Remaster battles on the overworld map, mod support through an in-game Mod Manager, and online co-op for up to 16 players. Crashes and visual glitches can still happen. Report bugs on the issue tracker or Discord so they can be fixed in eidos or upstream in aletheia or epigonoi.
+eidos runs Pokémon Black, White, Black 2, and White 2 natively (no emulator) on Windows, macOS, Linux, Android, and iOS, with experimental Nintendo Switch, PS Vita, and PS4 builds. It supports English, French, German, Italian, and Spanish. The main story is playable, with a widescreen one-screen layout, Remaster battles on the overworld map, mod support through an in-game Mod Manager, and online co-op for up to 16 players. Crashes and visual glitches can still happen. Report bugs on the issue tracker or Discord so they can be fixed in eidos or upstream in aletheia or epigonoi.
 
 - **Single-Screen & Dual-Screen Modes:** Play in a unified widescreen window with adapted UI layouts for the overworld, battles, menus, and C-Gear/Pokédex apps, or use the classic dual-screen DS layout. Interface styles are Kosmos, Harmonia, and Plasma for Black and White, and Achroma, Horos, and Helix for Black 2 and White 2.
 - **Remaster Battles:** Battles take place directly on the surrounding overworld map, with hand-tuned camera placements across ~150 locations in Black and White.
