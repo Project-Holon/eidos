@@ -157,6 +157,48 @@ static void install_synthetic_font(void)
     }
 }
 
+/* The synthetic font as the small one, with an a-tilde drawn as 'B' is and an
+ * o-acute as 'a' is: the o-tilde is the one's top rows over the other. */
+static void test_small_font_otilde(void)
+{
+    static u8 buf[4096];
+    u32 n = build_font(buf);
+    u32 first_cmap = (u32)(buf[0x28] | (buf[0x29] << 8)) - 8;
+    UiGlyph o_tilde, capital;
+    u8 *block = buf + n;
+
+    memcpy(block, "PAMC", 4);
+    w32le(block + 4, 8 + 12 + 12);
+    w16le(block + 8, 0xE3);
+    w16le(block + 10, 0xF3);
+    w16le(block + 12, 2);           /* method: a list of pairs */
+    w32le(block + 16, 0);
+    w16le(block + 20, 2);
+    w16le(block + 22, 0xE3);
+    w16le(block + 24, 'B' - 0x20);
+    w16le(block + 26, 0xF3);
+    w16le(block + 28, 'a' - 0x20);
+    w32le(buf + first_cmap + 16, n + 8);
+
+    BW_CHECK_EQ("the font with an a-tilde loads", ui_font_load_nftr(1, buf, n + 32), 0);
+    BW_CHECK_EQ("o-tilde has a glyph", ui_font_glyph(1, 0xF5, &o_tilde), 1);
+    BW_CHECK_EQ("o-tilde takes the tilde's rows", o_tilde.bitmap[0] == 0x55 && o_tilde.bitmap[2] == 0x55, 1);
+    BW_CHECK_EQ("o-tilde keeps the o-acute below them", o_tilde.bitmap[3], 0x00);
+    BW_CHECK_EQ("O-tilde has a glyph", ui_font_glyph(1, 0xD5, &capital), 1);
+    BW_CHECK_EQ("O-tilde is drawn as o-tilde", capital.bitmap == o_tilde.bitmap, 1);
+
+    /* a font without the plain small letters and with an o-tilde of its own, drawn as 'B' is */
+    w16le(buf + first_cmap + 10, 0x5F);
+    w32le(block + 4, 8 + 12 + 16);
+    w16le(block + 10, 0xF5);
+    w16le(block + 20, 3);
+    w16le(block + 30, 0xF5);
+    w16le(block + 32, 'B' - 0x20);
+    BW_CHECK_EQ("the font with its own o-tilde loads", ui_font_load_nftr(1, buf, n + 36), 0);
+    BW_CHECK_EQ("its o-tilde has a glyph", ui_font_glyph(1, 0xF5, &o_tilde), 1);
+    BW_CHECK_EQ("and it is the font's", o_tilde.bitmap[3], 0x55);
+}
+
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
 /* ------------------------------------------------------------------ */
@@ -1152,6 +1194,7 @@ int main(int argc, char **argv)
         test_panels() != 0 || test_pieces() != 0 || test_icon_rows() != 0 || test_themes() != 0) {
         BW_REPORT("test_ui_kit");
     }
+    test_small_font_otilde();
     /* the data checks use the game's own fonts, not the synthetic ones */
     ui_assets_reset();
     if (test_data(bw_data_root()) != 0) {
