@@ -397,6 +397,9 @@ static struct { u32 target, access, addr; void *host; GLint size; int cache_only
 void host_gl_leave(void)
 {
     memset(g_map, 0, sizeof g_map);
+#if defined(__SWITCH__)
+    switch_gl_read_leave();
+#endif
 }
 
 u32 w2c_env_glMapBuffer(struct w2c_env *env, u32 target, u32 access)

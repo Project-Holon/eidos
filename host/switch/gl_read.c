@@ -422,3 +422,17 @@ void switch_gl_read_pbo_invalidate(unsigned pack)
         t->cached_reads = 0;
     }
 }
+
+void switch_gl_read_leave(void)
+{
+    int i;
+
+    /* (the names and the fences went with their context: there is nothing to delete) */
+    for (i = 0; i < TRACK_MAX; i++) {
+        free(g_track[i].cache);
+    }
+    memset(g_track, 0, sizeof g_track);
+    g_prog = g_buf = g_sampler = 0;
+    g_buf_bytes = 0;
+    g_state = 0;
+}
