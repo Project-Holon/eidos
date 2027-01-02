@@ -9,6 +9,10 @@
 
 extern s32  bw_arm7_rtc_get_hour_offset(void) __attribute__((weak));
 extern void bw_arm7_rtc_set_hour_offset(s32 hours) __attribute__((weak));
+extern s32  bw_trainer_player_back_get(void) __attribute__((weak));
+extern void bw_trainer_player_back_set(s32 g) __attribute__((weak));
+extern s32  bw_trainer_player_front_get(void) __attribute__((weak));
+extern void bw_trainer_player_front_set(s32 g) __attribute__((weak));
 
 /*
  * A problem the port had while the rule ran.  It is reported once per
@@ -468,6 +472,10 @@ static int state_read_own(const BwModState *st, const BwRuleStateField *f, const
         *out = bw_state_clock(3u);
     } else if (strcmp(f->name, "time_offset") == 0) {
         *out = bw_arm7_rtc_get_hour_offset != NULL ? bw_arm7_rtc_get_hour_offset() : 0;
+    } else if (strcmp(f->name, "player_back_sprite") == 0) {
+        *out = bw_trainer_player_back_get != NULL ? bw_trainer_player_back_get() : -1;
+    } else if (strcmp(f->name, "player_front_sprite") == 0) {
+        *out = bw_trainer_player_front_get != NULL ? bw_trainer_player_front_get() : -1;
     } else if (strcmp(f->name, "dex_seen") == 0) {
         *out = bw_state_dex_seen(want);
     } else if (strcmp(f->name, "item_kinds") == 0) {
@@ -798,6 +806,20 @@ int rule_state_write(const BwRuleStateField *f, const BwRuleValue *sub,
             return -1;
         }
         bw_arm7_rtc_set_hour_offset(value);
+        return 0;
+    }
+    if (strcmp(f->name, "player_back_sprite") == 0) {
+        if (value < -1 || value > 65535 || bw_trainer_player_back_set == NULL) {
+            return -1;
+        }
+        bw_trainer_player_back_set(value);
+        return 0;
+    }
+    if (strcmp(f->name, "player_front_sprite") == 0) {
+        if (value < -1 || value > 65535 || bw_trainer_player_front_set == NULL) {
+            return -1;
+        }
+        bw_trainer_player_front_set(value);
         return 0;
     }
     {

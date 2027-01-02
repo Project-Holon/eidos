@@ -1238,6 +1238,11 @@ const BwRuleStateField g_rule_state_fields[] = {
     { .name = "battle_status_spec_ratio", .kind = BW_RULE_SK_INT, .writable = 1,
       .readable = 1, .writable_ok = 1, .mon_field = 0 },
     { .name = "battle_status_chip_divisor", .kind = BW_RULE_SK_INT, .writable = 1,
+      .readable = 1, .writable_ok = 1, .mon_field = 0 },
+    /* Runtime player battle sprite overrides (-1 = default, 0..65535 = graphic index). */
+    { .name = "player_back_sprite", .kind = BW_RULE_SK_PLAIN, .writable = 1,
+      .readable = 1, .writable_ok = 1, .mon_field = 0 },
+    { .name = "player_front_sprite", .kind = BW_RULE_SK_PLAIN, .writable = 1,
       .readable = 1, .writable_ok = 1, .mon_field = 0 }
 };
 

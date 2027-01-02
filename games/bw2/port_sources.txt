@@ -59,6 +59,7 @@ sdk/wild_forms.c
 sdk/follow_table.c
 sdk/marks.c
 sdk/cries.c
+sdk/trainer_sprites.c
 sdk/snd_se.c
 sdk/text_from.c
 sdk/trainer_mons.c

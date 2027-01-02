@@ -834,6 +834,7 @@ extern void bw_cries_forget(void) __attribute__((weak));       /* sdk/cries.c */
 extern void bw_type_chart_forget(void) __attribute__((weak));  /* sdk/type_chart.c */
 extern void bw_type_icons_apply(void) __attribute__((weak));   /* sdk/type_icons.c */
 extern void bw_tm_pocket_forget(void) __attribute__((weak));   /* sdk/tm_pocket.c */
+extern void bw_trainer_sprites_forget(void) __attribute__((weak)); /* sdk/trainer_sprites.c */
 
 int bw_limits_apply(void)
 {
@@ -845,6 +846,9 @@ int bw_limits_apply(void)
     }
     if (bw_tm_pocket_forget != NULL) {
         bw_tm_pocket_forget();      /* (and which mod adds which TM) */
+    }
+    if (bw_trainer_sprites_forget != NULL) {
+        bw_trainer_sprites_forget();
     }
     if (bw_dex_data_forget != NULL) {
         bw_dex_data_forget();       /* (and another regional table, other species) */
