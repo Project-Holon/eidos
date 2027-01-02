@@ -55,4 +55,13 @@ int  bw_bm_ability_locked(u32 who);
 struct BtlEventFactor;
 int bw_bm_row_holds(void *flow, struct BtlEventFactor *factor, int type, int id, int row, u32 owner, int event);
 
+/* Opt-in battle formula overrides (default: Gen 5 values): crit ratio (8192 = 2x),
+ * paralysis speed percent (25), and per-status (1..5) physical/special damage ratios
+ * and end-of-turn chip damage divisors (0 = no chip). */
+int bw_bm_formula_get(const char *name, s32 sub, s32 *out, int *rc);
+int bw_bm_formula_set(const char *name, s32 sub, s32 value, int *rc);
+void bw_bm_formula_reset(void);
+u32 bw_bm_crit_ratio(void);
+u32 bw_bm_status_damage_ratio(int status, int category);
+
 #endif

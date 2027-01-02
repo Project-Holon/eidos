@@ -158,6 +158,8 @@ extern __INTPTR_TYPE__ BTL_EVENT_GetVar(int key);
 extern u32 WAZA_TOOL_GetParam(u32 move, u32 param);
 extern int BTL_CALC_RollHitCount(int maxHits);
 extern void BTL_EVENT_SetVarOnce(int key, uptr value);
+extern u32 bw_bm_crit_ratio(void);
+extern u32 bw_bm_status_damage_ratio(int status, int category);
 extern u32 BTL_SERVER_FLOW_BeginHandExScope(void *scope, int callerLine);
 extern void BTL_SERVER_FLOW_EndHandExScope(u32 *scope, u32 saved, int callerLine);
 extern void BTL_SERVER_FLOW_DispatchPokeEntryEventToType4Thunk(BtlServerFlow *flow, struct BtlPokeParam *poke);
@@ -285,7 +287,7 @@ int BTL_SERVER_FLOW_CalcMoveDamage(BtlServerFlow *flow, struct BtlPokeParam *att
             value = BTL_CALC_MulRatio(value, 0x400);
         factor = BTL_CALC_GetWeatherMoveRatio(BTL_SERVER_FLOW_GetEffectiveWeather(flow), moveRecord->type);
         if (factor != 0x1000) value = BTL_CALC_MulRatio(value, factor);
-        if (isCritical) value *= 2;
+        if (isCritical) value = BTL_CALC_MulRatio(value, bw_bm_crit_ratio());
         if (!BTL_MAIN_ReturnZero(flow->mainModule, 7)) {
             if (fixedRoll) scale = 85;
             else scale = 100 - BTL_CALC_Random(16);
@@ -293,8 +295,13 @@ int BTL_SERVER_FLOW_CalcMoveDamage(BtlServerFlow *flow, struct BtlPokeParam *att
         }
         if (moveRecord->type != POKETYPE_NONE) value = BTL_CALC_MulRatio(value, BTL_SERVER_FLOW_CalcTypeMatchMultiplier(flow, attacker, moveRecord->type));
         value = BTL_CALC_ApplyTypeAffinity(value, typeMatchup);
-        if (category == 1 && BTL_POKEPARAM_GetMajorStatusIndex(attacker) == 4 && !has_ability(attacker, ABILITY_GUTS)) {
-            value = (u32)(50u * value) / 100u;
+        {
+            int st = BTL_POKEPARAM_GetMajorStatusIndex(attacker);
+            u32 st_ratio = bw_bm_status_damage_ratio(st, category);
+
+            if (st_ratio != 4096u && !(category == 1 && st == 4 && has_ability(attacker, ABILITY_GUTS))) {
+                value = BTL_CALC_MulRatio(value, st_ratio);
+            }
         }
         if (!value) value = 1;
         BTL_EVENT_SetVarRanged(0x35, 0x1000, 0x29, 0x20000);

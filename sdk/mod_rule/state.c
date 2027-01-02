@@ -7,6 +7,9 @@
 #include "../battle_more.h"
 #include "../mod_state.h"
 
+extern s32  bw_arm7_rtc_get_hour_offset(void) __attribute__((weak));
+extern void bw_arm7_rtc_set_hour_offset(s32 hours) __attribute__((weak));
+
 /*
  * A problem the port had while the rule ran.  It is reported once per
  * rule: the rule cannot fail while it runs, so the port says what it
@@ -463,6 +466,8 @@ static int state_read_own(const BwModState *st, const BwRuleStateField *f, const
         *out = bw_state_clock(2u);
     } else if (strcmp(f->name, "night") == 0) {
         *out = bw_state_clock(3u);
+    } else if (strcmp(f->name, "time_offset") == 0) {
+        *out = bw_arm7_rtc_get_hour_offset != NULL ? bw_arm7_rtc_get_hour_offset() : 0;
     } else if (strcmp(f->name, "dex_seen") == 0) {
         *out = bw_state_dex_seen(want);
     } else if (strcmp(f->name, "item_kinds") == 0) {
@@ -529,6 +534,9 @@ int rule_state_read(const BwRuleStateField *f, const BwRuleValue *sub,
             return -1;
         }
         return f->name[7] == 'w' ? bw_bc_work((u32)sub->i, out) : bw_bc_var((u32)sub->i, out);
+    }
+    if (bw_bm_formula_get(f->name, sub != NULL ? sub->i : 0, out, &answer)) {
+        return answer;
     }
     if (bw_bm_ask(f->name, sub != NULL ? sub->i : 0, out, &answer)) {
         return answer;
@@ -740,17 +748,39 @@ static int mon_field_write(const BwRuleStateField *f, const BwRuleValue *sub, s3
     const BwModState *st = bw_mod_state_table();
     BwMonRef mon;
     s32 most;
+    int recalc = 0;
 
     switch (f->mon_field) {
-    case BW_MON_FIELD_NATURE:     most = 24; break;
+    case BW_MON_FIELD_NATURE:     most = 24; recalc = 1; break;
+    case BW_MON_FIELD_FORM:       most = 255; recalc = 1; break;
+    case BW_MON_FIELD_BALL:       most = 255; break;
     case BW_MON_FIELD_FRIENDSHIP: most = 255; break;
+    case BW_MON_FIELD_PP1:
+    case BW_MON_FIELD_PP2:
+    case BW_MON_FIELD_PP3:
+    case BW_MON_FIELD_PP4:        most = 255; break;
+    case BW_MON_FIELD_IV_HP:
+    case BW_MON_FIELD_IV_ATK:
+    case BW_MON_FIELD_IV_DEF:
+    case BW_MON_FIELD_IV_SPEED:
+    case BW_MON_FIELD_IV_SPATK:
+    case BW_MON_FIELD_IV_SPDEF:   most = 31; recalc = 1; break;
+    case BW_MON_FIELD_EV_HP:
+    case BW_MON_FIELD_EV_ATK:
+    case BW_MON_FIELD_EV_DEF:
+    case BW_MON_FIELD_EV_SPEED:
+    case BW_MON_FIELD_EV_SPATK:
+    case BW_MON_FIELD_EV_SPDEF:   most = 252; recalc = 1; break;
+    case BW_MON_FIELD_EXP:        most = 0xFFFFFF; recalc = 1; break;
     default:                      most = 0xFFFF; break;
     }
-    if (sub == NULL || value < (f->mon_field == BW_MON_FIELD_ABILITY ? 1 : 0) || value > most
+    if (sub == NULL
+        || value < ((f->mon_field == BW_MON_FIELD_ABILITY || f->mon_field == BW_MON_FIELD_BALL) ? 1 : 0)
+        || value > most
         || rule_state_mon(sub, &mon) != 0 || mon.place == BW_MON_BATTLE || mon_set(mon, f->mon_field, (u32)value) != 0) {
         return -1;
     }
-    if (f->mon_field == BW_MON_FIELD_NATURE && mon.place == BW_MON_PARTY && st->mon_recalc != NULL) {
+    if (recalc && mon.place == BW_MON_PARTY && st->mon_recalc != NULL) {
         (void)st->mon_recalc(mon);
     }
     return 0;
@@ -763,6 +793,20 @@ int rule_state_write(const BwRuleStateField *f, const BwRuleValue *sub,
     const BwModState *st = bw_mod_state_table();
     BwMonRef mon;
 
+    if (strcmp(f->name, "time_offset") == 0) {
+        if (value < -23 || value > 23 || bw_arm7_rtc_set_hour_offset == NULL) {
+            return -1;
+        }
+        bw_arm7_rtc_set_hour_offset(value);
+        return 0;
+    }
+    {
+        int rc;
+
+        if (bw_bm_formula_set(f->name, sub != NULL ? sub->i : 0, value, &rc)) {
+            return rc;
+        }
+    }
     if (is_battle_code_field(f)) {
         if (sub == NULL || sub->i < 0) {
             return -1;
@@ -796,7 +840,12 @@ int rule_state_write(const BwRuleStateField *f, const BwRuleValue *sub,
         return st->work_set((u16)sub->i, (u16)value);
     }
     if (f->mon_field == BW_MON_FIELD_ITEM || f->mon_field == BW_MON_FIELD_FRIENDSHIP
-        || f->mon_field == BW_MON_FIELD_ABILITY || f->mon_field == BW_MON_FIELD_NATURE) {
+        || f->mon_field == BW_MON_FIELD_ABILITY || f->mon_field == BW_MON_FIELD_NATURE
+        || f->mon_field == BW_MON_FIELD_FORM || f->mon_field == BW_MON_FIELD_BALL
+        || f->mon_field == BW_MON_FIELD_EXP
+        || (f->mon_field >= BW_MON_FIELD_MOVE1 && f->mon_field <= BW_MON_FIELD_PP4)
+        || (f->mon_field >= BW_MON_FIELD_IV_HP && f->mon_field <= BW_MON_FIELD_IV_SPDEF)
+        || (f->mon_field >= BW_MON_FIELD_EV_HP && f->mon_field <= BW_MON_FIELD_EV_SPDEF)) {
         return mon_field_write(f, sub, value);
     }
     if (strcmp(f->name, "hp") == 0) {

@@ -237,6 +237,8 @@ extern void bw_tm_pocket_save_loaded(void) __attribute__((weak)); /* sdk/tm_pock
 extern void bw_free_space_new_game(void) __attribute__((weak));   /* games/bw2/items.c */
 extern void bw_free_space_save_loaded(void) __attribute__((weak)); /* games/bw2/items.c */
 extern void bw_free_space_save(void) __attribute__((weak));       /* games/bw2/items.c */
+extern void bw_arm7_rtc_set_hour_offset(s32 hours) __attribute__((weak)); /* sdk/arm7/rtc.c */
+extern void bw_bm_formula_reset(void) __attribute__((weak));      /* sdk/battle_more.c */
 extern void bw_mod_export_set_game_data(void *game_data) __attribute__((weak));  /* sdk/mod_export.c */
 extern void bw_mod_avatar_set_game_data(void *game_data) __attribute__((weak));  /* sdk/mod_avatar.c */
 
@@ -255,6 +257,12 @@ static void build_game_new(const BwEventCall *call, BwEventPayload *out)
     }
     if (bw_free_space_new_game != NULL) {
         bw_free_space_new_game();
+    }
+    if (bw_arm7_rtc_set_hour_offset != NULL) {
+        bw_arm7_rtc_set_hour_offset(0);
+    }
+    if (bw_bm_formula_reset != NULL) {
+        bw_bm_formula_reset();
     }
     /* and the rules' cells (sdk/mod_rule/rules.c) */
     if (bw_mod_rule_new_game != NULL) {
@@ -413,6 +421,12 @@ static void build_save_load(const BwEventCall *call, BwEventPayload *out)
     }
     if (bw_free_space_save_loaded != NULL) {
         bw_free_space_save_loaded();
+    }
+    if (bw_arm7_rtc_set_hour_offset != NULL) {
+        bw_arm7_rtc_set_hour_offset(0);
+    }
+    if (bw_bm_formula_reset != NULL) {
+        bw_bm_formula_reset();
     }
     if (bw_mod_rule_save_loaded != NULL) {
         bw_mod_rule_save_loaded();

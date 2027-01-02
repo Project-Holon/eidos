@@ -74,6 +74,23 @@ static u32 bcd(int v)
     return (u32)(((v / 10) % 10) << 4 | (v % 10));
 }
 
+static s32 g_rtc_hour_offset;
+
+void bw_arm7_rtc_set_hour_offset(s32 hours)
+{
+    if (hours < -23) {
+        hours = -23;
+    } else if (hours > 23) {
+        hours = 23;
+    }
+    g_rtc_hour_offset = hours;
+}
+
+s32 bw_arm7_rtc_get_hour_offset(void)
+{
+    return g_rtc_hour_offset;
+}
+
 static void now(BwArm7Time *out)
 {
     time_t t;
@@ -81,6 +98,11 @@ static void now(BwArm7Time *out)
 
     if (g_rtc.fixed) {
         *out = g_rtc.fixed_time;
+        if (g_rtc_hour_offset != 0) {
+            int h = out->hour + g_rtc_hour_offset;
+
+            out->hour = ((h % 24) + 24) % 24;
+        }
         return;
     }
     if (!g_rtc.env_read) {
@@ -102,10 +124,15 @@ static void now(BwArm7Time *out)
             f.week = d.tm_wday;
             bw_arm7_rtc_fix_time(&f);
             *out = g_rtc.fixed_time;
+            if (g_rtc_hour_offset != 0) {
+                int h = out->hour + g_rtc_hour_offset;
+
+                out->hour = ((h % 24) + 24) % 24;
+            }
             return;
         }
     }
-    t = time(NULL);
+    t = time(NULL) + (time_t)g_rtc_hour_offset * 3600;
     lt = bw_localtime((long long)t, &ltm) == 0 ? &ltm : NULL;
     if (!lt) {
         memset(out, 0, sizeof *out);

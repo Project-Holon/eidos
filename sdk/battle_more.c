@@ -24,6 +24,7 @@
  *   BTL_EVENT_TryGetVar                  0x021D778C  thumb  ov093
  *   BTL_FIELD_IsStaticSlotInUse          0x021EF948  thumb  ov093
  *   BTL_POKEPARAM_GetValue               0x021D59B4  thumb  ov093
+ *   BTL_POKEPARAM_GetMajorStatusIndex    0x021D62A8  thumb  ov093
  *   BTL_POKEPARAM_TestTurnFlag           0x021D5BB0  thumb  ov093
  *   BTL_ACTION_GetFightMove              0x021D8340  thumb  ov093
  *   BTL_SERVER_FLOW_GetActionWordByPokeId  0x021C804C  thumb  ov093
@@ -41,6 +42,7 @@
  *   BTL_SERVER_FLOW_GetPokeParam         0x021C7CF4  thumb  ov093
  *   BTL_SERVER_FLOW_InitMsgRecord        0x021C8838  thumb  ov093
  *   BTL_SERVER_FLOW_PushCmdRecord        0x021C88B4  thumb  ov093
+ *   BTL_SERVER_FLOW_ResortActionOrder    0x021BC0E8  thumb  ov093
  */
 #include <string.h>
 
@@ -101,9 +103,10 @@ typedef struct { u32 header; u32 effect; union SickCont cont; u8 side, pad[3]; T
 typedef struct { u32 header; u8 mask[3], side; } SideEndCmd;
 typedef struct { u32 header; u32 effect; union SickCont cont; u8 showText, pad[3]; Text text; } RoomAddCmd;
 typedef struct { u32 header; s32 effect; } RoomEndCmd;
+typedef struct { u32 header; u16 amount; u8 poke, flags; u16 effStr; u8 effA, effB; Text text; } DamageCmd;
 typedef struct { u32 header; u8 attacker, target; u16 move; } UseMoveCmd;
 
-enum { CMD_ACTIVATE_ITEM = 0, CMD_RESTORE_PP = 9, CMD_TAKE_PP = 10, CMD_SET_STAGES = 15, CMD_RESET_STAGES = 16, CMD_SET_STATS = 17, CMD_CONT_SET = 23, CMD_CONT_CLEAR = 24,
+enum { CMD_ACTIVATE_ITEM = 0, CMD_DAMAGE = 7, CMD_RESTORE_PP = 9, CMD_TAKE_PP = 10, CMD_SET_STAGES = 15, CMD_RESET_STAGES = 16, CMD_SET_STATS = 17, CMD_CONT_SET = 23, CMD_CONT_CLEAR = 24,
        CMD_SIDE_ADD = 25, CMD_SIDE_END = 26, CMD_ROOM_ADD = 27, CMD_ROOM_END = 28, CMD_ABILITY = 31, CMD_ITEM_EFFECT = 34,
        CMD_SWAP_ITEMS = 36, CMD_USE_MOVE = 39, CMD_SWITCH_OUT = 41, CMD_REVIVE = 44, CMD_ACT_NEXT = 47, CMD_ACT_LAST = 49,
        CMD_FORM = 57 };
@@ -112,6 +115,7 @@ enum { CMD_ACTIVATE_ITEM = 0, CMD_RESTORE_PP = 9, CMD_TAKE_PP = 10, CMD_SET_STAG
 #define FACTOR_ABILITY 4
 #define TURN_ACTED   1u
 #define VALUE_HP     0xD                /* BTL_POKEPARAM_GetValue */
+#define VALUE_MAX_HP 0xE
 #define SIDE_EFFECTS 14
 #define ROOM_TRICK   1
 #define ROOM_GRAVITY 2
@@ -120,8 +124,10 @@ enum { CMD_ACTIVATE_ITEM = 0, CMD_RESTORE_PP = 9, CMD_TAKE_PP = 10, CMD_SET_STAG
 #define NOT_OUT      6                  /* BTL_SERVER_FLOW_GetFrontPosOfPoke: not on the field */
 #define PRIORITY_0   7                  /* CalcMovePriority's zero */
 #define EVENT_MOVE_PRIORITY 0x11
-#define EVENT_BEFORE_MOVE 0x22
-#define EVENT_NO_EFFECT   0x2B          /* whether a target is reached at all: each of them, before the hit */
+#define EVENT_CALC_SPEED    0x13
+#define EVENT_BEFORE_MOVE   0x22
+#define EVENT_NO_EFFECT     0x2B        /* whether a target is reached at all: each of them, before the hit */
+#define EVENT_SICK_DAMAGE   0x6B
 #define EVENT_WEATHER_DAMAGE 0x7F
 #define VAR_FAIL_REASON 0x22
 #define VAR_NO_EFFECT   0x40
@@ -148,6 +154,7 @@ typedef int (*IgnoreCheck)(struct BtlEventFactor *by, void *flow, int type, int 
 extern void BTL_EVENT_SetFactorSkipCheck(struct BtlEventFactor *factor, IgnoreCheck check) BW_PORT_WEAK;
 extern int BTL_ID_IsAbilityIgnoredByMoldBreaker(unsigned abilityId) BW_PORT_WEAK;
 extern int BTL_POKEPARAM_GetValue(struct BtlPokeParam *poke, int value) BW_PORT_WEAK;
+extern int BTL_POKEPARAM_GetMajorStatusIndex(struct BtlPokeParam *poke) BW_PORT_WEAK;
 extern int BTL_POKEPARAM_TestTurnFlag(struct BtlPokeParam *poke, u32 flag) BW_PORT_WEAK;
 extern void *BTL_SERVER_FLOW_AllocCmdRecord(struct BtlServerFlow *flow, int kind, int pokeId) BW_PORT_WEAK;
 extern void BTL_SERVER_FLOW_AppendMsgRecordArg(void *message, u32 arg) BW_PORT_WEAK;
@@ -157,6 +164,7 @@ extern void BTL_SERVER_FLOW_CommitCmdRecord(struct BtlServerFlow *flow, void *re
 extern struct BtlPokeParam *BTL_SERVER_FLOW_GetPokeParam(struct BtlServerFlow *flow, int pokeId) BW_PORT_WEAK;
 extern void BTL_SERVER_FLOW_InitMsgRecord(void *record, int kind, int stringId) BW_PORT_WEAK;
 extern void BTL_SERVER_FLOW_PushCmdRecord(struct BtlServerFlow *flow, int kind, int pokeId) BW_PORT_WEAK;
+extern void BTL_SERVER_FLOW_ResortActionOrder(struct BtlServerFlow *flow, void *entries, u32 count) BW_PORT_WEAK;
 extern int BTL_SERVER_FLOW_GetActionWordByPokeId(struct BtlServerFlow *flow, u8 pokeId, u32 *action) BW_PORT_WEAK;
 extern u32 BTL_ACTION_GetFightMove(const void *action) BW_PORT_WEAK;
 extern void BTL_POKEPARAM_SetSubstituteHp(struct BtlPokeParam *poke, u16 hp) BW_PORT_WEAK;
@@ -177,6 +185,86 @@ extern void bw_mod_battle_payload(void *flow, void *poke, u32 battle_id, u32 poi
 
 static struct { s32 move, target, missed; } g_last[24];         /* its last move, whom that reached, the turn (+ 1) it missed */
 static struct { s32 move, turn; } g_picked[24];                 /* the move picked for this turn (seen at EVENT_MOVE_PRIORITY before CalcPokeSpeed) */
+static u32 g_crit_ratio = 8192u;                                /* Gen 5 default: 2.0x (6144 = 1.5x) */
+static u32 g_para_percent = 25u;                                /* Gen 5 default: 25% speed (50 = 50%) */
+static u32 g_status_phys[6] = { 4096u, 4096u, 4096u, 4096u, 2048u, 4096u }; /* [4]=Burn 50% */
+static u32 g_status_spec[6] = { 4096u, 4096u, 4096u, 4096u, 4096u, 4096u }; /* e.g. [3]=2048 for Frostbite */
+static u32 g_status_chip[6] = { 0u, 0u, 0u, 0u, 8u, 8u };       /* [4]=Burn 1/8, [5]=Poison 1/8 */
+static s32 g_custom_chip_turn = -1;
+
+u32 bw_bm_crit_ratio(void) { return g_crit_ratio; }
+
+u32 bw_bm_status_damage_ratio(int status, int category)
+{
+    if (status < 1 || status > 5) {
+        return 4096u;
+    }
+    if (category == 1) {
+        return g_status_phys[status];
+    }
+    if (category == 2) {
+        return g_status_spec[status];
+    }
+    return 4096u;
+}
+
+void bw_bm_formula_reset(void)
+{
+    u32 i;
+
+    g_crit_ratio = 8192u;
+    g_para_percent = 25u;
+    for (i = 0; i < 6u; i++) {
+        g_status_phys[i] = i == 4u ? 2048u : 4096u;
+        g_status_spec[i] = 4096u;
+        g_status_chip[i] = (i == 4u || i == 5u) ? 8u : 0u;
+    }
+    g_custom_chip_turn = -1;
+}
+
+int bw_bm_formula_get(const char *name, s32 sub, s32 *out, int *rc)
+{
+    if (strcmp(name, "battle_crit_ratio") == 0)   { *out = (s32)g_crit_ratio;   *rc = 0; return 1; }
+    if (strcmp(name, "battle_para_percent") == 0) { *out = (s32)g_para_percent; *rc = 0; return 1; }
+    if (strcmp(name, "battle_status_phys_ratio") == 0) {
+        *rc = sub >= 1 && sub <= 5 ? (*out = (s32)g_status_phys[sub], 0) : -1;
+        return 1;
+    }
+    if (strcmp(name, "battle_status_spec_ratio") == 0) {
+        *rc = sub >= 1 && sub <= 5 ? (*out = (s32)g_status_spec[sub], 0) : -1;
+        return 1;
+    }
+    if (strcmp(name, "battle_status_chip_divisor") == 0) {
+        *rc = sub >= 1 && sub <= 5 ? (*out = (s32)g_status_chip[sub], 0) : -1;
+        return 1;
+    }
+    return 0;
+}
+
+int bw_bm_formula_set(const char *name, s32 sub, s32 value, int *rc)
+{
+    if (strcmp(name, "battle_crit_ratio") == 0) {
+        *rc = value >= 1 && value <= 65535 ? (g_crit_ratio = (u32)value, 0) : -1;
+        return 1;
+    }
+    if (strcmp(name, "battle_para_percent") == 0) {
+        *rc = value >= 1 && value <= 100 ? (g_para_percent = (u32)value, 0) : -1;
+        return 1;
+    }
+    if (strcmp(name, "battle_status_phys_ratio") == 0) {
+        *rc = sub >= 1 && sub <= 5 && value >= 1 && value <= 65535 ? (g_status_phys[sub] = (u32)value, 0) : -1;
+        return 1;
+    }
+    if (strcmp(name, "battle_status_spec_ratio") == 0) {
+        *rc = sub >= 1 && sub <= 5 && value >= 1 && value <= 65535 ? (g_status_spec[sub] = (u32)value, 0) : -1;
+        return 1;
+    }
+    if (strcmp(name, "battle_status_chip_divisor") == 0) {
+        *rc = sub >= 1 && sub <= 5 && value >= 0 && value <= 64 ? (g_status_chip[sub] = (u32)value, 0) : -1;
+        return 1;
+    }
+    return 0;
+}
 static struct { s16 weather; u8 reach, set; } g_weather_for[24];
 static u8 g_terrain_turns[24];
 static struct { u16 move, cls; } g_class;
@@ -219,6 +307,7 @@ void bw_bm_watch(void *flow, int event)
     if (event == BW_BC_ENTRY) {
         if (bw_mod_battle_turn() == 0) {
             g_failed_ball = 0;          /* (a new battle) */
+            g_custom_chip_turn = -1;
         }
         if (var(BW_BVAR_POKE, &id) && id >= 0 && id < 24) {
             memset(&g_seen[id], 0, sizeof g_seen[id]);
@@ -232,6 +321,76 @@ void bw_bm_watch(void *flow, int event)
         if (var(BW_BVAR_POKE, &id) && var(BW_BVAR_MOVE, &n) && id >= 0 && id < 24) {
             g_picked[id].move = n;
             g_picked[id].turn = bw_mod_battle_turn() + 1;
+        }
+    } else if (event == EVENT_CALC_SPEED && g_para_percent != 25u) {
+        int para_on = 0, ratio = 0;
+
+        if (var(2, &id) && id >= 0 && id < 24 && var(0x51, &para_on) && para_on != 0
+            && var(0x35, &ratio) && BTL_SERVER_FLOW_GetPokeParam != NULL
+            && BTL_POKEPARAM_GetMajorStatusIndex != NULL && BTL_EVENT_OverwriteVar != NULL) {
+            struct BtlPokeParam *p = BTL_SERVER_FLOW_GetPokeParam((struct BtlServerFlow *)flow, id);
+
+            if (p != NULL && BTL_POKEPARAM_GetMajorStatusIndex(p) == 1) {
+                u32 scaled = (u32)(((unsigned long long)(u32)ratio * g_para_percent + 50u) / 100u);
+
+                if (scaled < 410u) {
+                    scaled = 410u;
+                }
+                (void)BTL_EVENT_OverwriteVar(0x51, 0);
+                (void)BTL_EVENT_OverwriteVar(0x35, scaled);
+            }
+        }
+    } else if (event == EVENT_SICK_DAMAGE) {
+        int sick = 0;
+
+        if (var(2, &id) && id >= 0 && id < 24 && var(0x1D, &sick) && (sick == 4 || sick == 5)
+            && g_status_chip[sick] != 8u && BTL_SERVER_FLOW_GetPokeParam != NULL
+            && BTL_POKEPARAM_GetValue != NULL && BTL_EVENT_OverwriteVar != NULL) {
+            struct BtlPokeParam *p = BTL_SERVER_FLOW_GetPokeParam((struct BtlServerFlow *)flow, id);
+
+            if (p != NULL) {
+                u32 dmg = 0u;
+
+                if (g_status_chip[sick] > 0u) {
+                    dmg = (u32)BTL_POKEPARAM_GetValue(p, VALUE_MAX_HP) / g_status_chip[sick];
+                    if (dmg == 0u) {
+                        dmg = 1u;
+                    }
+                }
+                (void)BTL_EVENT_OverwriteVar(0x32, dmg);
+            }
+        }
+    } else if (event == BW_BC_TURN_END && (g_status_chip[1] > 0u || g_status_chip[2] > 0u || g_status_chip[3] > 0u)) {
+        const s32 turn = bw_mod_battle_turn();
+
+        if (turn != g_custom_chip_turn && BTL_SERVER_FLOW_GetPokeParam != NULL
+            && BTL_SERVER_FLOW_GetFrontPosOfPoke != NULL && BTL_POKEPARAM_GetMajorStatusIndex != NULL
+            && BTL_POKEPARAM_GetValue != NULL && BTL_SERVER_FLOW_AllocCmdRecord != NULL
+            && BTL_SERVER_FLOW_CommitCmdRecord != NULL) {
+            g_custom_chip_turn = turn;
+            for (id = 0; id < 24; id++) {
+                struct BtlPokeParam *p = BTL_SERVER_FLOW_GetPokeParam((struct BtlServerFlow *)flow, id);
+                int st;
+
+                if (p == NULL || BTL_SERVER_FLOW_GetFrontPosOfPoke((struct BtlServerFlow *)flow, id) >= NOT_OUT
+                    || BTL_POKEPARAM_GetValue(p, VALUE_HP) <= 0) {
+                    continue;
+                }
+                st = BTL_POKEPARAM_GetMajorStatusIndex(p);
+                if (st >= 1 && st <= 3 && g_status_chip[st] > 0u) {
+                    u32 dmg = (u32)BTL_POKEPARAM_GetValue(p, VALUE_MAX_HP) / g_status_chip[st];
+                    DamageCmd *c = (DamageCmd *)BTL_SERVER_FLOW_AllocCmdRecord((struct BtlServerFlow *)flow, CMD_DAMAGE, id);
+
+                    if (dmg == 0u) {
+                        dmg = 1u;
+                    }
+                    if (c != NULL) {
+                        c->poke = (u8)id;
+                        c->amount = (u16)dmg;
+                        BTL_SERVER_FLOW_CommitCmdRecord((struct BtlServerFlow *)flow, c);
+                    }
+                }
+            }
         }
     } else if (event == EVENT_BEFORE_MOVE) {
         memset(&g_flags, 0, sizeof g_flags);
@@ -961,6 +1120,7 @@ static const struct { const char *name; u8 values; } k_verbs[] = {
     { "bad_poison", 1 },        /* 40 */
     { "sides_swap", 0 },        /* 41 */
     { "move_class", 1 },        /* 42 */
+    { "resort_order", 0 },      /* 43 */
 };
 
 int bw_bm_verb_by_name(const char *name, u32 *values)
@@ -998,6 +1158,22 @@ s32 bw_bm_do(u32 verb, s32 a, s32 b, s32 c)
     }
     if (verb == 41u) {
         return sides_swap();
+    }
+    if (verb == 43u) {
+        struct BtlServerFlow *flow = (struct BtlServerFlow *)bw_bc_flow(NULL);
+        u8 num, idx;
+        u32 next;
+
+        if (flow == NULL || BTL_SERVER_FLOW_ResortActionOrder == NULL) {
+            return -1;
+        }
+        num = *(const u8 *)((const u8 *)flow + 0x782);
+        idx = *(const u8 *)((const u8 *)flow + 0x783);
+        next = (u32)idx + 1u;
+        if (next < num && num <= 6u) {
+            BTL_SERVER_FLOW_ResortActionOrder(flow, (u8 *)flow + 0x7E0 + next * 0x10u, (u32)num - next);
+        }
+        return 0;
     }
     if (verb == 42u) {
         if (a < 0 || a > 2 || !var(BW_BVAR_MOVE, &i) || i <= 0) {

@@ -2404,13 +2404,37 @@ static void build_battle_ai_move(const BwEventCall *call, BwEventPayload *out)
 static void apply_battle_ai_move(const BwEventPayload *in, BwEventCall *call)
 {
     BwPortTrAiWork *ai = ai_of_vm(call);
+    u8 chosen = in->battle_ai.move;
 
-    if (in->battle_ai.move > 4u) {
+    if (ai != NULL) {
+        int changed = 0;
+        u32 i;
+
+        for (i = 0; i < 4u; i++) {
+            if (in->battle_ai.scores[i] != (s32)ai->moveScores[i]) {
+                ai->moveScores[i] = (int)in->battle_ai.scores[i];
+                changed = 1;
+            }
+        }
+        if (changed && chosen == (u8)call->ret) {
+            u8 best = 0;
+            int best_score = ai->moveScores[0];
+
+            for (i = 1u; i < 4u; i++) {
+                if (ai->moveScores[i] > best_score) {
+                    best_score = ai->moveScores[i];
+                    best = (u8)i;
+                }
+            }
+            chosen = best;
+        }
+    }
+    if (chosen > 4u) {
         return;
     }
-    call->ret = in->battle_ai.move;
+    call->ret = chosen;
     if (ai != NULL) {
-        ai->chosenMove = in->battle_ai.move;
+        ai->chosenMove = chosen;
         if (in->battle_ai.target_pos < 6u) {
             ai->chosenTarget = in->battle_ai.target_pos;
         }
