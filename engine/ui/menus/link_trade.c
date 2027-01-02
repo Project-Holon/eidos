@@ -419,12 +419,13 @@ static void ut_card(EidosUiCtx *c, int x, int y, int w, int h, const UtMon *m, i
         int one = menu_room > 0, cwid = one ? w - 12 - menu_room - 4 : (w - 12) / 2 - 1;
         int cx = one ? ix : ix + (i % 2) * (cwid + 2);
         const char *mv = "-----";
+        char cut[48];
 
         if (m->moves[i] > 0) {
             const char *game = ui_game_text(2, 203, (u32)m->moves[i]);
             const char *modern = ui_move_name_modern(m->moves[i], game);
 
-            mv = modern != NULL ? modern : game;
+            mv = ui_text_fit(cut, sizeof cut, modern != NULL ? modern : game, cwid - 8, UI_FONT_SMALL);
         }
         ui_panel(c, cx, iy, cwid, 12, UI_CUT_TL | UI_CUT_BR, 2, UI_BODY, UI_EDGE, 255);
         ui_text(c, cx + 4, iy + ui_text_y(12, UI_FONT_SMALL), mv,

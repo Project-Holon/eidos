@@ -1749,6 +1749,12 @@ const char *ui_text_fit(char *buf, size_t n, const char *utf8, int maxw, int fon
     return "...";
 }
 
+const char *ui_name_fit(char *buf, size_t n, const char *utf8, int maxw, int *font)
+{
+    *font = ui_text_w(utf8, UI_FONT_LARGE) <= maxw ? UI_FONT_LARGE : UI_FONT_MEDIUM;
+    return ui_text_fit(buf, n, utf8, maxw, *font);
+}
+
 /* Draw `len` bytes of text (not NUL-terminated). */
 static int text_n(EidosUiCtx *c, int x, int y, const char *s, int len, u32 color,
                   s32 shadow, int font)
@@ -3181,8 +3187,8 @@ void ui_def_move_row(EidosUiCtx *c, int x, int y, int w, int type, const char *n
                  int pp, int maxpp, int selected)
 {
     const int h = 22;
-    char s[24];
-    int i = 0, j, n;
+    char s[24], cut[48];
+    int i = 0, j, n, font;
     char t[12];
 
     if (name == NULL) {
@@ -3192,8 +3198,6 @@ void ui_def_move_row(EidosUiCtx *c, int x, int y, int w, int type, const char *n
     }
     ui_panel(c, x, y, w, h, CUT_DEF, 6, UI_BODY, selected ? UI_CURSOR : UI_EDGE, 235);
     ui_type_tag(c, x + 5, y + (h - 13) / 2, 42, type);
-    ui_text(c, x + 52, y + ui_text_y(h, UI_FONT_LARGE), name, UI_WHITE, UI_EDGE,
-            UI_FONT_LARGE, 1);
     s[0] = 'P';
     s[1] = 'P';
     s[2] = ' ';
@@ -3217,6 +3221,8 @@ void ui_def_move_row(EidosUiCtx *c, int x, int y, int w, int type, const char *n
         s[j++] = t[i - 1];
     }
     s[j] = '\0';
+    name = ui_name_fit(cut, sizeof cut, name, w - 52 - 14 - ui_text_w(s, UI_FONT_SMALL), &font);
+    ui_text(c, x + 52, y + ui_text_y(h, font), name, UI_WHITE, UI_EDGE, font, 1);
     ui_text(c, x + w - 10 - ui_text_w(s, UI_FONT_SMALL), y + ui_text_y(h, UI_FONT_SMALL), s,
             UI_LIGHT, UI_EDGE, UI_FONT_SMALL, 1);
 }

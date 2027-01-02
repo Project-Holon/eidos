@@ -108,6 +108,7 @@ void bt_shell_layout(EidosUiCtx *c, const Bt *b, Shell *s)
         s->top = h - ui_bar_h(c) - 6 - tot - 4;
     }
     s->what = UI_BATTLE_MESSAGE;
+    s->move_w = 0;
 }
 
 /*
@@ -151,6 +152,16 @@ void bt_battle_place(EidosUiCtx *c, const Shell *s, UiBattleLayout *l, int what)
         l->cmd[i].y = l->move[i].y = y0 + (i / 2) * (th + g);
         l->cmd[i].w = l->move[i].w = tw;
         l->cmd[i].h = l->move[i].h = th;
+    }
+    if (what == UI_BATTLE_MOVES && s->move_w > tw) {
+        /* long names (a translation's): the moves' sheet grows to the left */
+        const int room = (s->px + s->pw - 6 - g) / 2, mw = s->move_w < room ? s->move_w : room;
+
+        x0 = s->px + s->pw - 2 * mw - g;
+        for (i = 0; i < 4; i++) {
+            l->move[i].x = x0 + (i % 2) * (mw + g);
+            l->move[i].w = mw;
+        }
     }
     l->info_x = x0;
     l->info_y = y0 - 13;

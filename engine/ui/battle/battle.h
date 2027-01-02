@@ -217,6 +217,7 @@ typedef struct Shell {
     int top;            /* the y above them, where a sheet stands           */
     int n, own_vp[3];   /* the own plates, top to bottom (the chooser last) */
     int what;           /* UI_BATTLE_*: what the screen shows (the layout)  */
+    int move_w;         /* the width the moves' names ask of Kosmos's tiles */
 } Shell;
 
 extern int bw_battle_view_ready(void) __attribute__((weak));    /* sdk/battle_view.c, eidos_boot only */
@@ -297,6 +298,7 @@ static inline int gauge_badge(const Bt *b, int vp)
  * layer and draw the plates again from the battle's state (the HP does not
  * move while a menu is open): the foes' plates top left.
  */
+#define MOVE_TILE_PAD 14   /* what a move's tile keeps beside its name */
 #define PLATE_H   32
 
 #define PLATE_GAP 3

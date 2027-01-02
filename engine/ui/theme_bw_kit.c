@@ -734,8 +734,10 @@ int rx_tab(EidosUiCtx *c, int x, int y, const char *label, int selected, u32 acc
 void rx_move_row(EidosUiCtx *c, int x, int y, int w, int type, const char *name, int pp, int maxpp, int selected)
 {
     const int h = 22;
-    char s[24];
+    char s[24], cut[48];
+    int font;
 
+    snprintf(s, sizeof(s), "PP %d/%d", pp, maxpp);
     if (style() && rx_on_paper()) {
         /* the DS summary's move: a dark pill with pointed ends in a teal
          * line (the chosen one's line white), the letters white */
@@ -757,8 +759,8 @@ void rx_move_row(EidosUiCtx *c, int x, int y, int w, int type, const char *name,
             return;
         }
         ui_type_tag(c, x + 8, y + (h - 13) / 2, 42, type);
-        ui_text(c, x + 55, y + ui_text_y(h, UI_FONT_LARGE), name, R(0xFFFFFFu), (s32)R(0x202428u), UI_FONT_LARGE, 1);
-        snprintf(s, sizeof(s), "PP %d/%d", pp, maxpp);
+        name = ui_name_fit(cut, sizeof cut, name, w - 55 - 16 - ui_text_w(s, UI_FONT_SMALL), &font);
+        ui_text(c, x + 55, y + ui_text_y(h, font), name, R(0xFFFFFFu), (s32)R(0x202428u), font, 1);
         ui_text(c, x + w - 12 - ui_text_w(s, UI_FONT_SMALL), y + ui_text_y(h, UI_FONT_SMALL), s,
                 R(pp == 0 ? 0xFF8060u : 0xFFFFFFu), (s32)R(0x202428u), UI_FONT_SMALL, 1);
         return;
@@ -770,8 +772,8 @@ void rx_move_row(EidosUiCtx *c, int x, int y, int w, int type, const char *name,
     }
     surface(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 6, selected, 235);
     ui_type_tag(c, x + 5, y + (h - 13) / 2, 42, type);
-    rx_label(c, x + 52, y + ui_text_y(h, UI_FONT_LARGE), name, selected, RX_TEXT, UI_FONT_LARGE);
-    snprintf(s, sizeof(s), "PP %d/%d", pp, maxpp);
+    name = ui_name_fit(cut, sizeof cut, name, w - 52 - 14 - ui_text_w(s, UI_FONT_SMALL), &font);
+    rx_label(c, x + 52, y + ui_text_y(h, font), name, selected, RX_TEXT, font);
     rx_label(c, x + w - 10 - ui_text_w(s, UI_FONT_SMALL), y + ui_text_y(h, UI_FONT_SMALL), s, selected,
              pp == 0 ? 0xFF6040u : RX_TEXT, UI_FONT_SMALL);
 }

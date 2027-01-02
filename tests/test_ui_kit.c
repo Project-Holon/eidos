@@ -324,6 +324,15 @@ static int test_text(void)
 
     /* width: advances sum */
     BW_CHECK_EQ("width AB", ui_text_w("AB", UI_FONT_LARGE), 10);
+    {
+        char cut[16];
+        int font = -1;
+
+        BW_CHECK_EQ("a name that fits is whole", strcmp(ui_name_fit(cut, sizeof cut, "ABC", 15, &font), "ABC"), 0);
+        BW_CHECK_EQ("in the large font", font, UI_FONT_LARGE);
+        BW_CHECK_EQ("a longer one is cut", strcmp(ui_name_fit(cut, sizeof cut, "ABCDEF", 25, &font), "AB..."), 0);
+        BW_CHECK_EQ("in the medium font", font, UI_FONT_MEDIUM);
+    }
     BW_CHECK_EQ("width i", ui_text_w("ii", UI_FONT_SMALL), 6);
     BW_CHECK_EQ("width A A", ui_text_w("A A", UI_FONT_MEDIUM), 13);
     BW_CHECK_EQ("width empty", ui_text_w("", UI_FONT_LARGE), 0);
@@ -1186,6 +1195,62 @@ static int test_themes(void)
     return 0;
 }
 
+/* How many columns of [from, to) two pictures of one size do not share. */
+static int columns_differ(const EidosUiCanvas *a, const EidosUiCanvas *b, int from, int to)
+{
+    int x, y, n = 0;
+
+    for (x = from; x < to; x++) {
+        for (y = 0; y < a->h && memcmp(px(a, x, y), px(b, x, y), 4) == 0; y++) {
+        }
+        n += y < a->h;
+    }
+    return n;
+}
+
+/* A move's name longer than the game's 12 letters stays clear of the PP in a
+ * row, and inside the theme's battle tile. */
+static int test_long_move_names(void)
+{
+    extern const UiThemeOps ui_theme_plasma, ui_theme_harmonia;
+    static const char *const ids[3] = { "kosmos", "plasma", "harmonia" };
+    static const char *const names[2] = { "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "AAAAAAAAAAA AAAAAAAAAAA" };
+    EidosUiCanvas cv, ref;
+    EidosUiCtx c = { 0 }, r = { 0 };
+    int i, k;
+
+    install_synthetic_font();
+    memset(&cv, 0, sizeof cv);
+    memset(&ref, 0, sizeof ref);
+    (void)ui_theme_add(&ui_theme_plasma);
+    (void)ui_theme_add(&ui_theme_harmonia);
+    for (i = 0; i < 3; i++) {
+        ui_theme_select(ids[i]);
+        BW_CHECK_EQ("the theme is there", strcmp(ui_theme_active()->id, ids[i]), 0);
+        for (k = 0; k < 2; k++) {
+            ui_begin(&r, &ref, 240, 60, 1);
+            ui_move_row(&r, 20, 10, 150, 0, "A", 10, 10, 0);
+            ui_begin(&c, &cv, 240, 60, 1);
+            ui_move_row(&c, 20, 10, 150, 0, names[k], 10, 10, 0);
+            BW_CHECK_EQ("a row's long name is clear of its PP",
+                        columns_differ(&cv, &ref, 170 - 12 - ui_text_w("PP 10/10", UI_FONT_SMALL), 240), 0);
+            if (ui_theme_active()->battle_move == NULL) {
+                continue;
+            }
+            ui_begin(&r, &ref, 240, 60, 1);
+            ui_theme_active()->battle_move(&r, 80, 10, 76, 36, 0, "A", 10, 10, 0, 1);
+            ui_begin(&c, &cv, 240, 60, 1);
+            ui_theme_active()->battle_move(&c, 80, 10, 76, 36, 0, names[k], 10, 10, 0, 1);
+            BW_CHECK_EQ("a battle tile's long name does not pass its left", columns_differ(&cv, &ref, 0, 80), 0);
+            BW_CHECK_EQ("nor its right", columns_differ(&cv, &ref, 156, 240), 0);
+        }
+    }
+    ui_theme_select("kosmos");
+    free(cv.rgba);
+    free(ref.rgba);
+    return 0;
+}
+
 /* ------------------------------------------------------------------ */
 /* The picture as a list                                               */
 /* ------------------------------------------------------------------ */
@@ -1379,7 +1444,7 @@ int main(int argc, char **argv)
 
     if (test_canvas() != 0 || test_blend() != 0 || test_text() != 0 ||
         test_panels() != 0 || test_pieces() != 0 || test_icon_rows() != 0 || test_themes() != 0 ||
-        test_list() != 0) {
+        test_list() != 0 || test_long_move_names() != 0) {
         BW_REPORT("test_ui_kit");
     }
     test_small_font_otilde();
