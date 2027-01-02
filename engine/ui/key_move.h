@@ -38,6 +38,16 @@ static inline u32 ui_key_row(int can_left, int can_right)
     return 0;
 }
 
+/* A row whose two ends meet: the place Left or Right leads to. */
+static inline int ui_key_ring(u32 keys, int cur, int count)
+{
+    keys &= BW_KEY_LEFT | BW_KEY_RIGHT;
+    if (cur < 0 || cur >= count) return cur;
+    if (keys == BW_KEY_LEFT) return (cur + count - 1) % count;
+    if (keys == BW_KEY_RIGHT) return (cur + 1) % count;
+    return cur;
+}
+
 /* A grid in reading order. Stop at the edges and use the last available
  * cell when stepping down into a short final row. */
 static inline int ui_key_grid(u32 keys, int cur, int count, int cols)

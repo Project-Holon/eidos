@@ -1,4 +1,4 @@
-/* Directional navigation in a move row, a prompt and a shop grid. */
+/* Directional navigation in a move row, a prompt, the battle Bag and a shop grid. */
 #include "key_move.h"
 #include "port_test.h"
 
@@ -18,6 +18,14 @@ int main(void)
     BW_CHECK_EQ("last answer", ui_key_row(1, 0), 0);
     pressed = BW_KEY_LEFT | BW_KEY_RIGHT;
     BW_CHECK_EQ("opposite keys", ui_key_row(1, 1), 0);
+
+    BW_CHECK_EQ("next pocket", ui_key_ring(BW_KEY_RIGHT, 0, 6), 1);
+    BW_CHECK_EQ("last pocket to the last item", ui_key_ring(BW_KEY_RIGHT, 3, 6), 4);
+    BW_CHECK_EQ("Back to the last item", ui_key_ring(BW_KEY_LEFT, 5, 6), 4);
+    BW_CHECK_EQ("first pocket to Back", ui_key_ring(BW_KEY_LEFT, 0, 6), 5);
+    BW_CHECK_EQ("Back to the first pocket", ui_key_ring(BW_KEY_RIGHT, 5, 6), 0);
+    BW_CHECK_EQ("no row movement on Down", ui_key_ring(BW_KEY_DOWN, 0, 6), 0);
+    BW_CHECK_EQ("no row movement on both", ui_key_ring(BW_KEY_LEFT | BW_KEY_RIGHT, 2, 6), 2);
 
     BW_CHECK_EQ("next item", ui_key_grid(BW_KEY_RIGHT, 1, 10, 4), 2);
     BW_CHECK_EQ("previous item", ui_key_grid(BW_KEY_LEFT, 2, 10, 4), 1);

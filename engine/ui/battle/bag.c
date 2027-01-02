@@ -2,6 +2,7 @@
  * engine/ui/battle/bag.c -- the battle's Bag (overlay 197).
  */
 
+#include "../key_move.h"
 #include "battle.h"
 
 typedef struct BagV {
@@ -574,11 +575,11 @@ static void page_lasts(UiBattle *m, const BagV *v, const int *hist, const int *c
 }
 
 /* The pockets of a theme that draws only the lists (UiThemePages.battle_lists).  Entries: 0 to 3 the pockets, 4 to 7
- * the items used lately, 8 BACK; the cursor is the one the speech reads (bt_bag_theme_focus).  The keys are those of
- * the theme's plain arrangement (bag_pockets_theme), whatever side the parts stand on.  Pockets in a column
+ * the items used lately, 8 BACK; the cursor is the one the speech reads (bt_bag_theme_focus).  Pockets in a column
  * (bag_pocket_page 1): UP and DOWN go through them, RIGHT to the items used lately, there UP and DOWN go to a newer and
  * an older one, after the oldest to BACK, and LEFT back to the pockets; as the items stand on the left here, LEFT leads
- * to them too and RIGHT back.  In a row (2): LEFT and RIGHT go through them, DOWN to the newest item, UP back. */
+ * to them too and RIGHT back.  In a row (2) the item used last and BACK stand after the pockets: LEFT and
+ * RIGHT go through them all, from either end to the other, past the item when there is none. */
 static int page_pockets_lists(UiBattle *m, const UiBattle *was, const BagV *v, u32 sig, const EidosUiFrame *in)
 {
     static const int k_pocket[2][4] = { { 0, 1, 2, 3 }, { 0, 2, 1, 3 } };
@@ -610,18 +611,16 @@ static int page_pockets_lists(UiBattle *m, const UiBattle *was, const BagV *v, u
     g_bagp_seen = bw_input_frame_number();
     at = cur = g_bagp_cur >= 4 && g_bagp_cur < 8 && g_bagp_cur - 4 >= n ? 0 : g_bagp_cur;
     eidos_ui_take_keys(BW_KEY_UP | BW_KEY_DOWN | BW_KEY_LEFT | BW_KEY_RIGHT | BW_KEY_A);
-    if (cur < 4) {
-        const int on = (k & (row ? BW_KEY_RIGHT : BW_KEY_DOWN)) != 0, back = (k & (row ? BW_KEY_LEFT : BW_KEY_UP)) != 0;
+    if (row) {
+        const int end = 4 + n;          /* BACK's place in the row */
 
-        cur += on && cur < 3 ? 1 : back && cur > 0 ? -1 : 0;
-        if (row && (k & BW_KEY_DOWN)) {
-            cur = n > 0 ? 4 : 8;
-        } else if (!row && (k & (BW_KEY_LEFT | BW_KEY_RIGHT))) {
+        cur = ui_key_ring(k, cur == 8 ? end : cur, end + 1);
+        cur = cur == end ? 8 : cur;
+    } else if (cur < 4) {
+        cur += (k & BW_KEY_DOWN) && cur < 3 ? 1 : (k & BW_KEY_UP) && cur > 0 ? -1 : 0;
+        if (k & (BW_KEY_LEFT | BW_KEY_RIGHT)) {
             cur = n > 0 ? 4 + ui_min(cur, n - 1) : 8;
         }
-    } else if (row) {
-        cur = cur == 4 ? ((k & BW_KEY_UP) ? 0 : (k & BW_KEY_RIGHT) ? 8 : 4)
-                       : (k & BW_KEY_LEFT) ? (n > 0 ? 4 : 3) : (k & BW_KEY_UP) ? 3 : 8;
     } else if (cur < 8) {
         cur = (k & (BW_KEY_LEFT | BW_KEY_RIGHT)) ? cur - 4 : (k & BW_KEY_DOWN) ? (cur - 4 < n - 1 ? cur + 1 : 8)
               : (k & BW_KEY_UP) && cur > 4 ? cur - 1 : cur;
