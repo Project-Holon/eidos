@@ -300,10 +300,39 @@ static void plasma_battle_command(EidosUiCtx *c, int x, int y, int w, int h, int
     }
 }
 
+/* A name too long for a chip, on two small lines cut at the space nearest its middle.  0: it has no space. */
+static int chip_name_two(EidosUiCtx *c, int cx, int y, int room, const char *name, int sel, u32 col)
+{
+    char line[2][48], cut[48];
+    size_t len = strlen(name), at = 0, i;
+    int k;
+
+    for (i = 1; i + 1 < len && len < sizeof line[0]; i++) {
+        size_t off = 2 * i > len ? 2 * i - len : len - 2 * i, best = 2 * at > len ? 2 * at - len : len - 2 * at;
+
+        if (name[i] == ' ' && (at == 0 || off < best)) {
+            at = i;
+        }
+    }
+    if (at == 0) {
+        return 0;
+    }
+    snprintf(line[0], sizeof line[0], "%.*s", (int)at, name);
+    snprintf(line[1], sizeof line[1], "%s", name + at + 1);
+    for (k = 0; k < 2; k++) {
+        const char *s = ui_text_fit(cut, sizeof cut, line[k], room, UI_FONT_SMALL);
+
+        rx_label(c, cx + 3 - ui_text_w(s, UI_FONT_SMALL) / 2, y + 4 + 10 * k, s, sel, col, UI_FONT_SMALL);
+    }
+    return 1;
+}
+
 static void plasma_battle_move(EidosUiCtx *c, int x, int y, int w, int h, int type, const char *name, int pp,
                               int maxpp, int sel, int enabled)
 {
     int a = rise_a(enabled ? 255 : 130), cx, font;
+    const u32 col = enabled && pp > 0 ? RX_TEXT : RX_MUTED;
+    char cut[48];
 
     (void)maxpp;
     x -= LEAN(h) / 2;
@@ -316,8 +345,11 @@ static void plasma_battle_move(EidosUiCtx *c, int x, int y, int w, int h, int ty
     y -= sel ? CHIP_LIFT : 0;
     chip(c, x, y, w, h, ui_type_color(type), sel, a);
     cx = chip_mid(x, w, h, sel);
-    font = ui_text_w(name, UI_FONT_LARGE) <= w - 20 ? UI_FONT_LARGE : UI_FONT_MEDIUM;
-    rx_label(c, cx + 3 - ui_text_w(name, font) / 2, y + 8, name, sel, enabled && pp > 0 ? RX_TEXT : RX_MUTED, font);
+    if (ui_text_w(name, UI_FONT_MEDIUM) <= w - 14 || !chip_name_two(c, cx, y, w - 14, name, sel, col)) {
+        font = ui_text_w(name, UI_FONT_LARGE) <= w - 20 ? UI_FONT_LARGE : UI_FONT_MEDIUM;
+        name = ui_text_fit(cut, sizeof cut, name, w - 14, font);
+        rx_label(c, cx + 3 - ui_text_w(name, font) / 2, y + 8, name, sel, col, font);
+    }
     rx_type_word(c, cx - 3 - ui_text_w(ui_type_name(type), UI_FONT_SMALL) / 2, y + h - 18, type, sel);
 }
 

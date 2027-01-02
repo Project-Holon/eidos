@@ -130,14 +130,15 @@ static void relearn_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     if (first > count - RL_ROWS) first = count - RL_ROWS;
     if (first < 0) first = 0;
     for (i = 0; i < RL_ROWS && first + i < count; i++) {
-        int row = first + i, mv = moves[row], st, dy, type;
+        int row = first + i, mv = moves[row], st, dy, type, font;
+        char cut[48];
         const char *game = ui_game_text(2, 203, (u32)mv);
         const char *nm = ui_move_name_modern(mv, game);
 
         st = menu_in_tile(c, mx + 12, my + IN_HEAD + 30 * i, lw - 12, 26, row == sel, &dy);
         snprintf(name, sizeof name, "%s", nm != NULL ? nm : game);
-        ui_text(c, mx + 24, my + IN_HEAD + 30 * i + dy + ui_text_y(26, UI_FONT_LARGE), name, UI_WHITE, IN_SHADOW,
-                UI_FONT_LARGE, 1);
+        nm = ui_name_fit(cut, sizeof cut, name, lw - 12 - 50 - 24 - 4, &font);
+        ui_text(c, mx + 24, my + IN_HEAD + 30 * i + dy + ui_text_y(26, font), nm, UI_WHITE, IN_SHADOW, font, 1);
         type = WAZA_TOOL_GetParam != NULL ? (int)WAZA_TOOL_GetParam((u32)mv, 0) : 0;
         ui_type_tag(c, mx + lw - 12 - 50, my + IN_HEAD + 30 * i + dy + 7, 46, type);
         if (st & EIDOS_UI_CLICK) {

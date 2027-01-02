@@ -196,6 +196,7 @@ static void harmonia_battle_move(EidosUiCtx *c, int x, int y, int w, int h, int 
                               int maxpp, int sel, int enabled)
 {
     int a = rise_a(enabled ? 255 : 130), font;
+    char cut[48];
 
     (void)maxpp;
     y += rise_y();
@@ -206,7 +207,7 @@ static void harmonia_battle_move(EidosUiCtx *c, int x, int y, int w, int h, int 
     }
     y -= sel ? LIFT : 0;
     tile(c, x, y, w, h, ui_type_color(type), 1, sel, 0, a);
-    font = ui_text_w(name, UI_FONT_LARGE) <= w - 14 ? UI_FONT_LARGE : UI_FONT_MEDIUM;
+    name = ui_name_fit(cut, sizeof cut, name, w - 14, &font);
     rx_label(c, x + (w - ui_text_w(name, font)) / 2, y + 4, name, sel, enabled && pp > 0 ? RX_TEXT : RX_MUTED, font);
     rx_type_word(c, x + (w - ui_text_w(ui_type_name(type), UI_FONT_SMALL)) / 2, y + h - 14, type, sel);
 }

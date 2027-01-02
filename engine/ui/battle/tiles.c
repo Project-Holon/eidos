@@ -62,9 +62,10 @@ void bt_move_tile(EidosUiCtx *c, int x, int y, int w, int h, int type, const cha
                       int pp, int maxpp, int sel, int enabled)
 {
     u32 col = ui_type_color(type);
-    char s2[24];
-    int font = ui_text_w(name, UI_FONT_LARGE) <= w - 9 - 5 ? UI_FONT_LARGE : UI_FONT_MEDIUM;
+    char s2[24], cut[48];
+    int font;
 
+    name = ui_name_fit(cut, sizeof cut, name, w - MOVE_TILE_PAD, &font);
     bt_sheet_tile(c, x, y, w, h, col, sel, enabled);
     ui_text(c, x + 9, y + (font == UI_FONT_LARGE ? 1 : 2), name, enabled ? UI_WHITE : UI_EDGE2,
             UI_EDGE, font, 1);
