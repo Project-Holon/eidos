@@ -36,7 +36,8 @@ typedef struct UiLightSample {
 
 extern const UiLightSample *eidos_ui_game_light_sample(void) __attribute__((weak));
 
-/* 1: the page is up from now on.  0: this program or this renderer has no such shadows, and it is not asked. */
+/* 1: the page is up from now on.  0: this program or this renderer has no such shadows, or the
+ * console's GPU is too slow for them (eidos_settings_light_shadows), and it is not asked. */
 int  light_page_begin(void);
 int  light_page_up(void);
 /* Gives everything back; nothing is chosen. */

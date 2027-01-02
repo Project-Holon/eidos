@@ -247,6 +247,8 @@ int eidos_settings_get(int id);
  * _auto: this console has the three choices, the others two. */
 int eidos_settings_aa(int backdrop);
 int eidos_settings_aa_auto(void);
+/* 1 on a console whose GPU cannot draw the sun's shadows in time (EIDOS_LIGHT_SHADOWS): Original is the default. */
+int eidos_settings_light_shadows(void);
 /* Clamp to the range, apply to the platform now.  0 on success, -1 when the
  * host refused the change (the value is left as it was). */
 int eidos_settings_set(int id, int value);

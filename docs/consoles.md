@@ -841,7 +841,7 @@ The time is the GPU's, for the sun's map and its look-ups at each pixel, and abo
 - a pixel takes 4 or 8 reads of four texels each (`textureGather`), not 16 or 41 of one. The shadows are the same but for
   their edges, a little rougher;
 - Original is the default, under a key of its own in the settings file (`outdoor_shadows`). Soft and Sharp stay in the
-  settings.
+  settings, and the first start does not ask for the shadows (`light_page_begin`, `engine/ui/title/light_page.c`).
 
 Every platform also draws the casters without holes with an empty shader, looks for the ground under people once a frame,
 and looks no shadow up for a pixel it does not draw. The pictures are the same.
