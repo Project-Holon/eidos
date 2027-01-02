@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "key_move.h"
 #include "shop.h"
 #include "bag.h"
 #include "theme_pages.h"
@@ -350,16 +351,18 @@ void shop_page(EidosUiCtx *c, const EidosUiFrame *in, const Shop *s, EidosUiView
     m->room_ends = shop_room_ends();
     ui_theme_pages()->shop(c, m);
 
-    if (m->step == UI_SHOP_ASK && m->ask.n == 2) {
-        /* YES and NO stand side by side; the game's list has them under each other */
-        const u32 k = eidos_ui_keys_pressed();
+    if (s->state == S_LIST && m->across > 1) {
+        const int to = ui_key_grid(eidos_ui_keys_pressed(), s->cursor, m->n, m->across);
 
-        eidos_ui_take_keys(BW_KEY_LEFT | BW_KEY_RIGHT);
-        if ((k & BW_KEY_LEFT) && m->ask.cur == 1) {
-            ui_game_key(BW_KEY_UP);
-        } else if ((k & BW_KEY_RIGHT) && m->ask.cur == 0) {
-            ui_game_key(BW_KEY_DOWN);
+        eidos_ui_take_keys(UI_KEY_ARROWS);
+        if (to != s->cursor) {
+            shop_put(s, to, m->first);
+            eidos_ui_sound(0x548);
         }
+    } else if (m->step == UI_SHOP_ASK && m->ask.n == 2) {
+        const u32 key = ui_key_row(m->ask.cur == 1, m->ask.cur == 0);
+
+        if (key) ui_game_key(key);
     }
     page_clicks(s, m, ui_page_hints_input(&m->hints));
     /* the game's camera makes room for the DS's list, whose frame begins at

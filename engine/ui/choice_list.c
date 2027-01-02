@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "key_move.h"
 #include "game_mem.h"
 #include "game_text.h"
 #include "choice_list.h"
@@ -293,15 +294,9 @@ void ui_answers_input(const void *list_p, const EidosUiFrame *in, const UiAnswer
         }
     }
     if (a->n > 1 && a->spot[0].r.w > 0 && a->spot[0].r.y == a->spot[1].r.y) {
-        /* the answers stand side by side; the game's list has them under each other */
-        const u32 k = eidos_ui_keys_pressed();
+        const u32 key = ui_key_row(cur > 0, cur < a->total - 1);
 
-        eidos_ui_take_keys(BW_KEY_LEFT | BW_KEY_RIGHT);
-        if ((k & BW_KEY_LEFT) && cur > 0) {
-            ui_game_key(BW_KEY_UP);
-        } else if ((k & BW_KEY_RIGHT) && cur < a->total - 1) {
-            ui_game_key(BW_KEY_DOWN);
-        }
+        if (key) ui_game_key(key);
     }
     choice_walk(in, list, a->total, cur);
 }
