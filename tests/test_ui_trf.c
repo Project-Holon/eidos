@@ -19,13 +19,17 @@ static const char k_text[] =
     "Lv. %d = %s level\n"
     "SEEN %d  OWN %d = %d own\n"
     "%d%% done = %d%% fini, %%\n"
-    "Last saved %u/%u/20%02u  %02u:%02u = %u/%u/20%02u %02u:%02u saved\n";
+    "Last saved %u/%u/20%02u  %02u:%02u = %u/%u/20%02u %02u:%02u saved\n"
+    " (host) = (h\xC3\xB4te)\n"
+    "  Clear saved data =   Effacer\n"
+    " or %s = ou %s\n"
+    " empty = \n";
 
 int main(void)
 {
     char out[128];
 
-    BW_CHECK_EQ("pairs taken", ui_lang_mod_add(1, k_text, sizeof k_text - 1), 8);
+    BW_CHECK_EQ("pairs taken", ui_lang_mod_add(1, k_text, sizeof k_text - 1), 11);
 
     snprintf(out, sizeof out, ui_trf("PWR %d  ACC %d"), 40, 100);
     BW_CHECK_EQ("two numbers, translated",
@@ -46,6 +50,12 @@ int main(void)
     BW_CHECK_EQ("five values", strcmp(out, "11/7/2026 09:05 saved"), 0);
     snprintf(out, sizeof out, ui_trf("ITEM %d"), 4);
     BW_CHECK_EQ("no translation: the English", strcmp(out, "ITEM 4"), 0);
+    BW_CHECK_EQ("a label that starts with a space", strcmp(ui_tr(" (host)"), " (h\xC3\xB4te)"), 0);
+    BW_CHECK_EQ("its line without the space", strcmp(ui_tr("(host)"), "(h\xC3\xB4te)"), 0);
+    BW_CHECK_EQ("the label's own two spaces", strcmp(ui_tr("  Clear saved data"), "  Effacer"), 0);
+    snprintf(out, sizeof out, ui_trf(" or %s"), "B");
+    BW_CHECK_EQ("a space before a name", strcmp(out, " ou B"), 0);
+    BW_CHECK_EQ("a space, no translation yet", strcmp(ui_tr(" empty"), " empty"), 0);
 
     ui_lang_mod_clear(UI_LANG_ALL_MODS);
     snprintf(out, sizeof out, ui_trf("PWR %d  ACC %d"), 40, 100);
