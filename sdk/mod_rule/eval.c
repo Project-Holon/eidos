@@ -4,6 +4,12 @@
 
 #include "rule.h"
 
+#include "../game_numbers.h"
+#include "../mod_v6.h"
+
+/* (sdk/mod_bw.c) the nickname of a Pokemon that has one of its own: its length, 0 for none */
+extern int bw_mon_nickname(BwMonRef mon, char *out, size_t size) __attribute__((weak));
+
 static char g_fill[BW_RULE_FILLS][BW_RULE_TEXT_MAX + 1u];
 static u32  g_fill_next;
 
@@ -12,7 +18,7 @@ static u32  g_fill_next;
  * with the values in its {1} to {9} places. */
 static int eval_string(BwRuleVm *vm, const BwRuleNode *n, BwRuleValue *out)
 {
-    const char *line = bw_mod_strings_get(vm->rule->root, n->text);
+    const char *line = n->ival != 0 ? n->text : bw_mod_strings_get(vm->rule->root, n->text);
     const char *values[BW_MOD_STRINGS_VALUES_MAX];
     char nums[BW_MOD_STRINGS_VALUES_MAX][16];
     u32 count = 0;
@@ -44,6 +50,77 @@ static int eval_string(BwRuleVm *vm, const BwRuleNode *n, BwRuleValue *out)
     buf = g_fill[g_fill_next++ % BW_RULE_FILLS];
     bw_mod_strings_fill(line, values, count, buf, sizeof g_fill[0]);
     out->text = buf;
+    return 0;
+}
+
+/* A line of one of the game's text banks as UTF-8 into `out`: its length, 0 for none. */
+static size_t bank_line(u32 bank, u32 entry, char *out, size_t size)
+{
+    u16 unit[64];
+    int i, n = bw_mod_text_get(2, bank, entry, 0, unit, 64);
+    size_t o = 0;
+
+    for (i = 0; i < n && i < 64 && o + 4u < size && unit[i] != 0xFFFFu; i++) {
+        const u32 c = unit[i];
+
+        if (c == 0xF000u) {             /* (a control code: its kind, a count, that many values) */
+            i += i + 2 < n ? 2 + unit[i + 2] : n;
+        } else if (c < 0x80u) {
+            out[o++] = (char)c;
+        } else if (c < 0x800u) {
+            out[o++] = (char)(0xC0u | c >> 6);
+            out[o++] = (char)(0x80u | (c & 0x3Fu));
+        } else if (c < 0xFFFEu) {
+            out[o++] = (char)(0xE0u | c >> 12);
+            out[o++] = (char)(0x80u | (c >> 6 & 0x3Fu));
+            out[o++] = (char)(0x80u | (c & 0x3Fu));
+        }
+    }
+    out[o] = '\0';
+    return o;
+}
+
+/* {mon:...} and its like. */
+static int eval_name(BwRuleVm *vm, const BwRuleNode *n, BwRuleValue *out)
+{
+    static const u16 k_bank[BW_RULE_NAMES] = { GAME_TEXT_SPECIES, GAME_TEXT_SPECIES, GAME_TEXT_MOVES, GAME_TEXT_ITEMS,
+                                               GAME_TEXT_ABILITIES, GAME_TEXT_TYPES, GAME_TEXT_TRAINERS, 0, 0 };
+    const BwModState *st = bw_mod_state_table();
+    BwRuleValue v;
+    BwMonRef mon;
+    char *buf = g_fill[g_fill_next++ % BW_RULE_FILLS];
+    u32 id = 0;
+
+    if (rule_eval_node(vm, n->left, &v) != 0) {
+        return -1;
+    }
+    out->text = buf;
+    buf[0] = '\0';
+    if (n->ival == BW_RULE_NAME_TEXT) {
+        snprintf(buf, sizeof g_fill[0], "%s", v.type == BW_RULE_T_TEXT && v.text != NULL ? v.text : "");
+        return 0;
+    }
+    if (n->ival == BW_RULE_NAME_MON || v.type == BW_RULE_T_MON) {
+        if (rule_state_mon(&v, &mon) != 0 || st == NULL) {
+            return 0;
+        }
+        if (n->ival == BW_RULE_NAME_MON && bw_mon_nickname != NULL && bw_mon_nickname(mon, buf, sizeof g_fill[0]) > 0) {
+            return 0;
+        }
+        {
+            int (*const get)(BwMonRef, u32, u32 *) = mon.place == BW_MON_PARTY ? st->party_get
+                                                     : mon.place == BW_MON_BOX ? st->box_get : st->battle_get;
+
+            if (get == NULL || get(mon, BW_MON_FIELD_SPECIES, &id) != 0) {
+                return 0;
+            }
+        }
+    } else {
+        id = (u32)value_number(&v);
+    }
+    if (k_bank[n->ival] == 0 || (bank_line(k_bank[n->ival], id, buf, sizeof g_fill[0]) == 0)) {
+        snprintf(buf, sizeof g_fill[0], "%ld", (long)(s32)id);
+    }
     return 0;
 }
 
@@ -158,6 +235,9 @@ int rule_eval_node(BwRuleVm *vm, u32 index, BwRuleValue *out)
     case BW_RULE_OP_STRING:
         return eval_string(vm, n, out);
 
+    case BW_RULE_OP_NAME:
+        return eval_name(vm, n, out);
+
     case BW_RULE_OP_EVENT: {
         const BwRuleEvent *event = vm->rule->event;
 
@@ -170,9 +250,9 @@ int rule_eval_node(BwRuleVm *vm, u32 index, BwRuleValue *out)
 
     case BW_RULE_OP_STATE: {
         const BwRuleStateField *f = &g_rule_state_fields[n->state];
-        BwRuleValue sub;
+        BwRuleValue sub, second;
 
-        if (eval_sub(vm, n, &sub) != 0) {
+        if (eval_sub(vm, n, &sub) != 0 || (n->right != BW_RULE_NO_NODE && rule_eval_node(vm, n->right, &second) != 0)) {
             return -1;
         }
         if (f->readable == 0) {
@@ -180,7 +260,7 @@ int rule_eval_node(BwRuleVm *vm, u32 index, BwRuleValue *out)
             out->i = 0;
             return 0;
         }
-        (void)rule_state_read(f, f->kind == BW_RULE_SK_PLAIN ? NULL : &sub, &x);
+        (void)rule_state_read(f, f->kind == BW_RULE_SK_PLAIN ? NULL : &sub, n->right != BW_RULE_NO_NODE ? &second : NULL, &x);
         out->i = x;
         return 0;
     }
@@ -240,6 +320,8 @@ int rule_eval_node(BwRuleVm *vm, u32 index, BwRuleValue *out)
     case BW_RULE_OP_MUL:
     case BW_RULE_OP_DIV:
     case BW_RULE_OP_MOD:
+    case BW_RULE_OP_MIN:
+    case BW_RULE_OP_MAX:
         if (rule_eval_node(vm, n->left, &a) != 0 ||
             rule_eval_node(vm, n->right, &b) != 0) {
             return -1;
@@ -251,6 +333,8 @@ int rule_eval_node(BwRuleVm *vm, u32 index, BwRuleValue *out)
         case BW_RULE_OP_SUB: out->i = arith_sub(x, y); break;
         case BW_RULE_OP_MUL: out->i = arith_mul(x, y); break;
         case BW_RULE_OP_DIV: out->i = arith_div(x, y); break;
+        case BW_RULE_OP_MIN: out->i = x < y ? x : y; break;
+        case BW_RULE_OP_MAX: out->i = x > y ? x : y; break;
         default:            out->i = arith_mod(x, y); break;
         }
         return 0;

@@ -3,6 +3,9 @@
  * starts in.
  */
 
+#include "battle_text.h"
+#include "battle_weather.h"
+#include "terrain_table.h"
 #include "boot.h"
 #include "vita_step.h"
 #include "game_addr.h"
@@ -556,11 +559,16 @@ static int boot_run_start(EidosFrameHooks *hooks, int own_thread)
     bw_follow_load();
     /* The mods' moves, abilities and items that work like a built-in one
      * (sdk/battle_handlers.h), read with the same final mod list. */
+    /* (first the names its lines can use: battle texts, weathers, terrains) */
+    bw_btx_load();
+    bw_bw_load();
+    bw_tt_load();
     bw_bh_load();
     /* and the battle gimmicks' tables (sdk/battle_gimmick.h) */
     bw_gimmick_load();
     /* and a mod's move and item lines in the game's language (sdk/text_from.c) */
     bw_text_from_apply();
+    bw_btx_apply();
     /* (the move a preview plays is one there is, now the mods' limit is known) */
     if (bw_preview_move() > bw_limit_get(BW_PORT_LIMIT_MOVE_LAST)) {
         fprintf(stderr, "eidos: --preview-move: no move %u (with the mods that loaded the moves are 1 to %u; "
@@ -580,6 +588,10 @@ static int boot_run_start(EidosFrameHooks *hooks, int own_thread)
     bw_balls_load();
     /* and the wild slots' forms past the slot's 5 bits (sdk/wild_forms.h) */
     bw_wild_forms_load();
+    /* and what Pickup and the special spots give (sdk/found_items.h) */
+    bw_found_load();
+    bw_species_ability_load();
+    bw_evolutions_load();
     /* The mods: the loader runs after the save is chosen and before the
      * game runs (docs/mod-implementation.md, section 3).  The declared
      * table the manifest's address check asks is registered by

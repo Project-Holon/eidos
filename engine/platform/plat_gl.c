@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "plat_gl_int.h"
+#include "plat_fps.h"
 #include "prof.h"
 #include "settings.h"
 
@@ -3122,44 +3123,13 @@ void eidos_gl_present_panel(EidosGl *g, int out_w, int out_h,
     eidos_gl_swap(g);
 }
 
-#if defined(EIDOS_FPS_COUNTER) && !defined(EIDOS_PS4)
-/* The pictures shown in the last half second, as pictures a second (the setting Display > FPS counter): pictures, not the
- * game's steps, since a slow game skips pictures to keep its speed.  Counted on the thread that shows them. */
-unsigned long long bw_clock_ns(void);        /* sdk/plat_thread.h */
-
-static volatile int g_fps;
-
-int eidos_shown_fps(void);
-
-int eidos_shown_fps(void)
-{
-    return g_fps;
-}
-
-static void fps_frame(void)
-{
-    static unsigned long long since;
-    static unsigned n;
-    const unsigned long long now = bw_clock_ns();
-
-    n++;
-    if (since == 0 || now - since >= 500000000u) {
-        g_fps = since == 0 ? 0 : (int)((n * 1000000000ull + (now - since) / 2u) / (now - since));
-        since = now;
-        n = 0;
-    }
-}
-#endif
-
 /* The swap.  With VSync on it blocks until the vblank: that time is the
  * pacing's, so the profile counts it as the wait, not as the frame's work
  * (the SDL3 GPU backend waits in the same place the clock does).  With
  * VSync off a slow swap is the GPU's work and stays in the present. */
 void eidos_gl_swap(EidosGl *g)
 {
-#if defined(EIDOS_FPS_COUNTER) && !defined(EIDOS_PS4)
-    fps_frame();
-#endif
+    eidos_fps_frame();
 #if defined(__vita__)
 #define GL_SWAP(g) ((void)(g), vglSwapBuffers(GL_FALSE))
 #else

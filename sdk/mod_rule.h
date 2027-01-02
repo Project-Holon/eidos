@@ -53,6 +53,9 @@ int bw_mod_rule_bind_manifest(const char *root, const char *dir_name,
  * -1 with the reason in `why` and its line in *line (0 for the whole file).
  * `ns` is the mod's state namespace, NULL for a mod that names none.
  */
+/* Whether the last refusal was a `refuse quiet`: the game's own line for it is left out.  Asked once. */
+int bw_mod_rule_quiet(void);
+
 int bw_mod_rule_check(const char *path, const char *base, const char *event_name,
                       const char *ns, char *why, size_t why_size, int *line);
 
@@ -88,6 +91,15 @@ void bw_mod_rule_set_send(int (*send)(const char *value));
 void bw_mod_rule_set_cells_io(s32 (*load)(const char *ns, void *buf, u32 size),
                               int (*store)(const char *ns, const void *buf,
                                            u32 size));
+
+/* A condition outside a rule: an expression of the rules' language, read as a
+ * `when` of a battle.code rule is (the handler tables' `if=[...]`).  `ns`: the
+ * mod's namespace, for its cells and tables, "" when it is not known.  NULL
+ * with the reason in `why` when it does not read. */
+void *bw_rule_condition_new(const char *text, u32 len, const char *ns, char *why, size_t why_size);
+/* 1 when it holds for the event, 0 when it does not or cannot be worked out. */
+int   bw_rule_condition_holds(void *condition, BwEvent *event);
+void  bw_rule_condition_free(void *condition);
 
 #ifdef __cplusplus
 }

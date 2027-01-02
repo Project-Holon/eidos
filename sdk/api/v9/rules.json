@@ -1,0 +1,1828 @@
+{
+  "status": "open",
+  "api": 9,
+  "language": 1,
+  "actions": [
+    "refuse",
+    "set <target> <expr>",
+    "add <target> <expr>",
+    "sub <target> <expr>",
+    "message <expr>",
+    "send <expr>",
+    "release <mon or party position>",
+    "give <item> <count>",
+    "box <mon or party position> <box>",
+    "withdraw <box> <slot>",
+    "gift \"<card file>\"",
+    "ask <text> [<tag>]",
+    "battle <verb> <values> (docs/battle-code.md)"
+  ],
+  "state_fields": [
+    {
+      "name": "money",
+      "subscript": null,
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "the player's money"
+    },
+    {
+      "name": "badges",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": "the number of badges"
+    },
+    {
+      "name": "badge",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": "whether badge `n` (0 to 7) is held"
+    },
+    {
+      "name": "zone",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": "the current zone"
+    },
+    {
+      "name": "player_x",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 5,
+      "doc": "the cell the player stands on"
+    },
+    {
+      "name": "player_z",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 5,
+      "doc": "the cell the player stands on"
+    },
+    {
+      "name": "party_count",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": "how many Pokemon the party holds"
+    },
+    {
+      "name": "species",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": "a Pokemon's species"
+    },
+    {
+      "name": "level",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": "a Pokemon's level"
+    },
+    {
+      "name": "hp",
+      "subscript": "mon",
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "a Pokemon's current HP"
+    },
+    {
+      "name": "max_hp",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": "a Pokemon's maximum HP"
+    },
+    {
+      "name": "type1",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": "a Pokemon's first type"
+    },
+    {
+      "name": "type2",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": "a Pokemon's second type (the first again for a single type)"
+    },
+    {
+      "name": "shiny",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": "whether a Pokemon is shiny"
+    },
+    {
+      "name": "held_item",
+      "subscript": "mon",
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 9,
+      "doc": "a Pokemon's held item, 0 for none; written for a party or box Pokemon"
+    },
+    {
+      "name": "species_type1",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": "a species' first type"
+    },
+    {
+      "name": "species_type2",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": "a species' second type"
+    },
+    {
+      "name": "species_bst",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": "a species' base stat total"
+    },
+    {
+      "name": "caught",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": "whether a species is registered caught in the Pokedex"
+    },
+    {
+      "name": "item_count",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": "how many of item `i` the bag holds"
+    },
+    {
+      "name": "work",
+      "subscript": "int",
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 6,
+      "doc": "script work variable `w`: the saved ones (0x4000 to 0x413D, in Black 2 and White 2 to 0x41AE), and the script's own (0x8000 to 0x805F) while a field script runs a command"
+    },
+    {
+      "name": "personality",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "a Pokemon's personality value (the number its nature, gender and shininess come from)"
+    },
+    {
+      "name": "ot_id",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "the id of a Pokemon's original trainer"
+    },
+    {
+      "name": "exp",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "a Pokemon's experience points"
+    },
+    {
+      "name": "friendship",
+      "subscript": "mon",
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 9,
+      "doc": "a Pokemon's friendship, 0 to 255 (version 4); written for a party or box Pokemon"
+    },
+    {
+      "name": "ability",
+      "subscript": "mon",
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 9,
+      "doc": "a Pokemon's ability (version 4); written for a party or box Pokemon"
+    },
+    {
+      "name": "move1",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "a Pokemon's first move, 0 for none"
+    },
+    {
+      "name": "move2",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "a Pokemon's second move, 0 for none"
+    },
+    {
+      "name": "move3",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "a Pokemon's third move, 0 for none"
+    },
+    {
+      "name": "move4",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "a Pokemon's fourth move, 0 for none"
+    },
+    {
+      "name": "is_egg",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "whether a Pokemon is an egg"
+    },
+    {
+      "name": "gender",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "a Pokemon's gender: 0 male, 1 female, 2 none"
+    },
+    {
+      "name": "form",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "a Pokemon's form, 0 for the first"
+    },
+    {
+      "name": "nature",
+      "subscript": "mon",
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 9,
+      "doc": "a Pokemon's nature, 0 to 24 (version 4); written for a party or box Pokemon"
+    },
+    {
+      "name": "has_nickname",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "whether a Pokemon has a nickname"
+    },
+    {
+      "name": "fateful",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "whether a Pokemon came from a fateful encounter (an event gift)"
+    },
+    {
+      "name": "origin_game",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "the game a Pokemon comes from"
+    },
+    {
+      "name": "met_location",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "where a Pokemon was met (the place name)"
+    },
+    {
+      "name": "ball",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "the ball a Pokemon was caught in"
+    },
+    {
+      "name": "met_level",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "the level a Pokemon was met at"
+    },
+    {
+      "name": "place",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "where a reference points: `EIDOS_MON_PARTY`, `EIDOS_MON_BOX`, `EIDOS_MON_BATTLE` or `EIDOS_MON_WILD`"
+    },
+    {
+      "name": "side",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "in a battle, the side of a Pokemon: 0 the player's, 1 the opponent's"
+    },
+    {
+      "name": "species_stage",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "a species' stage in its evolution line, as the species data stores it"
+    },
+    {
+      "name": "gender_ratio",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "a species' gender ratio: 0 always male, 254 always female, 255 no gender, the share of females out of 254 otherwise"
+    },
+    {
+      "name": "egg_group1",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "a species' first egg group"
+    },
+    {
+      "name": "egg_group2",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "a species' second egg group"
+    },
+    {
+      "name": "growth",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "a species' experience growth group"
+    },
+    {
+      "name": "catch_rate",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "a species' catch rate, 0 to 255"
+    },
+    {
+      "name": "species_base",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "the first stage of a species' evolution line; two species are in one line when their bases are equal"
+    },
+    {
+      "name": "area",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "the current area: the place name the game shows on entry; every floor of a cave and every building of a town share it"
+    },
+    {
+      "name": "area_of",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "the area of zone `z`"
+    },
+    {
+      "name": "wild_battle",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "whether the battle in progress is a wild one"
+    },
+    {
+      "name": "battle_trainer",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "the first opposing trainer of the battle in progress, 0 for none"
+    },
+    {
+      "name": "battle_trainer2",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "the second opposing trainer (a multi battle), 0 for none"
+    },
+    {
+      "name": "play_seconds",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "the play time in seconds"
+    },
+    {
+      "name": "owned",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "whether the party or a box holds a Pokemon of the species that is not an egg"
+    },
+    {
+      "name": "party_max_level",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "the highest level in the party, eggs left out"
+    },
+    {
+      "name": "party_alive",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "how many party Pokemon have HP left, eggs left out"
+    },
+    {
+      "name": "party_has_type",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "whether a party Pokemon (not an egg) has type `t`"
+    },
+    {
+      "name": "item_pocket",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "the bag pocket of item `i`"
+    },
+    {
+      "name": "move_type",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "a move's type"
+    },
+    {
+      "name": "move_power",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "a move's power, 0 for a move that does no direct damage"
+    },
+    {
+      "name": "move_class",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 4,
+      "doc": "a move's damage class (physical, special or status), as the move data stores it"
+    },
+    {
+      "name": "battle_style",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "the battle style option: shift or set"
+    },
+    {
+      "name": "national_dex",
+      "subscript": null,
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 7,
+      "doc": "whether the Pokedex has its National mode; a rule can write 1 only"
+    },
+    {
+      "name": "in_battle",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": "whether a battle is in progress"
+    },
+    {
+      "name": "tera_type",
+      "subscript": "mon",
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "the Tera type of a Pokemon in the party or a box, -1 when none is set; a rule writes a type id 0 to 30, or -1 to clear it (`docs/battle-gimmicks.md`)"
+    },
+    {
+      "name": "dynamax_level",
+      "subscript": "mon",
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "its Dynamax level, 0 to 10"
+    },
+    {
+      "name": "gigantamax",
+      "subscript": "mon",
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "whether it can Gigantamax, 0 or 1"
+    },
+    {
+      "name": "atk",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "a Pokemon's stats; in a battle the battle's, its stat stages counted in. A box Pokemon has none"
+    },
+    {
+      "name": "def",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "a Pokemon's stats; in a battle the battle's, its stat stages counted in. A box Pokemon has none"
+    },
+    {
+      "name": "spatk",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "a Pokemon's stats; in a battle the battle's, its stat stages counted in. A box Pokemon has none"
+    },
+    {
+      "name": "spdef",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "a Pokemon's stats; in a battle the battle's, its stat stages counted in. A box Pokemon has none"
+    },
+    {
+      "name": "speed",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "a Pokemon's stats; in a battle the battle's, its stat stages counted in. A box Pokemon has none"
+    },
+    {
+      "name": "stage_atk",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "in a battle, a stat's stage, -6 to 6"
+    },
+    {
+      "name": "stage_def",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "in a battle, a stat's stage, -6 to 6"
+    },
+    {
+      "name": "stage_spatk",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "in a battle, a stat's stage, -6 to 6"
+    },
+    {
+      "name": "stage_spdef",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "in a battle, a stat's stage, -6 to 6"
+    },
+    {
+      "name": "stage_speed",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "in a battle, a stat's stage, -6 to 6"
+    },
+    {
+      "name": "stage_accuracy",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "in a battle, a stat's stage, -6 to 6"
+    },
+    {
+      "name": "stage_evasion",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "in a battle, a stat's stage, -6 to 6"
+    },
+    {
+      "name": "status",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "in a battle, the major condition: 0 none, 1 paralysis, 2 sleep, 3 freeze, 4 burn, 5 poison"
+    },
+    {
+      "name": "battle_ability",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "in a battle, the ability in force (Skill Swap and the like change it)"
+    },
+    {
+      "name": "pp1",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "the PP left of each move, and the PP when full"
+    },
+    {
+      "name": "pp2",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": ""
+    },
+    {
+      "name": "pp3",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": ""
+    },
+    {
+      "name": "pp4",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "the PP left of each move, and the PP when full"
+    },
+    {
+      "name": "max_pp1",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "the PP left of each move, and the PP when full"
+    },
+    {
+      "name": "max_pp2",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": ""
+    },
+    {
+      "name": "max_pp3",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": ""
+    },
+    {
+      "name": "max_pp4",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "the PP left of each move, and the PP when full"
+    },
+    {
+      "name": "iv_hp",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "the individual values, 0 to 31"
+    },
+    {
+      "name": "iv_atk",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "the individual values, 0 to 31"
+    },
+    {
+      "name": "iv_def",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "the individual values, 0 to 31"
+    },
+    {
+      "name": "iv_speed",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "the individual values, 0 to 31"
+    },
+    {
+      "name": "iv_spatk",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "the individual values, 0 to 31"
+    },
+    {
+      "name": "iv_spdef",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "the individual values, 0 to 31"
+    },
+    {
+      "name": "ev_hp",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "the effort values, 0 to 255"
+    },
+    {
+      "name": "ev_atk",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "the effort values, 0 to 255"
+    },
+    {
+      "name": "ev_def",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "the effort values, 0 to 255"
+    },
+    {
+      "name": "ev_speed",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "the effort values, 0 to 255"
+    },
+    {
+      "name": "ev_spatk",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "the effort values, 0 to 255"
+    },
+    {
+      "name": "ev_spdef",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "the effort values, 0 to 255"
+    },
+    {
+      "name": "weight",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "in a battle, the weight that counts, in 0.1 kg"
+    },
+    {
+      "name": "turns_out",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "in a battle, the turns since the Pokemon came in"
+    },
+    {
+      "name": "last_move",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "in a battle, the last move it used, 0 for none, and how often it used that one in a row"
+    },
+    {
+      "name": "move_streak",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "in a battle, the last move it used, 0 for none, and how often it used that one in a row"
+    },
+    {
+      "name": "hits_taken",
+      "subscript": "mon",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "in a battle, the hits it took this turn"
+    },
+    {
+      "name": "battle_turn",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "the battle's turn"
+    },
+    {
+      "name": "fainted",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "in a battle, how many Pokemon of side `n` (0 the player's, 1 the opponent's) have no HP left"
+    },
+    {
+      "name": "spikes",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "the layers of a hazard on side `n`, 0 for none"
+    },
+    {
+      "name": "toxic_spikes",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "the layers of a hazard on side `n`, 0 for none"
+    },
+    {
+      "name": "stealth_rock",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "the layers of a hazard on side `n`, 0 for none"
+    },
+    {
+      "name": "battler",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "in a `battle.code` rule: the Pokemon of battle id `b`, as a subscript `m` of the fields above: `def[battler[event.owner]]`"
+    },
+    {
+      "name": "battle_attacker",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "in a `battle.code` rule: the event's attacker and defender, as a subscript `m`: `atk[battle_attacker]`"
+    },
+    {
+      "name": "battle_defender",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "in a `battle.code` rule: the event's attacker and defender, as a subscript `m`: `atk[battle_attacker]`"
+    },
+    {
+      "name": "battle_value",
+      "subscript": "int",
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "in a `battle.code` rule: the running battle event's value of key `k` (`EIDOS_BVAR_*`, `docs/battle-code.md`)"
+    },
+    {
+      "name": "battle_ratio",
+      "subscript": "int",
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "the same value; a write multiplies it by N / 4096"
+    },
+    {
+      "name": "battle_work",
+      "subscript": "int",
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "one of the four numbers (0 to 3) the code's factor keeps"
+    },
+    {
+      "name": "battle_terrain",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": "in a `battle.code` rule: the terrain that is up, 0 none, 1 Misty, 2 Grassy, 3 Electric, 4 Psychic"
+    },
+    {
+      "name": "battle_terrain_turns",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": "its turns left"
+    },
+    {
+      "name": "battle_weather",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": "in a `battle.code` rule: the weather that counts, 0 none, 1 sun, 2 rain, 3 hail, 4 sand"
+    },
+    {
+      "name": "battle_weather_turns",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": "its turns left, 0 for a weather with no end"
+    },
+    {
+      "name": "battle_grounded",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": "in a `battle.code` rule: whether the Pokemon of battle id `b` (`event.owner`) is on the ground"
+    },
+    {
+      "name": "move_contact",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "1 when move `v` is of that kind (`docs/battle-handlers.md`, \"Move kinds\")"
+    },
+    {
+      "name": "move_punch",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "1 when move `v` is of that kind (`docs/battle-handlers.md`, \"Move kinds\")"
+    },
+    {
+      "name": "move_sound",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "1 when move `v` is of that kind (`docs/battle-handlers.md`, \"Move kinds\")"
+    },
+    {
+      "name": "move_bite",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "1 when move `v` is of that kind (`docs/battle-handlers.md`, \"Move kinds\")"
+    },
+    {
+      "name": "move_pulse",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "1 when move `v` is of that kind (`docs/battle-handlers.md`, \"Move kinds\")"
+    },
+    {
+      "name": "move_ball",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "1 when move `v` is of that kind (`docs/battle-handlers.md`, \"Move kinds\")"
+    },
+    {
+      "name": "move_powder",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "1 when move `v` is of that kind (`docs/battle-handlers.md`, \"Move kinds\")"
+    },
+    {
+      "name": "move_slicing",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "1 when move `v` is of that kind (`docs/battle-handlers.md`, \"Move kinds\")"
+    },
+    {
+      "name": "move_wind",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "1 when move `v` is of that kind (`docs/battle-handlers.md`, \"Move kinds\")"
+    },
+    {
+      "name": "move_dance",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "1 when move `v` is of that kind (`docs/battle-handlers.md`, \"Move kinds\")"
+    },
+    {
+      "name": "move_heals",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "1 when move `v` is of that kind (`docs/battle-handlers.md`, \"Move kinds\")"
+    },
+    {
+      "name": "battle_contact",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "there: 1 when the running move makes contact"
+    },
+    {
+      "name": "battle_trick_room",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "there: 1 while it is up"
+    },
+    {
+      "name": "battle_gravity",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "there: 1 while it is up"
+    },
+    {
+      "name": "battle_weather_id",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": "there: the number of the weather that is up, a mod's own too (`docs/game-tables.md`, weathers.txt; version 9)"
+    },
+    {
+      "name": "battle_wonder_room",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "there: 1 while it is up"
+    },
+    {
+      "name": "battle_magic_room",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "there: 1 while it is up"
+    },
+    {
+      "name": "chance",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "in a `battle.code` rule or an `if`: 1 in `n` of 100 cases, from the battle's random numbers. Asked twice it may answer twice"
+    },
+    {
+      "name": "moved",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "there: 1 when the Pokemon has had its move this turn"
+    },
+    {
+      "name": "stats_rose",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "there: 1 when a stat stage of it went up, or down, this turn"
+    },
+    {
+      "name": "stats_fell",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "there: 1 when a stat stage of it went up, or down, this turn"
+    },
+    {
+      "name": "highest_stat",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "there: its highest stat with its stages, 1 Attack to 5 Speed as in `battle stat`"
+    },
+    {
+      "name": "last_move",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "in a battle, the last move it used, 0 for none, and how often it used that one in a row"
+    },
+    {
+      "name": "last_target",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "there: the last move it used, and whom that was aimed at, as a subscript, 0 none (Instruct)"
+    },
+    {
+      "name": "missed",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "there: 1 when a move of it missed this turn"
+    },
+    {
+      "name": "fainted_member",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "there: the first Pokemon of the same trainer without HP, as a subscript for `battle revive`, 0 none"
+    },
+    {
+      "name": "failed_ball",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "there: the first Ball that did not hold a Pokemon in this battle, 0 none"
+    },
+    {
+      "name": "picked_move",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "there: the move it picked this turn, 0 for something else, and that move's priority"
+    },
+    {
+      "name": "picked_priority",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "there: the move it picked this turn, 0 for something else, and that move's priority"
+    },
+    {
+      "name": "hp_before",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "there: the HP it had before the last hit"
+    },
+    {
+      "name": "eaten",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "there: the item it has used up, a Berry it ate for example, 0 none"
+    },
+    {
+      "name": "ability_on_field",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "there: 1 when a Pokemon on the field has the ability"
+    },
+    {
+      "name": "dynamaxed",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "there: 1 while it is"
+    },
+    {
+      "name": "terastallized",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "there: 1 while it is"
+    },
+    {
+      "name": "reflect",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "whether the effect is on side `n`"
+    },
+    {
+      "name": "light_screen",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "whether the effect is on side `n`"
+    },
+    {
+      "name": "safeguard",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "whether the effect is on side `n`"
+    },
+    {
+      "name": "mist",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "whether the effect is on side `n`"
+    },
+    {
+      "name": "tailwind",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "whether the effect is on side `n`"
+    },
+    {
+      "name": "lucky_chant",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "whether the effect is on side `n`"
+    },
+    {
+      "name": "base_hp",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "a species' base stats"
+    },
+    {
+      "name": "base_atk",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "a species' base stats"
+    },
+    {
+      "name": "base_def",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "a species' base stats"
+    },
+    {
+      "name": "base_speed",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "a species' base stats"
+    },
+    {
+      "name": "base_spatk",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "a species' base stats"
+    },
+    {
+      "name": "base_spdef",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "a species' base stats"
+    },
+    {
+      "name": "species_height",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "in 0.1 m and 0.1 kg, and the Pokedex colour"
+    },
+    {
+      "name": "species_weight",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "in 0.1 m and 0.1 kg, and the Pokedex colour"
+    },
+    {
+      "name": "species_color",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "in 0.1 m and 0.1 kg, and the Pokedex colour"
+    },
+    {
+      "name": "party_types",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "how many of the player's party have the type, know the move or are of the species"
+    },
+    {
+      "name": "party_moves",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "how many of the player's party have the type, know the move or are of the species"
+    },
+    {
+      "name": "party_species",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "how many of the player's party have the type, know the move or are of the species"
+    },
+    {
+      "name": "dex_seen",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "1 when the Pokedex has the species as seen"
+    },
+    {
+      "name": "item_kinds",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "how many different items the Bag holds"
+    },
+    {
+      "name": "hour",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "0 to 23, 0 (Sunday) to 6, 0 (spring) to 3, and 1 when the game counts it as night"
+    },
+    {
+      "name": "weekday",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "0 to 23, 0 (Sunday) to 6, 0 (spring) to 3, and 1 when the game counts it as night"
+    },
+    {
+      "name": "season",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "0 to 23, 0 (Sunday) to 6, 0 (spring) to 3, and 1 when the game counts it as night"
+    },
+    {
+      "name": "night",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "0 to 23, 0 (Sunday) to 6, 0 (spring) to 3, and 1 when the game counts it as night"
+    },
+    {
+      "name": "knows",
+      "subscript": "mon, int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": ""
+    },
+    {
+      "name": "learns",
+      "subscript": "mon, int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": ""
+    },
+    {
+      "name": "battle_priority",
+      "subscript": null,
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "there: the running move's priority, -7 to 6, with what an ability adds"
+    },
+    {
+      "name": "ally",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "there: the other Pokemon on its side of the field, as a subscript like `battler[b]`; 0 when there is none, so test that it is not 0"
+    },
+    {
+      "name": "ally2",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "there: the other Pokemon on its side of the field, as a subscript like `battler[b]`; 0 when there is none, so test that it is not 0"
+    },
+    {
+      "name": "on_field",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "there: 1 while the Pokemon is on the field"
+    }
+  ],
+  "names": [
+    "event.<field>",
+    "state.<cell>[key]",
+    "setting.<key>",
+    "table.<name>[key]",
+    "@<key>",
+    "@<key>(<expr>, ...)"
+  ],
+  "operators": [
+    "||",
+    "&&",
+    "!",
+    "==",
+    "!=",
+    "<",
+    "<=",
+    ">",
+    ">=",
+    "+",
+    "-",
+    "*",
+    "/",
+    "%",
+    "min(a, b)",
+    "max(a, b)"
+  ],
+  "events": [
+    "game.new",
+    "save.begin",
+    "save.done",
+    "save.load",
+    "game.cleared",
+    "route.change",
+    "map.warp",
+    "player.step",
+    "trainer.spotted",
+    "npc.talk",
+    "menu.open",
+    "menu.build",
+    "field.move",
+    "pc.open",
+    "encounter.wild",
+    "encounter.static",
+    "encounter.trainer",
+    "mon.create",
+    "mon.receive",
+    "mon.nickname",
+    "mon.evolve",
+    "mon.exp",
+    "mon.levelup",
+    "move.learn",
+    "mon.release",
+    "box.deposit",
+    "box.withdraw",
+    "party.swap",
+    "mon.helditem",
+    "egg.hatch",
+    "trade.ingame",
+    "mon.cure",
+    "mon.pp",
+    "mon.form",
+    "battle.start",
+    "battle.action",
+    "battle.item",
+    "battle.switch",
+    "battle.escape",
+    "battle.move",
+    "battle.damage",
+    "battle.faint",
+    "catch.attempt",
+    "catch.result",
+    "battle.end",
+    "whiteout",
+    "battle.trainer_mon",
+    "battle.exp",
+    "battle.ai",
+    "battle.ai_replace",
+    "battle.ability",
+    "battle.stat",
+    "battle.held_item",
+    "battle.status",
+    "item.add",
+    "item.use",
+    "shop.buy",
+    "money.change",
+    "heal",
+    "heal.hp",
+    "mon.revive",
+    "badge.get",
+    "flag.set",
+    "dex.register",
+    "battle.turn",
+    "script.done",
+    "move.forget",
+    "mon.shiny",
+    "item.usable",
+    "season.change",
+    "encounter.slot",
+    "battle.type_effect",
+    "starter.choices",
+    "egg.species",
+    "text_input.done",
+    "world",
+    "ap",
+    "move.known",
+    "web",
+    "setting.button",
+    "confirm.done",
+    "trade.link",
+    "battle.link",
+    "battle.gimmick",
+    "battle.gimmick_end",
+    "battle.code"
+  ]
+}

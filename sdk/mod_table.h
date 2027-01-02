@@ -50,6 +50,11 @@ int bw_mod_table_load(const char *ns, const char *name, const char *path,
 /* Whether the mod `ns` has a table `name`. */
 int bw_mod_table_exists(const char *ns, const char *name);
 
+/* The tables of a mod that is only looked at (sdk/mod_check.c): until the next
+ * call, `names` are there for every namespace, without a value.  count 0:
+ * none.  The names are not copied. */
+void bw_mod_table_checked(const char *const *names, u32 count);
+
 /*
  * The value of `key` in the table `name` of the mod `ns`.  0 when the key
  * is in the table, 1 when it is not and *out holds the default, -1 when the

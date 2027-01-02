@@ -209,6 +209,9 @@ void bw_sdat_mod_key(const char *mod_name, char *out, size_t size);
  */
 u32 bw_sdat_sound_heap_extra(void);
 
+/* The same for a mod's whole archive `mod` in the place of the game's `game`, which no merge looks at. */
+u32 bw_sdat_whole_extra(const u8 *game, u32 game_size, const u8 *mod, u32 mod_size);
+
 #ifdef __cplusplus
 }
 #endif

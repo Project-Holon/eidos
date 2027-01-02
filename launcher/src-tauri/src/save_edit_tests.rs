@@ -64,7 +64,8 @@ fn game(dir: &Path) -> Arc<GameData> {
     put("a/0/0/2/70.msg", "1 = Small\n2 = Slow\n650 = Egg\n800 = Added\n".as_bytes());
     put("a/0/0/2/54.msg", b"1 = Ball\n2 = Cure\n113 = ???\n137 = Letter\n149 = Berry A\n150 = Berry B\n328 = TM01\n627 = TM96\n");
     put("a/0/0/2/203.msg", b"1 = One\n2 = Two\n3 = Three\n4 = Four\n5 = Five\n6 = Six\n");
-    put("a/0/0/2/182.msg", b"1 = A1\n2 = A2\n3 = A3\n4 = A4\n5 = A5\n");
+    put("a/0/0/2/182.msg", b"1 = A1\n2 = A2\n3 = A3\n4 = A4\n5 = A5\n44 = Low\n300 = A300\n301 = A301\n302 = A302\n");
+    put("eidos/tables/species_abilities.txt", b"800 = 300 0 301   # past a byte\n2.33 = 302 0 0\n");
     put("a/0/0/2/89.msg", b"0 = --\n4 = Town\n");
     put("a/0/0/2/91.msg", b"0 = Someone\n1 = Couple\n");
     put("a/0/1/2/0.bin", &[&[0u8; 0x1A][..], &[4, 0], &[0; 20]].concat());
@@ -409,7 +410,7 @@ fn linked_values_follow() {
     for (g, sh, ab) in [(0, true, 1), (1, true, 0), (1, false, 1), (0, true, 2), (0, false, 0)] {
         set(&mut s, P0, |m| (m.gender, m.shiny, m.ability_slot) = (Some(g), Some(sh), Some(ab))).unwrap();
         let m = see(&s, P0);
-        assert_eq!((m.gender, m.shiny, m.ability_slot, m.ability), (g, sh, Some(ab), ab + 1));
+        assert_eq!((m.gender, m.shiny, m.ability_slot, m.ability), (g, sh, Some(ab), ab as u16 + 1));
     }
     assert!(set(&mut s, P0, |m| m.gender = Some(2)).is_err());
     // another species: the level stays, its values change
@@ -493,6 +494,60 @@ fn forms_past_the_records_room_go_to_the_mods_file() {
     assert_eq!(see(&s, P0).form, 35);
     set(&mut s, P0, |m| m.form = Some(1)).unwrap();
     assert_eq!((see(&s, P0).form, see(&s, P0).ability), (1, 5));
+}
+
+#[test]
+fn abilities_past_a_byte() {
+    let t = setup();
+    let mut s = t.open();
+    let at = Place::Party { index: 0 };
+    add(&mut s, at, 800, 10);
+    let v = see(&s, at);
+    assert_eq!((v.ability, v.ability_name.as_str(), v.ability_slot), (300, "A300", Some(0)));
+    assert_eq!(v.abilities.iter().map(|a| a.id).collect::<Vec<_>>(), [300, 301]);
+    set(&mut s, at, |m| m.ability_slot = Some(2)).unwrap();
+    assert_eq!(see(&s, at).ability, 301);
+    let m = s.mon(at).unwrap().unwrap();
+    assert_eq!((m.data[A + 0xD], m.data[B + 0x1C], m.data[B + 0x1D]), (45, 1, 0));
+    // back to one of the game's: nothing of the other stays
+    set(&mut s, at, |m| m.species = Some(1)).unwrap();
+    let m = s.mon(at).unwrap().unwrap();
+    assert_eq!((m.data[A + 0xD], m.data[B + 0x1C]), (3, 0));
+    // a form's own line, and a form without one
+    let at = Place::Party { index: 1 };
+    add(&mut s, at, SLOW, 10);
+    set(&mut s, at, |m| m.form = Some(33)).unwrap();
+    assert_eq!(see(&s, at).ability, 302);
+    set(&mut s, at, |m| m.form = Some(0)).unwrap();
+    assert_eq!(see(&s, at).ability, 4);
+    assert!(s.data.lists().abilities.iter().any(|a| a.id == 302 && a.name == "A302"));
+}
+
+#[test]
+fn a_save_that_needs_a_mod() {
+    use crate::gamedata::needs;
+    let t = setup();
+    let mut s = t.open();
+    let layers = s.data.layers.clone();
+    add(&mut s, Place::Party { index: 0 }, 1, 10);
+    s.save().unwrap();
+    let plain = fs::read(&t.path).unwrap();
+    assert_eq!(needs(plain, &[], &[], Game::Black), None);
+    add(&mut s, Place::Box { number: 3, index: 4 }, 800, 10);
+    s.save().unwrap();
+    let raw = fs::read(&t.path).unwrap();
+    assert_eq!(needs(raw.clone(), &layers, &[], Game::Black), None);
+    let n = needs(raw.clone(), &[], &[], Game::Black).unwrap();
+    assert_eq!((n.count, n.names, n.from.as_str()), (1, vec!["Added".to_string()], ""));
+    let off = [("Other".to_string(), t._dir.path().join("none")), ("My mod".to_string(), layers[0].root.clone())];
+    assert_eq!(needs(raw.clone(), &[], &off, Game::Black).unwrap().from, "My mod");
+    assert_eq!(needs(vec![1; 9], &[], &[], Game::Black), None);
+    // a mod with the whole archive: nobody can tell, so it is not said
+    let whole = t._dir.path().join("whole");
+    fs::create_dir_all(whole.join("a/0/1")).unwrap();
+    fs::write(whole.join("a/0/1/6"), b"x").unwrap();
+    let whole = crate::gamedata::Layer { root: whole, name: "whole".into() };
+    assert_eq!(needs(raw, &[whole], &[], Game::Black), None);
 }
 
 #[test]

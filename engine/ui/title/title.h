@@ -382,6 +382,9 @@ typedef struct TitleModsLook {
     unsigned long long got, total;
     const char *note, *ask_name;
 } TitleModsLook;
+/* The question that is up over the list, and its first answer. */
+const char *title_mods_question(void);
+const char *title_mods_answer(void);
 const TitleModsLook *title_mods_look(void);
 
 /* update.c */

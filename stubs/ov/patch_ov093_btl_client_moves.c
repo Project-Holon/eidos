@@ -20,6 +20,8 @@
  * (docs/battle-gimmicks.md): the Choice item's lock, Encore and Torment
  * end when the Dynamax starts, so they do not stop the choice.
  *
+ * And one more: a mod's rule (`battle forbid`, docs/battle-code.md).
+ *
  * The AI's switching tests (ShouldSwitchNoEffectiveMove,
  * ShouldSwitchWhileLocked, FindSwitchByTypeMatchup,
  * FindMemberResistingType, HasMoveWithAffinityVsTarget,
@@ -144,6 +146,7 @@ extern u32 bw_gimmick_ui(int pokeId);
 /* sdk/battle_handlers.c */
 extern int bw_bh_move_named(int move, int named, int key, int index, int *value);
 extern int bw_bh_line_ok(u32 bank, u32 line);
+extern int bw_bm_forbids(u32 who, u32 move, int damaging, int *line, u32 *named);       /* sdk/battle_more.c */
 
 /* The reason found: its line (a set of bank 14) and whether the line
  * names the move.  A language with no such line shows the game's "But it
@@ -260,6 +263,27 @@ int BTL_CLIENT_IsMoveSelectionBlocked(void *client, struct BtlPokeParam *mon, u3
     if (WAZA_TOOL_GetFlag((u16)move, WAZA_FLAG_SOUND) &&
         BTL_EVENT_FindFactor(BTL_EVENT_TYPE_FIELD, OWNER_THROAT_CHOP + BTL_POKEPARAM_GetPokeId(mon)) != 0) {
         return blocked(outMessage, mon, move, LINE_THROAT_CHOP, 1);
+    }
+    {
+        /* (a mod's rule: `battle forbid`) */
+        int line = 0;
+        u32 named = move;
+        const int kind = bw_bm_forbids(BTL_POKEPARAM_GetPokeId(mon), move, WAZA_TOOL_IsDamaging((u16)move), &line, &named);
+
+        if (kind != 0) {
+            if (outMessage) {
+                if (line > 0) {
+                    BTLV_SCU_InitMessage(outMessage, BTL_STRTYPE_STD, line);
+                } else if (kind == 2) {
+                    BTLV_SCU_InitMessage(outMessage, BTL_STRTYPE_STD, 0x64);       /* (the line of a forced move) */
+                } else {
+                    BTLV_SCU_InitMessage(outMessage, BTL_STRTYPE_SET, 0x24d);      /* (the one of a sealed move) */
+                }
+                BTLV_SCU_AppendMessageArg(outMessage, BTL_POKEPARAM_GetPokeId(mon));
+                BTLV_SCU_AppendMessageArg(outMessage, named);
+            }
+            return 1;
+        }
     }
     return 0;
 }

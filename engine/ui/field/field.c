@@ -5,6 +5,8 @@
 
 #include "field.h"
 #include "cgear_page.h"
+#include "plat_fps.h"
+#include "settings.h"
 
 extern u32   ZONEDATA_GetPlaceNameId(u32 id) WEAK;
 extern u32   ZONEDATA_IsUnionRoom(u32 id) WEAK;
@@ -1177,6 +1179,18 @@ static void field_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             x -= 7;
             ui_fill(c, x, bh / 2 - 1, 3, 3, lit[i] ? UI_CYAN : UI_EDGE2, 255);
             x -= 6;
+        }
+        /* the pictures a second (Display > FPS counter), before the lights */
+        if (eidos_settings_get(EIDOS_OPT_FPS) != 0) {
+            char fps[16];
+            int fw;
+
+            snprintf(fps, sizeof fps, "%d FPS", eidos_shown_fps());
+            fw = ui_text_w(fps, UI_FONT_SMALL);
+            if (x - 4 - fw >= tab_r + 6 + small_button_w("Menu", "X") + tracker_w + 4) {
+                ui_text(c, x - 4 - fw, ui_text_y(bh, UI_FONT_SMALL), fps, UI_WHITE, -1, UI_FONT_SMALL, 1);
+                UI_FPS_SEEN();
+            }
         }
     }
 

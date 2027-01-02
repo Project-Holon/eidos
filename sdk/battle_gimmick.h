@@ -51,6 +51,7 @@ enum {
 #define BW_GIMMICK_BACKGROUND 6
 #define BW_GIMMICK_ANIM_ARM   7
 #define BW_GIMMICK_ANIM_PLAY  8
+#define BW_GIMMICK_HIDE       9     /* a Pokemon's picture is hidden (1) or there again (0) */
 
 #define BW_GIMMICK_CLIENTS 4    /* the battle's clients (BTL_CLIENT_MAX) */
 #define BW_GIMMICK_POKES 24     /* battle ids 0..23 */
@@ -199,9 +200,20 @@ void bw_gimmick_dyn_set(int pokeId, const void *poke, u32 baseMax, u32 mult, int
 int  bw_gimmick_dyn(int pokeId, const void *poke, u32 *baseMax, u32 *mult, int *server);
 void bw_gimmick_dyn_clear(int pokeId, const void *poke);
 int  bw_gimmick_dynamaxed(int pokeId);
+
+/* gimmick_items.txt `ability=switch` (1: between its species' two) and `ability=hidden` (2: to the hidden one, and back);
+ * 0: another item.  The line that says what it has now. */
+int  bw_gimmick_item_ability(u32 item);
+u32  bw_gimmick_ability_line(u32 ability, int language, const u16 *mon_tag, u32 tag_len,
+                             u32 (*name)(u32 ability, u16 *out, u32 max), u16 *out, u32 max);
+u32  bw_ability_item_to(void *pp, u32 item);    /* sdk/mod_event_items.c */
 void bw_gimmick_dyn_turns_set(int pokeId, u32 turns);
 int  bw_gimmick_dyn_tick(int pokeId);
 void bw_gimmick_swap_active(int pokeId, u32 move, u32 power);
+/* Its damage class (1 physical, 2 special), which is the chosen move's for a type line's; 0: its own record's. */
+void bw_gimmick_class_set(u32 move, u32 cls);
+u32  bw_gimmick_class_of(u32 move);
+int  bw_gimmick_z_own(u32 zmove);       /* a species line names it */
 
 /* The move chosen, which a Z-Move or Max Move runs in place of: the server
  * does not announce it or play it ("X used Tackle!" before the Z-Move).

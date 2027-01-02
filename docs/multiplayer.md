@@ -145,11 +145,15 @@ use multiplayer for now (SPEC section 17).
   every game again.
 - The host drops: every joiner's game is held ("Waiting for the host to
   come back") for up to 10 minutes (`BW_MP_HOST_WAIT_MS`). The host's game
-  joins its own code again as peer 1 with its kept token and pauses every
-  game until it starts again. A host that does not come back ends the
-  session, and each joiner's game goes back to the title.
-- A game that loses the relay joins the same code again every 5 seconds
-  (`BW_MP_REJOIN_EVERY_MS`), held meanwhile. Its token is kept per code
+  joins its own code again as peer 1 with its kept token, and the game goes
+  on as the players are back. One who stays away for 30 seconds
+  (`BW_MP_REJOIN_GRACE_MS`) pauses it, as any drop. A game that was paused
+  before stays paused, a lobby stays a lobby. A host that does not come back
+  ends the session, and each joiner's game goes back to the title.
+- A game that loses the relay, or hears from it that it stops (`shutdown`,
+  an update of the relay), joins the same code again: after 1 second, then
+  every 2 for half a minute, then every 5 (`BW_MP_REJOIN_*`), held meanwhile.
+  Any other reason (`removed`) ends the session. Its token is kept per code
   (`net_tokens.txt` in the save folder), so it is the same peer, even after
   a restart of the game.
 

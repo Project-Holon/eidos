@@ -62,8 +62,23 @@ s32 bw_bc_field_remove(u32 kind, u32 side, u32 id);
 s32 bw_bc_terrain_get(s32 *terrain, s32 *turns);
 s32 bw_bc_weather_get(s32 *weather, s32 *turns);
 s32 bw_bc_grounded(u32 battle_id, s32 *out);
+s32 bw_bc_bad_poison(u32 battle_id);
 s32 bw_bc_terrain_start(u32 terrain, u32 turns, u32 ratio, u32 hp);
 s32 bw_bc_terrain_end(void);
+
+/* For sdk/battle_more.c: the battle and the Pokemon of the code that runs
+ * (NULL and -1 with none), and a frame for an `if=[...]` that is worked out:
+ * 0, or -1 when too many run inside one another. */
+struct BtlEventFactor;
+void *bw_bc_flow(struct BtlEventFactor **factor);
+
+/* A state of the field whose code is a table's line: added, one of a kind, and ended. */
+s32 bw_bc_state_add(void *flow, u32 kind, u32 side, u32 id, int root, const u16 *points, u32 count);
+void bw_bc_state_end(u32 kind);
+int   bw_bc_owner(void);
+int   bw_bc_enter(void *flow, struct BtlEventFactor *factor, int type, int id, int root, u32 owner);
+void  bw_bc_leave(void);
+void  bw_bc_mon_left(u32 battle_id);    /* it left the field: the effects on it go */
 
 #ifdef __cplusplus
 }

@@ -44,10 +44,10 @@ const remote = [
 ];
 
 const mods = [
-  { folder: "arkhipelagos", name: "arkhipelagos", order: 9, enabled: true, hasManifest: true, catalogId: null, version: "0.1.6", icon: null, games: ["black", "white"], eidos: "", help: true },
-  { folder: "Nuzlocke", name: "Nuzlocke", order: 0, enabled: true, hasManifest: true, catalogId: "katalogos/nuzlocke", version: "0.9.0", icon: { item: 4 }, games: ["black", "white"], eidos: "", help: false },
-  { folder: "fast-bike", name: "Fast Bike", order: 1, enabled: false, hasManifest: true, catalogId: null, version: null, icon: { species: 506 }, games: ["white"], eidos: "", help: false },
-  { folder: "my-test", name: "my-test", order: 2, enabled: true, hasManifest: false, catalogId: null, version: null, icon: null, games: ["black", "white"], eidos: "99.0.0", help: false },
+  { folder: "arkhipelagos", name: "arkhipelagos", order: 9, enabled: true, hasManifest: true, catalogId: null, version: "0.1.6", icon: null, games: ["black", "white"], eidos: "", help: true, adds: false },
+  { folder: "Nuzlocke", name: "Nuzlocke", order: 0, enabled: true, hasManifest: true, catalogId: "katalogos/nuzlocke", version: "0.9.0", icon: { item: 4 }, games: ["black", "white"], eidos: "", help: false, adds: true },
+  { folder: "fast-bike", name: "Fast Bike", order: 1, enabled: false, hasManifest: true, catalogId: null, version: null, icon: { species: 506 }, games: ["white"], eidos: "", help: false, adds: true },
+  { folder: "my-test", name: "my-test", order: 2, enabled: true, hasManifest: false, catalogId: null, version: null, icon: null, games: ["black", "white"], eidos: "99.0.0", help: false, adds: true },
 ];
 
 // The public list of 1 January 2027.
@@ -172,7 +172,7 @@ export function installMock() {
         const all = r && r.ok && r.headers.get("content-type")?.includes("json") ? ((await r.json()) as { game: string; slot: number; current: boolean }[]) : [];
         if (wish[1] === "plain" || !all.length) return [];
         const game = overview.profiles.find((p) => p.name === args?.profile)?.game;
-        const mine = all.map((x) => ({ ...x, game }));
+        const mine = all.map((x, i) => ({ ...x, game, needs: has("needmod") && i === 1 ? { count: 5, names: ["Sylveon", "Goodra", "Noivern"], from: "Gen 6 to 9" } : null }));
         return has("many") ? Array.from({ length: 12 }, (_, i) => ({ ...mine[i % mine.length], slot: i + 1, current: i === 0 })) : mine.slice(0, args?.profile === "White" ? 1 : 2);
       }
       if (cmd === "player_art") {

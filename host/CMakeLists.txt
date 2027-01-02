@@ -170,6 +170,8 @@ set(_host_sources
     ${CMAKE_CURRENT_SOURCE_DIR}/sdl.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdl_gpu.c
     ${CMAKE_CURRENT_SOURCE_DIR}/speech.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/preview.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/preview_calls.c
     ${_root}/install/picker.c
     ${_root}/install/location.c
     ${_root}/sdk/plat_save.c

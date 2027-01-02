@@ -1,5 +1,5 @@
 /*
- * patches: src/game/ov093/btl_server_flow.c BTL_SERVER_FLOW_FindPendingActionByMove BTL_SERVER_FLOW_ProcPledgeCombo BTL_SERVER_FLOW_ProcPursuitBeforeSwitch BTL_SERVER_FLOW_ProcMoveSpecialEffect BTL_SERVER_FLOW_ProcNoEffectChecks BTL_SERVER_FLOW_CalcTypeEffectiveness BTL_SERVER_FLOW_ExecCmdSetPokeTypes BTL_SERVER_FLOW_NotifyMoveSucceeded BTL_SERVER_FLOW_NotifyMoveFailed BTL_SERVER_FLOW_CheckCriticalHit BTL_SERVER_FLOW_CheckMoveExecuteFailByEvent BTL_SERVER_FLOW_RollMoveAddedEffectChance
+ * patches: src/game/ov093/btl_server_flow.c BTL_SERVER_FLOW_FindPendingActionByMove BTL_SERVER_FLOW_ProcPledgeCombo BTL_SERVER_FLOW_ProcPursuitBeforeSwitch BTL_SERVER_FLOW_ProcMoveSpecialEffect BTL_SERVER_FLOW_ProcNoEffectChecks BTL_SERVER_FLOW_CalcTypeEffectiveness BTL_SERVER_FLOW_ExecCmdSetPokeTypes BTL_SERVER_FLOW_NotifyMoveSucceeded BTL_SERVER_FLOW_NotifyMoveFailed BTL_SERVER_FLOW_CheckCriticalHit BTL_SERVER_FLOW_CheckMoveExecuteFailByEvent BTL_SERVER_FLOW_RollMoveAddedEffectChance BTL_SERVER_FLOW_RemoveMissedTargets
  *
  * The server flow's tests of a move by its id take a mod's move that works
  * like the move (sdk/battle_handlers.h bw_bh_move_is, eidos/tables/
@@ -410,6 +410,14 @@ _Static_assert(__builtin_offsetof(HandExRankChange, targets) == 0x10, "HandExRan
 extern void BTL_POKESET_SeekStart(struct BtlPokeSet *set);
 extern struct BtlPokeParam *BTL_POKESET_SeekNext(struct BtlPokeSet *set);
 extern void BTL_POKESET_Remove(struct BtlPokeSet *set, struct BtlPokeParam *pp);
+extern u32 BTL_POKESET_GetCountMax(struct BtlPokeSet *set);
+extern struct BtlPokeParam *BTL_POKESET_Get(struct BtlPokeSet *set, u32 index);
+extern int BTL_SERVER_FLOW_CheckNeverMissEvent(struct BtlServerFlow *flow, struct BtlPokeParam *attacker, struct BtlPokeParam *defender,
+                                               struct BtlMoveParam *moveParam);
+extern int BTL_SERVER_FLOW_RollMoveAccuracy(struct BtlServerFlow *flow, struct BtlPokeParam *attacker, struct BtlPokeParam *defender,
+                                            struct BtlMoveParam *moveParam);
+extern void BTL_SERVER_FLOW_PushMoveBlockedMessage(struct BtlServerFlow *flow, struct BtlPokeParam *poke, u16 moveId);
+extern void bw_bm_missed(u32 who);      /* sdk/battle_more.h */
 extern int BTL_SERVER_FLOW_CheckNoGuardHit(struct BtlServerFlow *flow, struct BtlPokeParam *user, struct BtlPokeParam *target);
 extern int BTL_SERVER_FLOW_ProcNoEffectCheck(struct BtlServerFlow *flow, struct BtlMoveParam *moveParam,
                                              struct BtlPokeParam *user, struct BtlPokeParam *target, u32 *hitTable,
@@ -523,6 +531,27 @@ static int dynamax_stops(struct BtlServerFlow *flow, struct BtlMoveParam *movePa
     return 0;
 }
 
+/* The targets a move misses; a mod's code can ask for it (`missed[b]`: Blunder Policy). */
+void BTL_SERVER_FLOW_RemoveMissedTargets(struct BtlServerFlow *flow, struct BtlMoveParam *moveParam, struct BtlPokeParam *attacker,
+                                         struct BtlPokeSet *targetSet)
+{
+    struct BtlPokeParam *x;
+
+    if (BTL_POKESET_GetCountMax(targetSet) == 1 && BTL_POKESET_Get(targetSet, 0) == attacker)
+        return;
+    BTL_POKESET_SeekStart(targetSet);
+    x = BTL_POKESET_SeekNext(targetSet);
+    while (x != 0) {
+        if (BTL_SERVER_FLOW_CheckNeverMissEvent(flow, attacker, x, moveParam) == 0
+            && BTL_SERVER_FLOW_RollMoveAccuracy(flow, attacker, x, moveParam) == 0) {
+            BTL_POKESET_Remove(targetSet, x);
+            BTL_SERVER_FLOW_PushMoveBlockedMessage(flow, x, moveParam->moveId);
+            bw_bm_missed(BTL_POKEPARAM_GetPokeId(attacker));
+        }
+        x = BTL_POKESET_SeekNext(targetSet);
+    }
+}
+
 /* The targets a move cannot reach (the game's three no-effect checks and
  * Protect between them).  A guard of eidos's (spiky_shield, kings_shield,
  * baneful_bunker, contact_guard: the note sdk/battle_moves.c keeps for the
@@ -557,14 +586,23 @@ void BTL_SERVER_FLOW_ProcNoEffectChecks(struct BtlServerFlow *flow, struct BtlMo
             BTL_POKESET_Remove(targetSet, q);
         q = BTL_POKESET_SeekNext(targetSet);
     }
-    if (WAZA_TOOL_GetFlag(moveParam->moveId, WAZA_FLAG_PROTECTABLE)) {
+    {
+        /* (a Dynamaxed Pokemon's guard is Max Guard, which stops every move that is aimed at it) */
+        const int protectable = WAZA_TOOL_GetFlag(moveParam->moveId, WAZA_FLAG_PROTECTABLE) != 0;
+
         BTL_POKESET_SeekStart(targetSet);
         q = BTL_POKESET_SeekNext(targetSet);
         while (q) {
+            const int max_guard = q != userPoke && bw_gimmick_dynamaxed(BTL_POKEPARAM_GetPokeId(q));
+
+            if (!protectable && !max_guard) {
+                q = BTL_POKESET_SeekNext(targetSet);
+                continue;
+            }
             guarded = bw_bm_guard(BTL_POKEPARAM_GetPokeId(q), (int)BTL_SERVER_FLOW_GetTurnCount(flow), g);
             if (BTL_POKEPARAM_TestTurnFlag(q, BTL_TURN_FLAG_PROTECTED) &&
                 !(guarded && g[GUARD_DAMAGING_ONLY] && WAZA_TOOL_IsDamaging(moveParam->moveId) == 0) &&
-                BTL_SERVER_FLOW_QueryActionCancelEvent(flow, userPoke, q, moveParam->moveId) == 0) {
+                (max_guard || BTL_SERVER_FLOW_QueryActionCancelEvent(flow, userPoke, q, moveParam->moveId) == 0)) {
                 BTL_POKESET_Remove(targetSet, q);
                 BTL_SERVER_CMD_PushVariable(FLOW_CMD_QUEUE(flow), 91, BTL_STR_PROTECTED, BTL_POKEPARAM_GetPokeId(q),
                                             0xffff0000);
@@ -655,12 +693,14 @@ static int defender_types(struct BtlPokeParam *defender, u8 *types)
     return n;
 }
 
+extern int bw_bm_matchup(int all, int *doublings);      /* sdk/battle_more.c */
+
 int BTL_SERVER_FLOW_CalcTypeEffectiveness(struct BtlServerFlow *flow, struct BtlPokeParam *attacker,
                                           struct BtlPokeParam *defender, struct BtlMoveParam *moveParam, int showMessage)
 {
     u8 types[3];
     int n, k, a, r = BTL_AFF_NORMAL, changed = 0, superType = -1, secondType = -1, hitsFloating;
-    int doublings = 0, none = 0, extra = 0;
+    int doublings = 0, none = 0, extra = 0, rule = 0;
     u8 moveType = ((u8 *)moveParam)[6];         /* BtlMoveParam.type */
 
     bw_bm_affinity_extra_set(BTL_POKEPARAM_GetPokeId(attacker), BTL_POKEPARAM_GetPokeId(defender),
@@ -689,6 +729,10 @@ int BTL_SERVER_FLOW_CalcTypeEffectiveness(struct BtlServerFlow *flow, struct Btl
 
         a = BTL_SERVER_FLOW_CalcSingleTypeAffinity(flow, attacker, defender, moveType, types[k]);
         d = affinity_doublings(a);
+        if (bw_bm_matchup(0, &rule)) {          /* (a mod's rule at the affinity event) */
+            a = rule == 99 ? BTL_AFF_NONE : rule > 0 ? BTL_AFF_DOUBLE : BTL_AFF_NORMAL;
+            d = rule == 99 ? 0 : rule;
+        }
         if (secondType >= 0) {
             int b = BTL_SERVER_FLOW_CalcSingleTypeAffinity(flow, attacker, defender, (u32)secondType, types[k]);
 
@@ -707,6 +751,10 @@ int BTL_SERVER_FLOW_CalcTypeEffectiveness(struct BtlServerFlow *flow, struct Btl
         if (a == BTL_AFF_NONE)
             none = 1;
         doublings += d;
+    }
+    if (bw_bm_matchup(1, &rule)) {
+        none = rule == 99;
+        doublings = none ? 0 : rule;
     }
     r = none ? BTL_AFF_NONE : affinity_class(doublings, &extra);
     if (extra != 0)

@@ -343,6 +343,17 @@ static void test_rules(void)
     CHECK(line_of(BLACK, BW_MOD_CHECK_UNREADABLE, "x.rule") != NULL);
     CHECK(line_of(BLACK2, BW_MOD_CHECK_UNREADABLE, "y.rule") != NULL);
     CHECK(!BLACK2->loads);
+    /* a rule that reads a table of the mod, with a `state` line and without, and one the mod does not have */
+    text(T "/m18/eidos_mod.txt", "name = Eight\n" ALL_FOUR "table = music t.txt\nrule = encounter.trainer t.rule\n");
+    text(T "/m18/t.txt", "default = 0\n5 = 1100\n");
+    text(T "/m18/t.rule", "language 1\nrule t on encounter.trainer\n    when table.music[event.trainer_id] != 0\n    do set event.music table.music[event.trainer_id]\n");
+    look(T "/m18", k_data);
+    CHECK(line_of(BLACK2, BW_MOD_CHECK_UNREADABLE, "t.rule") == NULL);
+    CHECK(line_of(BLACK, BW_MOD_CHECK_UNREADABLE, "t.rule") == NULL);
+    CHECK(g_all.of[2].loads && g_all.of[3].loads);
+    text(T "/m18/eidos_mod.txt", "name = Eight\n" ALL_FOUR "table = other t.txt\nrule = encounter.trainer t.rule\nstate = e\n");
+    look(T "/m18", k_data);
+    CHECK(line_of(BLACK2, BW_MOD_CHECK_UNREADABLE, "t.rule") != NULL);
 }
 
 /* A code file: Black 2 takes one that does not use Black's addresses. */

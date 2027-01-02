@@ -3,7 +3,13 @@ sdk/mod_avatar.c	BwModAvatar	own	the port's
 sdk/mod_avatar.c	BwPortMmdlHeader	ov012/fldmmdl_types.h	MmdlHeader	obj_id=objId obj_code=objCode move_code=moveCode event_type=eventType event_flag=eventFlag event_id=eventId dir_header=dirHeader param0 param1 param2 move_limit_x=moveLimitX move_limit_z=moveLimitZ pos_type=posType pos	compared
 sdk/mod_avatar.c	struct BwPortVecFx32	own	the port's
 sdk/follow.c	struct BwPortVecFx32	own	the port's
+sdk/follow.c	struct BwPortDrawWork	own	the same four bytes in both games' fldmmdl_draw.c
 sdk/follow.c	Place	own	the port's
+sdk/follow_prints.c	struct PrVec	own	the port's
+sdk/follow_prints.c	struct PrSlotRecord	own	the same in both games' billboard_act_types.h
+sdk/follow_prints.c	struct PrSlot	own	the same in both games' billboard_act.c
+sdk/follow_prints.c	struct PrSys	own	the same in both games' billboard_act.c
+sdk/follow_prints.c	struct PrEntry	own	the same in both games' billboard_act_types.h
 sdk/follow.c	Step	own	the port's
 sdk/follow.c	BwPortRailPlace	arm9/zonedata_types.h	RailLocation	rail=railIndex type key width=widthGrid line=lineGrid	compared
 sdk/follow.c	BwPortMmdlHeader	ov012/fldmmdl_types.h	MmdlHeader	obj_id=objId obj_code=objCode move_code=moveCode event_type=eventType event_flag=eventFlag event_id=eventId dir_header=dirHeader param0 param1 param2 move_limit_x=moveLimitX move_limit_z=moveLimitZ pos_type=posType pos	compared

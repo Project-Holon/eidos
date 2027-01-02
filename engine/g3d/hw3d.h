@@ -408,6 +408,11 @@ int g3d_hw_wide_capture(void);
                                  * draws them so only where the renderer
                                  * names it                                */
 
+#define G3D_SNAP_AA      0x200u /* the edges smoothed (DISP3DCNT bit 4), as
+                                 * the setting 3D anti-aliasing says.  No
+                                 * frame is marked with it: the setting is
+                                 * offered where the renderer names it      */
+
 /* The G3D_SNAP_* features the GPU renderer draws itself (its platform
  * layer says so once its shaders are up).  A frame that uses a feature
  * outside this set is marked unsupported and drawn by the CPU rasteriser. */

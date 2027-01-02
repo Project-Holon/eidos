@@ -29,6 +29,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "long_name.h"
 #include "mon_form.h"
 #include "types.h"
 
@@ -91,6 +92,9 @@ struct Mail;
 #define POKE_TOOL_PARAM_OT_ID             0x07
 #define POKE_TOOL_PARAM_EXP               0x08
 #define POKE_TOOL_PARAM_ABILITY           0x0A
+#define POKE_TOOL_PARAM_SPARE_WORD        0x72
+#define POKE_TOOL_PARAM_NICKNAME_STRBUF   0x73
+#define POKE_TOOL_PARAM_NICKNAME          0x74
 #define POKE_TOOL_PARAM_GENDER            0x6E
 #define POKE_TOOL_PARAM_FORM              0x6F
 #define POKE_TOOL_PARAM_STATUS_CONDITION  0x9D
@@ -109,6 +113,8 @@ struct Mail;
 #define POKE_TOOL_PARAM_TYPE2             0xAF
 
 #define POKE_TOOL_BLOCK_B                 1      /* arm9 poke_tool.c */
+#define POKE_TOOL_BLOCK_C                 2      /* (it begins with the nickname) */
+#define HAS_NICKNAME                      0x80000000u     /* block B: the top bit of the ivs' word */
 #define PERSONAL_FIELD_FORM_COUNT         0x20   /* arm9 poke_personal.c, data->formCount */
 #define SPECIES_ARCEUS                    493
 #define ABILITY_MULTITYPE                 121
@@ -383,12 +389,18 @@ int bw_mon_form_get(struct BoxPokemon *box, u32 paramId, u32 *value)
         return 1;
     default:
         /* (Arceus with Multitype takes its plate's type: the game's own) */
-        if (species == SPECIES_ARCEUS && POKE_TOOL_GetBoxValueRaw(box, POKE_TOOL_PARAM_ABILITY, 0) == ABILITY_MULTITYPE) {
+        if (species == SPECIES_ARCEUS && bw_mon_ability(box, POKE_TOOL_GetBoxValueRaw(box, POKE_TOOL_PARAM_ABILITY, 0)) == ABILITY_MULTITYPE) {
             return 0;
         }
         *value = POKE_TOOL_GetPersonalParam((u16)species, (u16)form, paramId - 0xA8);
         return 1;
     }
+}
+
+u32 bw_mon_ability(struct BoxPokemon *box, u32 low)
+{
+    return box == NULL || box->checksumFailed ? low
+           : (low & 0xFFu) | (POKE_TOOL_GetBoxValueRaw(box, POKE_TOOL_PARAM_SPARE_WORD, 0) & 0xFFu) << 8;
 }
 
 /* The setters' side, on a decoded box: 1 when the value was set here. */
@@ -398,6 +410,13 @@ static int form_set(struct BoxPokemon *box, u32 paramId, PokeToolArg value)
     u32 form;
 
     switch (paramId) {
+    case POKE_TOOL_PARAM_ABILITY:
+        /* both halves, so that an ability of the game's clears the high one */
+        POKE_TOOL_SetBoxValueRaw(box, POKE_TOOL_PARAM_ABILITY, (u32)value & 0xFFu);
+        POKE_TOOL_SetBoxValueRaw(box, POKE_TOOL_PARAM_SPARE_WORD,
+                                 (POKE_TOOL_GetBoxValueRaw(box, POKE_TOOL_PARAM_SPARE_WORD, 0) & ~0xFFu)
+                                     | (((u32)value >> 8) & 0xFFu));
+        return 1;
     case POKE_TOOL_PARAM_FORM:
         ready();
         rec.personality = box->personality;
@@ -448,11 +467,29 @@ static int form_set(struct BoxPokemon *box, u32 paramId, PokeToolArg value)
 /* The game's setters (arm9 poke_tool.c)                               */
 /* ------------------------------------------------------------------ */
 
+/* A name the record cut is the species' own, not a nickname (long_name.h).
+ * The box is decoded. */
+static void own_name(struct BoxPokemon *box, u32 paramId)
+{
+    const u16 *saved;
+
+    if (paramId != POKE_TOOL_PARAM_NICKNAME_STRBUF && paramId != POKE_TOOL_PARAM_NICKNAME) {
+        return;
+    }
+    saved = (const u16 *)POKE_TOOL_GetBoxSubstruct(box, box->personality, POKE_TOOL_BLOCK_C);
+    if (bw_long_name(POKE_TOOL_GetBoxValueRaw(box, POKE_TOOL_PARAM_SPECIES, 0), saved) != NULL) {
+        struct BoxPokemonBlockB *b = (struct BoxPokemonBlockB *)POKE_TOOL_GetBoxSubstruct(box, box->personality, POKE_TOOL_BLOCK_B);
+
+        b->ivs &= ~HAS_NICKNAME;
+    }
+}
+
 void POKE_TOOL_SetBoxValue(struct BoxPokemon *box, u32 paramId, PokeToolArg value)
 {
     if (POKE_TOOL_DecodeBoxBlock(box) == 1) {
         if (!form_set(box, paramId, value)) {
             POKE_TOOL_SetBoxValueRaw(box, paramId, value);
+            own_name(box, paramId);
         }
     }
     POKE_TOOL_EncodeBoxBlock(box);
@@ -479,6 +516,7 @@ void POKE_TOOL_SetPartyValueRaw(struct PokemonParam *pp, u32 paramId, PokeToolAr
     default:
         if (!form_set(&pp->box, paramId, value)) {
             POKE_TOOL_SetBoxValueRaw(&pp->box, paramId, value);
+            own_name(&pp->box, paramId);
         }
         break;
     }

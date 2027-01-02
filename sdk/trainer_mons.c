@@ -10,6 +10,8 @@
 
 #include "trainer_mons.h"
 #include "battle_gimmick.h"
+#include "game_numbers.h"
+#include "port.h"
 #include "vfs.h"
 
 struct PokemonParam;
@@ -412,4 +414,17 @@ int bw_trmons_apply(u32 trainer, u32 slot, struct PokemonParam *mon)
             m->has & BW_TRMON_HAS_TERA ? "tera " : "", m->has & BW_TRMON_HAS_DYNAMAX ? "dynamax " : "",
             m->has & BW_TRMON_HAS_GIGANTAMAX ? "gigantamax " : "", m->has & BW_TRMON_HAS_GIMMICKS ? "gimmicks " : "");
     return 1;
+}
+
+/* How many trainers there are, the mods' added ones too (a/0/9/2 has one member each). */
+u32 bw_trainer_count(void)
+{
+    static u32 n;
+    BwArcFile arc;
+
+    if (n == 0u && bw_arc_open(&arc, GAME_ARC_TRAINERS) == 0) {
+        n = arc.count;
+        bw_arc_close(&arc);
+    }
+    return n > 616u ? n : 616u;
 }

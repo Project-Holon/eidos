@@ -47,6 +47,9 @@ void bw_bt_picture_show(int file, int scroll_x, int scroll_y);
 int  bw_bt_picture(void);
 int  bw_bt_real_map(void);
 
+/* The background of terrain `kind` by its own move's line (its first file of a/0/9/5) and how it moves; -1: it has none. */
+int  bw_bt_background(int kind, int *scroll_x, int *scroll_y);
+
 /* Ends the terrain that is up, with its line: 1, or 0 when none is. */
 int  bw_bt_end(void *flow);
 

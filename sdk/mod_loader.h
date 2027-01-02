@@ -63,6 +63,9 @@ const char *bw_mod_loader_root_of(const char *ns);
  * `index` of the mod list (bw_mod_root_at), rules-only mods included: whose
  * battle code a table line is.  -1 when the loader has not read it. */
 int bw_mod_loader_owner_at(u32 index, const char **ns, u32 *owner);
+/* The name a mod's state and settings go by, read from its folder: for the
+ * tables, which are read before the mods are loaded.  0, or -1. */
+int bw_mod_loader_ns_of(const char *root, char *out, size_t cap);
 
 /* The functions of the game the loaded mod `name` asked to hook and could not
  * (bw_mod_wasm_hooks_off), "" for none. */

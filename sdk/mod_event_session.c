@@ -39,6 +39,7 @@
  * are redirected onto the same names by the build's gamespell header
  * (tools/gamespell.py), so one spelling links against either tree.
  */
+#include "mon_deeds.h"
 #include "mod_event.h"
 #include "mod_context.h"
 #include "mod_slot.h"
@@ -244,6 +245,7 @@ static void build_game_new(const BwEventCall *call, BwEventPayload *out)
     if (bw_dex_ext_new_game != NULL) {
         bw_dex_ext_new_game();
     }
+    bw_deeds_clear();                   /* what Pokemon have done (sdk/mon_deeds.h) */
     /* and the TM pocket's (sdk/tm_pocket.c) */
     if (bw_tm_pocket_new_game != NULL) {
         bw_tm_pocket_new_game();
@@ -276,6 +278,8 @@ extern void bw_tm_pocket_save(void *bagBlock) __attribute__((weak));   /* sdk/tm
 extern void *SAVE_CONTROL_GetBlock(struct SaveControl *saveControl, u32 blockId) __attribute__((weak));
 #define SAVE_BLOCK_MY_ITEM 0x19     /* the bag (game_data.c: GAME_DATA_GetMyItem's block) */
 
+extern void bw_save_backup_begin(void) __attribute__((weak));         /* sdk/save_backup.c */
+
 static void build_save_begin(const BwEventCall *call, BwEventPayload *out)
 {
     const struct SaveControl *save = (const struct SaveControl *)call->a[0];
@@ -284,6 +288,9 @@ static void build_save_begin(const BwEventCall *call, BwEventPayload *out)
     out->save_begin.play_seconds = play_seconds_of_save(save);
     out->save_begin.zone = save_zone(save);
 
+    if (bw_save_backup_begin != NULL) {
+        bw_save_backup_begin();         /* the files as they are go to backups/ */
+    }
     if (bw_mod_savedata_save_start != NULL) {
         bw_mod_savedata_save_start();
     } else if (bw_mod_savedata_save_begin != NULL) {
@@ -293,6 +300,7 @@ static void build_save_begin(const BwEventCall *call, BwEventPayload *out)
     if (bw_dex_ext_save != NULL) {
         bw_dex_ext_save();
     }
+    bw_deeds_save();
     /* the Pokemon behind the player is no person of the save */
     if (bw_follow_save != NULL) {
         bw_follow_save((struct SaveControl *)save);
@@ -390,6 +398,7 @@ static void build_save_load(const BwEventCall *call, BwEventPayload *out)
     if (bw_dex_ext_save_loaded != NULL) {
         bw_dex_ext_save_loaded();
     }
+    bw_deeds_save_loaded();
     if (bw_tm_pocket_save_loaded != NULL) {
         bw_tm_pocket_save_loaded();     /* (and the TM pocket's, sdk/tm_pocket.c) */
     }

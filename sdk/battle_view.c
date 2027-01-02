@@ -238,6 +238,16 @@ static float g_cam_game[2][3], g_cam_drawn[2][3];
  * intro's first view), or SHOW_AFTER frames have passed since the battle began (a battle whose intro starts at rest). */
 #define SHOW_AFTER 40u
 static int g_show;
+
+/* The place of a battle view with no battle and no player behind it (--preview-serve, sdk/preview.h). */
+static struct {
+    int on, fresh;                      /* fresh: the scene on show is another place's */
+    int plain;                          /* the game's own scenery is asked for */
+    int again;                          /* the view was made again: other sprites, the camera at its start */
+    int zone, facing, season, hour, minute, weather, doubles;
+    float x, z;
+} g_own_place;
+static void spots_user_file(void);
 static uint32_t g_begin_frame;
 static BvJob *g_job;                /* running or just finished            */
 static BvPlaced *g_cur, *g_old;     /* placed scenes: current, the one before */
@@ -308,7 +318,7 @@ extern uint8_t GAME_DATA_GetWeatherId(const void *gameData) __attribute__((weak)
  * Original: before this check that renderer showed the battle on black. */
 static int real_map(void)
 {
-    return eidos_ui_active()
+    return eidos_ui_active() && !g_own_place.plain
            && eidos_settings_get(EIDOS_OPT_BATTLE_BACKDROP) == 0
            && g3d_hw_gpu_draws(G3D_SNAP_BACKDROP);
 }
@@ -936,7 +946,7 @@ static void backdrop_hook(G3dBackdrop *out)
         const int moved = g_cam_on && (fabsf(g_cam_game[0][0] - 6.7f) > 0.05f || fabsf(g_cam_game[0][1] - 6.7f) > 0.05f
                                        || fabsf(g_cam_game[0][2] - 17.3f) > 0.05f);
 
-        if (moved || bw_input_frame_number() - g_begin_frame > SHOW_AFTER) {
+        if (moved || g_own_place.on || bw_input_frame_number() - g_begin_frame > SHOW_AFTER) {
             g_show = 1;
         } else {
             /* (the game's own dark comes next: nothing of the map before it; the renderer may send it to the
@@ -1460,9 +1470,127 @@ static void field_maps_frame(void)
  * (ahead_field). */
 extern int eidos_battle_has_scene(const void *setup) WEAK;
 
+/* A camera moved round the battle by hand (the preview's `camera`), on top of the battle's own and of the place's. */
+static struct {
+    int on;
+    float yaw, pitch, far, fov;         /* radians; a share of the distance; the half of the angle of view, 0 as it is */
+    float aim[3];                       /* the point looked at moves by this, battle units */
+} g_free;
+static int g_no_shadows;                /* the preview's `show` */
+
+static void camera_recommit(void);
+
+void bw_battle_view_free(const float v[7])
+{
+    const float rad = 3.14159265f / 180.0f;
+
+    g_free.on = v != NULL;
+    if (v != NULL) {
+        g_free.yaw = v[0] * rad;
+        g_free.pitch = v[1] * rad;
+        g_free.far = v[2];
+        g_free.fov = v[3] * 0.5f * rad;
+        memcpy(g_free.aim, v + 4, sizeof g_free.aim);
+    }
+    camera_recommit();
+}
+
+static void free_camera(float eye[3], float target[3])
+{
+    float v[3], r, flat, yaw, up;
+    int i;
+
+    if (!g_free.on) {
+        return;
+    }
+    for (i = 0; i < 3; i++) {
+        v[i] = eye[i] - target[i];
+        target[i] += g_free.aim[i];
+    }
+    flat = sqrtf(v[0] * v[0] + v[2] * v[2]);
+    r = sqrtf(flat * flat + v[1] * v[1]) * g_free.far;
+    yaw = atan2f(v[0], v[2]) + g_free.yaw;
+    up = fminf(fmaxf(atan2f(v[1], flat) + g_free.pitch, -1.55f), 1.55f);
+    eye[0] = target[0] + r * cosf(up) * sinf(yaw);
+    eye[1] = target[1] + r * sinf(up);
+    eye[2] = target[2] + r * cosf(up) * cosf(yaw);
+}
+
+void bw_battle_view_shadows(int on) { g_no_shadows = !on; }
+
+/* Where a point of the battle stands in the picture, 0 to 1 from its top left corner.  0: behind the camera. */
+int bw_battle_view_point(const float p[3], float *x, float *y)
+{
+    fx32 kx, ky;
+    float c[4];
+
+    if (g_frame.lens.fcos <= 0.0f) {
+        return 0;
+    }
+    g3d_mtx_view_scale(&kx, &ky);
+    bw_battle_lens_project(&g_frame.lens, p, (float)kx / 4096.0f, (float)ky / 4096.0f, c);
+    if (c[3] <= 0.05f) {
+        return 0;
+    }
+    *x = (c[0] / c[3] + 1.0f) * 0.5f;
+    *y = (1.0f - c[1] / c[3]) * 0.5f;
+    return 1;
+}
+
+/* The real map or the game's own scenery, whatever the setting says; the map stays as it is made. */
+void bw_battle_view_plain(int on) { g_own_place.plain = on != 0; }
+
+/* The view was made again on the same place: what was learnt of the last one's sprites and camera is not this one's. */
+void bw_battle_view_again(void) { g_own_place.again = 1; }
+
+int bw_battle_view_place(int zone, int placed, float x, float z, int facing, int season, int hour, int minute, int weather, int doubles)
+{
+    static const int k_turn[4] = { 0x0000, 0x8000, 0x4000, 0xC000 };    /* up, down, left, right */
+    const BmapSpot *at = NULL;
+    int i;
+
+    if (!placed) {                      /* where the zone's battles begin: its first wild area, else its first trainer */
+        spots_user_file();
+        for (i = 0; i < bmap_spots_count(); i++) {
+            const BmapSpot *r = bmap_spots_get(i);
+
+            if (r != NULL && (int)r->zone == zone && r->view == 0 && (at == NULL || (at->kind != 'A' && r->kind == 'A'))) {
+                at = r;
+            }
+        }
+        if (at == NULL) {
+            return -1;
+        }
+    }
+    g_own_place.on = g_own_place.fresh = 1;
+    g_own_place.zone = zone;
+    g_own_place.x = at != NULL ? at->px : x * 16.0f;
+    g_own_place.z = at != NULL ? at->pz : z * 16.0f;
+    g_own_place.facing = at != NULL ? (at->pf * 65536 / 360) & 0xFFFF : k_turn[facing & 3];
+    g_own_place.season = season;
+    g_own_place.hour = hour;
+    g_own_place.minute = minute;
+    g_own_place.weather = weather;
+    g_own_place.doubles = doubles;
+    return 0;
+}
+
 static int read_place(uintptr_t setup, BvJob *j)
 {
     uintptr_t gs = 0, gd = 0, pw = 0;
+
+    if (g_own_place.on) {
+        j->zone = g_own_place.zone;
+        j->px = g_own_place.x;
+        j->pz = g_own_place.z;
+        j->facing = g_own_place.facing;
+        j->season = g_own_place.season;
+        j->hour = g_own_place.hour;
+        j->minute = g_own_place.minute;
+        j->weather = -1;                /* (the field's; the battle's own is battle_spell) */
+        j->doubles = g_own_place.doubles;
+        return 0;
+    }
 
     /* (a battle on a stage of its own, never the place around the player: a Pokestar Studios film, games/bw2) */
     if (eidos_battle_has_scene != NULL && gptr_ok(setup) && eidos_battle_has_scene((const void *)setup)) {
@@ -1970,10 +2098,29 @@ static void camera_recommit(void)
     }
 }
 
+/* The sprites' places and the camera are the map's (1) or the game's own (0): a battle can go from one to the other
+ * while its map is kept (the setting changed in it, the preview's `view`). */
+static int g_on_map;
+
+static void on_map(int on)
+{
+    SlotMove mv;
+
+    memset(&mv, 0, sizeof mv);
+    if (on) {
+        slot_move_of(&g_cur->s, &mv);
+    }
+    slot_shift(&mv);
+    if (!on) {
+        eidos_bv_fixed_move_set(NULL);
+    }
+    g_on_map = on;
+    camera_recommit();
+}
+
 static void job_finish(void)
 {
     BvJob *j = g_job;
-    SlotMove mv;
 
     bw_thread_join(j->thread);
     g_job = NULL;
@@ -1996,9 +2143,7 @@ static void job_finish(void)
         g_sky_at.begins = 1;
         g_sky_at.have = 1;
         g_gen++;
-        slot_move_of(&g_cur->s, &mv);
-        slot_shift(&mv);
-        camera_recommit();
+        on_map(1);
     }
     free(j);
 }
@@ -2454,7 +2599,7 @@ static void job_spec(BvJob *j)
     if (j->reach == 0 && row < 0 && j->trainer) {
         row = bmap_spots_find_trainer(j->zone, 0, j->px, j->pz);
     }
-    if (j->reach == 0 && row < 0 && getenv("EIDOS_DEBUG_BMAP_AT") != NULL) {
+    if (j->reach == 0 && row < 0 && (g_own_place.on || getenv("EIDOS_DEBUG_BMAP_AT") != NULL)) {
         row = bmap_spots_find(j->zone, !j->trainer, j->px, j->pz);  /* the previewed place */
     }
     if (row >= 0) {                     /* the row's view nearest the player */
@@ -2796,7 +2941,7 @@ static unsigned battle_spell(uintptr_t eff)
     const uintptr_t cl = gptr_ok(bm) ? rd32(bm, MAIN_CLIENTS + 4u * (rd8(bm, MAIN_OWN_CLIENT) & 3u)) : 0;
     const uintptr_t field = gptr_ok(cl) ? rd32(cl, CLIENT_FIELD) : 0;
 
-    return gptr_ok(field) ? rd32(field, 0) : 0u;
+    return g_own_place.on ? (unsigned)g_own_place.weather : gptr_ok(field) ? rd32(field, 0) : 0u;
 }
 
 /* The battle of the effect work `eff` is the one g_sun was last given to. */
@@ -2859,6 +3004,7 @@ static void battle_sun(uintptr_t eff)
         g_sun_battle[0] = eff;
         g_sun_battle[1] = gptr_ok(bm) ? rd32(bm, 0) : 0;
     }
+    g_sun.valid = g_no_shadows ? 0 : g_sun.valid;
 }
 
 /* The height a sprite at position `pos` stands at where it is now (`at`, battle space): its slot's, and on its way to the
@@ -2942,8 +3088,9 @@ static void capture(uintptr_t eff, int warp)
             bmap_battle_camera(g_frame.rest_eye, target, &g_cur->s);
         }
     }
-    g_frame.lens.fsin = rdfx(gc, G3C_SIN);
-    g_frame.lens.fcos = rdfx(gc, G3C_COS);
+    free_camera(g_frame.lens.eye, g_frame.lens.target);
+    g_frame.lens.fsin = g_free.on && g_free.fov > 0.0f ? sinf(g_free.fov) : rdfx(gc, G3C_SIN);
+    g_frame.lens.fcos = g_free.on && g_free.fov > 0.0f ? cosf(g_free.fov) : rdfx(gc, G3C_COS);
     g_frame.lens.aspect = rdfx(gc, G3C_ASPECT);
     g_frame.lens.znear = rdfx(gc, G3C_NEAR);
     g_frame.lens.zfar = rdfx(gc, G3C_FAR);
@@ -3126,16 +3273,19 @@ static void sprite_size_reset(void)
 void __wrap_G3D_CAMERA_Reset(void *camera)
 {
     uintptr_t gc = (uintptr_t)camera;
+    const int moved = g_free.on && gptr_ok(gc) && gc == battle_camera();
+    const int placed = g_cur != NULL && gptr_ok(gc) && bw_battle_view_active() && gc == battle_camera();
 
-    if (g_cur != NULL && gptr_ok(gc) && bw_battle_view_active() && gc == battle_camera()
+    if (moved || (placed
         && (!bmap_intro_none(&g_cur->s.intro) || g_cur->s.foe_dy != 0.0f || g_cur->s.foe_dz != 0.0f
-            || bmap_place_view_set(&g_cur->s) || sunk_on())) {
-        int32_t keep[6], v;
+            || bmap_place_view_set(&g_cur->s) || sunk_on()))) {
+        int32_t keep[8], v;
         float eye[3], target[3], low;
         uint32_t i;
 
         memcpy(keep, (const void *)(gc + G3C_EYE), 3 * sizeof keep[0]);
         memcpy(keep + 3, (const void *)(gc + G3C_TARGET), 3 * sizeof keep[0]);
+        memcpy(keep + 6, (const void *)(gc + G3C_SIN), 2 * sizeof keep[0]);
         for (i = 0; i < 3; i++) {
             eye[i] = rdfx(gc, G3C_EYE + 4u * i);
             target[i] = rdfx(gc, G3C_TARGET + 4u * i);
@@ -3146,10 +3296,21 @@ void __wrap_G3D_CAMERA_Reset(void *camera)
         }
         memcpy(g_cam_game[0], eye, sizeof eye);
         memcpy(g_cam_game[1], target, sizeof target);
-        bmap_battle_camera(eye, target, &g_cur->s);
-        g_cam_low = low = sunk_camera(target);      /* (as low as the one it looks at stands in the water, sunk.h) */
+        low = 0.0f;
+        if (placed) {
+            bmap_battle_camera(eye, target, &g_cur->s);
+            low = sunk_camera(target);  /* (as low as the one it looks at stands in the water, sunk.h) */
+        }
+        g_cam_low = low;
         eye[1] -= low;
         target[1] -= low;
+        free_camera(eye, target);
+        if (moved && g_free.fov > 0.0f) {
+            v = (int32_t)(sinf(g_free.fov) * 4096.0f);
+            memcpy((void *)(gc + G3C_SIN), &v, 4);
+            v = (int32_t)(cosf(g_free.fov) * 4096.0f);
+            memcpy((void *)(gc + G3C_COS), &v, 4);
+        }
         memcpy(g_cam_drawn[0], eye, sizeof eye);
         memcpy(g_cam_drawn[1], target, sizeof target);
         g_cam_on = 1;
@@ -3165,6 +3326,7 @@ void __wrap_G3D_CAMERA_Reset(void *camera)
         __real_G3D_CAMERA_Reset(camera);
         memcpy((void *)(gc + G3C_EYE), keep, 3 * sizeof keep[0]);
         memcpy((void *)(gc + G3C_TARGET), keep + 3, 3 * sizeof keep[0]);
+        memcpy((void *)(gc + G3C_SIN), keep + 6, 2 * sizeof keep[0]);
         return;
     }
     if (g_cur != NULL && gptr_ok(gc) && gc == battle_camera()) {
@@ -3212,6 +3374,58 @@ static int sprite_pos(uintptr_t w)
 static void sink_shadows_back(void);
 static void draw_sized(void *sys);
 
+/* A flat sprite's size does not go by the angle of view: what a free camera's changes. */
+static float free_zoom(void)
+{
+    const uintptr_t gc = g_free.on && g_free.fov > 0.0f ? battle_camera() : 0;
+
+    return gc != 0 && rdfx(gc, G3C_COS) > 0.0f ? rdfx(gc, G3C_SIN) / rdfx(gc, G3C_COS) * cosf(g_free.fov) / sinf(g_free.fov) : 1.0f;
+}
+
+/* On the game's own scenery the sprites keep their size wherever the camera is: beside a free one, by how much nearer
+ * it is than the game's. */
+static void draw_free(void *sys)
+{
+    const uintptr_t ms = (uintptr_t)sys;
+    const int flat = g_free.on && g_cam_on && gptr_ok(ms) && (rd32(ms, MSYS_FLAGS) & 1u) != 0;
+    const uintptr_t works = flat ? rd32(ms, MSYS_WORKS) : 0;
+    const int32_t max = gptr_ok(works) ? (int32_t)rd32(ms, MSYS_MAX) : 0, n = max > SPRITES_MAX ? SPRITES_MAX : max;
+    int32_t keep[SPRITES_MAX][2], size[2], i;
+    uint32_t k;
+
+    for (i = 0; i < n; i++) {
+        const uintptr_t w = rd32(works, 4u * (uint32_t)i);
+        float p[3], game, now;
+
+        keep[i][0] = keep[i][1] = 0;
+        if (!gptr_ok(w) || !(rd32(w, MCSSW_FLAGS) & (1u << 29))) {
+            continue;
+        }
+        for (k = 0; k < 3; k++) {
+            p[k] = rdfx(w, MCSSW_POS + 4u * k) + rdfx(w, MCSSW_OFSPOS + 4u * k);
+        }
+        game = bmap_view_depth(g_cam_game[0], g_cam_game[1], p);
+        now = bmap_view_depth(g_cam_drawn[0], g_cam_drawn[1], p);
+        if (game < 0.5f || now < 0.5f) {
+            continue;
+        }
+        keep[i][0] = (int32_t)rd32(w, MCSSW_SCALE);
+        keep[i][1] = (int32_t)rd32(w, MCSSW_SCALE + 4u);
+        for (k = 0; k < 2; k++) {
+            size[k] = (int32_t)((float)keep[i][k] * game / now * free_zoom());
+        }
+        memcpy((void *)(w + MCSSW_SCALE), size, sizeof size);
+    }
+    __real_MCSS_Draw(sys);
+    for (i = 0; i < n; i++) {
+        const uintptr_t w = rd32(works, 4u * (uint32_t)i);
+
+        if (gptr_ok(w) && (keep[i][0] != 0 || keep[i][1] != 0)) {
+            memcpy((void *)(w + MCSSW_SCALE), keep[i], sizeof keep[i]);
+        }
+    }
+}
+
 /* The sizes at rest go by how many ticks the camera has stood: with a frame rate set (sdk/field_time.c) only a tick's
  * first picture counts. */
 static void rest_frame(void)
@@ -3250,7 +3464,7 @@ void __wrap_MCSS_Draw(void *sys)
     const uintptr_t ms = (uintptr_t)sys, works = gptr_ok(ms) ? rd32(ms, MSYS_WORKS) : 0;
     const int on = g_cur != NULL && gptr_ok(works) && bw_battle_view_active();
     const uint32_t *const slot = (const uint32_t *)bw_ds_try_ptr(DS_GBTLVEFF);
-    const int sun = g_sun.valid && gptr_ok(works) && slot != NULL && real_map() && sun_battle_same(*slot);
+    const int sun = gptr_ok(works) && slot != NULL && (g_no_shadows || (g_sun.valid && real_map() && sun_battle_same(*slot)));
     const int32_t max = on || sun ? (int32_t)rd32(ms, MSYS_MAX) : 0, n = max > SPRITES_MAX ? SPRITES_MAX : max;
     struct { int set; int32_t ofs; uint16_t rot; uint32_t alpha; } keep[SPRITES_MAX];
     int32_t i;
@@ -3561,7 +3775,7 @@ static void draw_sized(void *sys)
             }
             sunk_done();
         }
-        __real_MCSS_Draw(sys);
+        draw_free(sys);
         for (i = 0; i < n; i++) {
             w = rd32(works, 4u * (uint32_t)i);
             if (gptr_ok(w) && keep_low[i] != 0) {
@@ -3674,7 +3888,8 @@ static void draw_sized(void *sys)
                 f *= g_cur->s.trainer_own_size > 0.0f ? g_cur->s.trainer_own_size : 1.0f;
             }
         }
-        f = fminf(fmaxf(f, 0.25f), 6.0f);
+        f *= free_zoom();
+        f = fminf(fmaxf(f, g_free.on ? 0.02f : 0.25f), g_free.on ? 30.0f : 6.0f);
         if (log_on()) {
             fprintf(stderr, "battle_view: frame %u sprite %d pos %d at (%.2f %.2f %.2f) game depth %.2f drawn %.2f scale x%.2f size %.3f game scale %.3f\n",
                     (unsigned)bw_input_frame_number(), (int)i, pos, (double)p[0], (double)p[1], (double)p[2],
@@ -4113,7 +4328,10 @@ void __wrap_G3D_SYSTEM_DrawObject(void *obj, void *status)
         }
         g_battle_eff = eff;
         g_battle_setup = setup;
-        if (!same && (!g_in_battle || now - g_last_frame > 8u)) {
+        /* (a view with a place of its own says when that is another: a move whose picture hides the field for a while is
+         * no new battle) */
+        if (g_own_place.on ? g_own_place.fresh : !same && (!g_in_battle || now - g_last_frame > 8u)) {
+            g_own_place.fresh = 0;
             eidos_bv_fixed_move_set(NULL);  /* the last battle's move is not this one's */
             const clock_t t_hold = clock();
 
@@ -4131,12 +4349,23 @@ void __wrap_G3D_SYSTEM_DrawObject(void *obj, void *status)
                         1000.0 * (double)(clock() - t_hold) / CLOCKS_PER_SEC, (unsigned)now);
             }
         }
+        const int away = now - g_last_frame > 8u;   /* (a camera made meanwhile was committed as the game's own) */
+
         g_in_battle = 1;
         g_last_frame = now;
         mount_frame();
         if (g_job != NULL && g_job->done) {
             job_finish();
         }
+        if (g_own_place.again) {
+            sprite_size_reset();
+        }
+        if (g_cur != NULL && !g_on_map) {
+            on_map(1);
+        } else if (g_cur != NULL && (away || g_own_place.again)) {
+            camera_recommit();
+        }
+        g_own_place.again = 0;
         if (no_map()) {
             /* (the game's own backdrop and its other models drawn, the frame's camera kept for the effects'
              * sprites: the branch below for the setting on Original) */
@@ -4165,7 +4394,13 @@ void __wrap_G3D_SYSTEM_DrawObject(void *obj, void *status)
         if (eidos_settings_get(EIDOS_OPT_BATTLE_PLATFORMS) == 0) {
             return;
         }
-    } else if (kind == OBJ_FIELD && eidos_ui_active()) {
+    } else if (kind == OBJ_FIELD && g_on_map) {
+        on_map(0);
+    } else if (kind == OBJ_FIELD && g_own_place.again && g_free.on) {
+        g_own_place.again = 0;
+        camera_recommit();
+    }
+    if (kind == OBJ_FIELD && !real_map() && eidos_ui_active()) {
         /* the one-screen battle on the game's own backdrop: the backdrop
          * is the game's, but its 2D is not shown either, so the frame's
          * camera is kept for the effects' sprites */

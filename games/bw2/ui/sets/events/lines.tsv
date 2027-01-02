@@ -7,6 +7,7 @@ sdk/mod_event_items.c	{ BW_MOD_REGION_OVL(18), 0x02180538u, (u8)BW_ITEM_FROM_REW
 sdk/mod_event_items.c	{ BW_MOD_REGION_OVL(18), 0x0218261Cu, (u8)BW_MONEY_PURCHASE }, /* EVENT_COMM_COMMON_ItemPurchaseEventMain */		the Entralink has no such event here
 sdk/mod_event_items.c	#define PLIST_BANK              0x9Du	#define PLIST_BANK              0xB2u	POKELIST_MSG_ARCHIVE
 sdk/mod_event_items.c	#define PLIST_LINE_MON_CURED    0x2Du       /* a game line that names the Pokemon: its tag is copied */	#define PLIST_LINE_MON_CURED    0x2Eu       /* a game line that names the Pokemon */	PLIST_MENU: result 4
+sdk/mod_event_items.c	#define PLIST_LINE_NO_EFFECT 0x51u	#define PLIST_LINE_NO_EFFECT 0x52u	PLIST_MENU_ShowItemRefusalThen
 sdk/mod_event_items.c	#define PLIST_WORK_BANK         0x134u      /* PokelistWork.msgBank */	#define PLIST_WORK_BANK         0x138u      /* PokelistWork.msgBank */	PokelistWork
 sdk/mod_event_field.c	extern void ENCEFF_SelectEffectAndBgm(int species, int effectId,	extern void ENCEFF_SelectEffectAndBgm(int species, int form, int effectId,	this game gives the form too
 sdk/mod_event_field.c	ENCEFF_SelectEffectAndBgm(out->encounter_static.species, (int)call->a[4],	ENCEFF_SelectEffectAndBgm(out->encounter_static.species, (int)POKE_TOOL_GetPartyValue(lead, 0x6Fu, 0u), (int)call->a[4],	the same (EVENT_BATTLE_ProcScriptedBattle)

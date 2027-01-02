@@ -8,12 +8,45 @@
  * (eidos_embed_want_size) and each picture goes to the mapping
  * (eidos_embed_pixels, eidos_embed_publish).  Windows only: elsewhere
  * eidos_embed_on() is 0 and nothing changes.
+ *
+ * --preview-serve takes its pictures the same way, on every desktop system
+ * (engine/boot/serve.c): no keys and no mouse, and the size it asks for.
  */
 
 #include "plat_embed.h"
 
 #include <stdlib.h>
 #include <string.h>
+
+#define SERVE_MAX (1920 * 1080 * 3)
+
+extern int bw_preview_serving(void) __attribute__((weak));             /* engine/boot/serve.c */
+extern void boot_serve_size(int *w, int *h) __attribute__((weak));
+extern void boot_serve_picture(const unsigned char *rgb, int w, int h) __attribute__((weak));
+
+static int serving(void)
+{
+    return bw_preview_serving != NULL && bw_preview_serving();
+}
+
+static int serve_size(int *w, int *h)
+{
+    boot_serve_size(w, h);
+    return 1;
+}
+
+static unsigned char *serve_pixels(int w, int h)
+{
+    static unsigned char *px;
+
+    if (w <= 0 || h <= 0 || w > 1920 || h > 1080) {
+        return NULL;
+    }
+    if (px == NULL) {
+        px = (unsigned char *)malloc(SERVE_MAX);
+    }
+    return px;
+}
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -54,7 +87,7 @@ static EidosEmbedShm *shm(void)
 
 int eidos_embed_on(void)
 {
-    return shm() != NULL;
+    return serving() || shm() != NULL;
 }
 
 int eidos_embed_key(int scancode)
@@ -113,6 +146,9 @@ int eidos_embed_want_size(int *w, int *h)
 {
     EidosEmbedShm *s = shm();
 
+    if (serving()) {
+        return serve_size(w, h);
+    }
     if (s == NULL || s->want_w < 64 || s->want_h < 64) {
         return 0;
     }
@@ -125,6 +161,9 @@ unsigned char *eidos_embed_pixels(int w, int h)
 {
     EidosEmbedShm *s = shm();
 
+    if (serving()) {
+        return serve_pixels(w, h);
+    }
     if (s == NULL || w <= 0 || h <= 0 || w > EIDOS_EMBED_MAX_W || h > EIDOS_EMBED_MAX_H) {
         return NULL;
     }
@@ -135,6 +174,10 @@ void eidos_embed_publish(int w, int h)
 {
     EidosEmbedShm *s = shm();
 
+    if (serving()) {
+        boot_serve_picture(serve_pixels(w, h), w, h);
+        return;
+    }
     if (s == NULL) {
         return;
     }
@@ -174,16 +217,21 @@ void eidos_embed_end(void)
 
 #else
 
-int eidos_embed_on(void) { return 0; }
+int eidos_embed_on(void) { return serving(); }
 int eidos_embed_key(int scancode) { (void)scancode; return 0; }
 uint32_t eidos_embed_mouse(float *x, float *y) { (void)x; (void)y; return 0; }
 void eidos_embed_edges(int *pressed, int *released, int *rpressed, int *wheel)
 {
     (void)pressed; (void)released; (void)rpressed; (void)wheel;
 }
-int eidos_embed_want_size(int *w, int *h) { (void)w; (void)h; return 0; }
-unsigned char *eidos_embed_pixels(int w, int h) { (void)w; (void)h; return NULL; }
-void eidos_embed_publish(int w, int h) { (void)w; (void)h; }
+int eidos_embed_want_size(int *w, int *h) { return serving() ? serve_size(w, h) : 0; }
+unsigned char *eidos_embed_pixels(int w, int h) { return serving() ? serve_pixels(w, h) : NULL; }
+void eidos_embed_publish(int w, int h)
+{
+    if (serving()) {
+        boot_serve_picture(serve_pixels(w, h), w, h);
+    }
+}
 int eidos_embed_quit(void) { return 0; }
 void eidos_embed_end(void) { }
 

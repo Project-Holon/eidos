@@ -144,6 +144,7 @@ patch_ov093_btl_client_moves.c	~	slotCount) == 0x11C => slotCount) == 0x124	BtlC
 patch_ov093_btl_event.c
 patch_ov093_btl_event_moves.c
 patch_ov093_btl_main_ability.c
+patch_ov093_btl_pokeparam_sick.c
 patch_ov093_btl_pokeparam.c
 patch_ov093_btl_pokeparam_form.c
 patch_ov093_btl_pokeparam_form.c	BTL_POKEPARAM_Create	pool:0x272=0x27E	the source line the allocation names
@@ -158,6 +159,7 @@ patch_ov093_btl_server_flow_ability.c
 patch_ov093_btl_server_flow_ability.c	BTL_SERVER_FLOW_CalcMoveDamage	size:468=480	the damage of a Pokestar Studios battle does not vary (the next rows)
 patch_ov093_btl_server_flow_ability.c	BTL_SERVER_FLOW_ItemEffectTriggerEntryEvent	pool:0x1D74=0x1D78 pool:0x781=0x797	the source line the function gives the event frame, and BtlServerFlow's members from 0x1B08 on are 4 bytes further on (ov167/btl_server_flow_types.h)
 patch_ov093_btl_server_flow_ability.c	BTL_SERVER_FLOW_CalcMultiHitCount	pool:0x3090=0x30AF pool:0x30A7=0x30C6	the source line the function gives the event frame, and BtlServerFlow's members from 0x1B08 on are 4 bytes further on (ov167/btl_server_flow_types.h)
+patch_ov093_btl_server_flow_ability.c	BTL_SERVER_FLOW_ExecCmdChangeAbility	pool:0x1D74=0x1D78 pool:0x3CC9=0x3CF6	the source line the function gives the event frame, and BtlServerFlow's members from 0x1B08 on are 4 bytes further on (ov167/btl_server_flow_types.h)
 patch_ov093_btl_server_flow_ability.c	BTL_SERVER_FLOW_SetHeldItem	+26:3947=393B +3A:3F45=3F39 +7C:3937=392B +8E:3E35=3E29 pool:0x1D74=0x1D78	BtlServerFlow's members from 0x1B08 on are 4 bytes further on (ov167/btl_server_flow_types.h)
 patch_ov093_btl_server_flow_ability.c	~	u8 fields01C[0x1D74 - 0x01C]; => u8 fields01C[0x1D78 - 0x01C];	BtlServerFlow's members from 0x1B08 on are 4 bytes further on (ov167/btl_server_flow_types.h)
 patch_ov093_btl_server_flow_ability.c	~	cmdLock) == 0x1D74 => cmdLock) == 0x1D78	BtlServerFlow's members from 0x1B08 on are 4 bytes further on (ov167/btl_server_flow_types.h)
@@ -236,6 +238,7 @@ patch_ov095_btl_sick_moves.c
 patch_ov095_btl_sick_moves.c	BTL_SICK_ApplyBindDamage	call:0x689BD30=0x689BEC0 call:0x689BD40=0x689BED0 call:0x689BD50=0x689BEE0 call:0x689BD60=0x689BEF0 call:0x689BD70=0x689BF00 call:0x689BD80=0x689BF10 call:0x689BD90=0x689BF20 call:0x689BDA0=0x689BF30 call:0x689BDB0=0x689BF40 call:0x689BDC0=0x689BF50 call:0x689BDD0=0x689BF60	the calls go through the overlay's own jumps to the ARM9, which stand elsewhere in it, in the same order
 patch_ov095_btl_sick_moves.c	~	u32 args[8]; => u32 args[9];	a battle message has nine arguments here, eight in Black (ov167/btlv_core_types.h, hand_common_types.h)
 patch_ov095_btl_sick_moves.c	~	sizeof(BtlStrParam) == 0x24 => sizeof(BtlStrParam) == 0x28	a battle message has nine arguments here, eight in Black (ov167/btlv_core_types.h, hand_common_types.h)
+patch_ov095_hand_side_table.c
 patch_ov095_hand_side_moves.c
 patch_ov095_hand_side_moves.c	~	u32 args[8]; => u32 args[9];	a battle message has nine arguments here, eight in Black (ov167/btlv_core_types.h, hand_common_types.h)
 patch_ov096_tr_ai.c
@@ -360,3 +363,59 @@ patch_ov121_mystery_net.c
 patch_ov204_intro_cmd.c
 patch_ov204_intro_cmd.c	~	SCENARIO_AFTER_QUESTION 11u => SCENARIO_AFTER_QUESTION 14u	this game has 14 scenes, not 11
 patch_ov204_intro_cmd.c	~	SCENARIO_AFTER_NAME     12u => SCENARIO_AFTER_NAME     15u	the same
+#
+# the weathers mods make (sdk/battle_weather.h)
+patch_ov093_btl_server_flow_weather.c
+patch_ov093_btl_server_flow_weather.c	BTL_SERVER_FLOW_GetEffectiveWeather	pool:0x1F23=0x1F33	the source line the function gives the event frame (only the two calls of one frame have to agree)
+patch_ov093_btl_client_weather.c
+#
+# level-up lists of up to 63 moves (sdk/learnsets.h): the Move Reminder and the Day Care
+patch_ov010_waza_oshie.c
+patch_ov010_waza_oshie.c	WAZA_OSHIE_CreateMoveList	pool:d_02172B74/g_02172B74=sWazaOshieFileName	the name of the source file, given to the heap
+patch_ov021_sodateya.c
+#
+# not taken from Black.  Every patch of stubs/ov stands in this file: one that does not stops the build
+!	patch_ov009_clz32.c	not in 0.3.1 either: not compared yet
+!	patch_ov009_net_devwifi.c	not in 0.3.1 either: not compared yet
+!	patch_ov010_event_shortcut_menu.c	this game has its own: ov/patch_ov012_event_shortcut_menu.c
+!	patch_ov010_fldmmdl_move.c	not in 0.3.1 either: not compared yet
+!	patch_ov010_scrcmd_proc_gift.c	not in 0.3.1 either: not compared yet
+!	patch_ov010_script_sys.c	not in 0.3.1 either: not compared yet
+!	patch_ov013_countLeadingZeros.c	not in 0.3.1 either: not compared yet
+!	patch_ov021_effect_encount.c	this game has its own: ov/patch_ov036_effect_encount.c
+!	patch_ov021_enceff.c	not in 0.3.1 either: not compared yet
+!	patch_ov021_event_fieldmap_control.c	not in 0.3.1 either: not compared yet
+!	patch_ov021_event_trainer_eye.c	this game has its own: ov/patch_ov036_event_trainer_eye.c
+!	patch_ov021_field_encount.c	this game has its own: ov/patch_ov036_field_encount.c
+!	patch_ov021_field_encount_ability.c	not in 0.3.1 either: not compared yet
+!	patch_ov021_field_ground_anime.c	not in 0.3.1 either: not compared yet
+!	patch_ov021_field_player_core.c	not in 0.3.1 either: not compared yet
+!	patch_ov021_fldeff_ripple.c	this game has its own: ov/patch_ov036_fldeff_ripple.c
+!	patch_ov021_fldeff_splash_marsh.c	not in 0.3.1 either: not compared yet
+!	patch_ov021_fldmmdl_blact.c	this game has its own: ov/patch_ov036_fldmmdl_blact.c
+!	patch_ov021_scrcmd_proc_fld.c	not in 0.3.1 either: not compared yet
+!	patch_ov058_lane_trains.c	not in 0.3.1 either: not compared yet
+!	patch_ov070_itemmenu.c	not in 0.3.1 either: not compared yet
+!	patch_ov088_STARTMENU_BuildRowList.c	this game has its own: ov/patch_ov162_startmenu.c
+!	patch_ov088_STARTMENU_CreateRowWindows.c	this game has its own: ov/patch_ov162_startmenu.c
+!	patch_ov088_STARTMENU_LayoutRows.c	this game has its own: ov/patch_ov162_startmenu.c
+!	patch_ov088_STARTMENU_MenuExit.c	this game has its own: ov/patch_ov162_startmenu.c
+!	patch_ov088_STARTMENU_NewGameIntroMain.c	this game has its own: ov/patch_ov162_startmenu.c
+!	patch_ov088_STARTMENU_ShowRowActors.c	this game has its own: ov/patch_ov162_startmenu.c
+!	patch_ov088_STARTMENU_StateConfirmPrompt.c	this game has its own: ov/patch_ov162_startmenu.c
+!	patch_ov088_STARTMENU_StateSelectRow.c	this game has its own: ov/patch_ov162_startmenu.c
+!	patch_ov088_STARTMENU_StateWaitPrint.c	this game has its own: ov/patch_ov162_startmenu.c
+!	patch_ov091_plist_menu_egg.c	not in 0.3.1 either: not compared yet
+!	patch_ov091_pokelist_egg.c	not in 0.3.1 either: not compared yet
+!	patch_ov093_btlv_core.c	not in 0.3.1 either: not compared yet
+!	patch_ov094_btlv_gauge.c	this game has its own: ov/patch_ov168_btlv_gauge.c
+!	patch_ov111_viewer_main.c	not in 0.3.1 either: not compared yet
+!	patch_ov133_dup_fitting.c	not in 0.3.1 either: not compared yet
+!	patch_ov170_box2_main.c	this game has its own: ov/patch_ov255_box2_main.c
+!	patch_ov194_namein_main.c	this game has its own: ov/patch_ov280_namein_main.c
+!	patch_ov203_demo3d_engine.c	this game has its own: ov/patch_ov293_demo3d_engine.c
+!	patch_ov208_zukan_detail_area.c	not in 0.3.1 either: not compared yet
+!	patch_ov208_zukan_detail_form.c	not in 0.3.1 either: not compared yet
+!	patch_ov209_zukan_list.c	not in 0.3.1 either: not compared yet
+!	patch_ov223_psel.c	not in 0.3.1 either: not compared yet
+!	patch_ov010_game_beacon_accessor.c	this game has the two functions in its ARM9 program

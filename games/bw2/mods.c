@@ -8,10 +8,16 @@
  * not loaded (sdk/mod_check.c, docs/bw2.md).
  */
 
+#include "battle_text.h"
+#include "battle_weather.h"
+#include "terrain_table.h"
 #include "balls.h"
 #include "battle_gimmick.h"
 #include "battle_handlers.h"
 #include "bw_limits.h"
+#include "found_items.h"
+#include "species_ability.h"
+#include "evolutions.h"
 #include "item_heal.h"
 #include "mod_check.h"
 #include "mod_frame.h"
@@ -57,15 +63,23 @@ void bw2_mods_start(void)
     bw_follow_load();
     bw2_items_reset();
     /* the tables, in the order of Black's program (engine/boot/run.c) */
+    /* (first the names its lines can use: battle texts, weathers, terrains) */
+    bw_btx_load();
+    bw_bw_load();
+    bw_tt_load();
     bw_bh_load();
     bw_gimmick_load();
     bw_text_from_apply();
+    bw_btx_apply();
     bw_trmons_load();
     bw_shops_load();
     bw_move_anims_load();
     bw_item_heal_load();
     bw_balls_load();
     bw_wild_forms_load();
+    bw_found_load();
+    bw_species_ability_load();
+    bw_evolutions_load();
     (void)bw_mod_loader_load_all();
     count = bw_mod_count();
     for (i = 0; i < count; i++) {

@@ -210,6 +210,16 @@
   "manifest table.song_name": "0.3.1",
   "event encounter.static music": "0.3.1",
   "wb_sound_data.sdat/sdat.txt replace": "0.3.1",
-  "tables/cries.txt names": "0.3.1"
+  "tables/cries.txt names": "0.3.1",
+  "tables/evolutions.txt": "0.3.2",
+  "tables/footprints.txt": "0.3.2",
+  "tables/weathers.txt": "0.3.2",
+  "tables/weathers.txt names": "0.3.2",
+  "tables/terrains.txt": "0.3.2",
+  "tables/battle_text.txt": "0.3.2",
+  "tables/species_abilities.txt": "0.3.2",
+  "tables/pickup.txt": "0.3.2",
+  "tables/special_spots.txt": "0.3.2",
+  "tables/grottoes.txt": "0.3.2"
  }
 }

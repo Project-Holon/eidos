@@ -5,6 +5,7 @@
  */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "port_test.h"
@@ -111,13 +112,27 @@ static void test_leave(int host)
     eidos_sui_enter();
     to_leave();
     press(A);
-    bw_mp_on_net(0, BW_MOD_NET_PORT_ENDED, "lost", 4);
+    bw_mp_on_net(0, BW_MOD_NET_PORT_ENDED, "removed", 7);
     eidos_sui_input(0, 0);
     row(0);
     BW_CHECK_EQ("the question went with the session", strcmp(g_label, "Leave this co-op game?") != 0, 1);
     BW_CHECK_EQ("no grey bar of a question", eidos_sui_has_back(), 0);
     bw_mp_leave();
     eidos_sui_leave();
+}
+
+/* (the C library's own environment, which the settings read) */
+static void settings_env(const char *name, const char *value)
+{
+#ifdef _WIN32
+    (void)_putenv_s(name, value);
+#else
+    if (value[0] == '\0') {
+        (void)unsetenv(name);
+    } else {
+        (void)setenv(name, value, 1);
+    }
+#endif
 }
 
 int main(void)
@@ -267,6 +282,48 @@ int main(void)
     press(R);
     row(5);
     BW_CHECK_EQ("no shadows row again", strcmp(g_label, "Shadows") != 0, 1);
+
+    /* The edges' smoothing: a row only where the renderer does it, off or on,
+     * and on a console that has no time for it in a battle on the real map
+     * three choices.  The counter's row is the one-screen layout's. */
+    BW_CHECK_EQ("two screens: no counter", strcmp(g_label, "GPU drawing"), 0);
+    eidos_settings_set(EIDOS_OPT_LAYOUT_ARRANGEMENT, EIDOS_LAYOUT_ONE);
+    press(L);
+    press(R);
+    row(5);
+    BW_CHECK_EQ("no anti-aliasing row: the counter's", strcmp(g_label, "FPS counter"), 0);
+    BW_CHECK_EQ("off by default", strcmp(g_value, "Off"), 0);
+    g3d_hw_gpu_features(G3D_SNAP_AA);
+    press(L);
+    press(R);
+    row(5);
+    BW_CHECK_EQ("anti-aliasing label", strcmp(g_label, "3D anti-aliasing"), 0);
+    BW_CHECK_EQ("on by default", strcmp(g_value, "On"), 0);
+    BW_CHECK_EQ("... in a battle too", eidos_settings_aa(1), 1);
+    BW_CHECK_EQ("set off", eidos_settings_set(EIDOS_OPT_AA, 0), 0);
+    BW_CHECK_EQ("... off everywhere", eidos_settings_aa(0) | eidos_settings_aa(1), 0);
+    BW_CHECK_EQ("no third choice", (eidos_settings_set(EIDOS_OPT_AA, 2), eidos_settings_get(EIDOS_OPT_AA)) <= 1, 1);
+    settings_env("EIDOS_BACKDROP_AA", "0");
+    eidos_settings_set(EIDOS_OPT_AA, 0);
+    row(5);
+    BW_CHECK_EQ("a console: auto", strcmp(g_value, "Auto"), 0);
+    BW_CHECK_EQ("... the field is smoothed", eidos_settings_aa(0), 1);
+    BW_CHECK_EQ("... a battle on the real map is not", eidos_settings_aa(1), 0);
+    eidos_settings_set(EIDOS_OPT_AA, 1);
+    row(5);
+    BW_CHECK_EQ("always", strcmp(g_value, "Always"), 0);
+    BW_CHECK_EQ("... in a battle too", eidos_settings_aa(1), 1);
+    eidos_settings_set(EIDOS_OPT_AA, 2);
+    row(5);
+    BW_CHECK_EQ("never", strcmp(g_value, "Never"), 0);
+    BW_CHECK_EQ("... nowhere", eidos_settings_aa(0), 0);
+    settings_env("EIDOS_BACKDROP_AA", "");
+    eidos_settings_set(EIDOS_OPT_AA, 1);
+    eidos_settings_set(EIDOS_OPT_LAYOUT_ARRANGEMENT, eidos_settings_option(EIDOS_OPT_LAYOUT_ARRANGEMENT)->def);
+    g3d_hw_gpu_features(0u);
+    press(L);
+    press(R);
+    row(5);
 
     /* Sound: volume steps of 5. */
     press(R);

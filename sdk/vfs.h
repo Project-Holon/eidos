@@ -235,6 +235,9 @@ void bw_vfs_flush(void);
 /* The same for one archive path only. */
 void bw_vfs_flush_path(const char *rel);
 
+/* A mod's files at this path changed on the disk: what is known of it is asked again. */
+void bw_vfs_files_changed(const char *rel);
+
 /*
  * Members in memory (mod API v6, docs/mods.md, "Members in memory").  A
  * mod root's memory layer sits where that mod's folder sits in the load

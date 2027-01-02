@@ -395,6 +395,6 @@ void bt_draw_hint_strip(EidosUiCtx *c, int x, int w, const char *const *pairs, i
 /* ------------------------------------------------------------------ */
 
 const EidosUiRecipe *const ui_recipes_battle[] = {
-    &bt_recipe_bag, &bt_recipe_party, &bt_recipe_action, &bt_recipe_move, &bt_recipe_target, &bt_recipe_choice, &bt_recipe_plain
+    &bt_recipe_preview, &bt_recipe_bag, &bt_recipe_party, &bt_recipe_action, &bt_recipe_move, &bt_recipe_target, &bt_recipe_choice, &bt_recipe_plain
 };
-const u32 ui_recipes_battle_count = 7;
+const u32 ui_recipes_battle_count = 8;

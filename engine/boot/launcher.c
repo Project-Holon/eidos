@@ -2,6 +2,7 @@
  * engine/boot/launcher.c -- the launcher's arguments (docs/distribution.md).
  */
 
+#include "serve.h"
 #include "boot.h"
 
 int boot_launcher_arg(int argc, char **argv, int *i, int apply)
@@ -17,6 +18,9 @@ int boot_launcher_arg(int argc, char **argv, int *i, int apply)
          * one line that says what was done, and no game */
         g_boot_tidy_only = argv[++*i];
         return 1;
+    }
+    if (boot_serve_arg(argc, argv, i)) {
+        return 1;                       /* --preview-serve and its words (serve.c) */
     }
     if (strcmp(a, "--test-saves") == 0 && *i + 1 < argc) {
         /* for kenon: a mod's test runs keep their own saves and settings

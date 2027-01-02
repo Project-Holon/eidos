@@ -74,6 +74,7 @@
 
 #include "types.h"
 #include "follow.h"
+#include "follow_prints.h"
 #include "ow_sprites.h"
 #include "../engine/world/sunk/rule.h"
 
@@ -143,6 +144,8 @@ extern void *SAVE_CONTROL_GetBlock(struct SaveControl *save, u32 block) WEAK;
 extern void  FLDMMDL_StoreSaveTable(struct MmdlSys *sys, u8 *records) WEAK;
 extern int   BILLBOARD_ACT_GetEntryElemId(void *sys, u16 entry) WEAK;
 extern void *BILLBOARD_ACT_GetBoard(void *sys) WEAK;
+extern void  BILLBOARD_ACT_SetEntryCursor(void *sys, int entry, u32 cursor) WEAK;
+extern u8    GAME_DATA_GetSeason(const void *gameData) WEAK;
 extern void  BILLBOARD_SetElemAlpha(void *board, int elem, u8 *alpha) WEAK;
 extern int   ov010_SCRIPT_SYS_EventMain(struct GameEvent *event, int *seq, void *work) WEAK;
 
@@ -252,6 +255,9 @@ static struct {
     int   off_x, off_z;             /* how far back it is drawn now, in 1/16 of a map unit */
     const struct Mmdl *mmdl;        /* it, while it is there */
     int   flies;                    /* its picture shows it in the air */
+    u32   species, form;            /* whose marks these are: */
+    BwMarks marks;
+    u8    print[256];
     int   wet;                      /* the place it is drawn at is the sea's edge */
     int   splash, adds;             /* its splash is there; and is being added */
     u32   clock, splash_clock;      /* frames, and the one the splash last moved in */
@@ -298,7 +304,7 @@ static int script_runs(void *event)
 
 /* The picture of the first Pokemon that is no egg and has not fainted, 0
  * when it has none: no other member steps in. */
-static u32 wanted(void *gd, u32 *species)
+static u32 wanted(void *gd, u32 *species, u32 *form)
 {
     void *party = GAME_DATA_GetMyParty != NULL ? GAME_DATA_GetMyParty(gd) : NULL;
     u32 n = party != NULL ? POKEPARTY_GetCount(party) : 0, i;
@@ -309,6 +315,7 @@ static u32 wanted(void *gd, u32 *species)
         if (mon != NULL && POKE_TOOL_GetPartyValue(mon, MON_IS_EGG, 0) == 0
             && POKE_TOOL_GetPartyValue(mon, MON_HP, 0) != 0) {
             *species = POKE_TOOL_GetPartyValue(mon, MON_SPECIES, 0);
+            *form = POKE_TOOL_GetPartyValue(mon, MON_FORM, 0);
             return bw_follow_code(*species,
                                   POKE_TOOL_GetPartyValue(mon, MON_GENDER, 0),
                                   POKE_TOOL_GetPartyValue(mon, MON_FORM, 0),
@@ -586,6 +593,60 @@ static void splash(void *fm, struct Mmdl *m)
     }
 }
 
+/* src/game/ov021/fldmmdl_draw.c's MmdlDrawWork, up to the counter its walk goes by (the same in both games) */
+struct BwPortDrawWork {
+    u16 entry;
+    u8  state, counter;
+};
+
+/* Its marks on the ground, and its legs, which step as the marks come. */
+static void prints(void *gd, struct MmdlSys *sys, struct Mmdl *m)
+{
+    struct BwPortVecFx32 at;
+    BwPrintsStep s;
+    u32 attr = 0;
+    int phase, leg;
+
+    if (!g.out || g.last.on_rail || FLDMMDL_MOVE_GetMapAttr == NULL || MAP_ATTR_GetTerrainId == NULL) {
+        return;
+    }
+    FLDMMDL_GetPos(m, &at);
+    memset(&s, 0, sizeof s);
+    s.x = at.x + g.off_x * 256;
+    s.y = at.y;
+    s.z = at.z + g.off_z * 256;
+    s.way_x = at.x;
+    s.way_z = at.z;
+    s.dir = FLDMMDL_GetDirDisp(m) & 3;
+    s.next = g.nsteps > 0 ? g.steps[0].dir & 3 : -1;
+    s.walks = FLDMMDL_CheckEndAcmd(m) != 1;
+    s.ground = BW_PRINTS_NOWHERE;
+    at.x = s.x;
+    at.z = s.z;
+    if (FLDMMDL_MOVE_GetMapAttr(m, &at, &attr) == 1) {
+        const u32 terrain = MAP_ATTR_GetTerrainId(attr);
+        const int season = GAME_DATA_GetSeason != NULL ? (int)GAME_DATA_GetSeason(gd) : 0;
+
+        switch (sunk_ground(terrain, season)) {
+        case SG_PUDDLE: case SG_MARSH: s.ground = BW_PRINTS_EARTH; s.kind = BW_MARKS_PUDDLE; break;
+        case SG_SNOW: case SG_DEEP_SNOW: s.ground = BW_PRINTS_SNOW; s.kind = BW_MARKS_SNOW; break;
+        case SG_SAND: s.ground = BW_PRINTS_EARTH; s.kind = BW_MARKS_SAND; break;
+        case SG_QUICKSAND: s.ground = BW_PRINTS_SAND; s.kind = BW_MARKS_SAND; break;
+        case SG_MUD: s.ground = BW_PRINTS_EARTH; s.kind = BW_MARKS_MUD; break;
+        default: break;
+        }
+    }
+    leg = bw_prints_frame(&g.marks, g.print, &s, &phase);
+    if (leg >= 0 && FLDMMDL_GetDrawProcWork != NULL && BILLBOARD_ACT_SetEntryCursor != NULL && FLDMMDL_BLACT_GetBbActSys != NULL) {
+        struct BwPortDrawWork *w = (struct BwPortDrawWork *)FLDMMDL_GetDrawProcWork(m);
+
+        if (w != NULL && w->entry != 0xFFFFu) {
+            w->counter = (u8)(leg * 10 + phase);
+            BILLBOARD_ACT_SetEntryCursor(FLDMMDL_BLACT_GetBbActSys(FLDMMDL_SysGetBlActCont(sys)), w->entry, (u32)leg);
+        }
+    }
+}
+
 /* Unseen, until the player takes a step on their own. */
 static void put_away(struct Mmdl *m)
 {
@@ -806,11 +867,18 @@ void bw_follow_frame(void)
     m = FLDMMDL_SysSearchObjId(sys, OBJ_ID);
     opened = !g.field;
     if (opened || (ev == NULL && (g.event || g.tick++ % 16u == 0))) {
-        u32 species = 0;
-        const u32 code = wanted(gd, &species);
+        u32 species = 0, form = 0;
+        const u32 code = wanted(gd, &species, &form);
 
-        if (code != g.code) {
+        if (code != g.code || species != g.species || form != g.form) {
             g.flies = code != 0 && bw_follow_flies(species, code);
+            g.species = species;
+            g.form = form;
+            bw_prints_changed();
+            if (code != 0) {
+                bw_prints_of(species, form, code, &g.marks, g.print);
+                note("marks", g.marks.style, g.marks.feet);
+            }
             note("picture", (int)code, FIELD_PLAYER_GetFormCode(fp));
         }
         g.code = code;
@@ -889,6 +957,7 @@ void bw_follow_frame(void)
     }
     gap(m, player);
     splash(fm, m);
+    prints(gd, sys, m);
     FLDMMDL_GetPos(player, &g.pos);
 }
 

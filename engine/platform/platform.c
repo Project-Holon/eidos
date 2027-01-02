@@ -28,6 +28,7 @@
 #include "mod_panel_draw.h"
 #include "platform.h"
 #include "plat_embed.h"
+#include "plat_fps.h"
 #include "plat_gpu.h"
 #include "hw3d.h"
 #include "plat_thread.h"
@@ -2172,6 +2173,7 @@ static void render(EidosPlatform *p)
         SDL_RenderTexture(p->renderer, p->panel_tex, NULL, &dst);
     }
     SDL_RenderPresent(p->renderer);
+    eidos_fps_frame();
 }
 
 /* (Re)create screen i's texture and shadow for multiple n. */

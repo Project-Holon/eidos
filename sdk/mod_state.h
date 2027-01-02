@@ -95,7 +95,33 @@ enum {
     BW_MON_FIELD_PP1          = 0x3A,
     BW_MON_FIELD_PP2          = 0x3B,
     BW_MON_FIELD_PP3          = 0x3C,
-    BW_MON_FIELD_PP4          = 0x3D
+    BW_MON_FIELD_PP4          = 0x3D,
+    /* Version 9.  The PP a move has when full; the individual and the effort
+     * values, in the record's own order (speed is the fourth). */
+    BW_MON_FIELD_MAX_PP1      = 0x42,
+    BW_MON_FIELD_MAX_PP2      = 0x43,
+    BW_MON_FIELD_MAX_PP3      = 0x44,
+    BW_MON_FIELD_MAX_PP4      = 0x45,
+    BW_MON_FIELD_IV_HP        = 0x46,
+    BW_MON_FIELD_IV_ATK       = 0x47,
+    BW_MON_FIELD_IV_DEF       = 0x48,
+    BW_MON_FIELD_IV_SPEED     = 0x49,
+    BW_MON_FIELD_IV_SPATK     = 0x4A,
+    BW_MON_FIELD_IV_SPDEF     = 0x4B,
+    BW_MON_FIELD_EV_HP        = 0x0D,
+    BW_MON_FIELD_EV_ATK       = 0x0E,
+    BW_MON_FIELD_EV_DEF       = 0x0F,
+    BW_MON_FIELD_EV_SPEED     = 0x10,
+    BW_MON_FIELD_EV_SPATK     = 0x11,
+    BW_MON_FIELD_EV_SPDEF     = 0x12,
+    /* ... and what the battle counts of a Pokemon on the field: its weight in
+     * 0.1 kg, the turns since it came in, the last move it used (0 none),
+     * how often it used that one in a row, the hits it took this turn. */
+    BW_MON_FIELD_WEIGHT       = 0x10A,
+    BW_MON_FIELD_TURNS_OUT    = 0x10B,
+    BW_MON_FIELD_LAST_MOVE    = 0x10C,
+    BW_MON_FIELD_MOVE_STREAK  = 0x10D,
+    BW_MON_FIELD_HITS_TAKEN   = 0x10E
 };
 
 /*
@@ -779,4 +805,30 @@ u32    bw_mod_state_pending(void);
 #ifdef __cplusplus
 }
 #endif
+/* For the rules (sdk/mod_rule/state.c), no part of the interface: how many of
+ * a side's Pokemon (0 the player's) have no HP left; the layers of a hazard on
+ * a side (the game's side effects: 6 Spikes, 7 Toxic Spikes, 8 Stealth Rock).
+ * -1 outside a battle. */
+s32 bw_state_fainted(u32 side);
+s32 bw_state_side_layers(u32 side, u32 effect);
+s32 bw_mod_battle_turn(void);           /* sdk/mod_event_battle.c */
+/* The whole ability of the party's first Pokemon, of which a wild encounter's
+ * work keeps the low byte; `low` when it is another's. */
+u32 bw_state_lead_ability(u32 low);
+/* The zone the player is in, and whether the field's weather there is rain
+ * (also right after a battle, when no field is loaded).  0 without a game. */
+u32 bw_state_zone(void);
+int bw_state_field_rain(void);
+
+/* The clock as the game reads it: 0 the hour, 1 the weekday (0 Sunday), 2 the
+ * season (0 spring), 3 whether the game counts it as night, 4 whether the moon is
+ * full.  -1 without a game. */
+s32 bw_state_clock(u32 what);
+s32 bw_state_dex_seen(u32 species);     /* 1, 0, or -1 without a game */
+void *bw_state_lead(void);              /* the party's first Pokemon that is no Egg, NULL for none */
+int  bw_state_in_party(const void *mon);        /* it is one of the party's own records */
+void bw_state_item_take(u32 item, u32 n);
+u32  bw_state_battle_partner(void);     /* the trainer who fought beside the player in the last battle, 0 none */
+s32 bw_state_item_kinds(void);          /* how many different items the Bag holds, -1 without one */
+
 #endif /* BW_PORT_MOD_STATE_H */

@@ -118,6 +118,10 @@ extern int bw_item_heal_hp(u32 item, u32 max_hp, u32 missing, u32 *amount);
 /* sdk/battle_gimmick.c: a mod's gimmick_items.txt */
 extern int bw_gimmick_item(u32 item);
 extern u32 bw_gimmick_item_apply(u32 item, u32 spare);
+extern u32 bw_ability_item_to(void *pp, u32 item);      /* sdk/mod_event_items.c */
+#define PLIST_MON_ABILITY 0xA
+#define PLIST_MON_HIDDEN  0x71
+extern int bw_gimmick_item_ability(u32 item);
 #define PLIST_MON_SPARE_WORD 0x72       /* sdk/battle_gimmick.h BW_GIMMICK_SPARE_WORD */
 
 /* The HP an item restores: a mod's item_heal.txt amount, else the game's
@@ -144,6 +148,14 @@ int PLIST_DEMO_UseItemOnMon(void *mon, u16 item, u16 moveSlot, u16 arg, int heap
         /* a battle gimmick's item: the Pokemon's Tera type, Dynamax level or Gigantamax */
         u32 spare = POKE_TOOL_GetPartyValue(mon, PLIST_MON_SPARE_WORD, 0);
         u32 after = bw_gimmick_item_apply(item, spare);
+        u32 ability = bw_ability_item_to(mon, item);
+
+        if (ability != 0) {
+            POKE_TOOL_SetPartyValue(mon, PLIST_MON_ABILITY, (PokeToolArg)ability);
+            if (bw_gimmick_item_ability(item) == 2)     /* (evolving keeps the kind it has) */
+                POKE_TOOL_SetPartyValue(mon, PLIST_MON_HIDDEN, (PokeToolArg)!POKE_TOOL_GetPartyValue(mon, PLIST_MON_HIDDEN, 0));
+            return 1;
+        }
 
         if (after != spare) {
             POKE_TOOL_SetPartyValue(mon, PLIST_MON_SPARE_WORD, (PokeToolArg)after);

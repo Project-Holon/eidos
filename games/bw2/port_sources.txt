@@ -16,6 +16,7 @@ sdk/inflate.c
 sdk/plat_dir.c
 sdk/plat_save.c
 sdk/save.c
+sdk/save_backup.c
 sdk/save_slots.c
 sdk/save_tidy.c
 sdk/save_move.c
@@ -35,7 +36,15 @@ sdk/dex_data.c
 sdk/learnsets.c
 sdk/battle_handlers.c
 sdk/battle_moves.c
+sdk/terrain_table.c
+sdk/battle_text.c
 sdk/battle_gimmick.c
+sdk/found_items.c
+sdk/species_ability.c
+sdk/evolutions.c
+sdk/long_name.c
+sdk/save_species.c
+sdk/save_lock.c
 sdk/item_heal.c
 sdk/balls.c
 sdk/move_kinds.c
@@ -47,6 +56,7 @@ sdk/poke_value.c
 sdk/shops.c
 sdk/wild_forms.c
 sdk/follow_table.c
+sdk/marks.c
 sdk/cries.c
 sdk/snd_se.c
 sdk/text_from.c
@@ -70,6 +80,8 @@ sdk/panic.c
 sdk/cp.c
 sdk/input.c
 sdk/ui_catch.c
+sdk/preview.c
+sdk/move_flag_wrap.c
 sdk/ui_hof.c
 sdk/armdata.c
 sdk/pxi.c

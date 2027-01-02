@@ -207,11 +207,11 @@ static void fill_mine(EidosUiCtx *c, const Bt *b, UiBattle *m)
 
 /* ---- the page ---- */
 
-UiBattle *bt_page_begin(EidosUiCtx *c, const EidosUiFrame *in, const Bt *b, int state)
+/* A page with nothing of a battle in it yet. */
+static UiBattle *page_empty(EidosUiCtx *c, const EidosUiFrame *in, int form, int state)
 {
     UiBattle *m = &g_page;
     const int gap = in->frame - g_at.frame > 2u;
-    int side;
 
     if (gap || g_page.state != state) {
         memset(&g_was, 0, sizeof g_was);
@@ -237,7 +237,7 @@ UiBattle *bt_page_begin(EidosUiCtx *c, const EidosUiFrame *in, const Bt *b, int 
     m->in.closing = UI_NEVER;
     m->state = state;
     m->state_before = g_at.before;
-    m->form = b->rule >= 0 && b->rule <= 3 ? b->rule : 0;
+    m->form = form;
     m->say.words = "";
     m->say.matchup = m->say.move_type = UI_NO_VALUE;
     m->info.name = m->info.about = "";
@@ -250,6 +250,54 @@ UiBattle *bt_page_begin(EidosUiCtx *c, const EidosUiFrame *in, const Bt *b, int 
     m->press_age = UI_NEVER;
     m->last.words = m->last.right = m->last_label = "";
     m->ability[0].gone = m->ability[1].gone = UI_NEVER;
+    return m;
+}
+
+/* The preview's (--preview-serve, sdk/preview.h): no battle stands behind it. */
+UiBattle *bt_page_preview(EidosUiCtx *c, const EidosUiFrame *in, const BwPreviewPlate mon[2][2], int plates,
+                          const char *words)
+{
+    const int doubles = mon[0][1].there || mon[1][1].there;
+    UiBattle *m = page_empty(c, in, doubles ? UI_BTL_DOUBLE : UI_BTL_SINGLE, UI_BTL_SAY);
+    int k;
+
+    for (k = 0; plates && k < 4; k++) {
+        const int side = k >> 1, place = side ? 1 - (k & 1) : k & 1;    /* (the foes stand the other way round) */
+        const BwPreviewPlate *p = &mon[side][place];
+        UiBattleMon *w = side ? &m->foe[m->n_foe] : &m->mine[m->n_mine];
+        char name[40];
+
+        if (!p->there) {
+            continue;
+        }
+        species_name(p->species, name, (int)sizeof name);
+        w->name = bt_page_keep(name);
+        w->species = p->species;
+        w->form = p->form;
+        w->gender = p->gender;
+        w->level = p->level;
+        w->hp = p->hp;
+        w->maxhp = p->maxhp;
+        w->status = UI_NO_VALUE;
+        w->place = doubles ? k & 1 : 0;
+        w->icon = ui_mon_icon((u16)p->species, (u8)p->form, p->gender, 0);
+        w->icon2 = ui_mon_icon((u16)p->species, (u8)p->form, p->gender, 1);
+        w->expmax = side ? 0 : 1;
+        if (side) {
+            m->n_foe++;
+        } else {
+            m->n_mine++;
+        }
+    }
+    m->say.words = bt_page_keep(words);
+    return m;
+}
+
+UiBattle *bt_page_begin(EidosUiCtx *c, const EidosUiFrame *in, const Bt *b, int state)
+{
+    UiBattle *m = page_empty(c, in, b->rule >= 0 && b->rule <= 3 ? b->rule : 0, state);
+    int side;
+
     fill_foes(c, b, m);
     fill_mine(c, b, m);
     for (side = 0; side < 2; side++) {

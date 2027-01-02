@@ -43,9 +43,7 @@
 #endif
 #include "bmap.h"
 #include "bmap_mips.h"
-#ifdef EIDOS_PS4
 #include "settings.h"
-#endif
 #include "bmap_place.h"
 #include "g3d.h"
 #include "hw3d.h"
@@ -182,7 +180,7 @@ static void tell_features(const SdlGpu *s)
                      && (!sun || s->fs_g3d_sunk_sun != NULL);
 
     g3d_hw_gpu_features((s->p_edge != NULL ? G3D_SNAP_EDGE : 0u) | (s->p_fog != NULL ? G3D_SNAP_FOG : 0u) | G3D_SNAP_WBUF
-                        | G3D_SNAP_BACKDROP | (sun ? G3D_SNAP_SUN : 0u) | (battles ? G3D_SNAP_SUNMAP : 0u)
+                        | G3D_SNAP_BACKDROP | (gpu_env(GPU_ENV_GL_ES) == NULL ? G3D_SNAP_AA : 0u) | (sun ? G3D_SNAP_SUN : 0u) | (battles ? G3D_SNAP_SUNMAP : 0u)
                         | (sunk ? G3D_SNAP_SUNK : 0u));
 }
 
@@ -2232,16 +2230,6 @@ static int render_into(SdlGpu *s, SDL_GPUCommandBuffer *cmd, SgFb *fb, const G3d
     return 0;
 }
 
-#ifdef EIDOS_PS4
-/* Whether the player's setting leaves this frame without edge anti-aliasing (sg3d_render). */
-static int aa_off(const G3dSnapshot *snap)
-{
-    const int aa = eidos_settings_get(EIDOS_OPT_AA);
-
-    return aa == 2 || (aa == 0 && snap->backdrop.valid && snap->backdrop.scene != NULL);
-}
-#endif
-
 static int sg3d_fb0_cached(const SdlGpu *s, const G3dSnapshot *snap, int w, int h)
 {
     return s->have3d && s->fb0_valid && snap != NULL && snap->serial != 0u
@@ -2278,9 +2266,7 @@ int sg3d_render(SdlGpu *s, SDL_GPUCommandBuffer *cmd, int fbi, const G3dSnapshot
     static int aa_fail_w, aa_fail_h;
 
     if (snap != NULL && (snap->disp3dcnt & 0x10u) != 0 && (long)w * h <= AA_MAX_PIXELS &&
-#ifdef EIDOS_PS4
-        !aa_off(snap) &&
-#endif
+        eidos_settings_aa(snap->backdrop.valid && snap->backdrop.scene != NULL) &&
         gpu_env(GPU_ENV_GL_ES) == NULL && !(w == aa_fail_w && h == aa_fail_h)) {
         G3dSnapshot sample = *snap;
         SDL_GPUBlitInfo bi;

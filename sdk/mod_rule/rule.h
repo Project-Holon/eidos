@@ -81,6 +81,10 @@
 #include "../mod_net.h"
 #include "../mod_rule.h"
 #include "../battle_gimmick.h"
+#include "../battle_text.h"
+#include "../battle_weather.h"
+#include "../terrain_table.h"
+#include "../vfs.h"
 #include "../mod_state.h"
 #include "../mod_strings.h"
 #include "../mod_table.h"
@@ -107,7 +111,7 @@
 #define BW_RULE_FILE_MAX        (64u * 1024u)
 
 /* How many rules the port holds at once, over every event together. */
-#define BW_RULE_MAX             64u
+#define BW_RULE_MAX             1024u
 
 /* The event ids of sdk/mod_api.h go up to BW_EVENT_BATTLE_GIMMICK_END (133); the
  * room is the event layer's (sdk/mod_event.c, 160).  At 128 the rules of
@@ -221,6 +225,8 @@ enum {
     BW_RULE_OP_MUL,         /* * */
     BW_RULE_OP_DIV,         /* / */
     BW_RULE_OP_MOD,         /* % */
+    BW_RULE_OP_MIN,         /* min(a, b) */
+    BW_RULE_OP_MAX,         /* max(a, b) */
     BW_RULE_OP_EQ,          /* == */
     BW_RULE_OP_NE,          /* != */
     BW_RULE_OP_LT,          /* < */
@@ -231,8 +237,9 @@ enum {
     BW_RULE_OP_OR,          /* || */
     BW_RULE_OP_STRING,      /* @<key>: text the key's line; left: the first
                              * value (an OP_ARG), or BW_RULE_NO_NODE */
-    BW_RULE_OP_ARG          /* one value of @<key>(...): left the value,
+    BW_RULE_OP_ARG,         /* one value of @<key>(...): left the value,
                              * right the next OP_ARG or BW_RULE_NO_NODE */
+    BW_RULE_OP_NAME         /* {mon:...} and its like in a text: ival which name, left the value */
 };
 
 /* The actions of the language document, section 2. */
@@ -330,7 +337,8 @@ typedef struct BwRuleEvent {
 enum {
     BW_RULE_SK_PLAIN = 0,   /* no subscript */
     BW_RULE_SK_MON,         /* a Pokemon: the subscript is a mon */
-    BW_RULE_SK_INT          /* the subscript is a number */
+    BW_RULE_SK_INT,         /* the subscript is a number */
+    BW_RULE_SK_MON_INT      /* two: a Pokemon and a number, `knows[m, 33]` */
 };
 
 typedef struct BwRuleStateField {
@@ -401,7 +409,8 @@ enum {
     BW_RULE_BV_FIELD_ADD,   /* field_add <kind> <side> <id> <event names> */
     BW_RULE_BV_FIELD_REMOVE, /* field_remove <kind> <side> <id> */
     BW_RULE_BV_TERRAIN,     /* terrain <terrain> <turns> <ratio> <hp> */
-    BW_RULE_BV_TERRAIN_END  /* terrain_end */
+    BW_RULE_BV_TERRAIN_END, /* terrain_end */
+    BW_RULE_BV_MORE         /* from here on: sdk/battle_more.h's, by their number */
 };
 
 /* One bound rule. */
@@ -640,6 +649,14 @@ void rule_report(const char *label, const char *name, int line,
                          const char *fmt, ...);
 void rule_copy_str(char *dst, size_t size, const char *src);
 const char *rule_string(BwRule *r, const char *text);
+
+/* The names a text in quotes can have in it, {mon:event.mon} (docs/mod-rules-language.md). */
+enum { BW_RULE_NAME_MON, BW_RULE_NAME_SPECIES, BW_RULE_NAME_MOVE, BW_RULE_NAME_ITEM, BW_RULE_NAME_ABILITY, BW_RULE_NAME_TYPE,
+       BW_RULE_NAME_TRAINER, BW_RULE_NAME_NUMBER, BW_RULE_NAME_TEXT, BW_RULE_NAMES };
+
+/* A rule is only looked at, no mod is loaded: names of the mods' tables are not known and count as right. */
+extern int g_rule_look;
+extern int g_rule_quiet;        /* `refuse quiet` ran (bw_mod_rule_quiet) */
 char *rule_keep_block(BwRule *r, char *block);
 
 /* scan.c */
@@ -660,7 +677,7 @@ int rule_parse_file(BwRule *rule, const char *text, u32 len,
 void rule_runtime_problem(BwRuleVm *vm, const char *what);
 int rule_state_mon(const BwRuleValue *v, BwMonRef *out);
 int rule_state_read(const BwRuleStateField *f, const BwRuleValue *sub,
-                      s32 *out);
+                      const BwRuleValue *second, s32 *out);
 int rule_state_write(const BwRuleStateField *f, const BwRuleValue *sub,
                        s32 value);
 void rule_event_read(const BwRuleEvent *event, u16 index, BwEvent *payload,

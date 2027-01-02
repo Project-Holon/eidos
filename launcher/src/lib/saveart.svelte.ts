@@ -47,6 +47,13 @@ export function ago(t: number): string {
   return then.toLocaleDateString(undefined, { month: "short", day: "numeric", year });
 }
 
+/** Why a save may not load: some of its Pokemon need a mod the profile does not play with. */
+export function needsMod(n: NonNullable<Save["needs"]>): string {
+  const more = n.count - n.names.length;
+  const who = n.names.length ? n.names.join(", ") + (more > 0 ? ` +${more}` : "") : `${n.count} Pokémon`;
+  return `${who} ${n.count === 1 ? "needs" : "need"} ${n.from ? `the mod ${n.from}` : "a mod that is off or removed"}`;
+}
+
 /** A save in words: what its pictures, colours and badges show. */
 export function saveWords(s: Save): string {
   const party = s.party.map((m) => (m.egg ? "Egg" : `${m.name} level ${m.level}, ${m.hp} of ${m.maxHp} HP`));
@@ -60,6 +67,7 @@ export function saveWords(s: Save): string {
     s.place || "Unknown location",
     `saved ${ago(s.saved)}`,
     party.length ? `Party: ${party.join("; ")}` : "",
+    s.needs ? needsMod(s.needs) : "",
   ]
     .filter(Boolean)
     .join(", ");

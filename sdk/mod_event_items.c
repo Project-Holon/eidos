@@ -39,6 +39,8 @@
 #include "battle_gimmick.h"
 #include "game_numbers.h"
 #include "mod_v6.h"
+#include "mod_message.h"
+#include "mod_rule.h"
 
 #include <stddef.h>
 #include <string.h>
@@ -460,12 +462,35 @@ static void build_item_use(const BwEventCall *call, BwEventPayload *out)
 }
 
 /*
+ * `refuse quiet`: the line "it won't have any effect" (PLIST_MENU_ShowItemUsedThenContinue, line 0x51 of the party screen's
+ * bank) becomes the mod's message of that refusal, or nothing when it gave none, for that one time.  Kept here until the
+ * screen is about to show it (when_no_effect_line).
+ */
+#define PLIST_LINE_NO_EFFECT 0x51u
+static u16 g_quiet_line[BW_MOD_MESSAGE_MAX_UNITS];
+static u32 g_quiet_n;
+static int g_quiet;
+
+static void quiet_take(void)
+{
+    BwModMessage m;
+
+    g_quiet = bw_mod_rule_quiet();
+    g_quiet_n = 0;
+    if (g_quiet && bw_mod_message_queue_peek_kind() == BW_MOD_MESSAGE_TEXT && bw_mod_message_queue_take(&m)) {
+        g_quiet_n = m.count;
+        memcpy(g_quiet_line, m.units, m.count * sizeof(u16));
+    }
+}
+
+/*
  * item.use: the refused outcome is the game's own "it won't have any
  * effect": the check answers 0, the item stays in the bag
  * (docs/mod-implementation.md, section 1, "Refusal functions").
  */
 static void refuse_item_use(BwEventCall *call)
 {
+    quiet_take();
     call->ret = 0;
 }
 
@@ -477,6 +502,30 @@ static void refuse_item_use(BwEventCall *call)
  * "it won't have any effect".  The use itself is in
  * stubs/ov/patch_ov091_plist_demo.c.
  */
+/* The ability an item of gimmick_items.txt gives this Pokemon, 0: none, or it has it. */
+extern void POKE_PERSONAL_LoadData(u32 species, int form, void *dst) BW_PORT_WEAK;
+struct PersonalData;
+extern u32 POKE_PERSONAL_GetParam(const struct PersonalData *data, u32 field) BW_PORT_WEAK;
+
+u32 bw_ability_item_to(void *pp, u32 item)
+{
+    const int kind = bw_gimmick_item_ability(item);
+    struct PokemonParam *mon = (struct PokemonParam *)pp;
+    u32 rec[64], own[3], now, to, i;
+
+    if (kind == 0 || mon == NULL || POKE_TOOL_GetPartyValue == NULL || POKE_PERSONAL_LoadData == NULL || POKE_PERSONAL_GetParam == NULL) {
+        return 0;
+    }
+    memset(rec, 0, sizeof rec);
+    POKE_PERSONAL_LoadData(POKE_TOOL_GetPartyValue(mon, BW_MON_FIELD_SPECIES, 0), (int)POKE_TOOL_GetPartyValue(mon, 0x6Fu, 0), rec);
+    for (i = 0; i < 3u; i++) {
+        own[i] = POKE_PERSONAL_GetParam((const void *)rec, 26u + i);
+    }
+    now = POKE_TOOL_GetPartyValue(mon, BW_MON_FIELD_ABILITY, 0);
+    to = kind == 1 ? (now == own[0] ? own[1] : now == own[1] ? own[0] : 0u) : now == own[2] ? own[0] : own[2];
+    return to != now ? to : 0u;
+}
+
 static int when_gimmick_item(const BwEventCall *call)
 {
     return bw_gimmick_item((u32)call->a[1]);
@@ -490,6 +539,10 @@ static void take_gimmick_item_check(BwEventCall *call)
     call->ret = 0;
     if (mon == NULL || POKE_TOOL_GetPartyValue == NULL || POKE_TOOL_GetPartyValue(mon, 0x4Cu, 0) != 0) {
         return;                         /* (0x4C: an Egg) */
+    }
+    if (bw_ability_item_to(mon, (u32)call->a[1]) != 0u) {
+        call->ret = 1;
+        return;
     }
     spare = POKE_TOOL_GetPartyValue(mon, BW_GIMMICK_SPARE_WORD, 0);
     call->ret = bw_gimmick_item_apply((u32)call->a[1], spare) != spare;
@@ -536,6 +589,13 @@ static int when_gimmick_item_start(const BwEventCall *call)
     return bw_gimmick_item(plist_item_of(call));
 }
 
+static u32 ability_name(u32 ability, u16 *out, u32 max)
+{
+    int n = bw_mod_text_get(2, GAME_TEXT_ABILITIES, ability, 0, out, max);
+
+    return n > 0 ? (u32)n : 0u;
+}
+
 static u32 gimmick_type_name(u32 type, u16 *out, u32 max)
 {
     int n = bw_mod_text_get(2, TYPE_NAME_BANK, type, 0, out, max);
@@ -580,6 +640,9 @@ static int write_gimmick_line(u8 *work, u16 item, u32 slot)
     }
     n = bw_gimmick_item_line(item, POKE_TOOL_GetPartyValue(mon, BW_GIMMICK_SPARE_WORD, 0),
                              (int)bw_mod_text_language(), tag, tag_len, gimmick_type_name, line, 256);
+    if (bw_ability_item_to(mon, item) != 0u) {
+        n = bw_gimmick_ability_line(bw_ability_item_to(mon, item), (int)bw_mod_text_language(), tag, tag_len, ability_name, line, 256);
+    }
     if (n == 0) {
         return 0;
     }
@@ -628,6 +691,36 @@ static void take_gimmick_item_start(BwEventCall *call)
     }
     plist_bank_reload(work);
     ov091_PLIST_MENU_ShowMonMessage(work, (int)PLIST_LINE_GIMMICK);
+}
+
+/* The party screen is about to say that an item has no effect: its line is the mod's, or the game's again. */
+static int when_no_effect_line(const BwEventCall *call)
+{
+    static u16 game[160];
+    static int n, changed;
+    u8 *work = (u8 *)call->a[0];
+
+    if (work == NULL || (!g_quiet && !changed)) {
+        return 0;
+    }
+    if (!changed) {
+        n = bw_mod_text_get(2, PLIST_BANK, PLIST_LINE_NO_EFFECT, 0, game, 160);
+        if (n <= 0 || n > 160) {
+            return 0;
+        }
+    }
+    changed = g_quiet;
+    if (bw_mod_text_set_for("", 2, PLIST_BANK, PLIST_LINE_NO_EFFECT, 0, g_quiet ? g_quiet_line : game,
+                            g_quiet ? g_quiet_n : (u32)n) == 0) {
+        plist_bank_reload(work);
+    }
+    g_quiet = 0;
+    return 0;                           /* (the game's function runs on) */
+}
+
+static void no_take(BwEventCall *call)
+{
+    (void)call;
 }
 
 /*
@@ -1285,6 +1378,7 @@ static void build_mon_cure_field(const BwEventCall *call, BwEventPayload *out)
 /* mon.cure at the check, refused: the item has no effect and stays. */
 static void refuse_mon_cure_field(BwEventCall *call)
 {
+    quiet_take();
     call->ret = 0;
 }
 
@@ -1392,6 +1486,9 @@ static const BwEventBinding g_items_rows[] = {
 
     { BW_MOD_REGION_OVL(91), 0x021BDD78u, BW_EVENT_PORT, BW_EVENT_BEFORE,
       BW_SCOPE_ANY, 0u, 0u, NULL, NULL, take_gimmick_item_check, when_gimmick_item },
+
+    { BW_MOD_REGION_OVL(91), 0x021BC30Cu, BW_EVENT_PORT, BW_EVENT_BEFORE,
+      BW_SCOPE_ANY, 0u, 0u, NULL, NULL, no_take, when_no_effect_line },
 
     { BW_MOD_REGION_OVL(91), 0x021BC350u, BW_EVENT_PORT, BW_EVENT_BEFORE,
       BW_SCOPE_ANY, 0u, 0u, NULL, NULL, take_gimmick_item_start, when_gimmick_item_start },

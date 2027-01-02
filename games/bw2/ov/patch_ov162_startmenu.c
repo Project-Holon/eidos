@@ -83,6 +83,14 @@
  *   BMP_WIN_ClearScreen  0x020484B4  thumb  arm9
  *   MISC_GetSlotState  0x0200CA50  thumb  arm9
  *   SAVE_CONTROL_HasFlashSave  0x02007468  thumb  arm9
+ *   PRINTSYS_PrintQueColor  0x02021C7C  thumb  arm9
+ *   BG_SYS_MarkTileDirty  0x02045B7C  thumb  arm9
+ *   BG_SYS_ChangeScroll  0x02045E1C  thumb  arm9
+ *   BMP_WIN_Create  0x020480C0  thumb  arm9
+ *   BMP_WIN_MakeScreen  0x0204826C  thumb  arm9
+ *   STRBUF_Create  0x02048530  thumb  arm9
+ *   STRBUF_Delete  0x02048564  thumb  arm9
+ *   STRBUF_SetStringN  0x02048658  thumb  arm9
  */
 
 typedef unsigned char u8;
@@ -249,6 +257,27 @@ extern void bw_slots_settle(void);
 extern char d_x21DF538[], d_x2213C4C[], d_x209DEF0[], d_x21D77AC[], d_x2184904[], d_x21BD66C[], d_x21BDA00[];
 extern char gMbCommProcData[], gTitleDemoProcData[];
 extern const struct ProcData gUnovaLinkProcData;
+
+/* sdk/save_lock.h: a save with Pokemon or moves of a mod that is off asks before it opens */
+extern int bw_save_lock_wanted(void);
+extern int bw_save_lock_asking(void);
+extern void bw_save_lock_ask(int on);
+extern void bw_save_lock_open(void);
+extern u32 bw_save_lock_units(int i, unsigned short *out, u32 room, u32 wide);
+void *BMP_WIN_Create(int layer, int x, int y, int w, int h, int palette, int dir);
+void BMP_WIN_MakeScreen(void *window);
+void PRINTSYS_PrintQueColor(void *que, void *bmp, int x, int y, void *text, void *font, int color);
+void BG_SYS_MarkTileDirty(u32 layer);
+void BG_SYS_ChangeScroll(u32 layer, int op, int value);
+void *STRBUF_Create(u32 room, u32 heap);
+void STRBUF_SetStringN(void *to, const u16 *from, u32 n);
+void STRBUF_Delete(void *text);
+void STARTMENU_DrawFrameBox(u8 x, u8 y, u8 w, u8 h, u8 layer);
+void STARTMENU_ShowRowActors(StartMenuWork *work, int flag);
+void STARTMENU_CloseDescWindow(StartMenuWork *work, int mode);
+void STARTMENU_PaintRowPalette(StartMenuWork *work, u32 row, signed char tileY, u8 palette);
+signed char STARTMENU_RowTileY(StartMenuWork *work, signed char y);
+#define STATE_CONFIRM 8
 
 /* games/bw2/settings_proc.c */
 extern const void *bw2_title_settings_proc(int menuOverlay, const void *menuProc);
@@ -630,6 +659,63 @@ static int start_by_itself(StartMenuWork *work)
     return STARTMENU_BeginFadeIn(work, 1);
 }
 
+/* The game's page of text with A and B (STARTMENU_StateConfirmPrompt, STARTMENU_OpenConfirmWindow) with our words: A
+ * goes on as on CONTINUE, B back to the rows. */
+static int lock_state(StartMenuWork *work)
+{
+    static const int k_y[4] = { 0, 0x18, 0x80, 0x90 };
+    char *p = (char *)work;
+    MenuWindow *desc = (MenuWindow *)(p + 0x13C);
+    void *que = *(void **)(p + 0x84);
+    u8 *sub = (u8 *)p + 0x17B;
+    const u32 trg = KEY_GetTrg();
+    u16 text[400];
+    int i;
+
+    if (*sub == 0) {
+        desc->window = BMP_WIN_Create(0, 2, 2, 0x1e, 0x14, 5, 1);
+        for (i = 0; i < 4; i++) {
+            const u32 n = bw_save_lock_units(i, text, 400, 36);
+            void *s = STRBUF_Create(n, 0xb);
+
+            STRBUF_SetStringN(s, text, n);
+            PRINTSYS_PrintQueColor(que, BMP_WIN_GetBmp(desc->window), 0, k_y[i], s, *(void **)(p + 0x74),
+                                   i == 0 ? 0x14c0 : 0x440);
+            desc->textPending = 1;
+            STRBUF_Delete(s);
+        }
+        BMP_WIN_MakeScreen(desc->window);
+        BG_SYS_MarkTileDirty(0);
+        STARTMENU_DrawFrameBox(0x20, 1, 0x20, 0x16, 2);
+        BG_SYS_ChangeScroll(1, 0, 0x100);
+        BG_SYS_ChangeScroll(1, 3, 0);
+        BG_SYS_ChangeScroll(2, 0, 0x100);
+        BG_SYS_ChangeScroll(2, 3, 0);
+        STARTMENU_ShowRowActors(work, 0);
+        *sub = 1;
+    } else if (*sub == 1) {
+        *sub = PRINTSYS_QUE_IsFinished(que) == 1 ? 2 : 1;
+    } else if (trg & (KEY_A | KEY_B)) {
+        GFL_USE_PlaySeDefaultVolume((trg & KEY_A) ? 0x54c : 0x551);
+        STARTMENU_CloseDescWindow(work, 0);
+        STARTMENU_PaintRowPalette(work, ((u8 *)p + 0x170)[*((u8 *)p + 0x179)],
+                                  STARTMENU_RowTileY(work, *((signed char *)p + 0x180)), 2);
+        *sub = 0;
+        bw_save_lock_ask(0);
+        if (trg & KEY_A) {
+            bw_save_lock_open();
+            return STARTMENU_BeginSelectAnim(work, SELECT_CONTINUE);
+        }
+        return STATE_SELECT;
+    }
+    PRINTSYS_QUE_Main(que);
+    if (desc->textPending != 0 && PRINTSYS_QUE_IsExistTarget(que, BMP_WIN_GetBmp(desc->window)) == 0) {
+        BMP_WIN_TransferChars(desc->window);
+        desc->textPending = 0;
+    }
+    return STATE_CONFIRM;
+}
+
 /* The saves' and the network's part of STARTMENU_StateSelectRow: the state after it, or -1 when the game's own goes on. */
 static int saves_step(StartMenuWork *work)
 {
@@ -663,6 +749,11 @@ static int saves_step(StartMenuWork *work)
         *((u8 *)work + 0x17A) = ROW_NEW_GAME;
         return STARTMENU_BeginFadeIn(work, 1);
     }
+    if ((trg & KEY_A) && row == ROW_CONTINUE && bw_save_lock_wanted()) {
+        GFL_USE_PlaySeDefaultVolume(0x54c);
+        *((u8 *)work + 0x17A) = ROW_CONTINUE;
+        return STARTMENU_BeginSelectAnim(work, STATE_CONFIRM);
+    }
     if (!(trg & KEY_A) && (trg & (KEY_LEFT | KEY_RIGHT)) && row == ROW_CONTINUE
         && bw_slots_flip((trg & KEY_RIGHT) ? 1 : -1)) {
         GFL_USE_PlaySeDefaultVolume(0x548);
@@ -688,6 +779,8 @@ int STARTMENU_MenuMain(int unusedArg0, int unusedArg1, int unusedArg2, StartMenu
         }
     } else if (was == STATE_WAIT_PRINT && (sRowsAgain || bw2_title_way() != WAY_NONE)) {
         *state = rows_print(work);
+    } else if (was == STATE_CONFIRM && bw_save_lock_asking()) {
+        *state = lock_state(work);
     } else {
         const int saves = was == STATE_SELECT ? saves_step(work) : -1;
 

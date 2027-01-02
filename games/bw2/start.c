@@ -5,6 +5,7 @@
  * the ROM is install/, the window that asks for it engine/platform/wizard.c.
  */
 
+#include "../../engine/boot/serve.h"
 #include "boot.h"
 
 #include "family.h"
@@ -59,6 +60,7 @@ int bw2_start_args(int argc, char **argv, int test, int *status)
     }
     bw_mod_menu_set_manager(g_boot_standalone);
     boot_profile_first(argc, argv);
+    boot_serve_setup();
     boot_share_reference("handler_params.json");
     boot_share_reference("features.json");
     if (g_boot_profile_given) {

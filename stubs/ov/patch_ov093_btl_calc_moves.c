@@ -4,7 +4,8 @@
  * BTL_CALC_ContainsU16's one caller is BTL_CALC_PickRandomMoveExcluding,
  * Metronome's pick: a mod's move that works like one Metronome cannot pick
  * (sdk/battle_handlers.h bw_bh_move_in, eidos/tables/move_handlers.txt) is
- * not picked either.  BTL_CALC_MakeSickContTurns, a duration a handler
+ * not picked either, nor is a number between the mods' moves that has no
+ * move (sdk/save_lock.h bw_move_there).  BTL_CALC_MakeSickContTurns, a duration a handler
  * makes (Rest's sleep), takes the running id's `turns` key where the
  * handler table lists the place.  BTL_CALC_ApplyTypeAffinity scales the
  * damage by the effectiveness class, and by the doublings past four times
@@ -34,6 +35,7 @@ union SickCont {
 /* sdk/battle_handlers.c */
 extern int bw_bh_move_in(int move, const u16 *list, int count);
 extern u32 bw_bh_turns(u32 turns);
+extern int bw_move_there(u32 move);         /* sdk/save_lock.c */
 
 /* Record that lasts the given number of turns. */
 union SickCont BTL_CALC_MakeSickContTurns(u32 turns)
@@ -49,7 +51,7 @@ union SickCont BTL_CALC_MakeSickContTurns(u32 turns)
  * works like one of them. */
 int BTL_CALC_ContainsU16(const u16 *list, u32 count, u32 value)
 {
-    return bw_bh_move_in((int)value, list, (int)count);
+    return bw_bh_move_in((int)value, list, (int)count) || !bw_move_there(value);
 }
 
 /* the event variables of BTL_SERVER_FLOW_CalcMoveDamage, the one caller */

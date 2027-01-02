@@ -51,9 +51,17 @@ typedef enum BwMpState {
 #ifndef BW_MP_HOST_WAIT_MS
 #define BW_MP_HOST_WAIT_MS (10u * 60u * 1000u)
 #endif
+/* A game that lost the relay joins the same code again: after a second (a
+ * relay that is updated is back in a few), then every 2 seconds for half a
+ * minute, then every 5. */
+#define BW_MP_REJOIN_FIRST_MS 1000u
+#define BW_MP_REJOIN_SOON_MS  2000u
+#define BW_MP_REJOIN_SOON_FOR_MS (30u * 1000u)
 #ifndef BW_MP_REJOIN_EVERY_MS
 #define BW_MP_REJOIN_EVERY_MS (5u * 1000u)
 #endif
+/* How long a host that is back waits for its players before the game pauses. */
+#define BW_MP_REJOIN_GRACE_MS (30u * 1000u)
 
 /* The bytes of a look, as in engine/avatar/avatar.h (this layer builds without the engine). */
 #ifndef AVATAR_LOOK_BYTES

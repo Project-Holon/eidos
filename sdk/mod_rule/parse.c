@@ -3,6 +3,7 @@
  */
 
 #include "rule.h"
+#include "../battle_more.h"
 
 static void parse_error(BwRuleParse *p, int line, const char *fmt, ...)
 {
@@ -99,7 +100,15 @@ static int types_comparable(int a, int b)
  * The subscript of a name: `[<expr>]`.  Returns the node, or
  * BW_RULE_NO_NODE when there is none.
  */
+static int parse_subscripts(BwRuleParse *p, int *second);
+
 static int parse_subscript(BwRuleParse *p)
+{
+    return parse_subscripts(p, NULL);
+}
+
+/* The same, with a second expression after a comma when `second` is given. */
+static int parse_subscripts(BwRuleParse *p, int *second)
 {
     int node;
 
@@ -112,6 +121,11 @@ static int parse_subscript(BwRuleParse *p)
     node = rule_parse_expr(p);
     if (node < 0) {
         return BW_RULE_NO_NODE;
+    }
+    if (second != NULL && p->tok.kind == BW_RULE_TK_COMMA) {
+        if (rule_next_token(p) != 0 || (*second = rule_parse_expr(p)) < 0) {
+            return BW_RULE_NO_NODE;
+        }
     }
     if (p->tok.kind != BW_RULE_TK_RBRACKET) {
         parse_error(p, p->err_line, "the subscript is not closed");
@@ -127,6 +141,96 @@ static int parse_subscript(BwRuleParse *p)
  * A name: `event.<field>`, `state.<cell>` or a state field, each with an
  * optional subscript.  Returns the node, or -1.
  */
+static int parse_min_max(BwRuleParse *p)
+{
+    const int op = tok_is_ident(p, "min") ? BW_RULE_OP_MIN : BW_RULE_OP_MAX;
+    int a, b, node;
+
+    if (rule_next_token(p) != 0) {
+        return -1;
+    }
+    if (p->tok.kind != BW_RULE_TK_LPAREN) {
+        parse_error(p, p->err_line, "min and max take two numbers: max(a, b)");
+        return -1;
+    }
+    if (rule_next_token(p) != 0 || (a = rule_parse_expr(p)) < 0) {
+        return -1;
+    }
+    if (p->tok.kind != BW_RULE_TK_COMMA || rule_next_token(p) != 0 || (b = rule_parse_expr(p)) < 0
+        || p->tok.kind != BW_RULE_TK_RPAREN || !type_is_number(p->rule->nodes[a].type)
+        || !type_is_number(p->rule->nodes[b].type)) {
+        if (p->err[0] == '\0') {
+            parse_error(p, p->err_line, "min and max take two numbers: max(a, b)");
+        }
+        return -1;
+    }
+    if ((node = new_node(p, op, BW_RULE_T_INT)) < 0) {
+        return -1;
+    }
+    p->rule->nodes[node].left = (u16)a;
+    p->rule->nodes[node].right = (u16)b;
+    return rule_next_token(p) != 0 ? -1 : node;
+}
+
+/* A number node, and the next word. */
+static int number_node(BwRuleParse *p, int value)
+{
+    const int node = new_node(p, BW_RULE_OP_NUM, BW_RULE_T_INT);
+
+    if (node < 0) {
+        return -1;
+    }
+    p->rule->nodes[node].ival = value;
+    return rule_next_token(p) != 0 ? -1 : node;
+}
+
+/* The place in the load order of the rule's mod, -1: none. */
+static int rule_mod(const BwRuleParse *p)
+{
+    const char *const root = p->rule->ns[0] != '\0' ? bw_mod_strings_root(p->rule->ns) : NULL;
+    u32 i;
+
+    for (i = 0; root != NULL && i < bw_mod_count(); i++) {
+        if (strcmp(bw_mod_root_at(i), root) == 0) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+/* terrain.<name>, weather.<name>, battle_text.<name>: the number a mod's own one got when the mods were loaded
+ * (terrains.txt, weathers.txt, battle_text.txt), or eidos's and the game's. */
+static int parse_named(BwRuleParse *p)
+{
+    const int terrain = tok_is_ident(p, "terrain"), weather = tok_is_ident(p, "weather");
+    int v;
+
+    if (rule_next_token(p) != 0) {
+        return -1;
+    }
+    if (p->tok.kind != BW_RULE_TK_DOT) {
+        parse_error(p, p->err_line, "a '.' and a name were expected");
+        return -1;
+    }
+    if (rule_next_token(p) != 0) {
+        return -1;
+    }
+    v = p->tok.kind != BW_RULE_TK_IDENT ? -1
+        : terrain ? bw_tt_named(p->tok.text, strlen(p->tok.text))
+        : weather ? bw_bw_named(p->tok.text, strlen(p->tok.text))
+                  : bw_btx_line(rule_mod(p), p->tok.text, strlen(p->tok.text));
+    if (v < 0 && g_rule_look && p->tok.kind == BW_RULE_TK_IDENT) {
+        v = 0;
+    }
+    if (v < 0) {
+        parse_error(p, p->err_line, terrain ? "no terrain is called '%s' (terrains.txt)"
+                    : weather ? "no weather is called '%s' (weathers.txt)" : "the mod has no battle text '%s' (battle_text.txt)",
+                    p->tok.text);
+        return -1;
+    }
+    return number_node(p, v);
+}
+
 static int parse_name(BwRuleParse *p)
 {
     const BwRuleStateField *sf;
@@ -137,6 +241,9 @@ static int parse_name(BwRuleParse *p)
     if (p->tok.kind != BW_RULE_TK_IDENT) {
         parse_error(p, p->err_line, "a name was expected");
         return -1;
+    }
+    if (tok_is_ident(p, "terrain") || tok_is_ident(p, "weather") || tok_is_ident(p, "battle_text")) {
+        return parse_named(p);
     }
 
     if (tok_is_ident(p, "event")) {
@@ -343,6 +450,10 @@ static int parse_name(BwRuleParse *p)
         return node;
     }
 
+    if (tok_is_ident(p, "min") || tok_is_ident(p, "max")) {
+        return parse_min_max(p);
+    }
+
     /* A state field. */
     sf = rule_state_by_name(p->tok.text);
     if (sf == NULL) {
@@ -373,9 +484,20 @@ static int parse_name(BwRuleParse *p)
     if (rule_next_token(p) != 0) {
         return -1;
     }
-    sub = parse_subscript(p);
-    if (p->err[0] != '\0') {
-        return -1;
+    {
+        int second = -1;
+
+        sub = parse_subscripts(p, sf->kind == BW_RULE_SK_MON_INT ? &second : NULL);
+        if (p->err[0] != '\0') {
+            return -1;
+        }
+        if (sf->kind == BW_RULE_SK_MON_INT) {
+            if (second < 0 || !type_is_number(p->rule->nodes[second].type)) {
+                parse_error(p, p->err_line, "'%s' takes two: a Pokemon and a number", sf->name);
+                return -1;
+            }
+            p->rule->nodes[node].right = (u16)second;
+        }
     }
     if (sf->kind == BW_RULE_SK_PLAIN) {
         if (sub != BW_RULE_NO_NODE) {
@@ -387,7 +509,7 @@ static int parse_name(BwRuleParse *p)
             parse_error(p, p->err_line, "'%s' needs a subscript", sf->name);
             return -1;
         }
-        if (sf->kind == BW_RULE_SK_MON) {
+        if (sf->kind == BW_RULE_SK_MON || sf->kind == BW_RULE_SK_MON_INT) {
             if (p->rule->nodes[sub].type != BW_RULE_T_MON &&
                 p->rule->nodes[sub].type != BW_RULE_T_INT) {
                 parse_error(p, p->err_line,
@@ -488,6 +610,94 @@ static int parse_string(BwRuleParse *p)
     }
 }
 
+/* A text in quotes with names in it: "{mon:event.mon} can't use {item:event.item}!".  It becomes a line with {1}, {2} ... and
+ * a value for each, as @<key>(...) has; {{ is one brace.  -2: it has none. */
+static int parse_names(BwRuleParse *p)
+{
+    static const char *const k_name[BW_RULE_NAMES] = { "mon", "species", "move", "item", "ability", "type", "trainer", "number",
+                                                       "text" };
+    const char *const from = p->rule->nodes != NULL ? rule_string(p->rule, p->tok.text) : NULL;
+    const BwRuleScan scan = p->scan;
+    const BwRuleToken tok = p->tok;
+    const char *s;
+    char line[BW_RULE_TEXT_MAX + 1u];
+    size_t n = 0;
+    int node = -1, prev = -1, count = 0;
+
+    if (from == NULL || strstr(from, ":") == NULL || strchr(from, '{') == NULL) {
+        return -2;
+    }
+    for (s = from; *s != '\0' && n + 4u < sizeof line;) {
+        const char *const colon = s[0] == '{' ? strchr(s, ':') : NULL;
+        const char *const end = colon != NULL ? strchr(colon, '}') : NULL;
+        int k, value, name, arg;
+
+        if (s[0] == '{' && s[1] == '{') {
+            line[n++] = *s++;
+            line[n++] = *s++;
+            continue;
+        }
+        for (k = 0; end != NULL && k < BW_RULE_NAMES
+                    && (strlen(k_name[k]) != (size_t)(colon - s - 1) || strncmp(s + 1, k_name[k], strlen(k_name[k])) != 0); k++) {
+        }
+        if (end == NULL || k == BW_RULE_NAMES) {
+            line[n++] = *s++;           /* (no name of ours: a letter as any other) */
+            continue;
+        }
+        if (++count > BW_MOD_STRINGS_VALUES_MAX) {
+            parse_error(p, p->err_line, "a text takes at most %d names", BW_MOD_STRINGS_VALUES_MAX);
+            return -1;
+        }
+        if (node < 0) {
+            node = new_node(p, BW_RULE_OP_STRING, BW_RULE_T_TEXT);
+            if (node < 0) {
+                return -1;
+            }
+            p->rule->nodes[node].ival = 1;      /* (`text` is the line itself, no key) */
+        }
+        p->scan.p = colon + 1;
+        p->scan.end = end;
+        if (rule_next_token(p) != 0 || (value = rule_parse_expr(p)) < 0) {
+            return -1;
+        }
+        if (p->tok.kind != BW_RULE_TK_END
+            || (p->rule->nodes[value].type == BW_RULE_T_MON ? k != BW_RULE_NAME_MON && k != BW_RULE_NAME_SPECIES
+                : p->rule->nodes[value].type == BW_RULE_T_TEXT ? k != BW_RULE_NAME_TEXT : k == BW_RULE_NAME_TEXT)) {
+            parse_error(p, p->err_line, "{%s:...} has a value it cannot show", k_name[k]);
+            return -1;
+        }
+        name = new_node(p, BW_RULE_OP_NAME, BW_RULE_T_TEXT);
+        arg = new_node(p, BW_RULE_OP_ARG, BW_RULE_T_TEXT);
+        if (name < 0 || arg < 0) {
+            return -1;
+        }
+        p->rule->nodes[name].ival = k;
+        p->rule->nodes[name].left = (u16)value;
+        p->rule->nodes[arg].left = (u16)name;
+        if (prev < 0) {
+            p->rule->nodes[node].left = (u16)arg;
+        } else {
+            p->rule->nodes[prev].right = (u16)arg;
+        }
+        prev = arg;
+        line[n++] = '{';
+        line[n++] = (char)('0' + count);
+        line[n++] = '}';
+        s = end + 1;
+    }
+    p->scan = scan;
+    p->tok = tok;
+    if (node < 0) {
+        return -2;
+    }
+    line[n] = '\0';
+    if ((p->rule->nodes[node].text = rule_string(p->rule, line)) == NULL) {
+        parse_error(p, p->err_line, "no room for the text");
+        return -1;
+    }
+    return rule_next_token(p) != 0 ? -1 : node;
+}
+
 /* <atom> */
 static int parse_atom(BwRuleParse *p)
 {
@@ -506,6 +716,10 @@ static int parse_atom(BwRuleParse *p)
         return node;
 
     case BW_RULE_TK_STRING:
+        node = parse_names(p);
+        if (node != -2) {
+            return node;
+        }
         node = new_node(p, BW_RULE_OP_TEXT, BW_RULE_T_TEXT);
         if (node < 0) {
             return -1;
@@ -1037,8 +1251,8 @@ static int parse_battle(BwRuleParse *p, BwRuleAction *a)
 {
     BwRule *r = p->rule;
     u16 *nodes[4];
-    u32 i, k;
-    int verb = -1;
+    u32 i, k, values = 0;
+    int verb = -1, code = -1, more;        /* (the table's row; the action's number) */
 
     if (p->event->kind != BW_EVENT_BATTLE_CODE) {
         parse_error(p, p->err_line, "'battle' is an action of battle.code rules only");
@@ -1048,13 +1262,17 @@ static int parse_battle(BwRuleParse *p, BwRuleAction *a)
         for (k = 0; k < sizeof k_battle_verbs / sizeof k_battle_verbs[0]; k++) {
             if (strcmp(p->tok.text, k_battle_verbs[k].name) == 0) {
                 verb = (int)k;
+                code = k_battle_verbs[k].verb;
+                values = k_battle_verbs[k].values;
                 break;
             }
         }
+        if (verb < 0 && (more = bw_bm_verb_by_name(p->tok.text, &values)) >= 0) {
+            verb = code = BW_RULE_BV_MORE + more;        /* (sdk/battle_more.h's) */
+        }
     }
     if (verb < 0) {
-        parse_error(p, p->err_line, "'battle' takes heal, damage, stat, status, cure, types, weather, flinch, "
-                    "counter, item, line, banner, field_add, field_remove, terrain or terrain_end");
+        parse_error(p, p->err_line, "'%s' is not an action of 'battle' (docs/battle-code.md lists them)", p->tok.text);
         return -1;
     }
     if (rule_next_token(p) != 0) {
@@ -1065,25 +1283,39 @@ static int parse_battle(BwRuleParse *p, BwRuleAction *a)
     nodes[1] = &a->sub;         /* (the second value rides in the subscript slot, as give's count) */
     nodes[2] = &a->third;
     nodes[3] = &a->fourth;
-    for (i = 0; i < k_battle_verbs[verb].values; i++) {
-        int e = rule_parse_expr(p);
+    for (i = 0; i < values; i++) {
+        int e, named = -1;
 
+        /* `terrain volcanic` and `weather snow`: the name alone; the numbers after it can be left out */
+        if (i == 0 && p->tok.kind == BW_RULE_TK_IDENT) {
+            named = code == BW_RULE_BV_TERRAIN ? bw_tt_named(p->tok.text, strlen(p->tok.text))
+                    : code == BW_RULE_BV_WEATHER ? bw_bw_named(p->tok.text, strlen(p->tok.text)) : -1;
+            if (named < 0 && g_rule_look && (code == BW_RULE_BV_TERRAIN || code == BW_RULE_BV_WEATHER)) {
+                BwRuleParse next = *p;
+
+                /* (a name alone: nothing follows that makes it a longer one) */
+                named = rule_next_token(&next) == 0 && (next.tok.kind == BW_RULE_TK_END || next.tok.kind == BW_RULE_TK_COMMA) ? 0 : -1;
+            }
+        }
+        if (i > 0 && p->tok.kind == BW_RULE_TK_END && (code == BW_RULE_BV_TERRAIN || code == BW_RULE_BV_WEATHER)) {
+            break;
+        }
+        e = named >= 0 ? number_node(p, named) : rule_parse_expr(p);
         if (e < 0) {
             return -1;
         }
         if (!type_is_number(r->nodes[e].type)) {
-            parse_error(p, p->err_line, "'battle %s' takes %u numbers", k_battle_verbs[verb].name,
-                        (unsigned int)k_battle_verbs[verb].values);
+            parse_error(p, p->err_line, "the action takes %u numbers", (unsigned int)values);
             return -1;
         }
         *nodes[i] = (u16)e;
         /* (a comma may part the values: `stat 0, 1, -1`, where `1 -1` would be 1 - 1) */
-        if (p->tok.kind == BW_RULE_TK_COMMA && i + 1 < k_battle_verbs[verb].values &&
+        if (p->tok.kind == BW_RULE_TK_COMMA && i + 1 < values &&
             rule_next_token(p) != 0) {
             return -1;
         }
     }
-    if (k_battle_verbs[verb].verb == BW_RULE_BV_FIELD_ADD) {
+    if (code == BW_RULE_BV_FIELD_ADD) {
         u16 *points = (u16 *)malloc(BATTLE_POINTS_MAX * sizeof(u16));
 
         if (points == NULL) {
@@ -1119,7 +1351,7 @@ static int parse_battle(BwRuleParse *p, BwRuleAction *a)
         return -1;
     }
     a->op = BW_RULE_ACT_BATTLE;
-    a->verb = k_battle_verbs[verb].verb;
+    a->verb = (u8)code;
     r->action_count++;
     return 0;
 }
@@ -1145,8 +1377,20 @@ int rule_parse_action(BwRuleParse *p, const char *keyword)
     a->sub = BW_RULE_NO_NODE;
 
     if (strcmp(keyword, "refuse") == 0) {
+        if (p->tok.kind == BW_RULE_TK_IDENT && strcmp(p->tok.text, "quiet") == 0) {
+            if (strcmp(p->event->name, "item.use") != 0 && strcmp(p->event->name, "mon.cure") != 0
+                && strcmp(p->event->name, "catch.attempt") != 0) {
+                parse_error(p, p->err_line, "'refuse quiet' is for item.use, mon.cure and catch.attempt: the game says nothing of its "
+                            "own at %s", p->event->name);
+                return -1;
+            }
+            a->tkind = 1;
+            if (rule_next_token(p) != 0) {
+                return -1;
+            }
+        }
         if (p->tok.kind != BW_RULE_TK_END) {
-            parse_error(p, p->err_line, "'refuse' takes nothing");
+            parse_error(p, p->err_line, "'refuse' takes nothing, or 'quiet'");
             return -1;
         }
         if (p->event->refusable == 0) {

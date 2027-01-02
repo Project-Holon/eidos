@@ -266,6 +266,10 @@ static void action_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         action_page(c, view, in, &b);
         return;
     }
+    if (bt_refusal_now(&b)) {
+        bt_refusal_draw(c, &b);
+        return;
+    }
     bt_shell_layout(c, &b, &sh);
     bt_battle_begin(c, &sh, &l, UI_BATTLE_COMMANDS);
     bt_chooser_corners(c, &b);
