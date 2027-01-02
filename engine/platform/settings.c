@@ -187,7 +187,7 @@ static const EidosOption k_light_shadows = {
 /* EIDOS_LIGHT_SHADOWS as sun_lite reads it (engine/platform/plat_sun.c): set to
  * anything but 0, as host/main.c sets it.  Read each time: the variable is set
  * before the first frame, and a test changes it. */
-static int light_shadows(void)
+int eidos_settings_light_shadows(void)
 {
     const char *v = getenv("EIDOS_LIGHT_SHADOWS");
 
@@ -221,7 +221,7 @@ int eidos_settings_aa(int backdrop)
 
 static const EidosOption *option_row(int id)
 {
-    return id == EIDOS_OPT_SHADOWS && light_shadows() ? &k_light_shadows
+    return id == EIDOS_OPT_SHADOWS && eidos_settings_light_shadows() ? &k_light_shadows
          : id == EIDOS_OPT_AA && eidos_settings_aa_auto() ? &k_auto_aa : &k_options[id];
 }
 

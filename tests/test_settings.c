@@ -772,8 +772,10 @@ static void test_light_shadows(void)
                 eidos_settings_get(EIDOS_OPT_SHADOWS), EIDOS_SHADOWS_ORIGINAL);
 
     light_env("0");
+    BW_CHECK_EQ("light: 0, the first start asks", eidos_settings_light_shadows(), 0);
     BW_CHECK_EQ("light: 0 is off", strcmp(eidos_settings_option(EIDOS_OPT_SHADOWS)->key, "shadows"), 0);
     light_env("1");
+    BW_CHECK_EQ("light: 1, the first start does not ask", eidos_settings_light_shadows(), 1);
     BW_CHECK_EQ("light: 1 is on", strcmp(eidos_settings_option(EIDOS_OPT_SHADOWS)->key, "outdoor_shadows"), 0);
 
     light_env("");

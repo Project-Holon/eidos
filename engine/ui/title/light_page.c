@@ -428,6 +428,9 @@ int light_page_begin(void)
 {
     const UiLightSample *s = eidos_ui_game_light_sample != NULL ? eidos_ui_game_light_sample() : NULL;
 
+    if (eidos_settings_light_shadows()) {       /* (the game's own are the ones for that GPU: Settings has the others) */
+        return 0;
+    }
     if (s == NULL || g3d_hw_gpu_draws == NULL || !g3d_hw_gpu_draws(G3D_SNAP_SUN)) {
         return 0;
     }
