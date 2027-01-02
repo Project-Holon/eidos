@@ -70,7 +70,8 @@ static void APIENTRY fake_buffer_data(GLenum target, GLsizeiptr size, const void
     (void)usage;
 }
 
-static GLuint APIENTRY fake_create(void) { return 1; }
+static int g_programs;
+static GLuint APIENTRY fake_create(void) { return (GLuint)++g_programs; }
 static GLuint APIENTRY fake_create_shader(GLenum type) { (void)type; return 1; }
 
 static void APIENTRY fake_get_status(GLuint object, GLenum name, GLint *out)
@@ -222,11 +223,22 @@ static void test_late_pictures(void)
     BW_CHECK_EQ("nor kept", byte_read(7, 16), 7);
 }
 
+static void test_game_change(void)
+{
+    const int made = g_programs;
+
+    switch_gl_read_leave();
+    BW_CHECK_EQ("the old context's buffer is not served", switch_gl_read_pbo_copy((int)PIXEL_BYTES, g_out), 0);
+    BW_CHECK_EQ("the next game's first picture is its own", byte_read(8, 16), 8);
+    BW_CHECK_EQ("read by a program of its own context", g_programs, made + 1);
+}
+
 int main(void)
 {
     BW_CHECK_EQ("a 2D screen's buffer is served", served_after_copy(3, GL_STREAM_READ), 1);
     BW_CHECK_EQ("the 3D capture's buffer is mapped as it is", served_after_copy(4, GL_DYNAMIC_READ), 0);
     BW_CHECK_EQ("a buffer turned 3D stops being served", served_after_copy(3, GL_DYNAMIC_READ), 0);
     test_late_pictures();
+    test_game_change();
     BW_REPORT("test_switch_gl_read");
 }

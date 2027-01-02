@@ -23,6 +23,9 @@ int switch_gl_read_pbo_copy(int bytes, unsigned char *dst);
  * through the tracked compute copy, so the next read maps the buffer itself. */
 void switch_gl_read_pbo_invalidate(unsigned pack);
 
+/* The module ends and its GL context with it (host_gl_leave): nothing of that context is used in the next one. */
+void switch_gl_read_leave(void);
+
 /* A read's time, for EIDOS_SWITCH_READ_LOG (how: 0 gpu, 1 one, 2 rows, 3 the window in rows). */
 void switch_gl_read_note(int how, uint64_t ns);
 
