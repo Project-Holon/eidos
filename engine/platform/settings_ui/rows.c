@@ -246,7 +246,9 @@ void sui_build_rows(void)
     case 3:
         sui_add_row(ROW_OPTION, EIDOS_OPT_SOUND_VOLUME, 0);
         sui_add_row(ROW_OPTION, EIDOS_OPT_MUSIC_VOLUME, 0);
-        sui_add_row(ROW_OPTION, EIDOS_OPT_CUE_VOLUME, 0);
+        if (ACC_ASK(acc_on)) {
+            sui_add_row(ROW_OPTION, EIDOS_OPT_CUE_VOLUME, 0);
+        }
         sui_add_row(ROW_OPTION, EIDOS_OPT_MENU_VOLUME, 0);
         sui_add_row(ROW_OPTION, EIDOS_OPT_CRY_VOLUME, 0);
         sui_add_row(ROW_OPTION, EIDOS_OPT_MOVE_VOLUME, 0);

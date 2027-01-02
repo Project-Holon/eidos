@@ -212,8 +212,9 @@ piece sample for sample. The SDAT has no STRM entries.
 ## PC listening levels
 
 The Sound tab has Master volume plus levels for music, menu sounds,
-Pokémon cries, move sounds, and accessibility cues. Each category defaults
-to 100 percent and is saved in the profile's settings. The master level
+Pokémon cries and move sounds. When accessibility is active, Sound also
+shows the accessibility cue volume. Each category defaults to 100 percent
+and is saved in the profile's settings. The master level
 still applies to the final game output. Mute when unfocused is off by default.
 Turning it on silences the game's audio when its window loses focus and
 restores the saved levels on return. The game, sound timing, and multiplayer
