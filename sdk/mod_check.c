@@ -128,6 +128,7 @@ static const struct { const char *name; int by; int bw2; } k_tables[] = {
     { "tera.txt", BY_NOTHING, 1 },
     { "text_from.txt", BY_NOTHING, 1 },
     { "trainer_mons.txt", BY_NOTHING, 1 },
+    { "trainer_sprites.txt", BY_NOTHING, 1 },
     { "type_chart.txt", BY_NOTHING, 1 },
     { "types.txt", BY_NOTHING, 1 },
     { "wild_forms.txt", BY_NOTHING, 1 },

@@ -400,10 +400,27 @@ int BTL_SERVER_FLOW_ItemEffectTriggerEntryEvent(BtlServerFlow *flow, struct BtlP
  * Launcher (bagMode 1).  With the test switch EIDOS_DEBUG_LAUNCHER on, any
  * battle takes the launcher's rules from its first turn, and its commands
  * and their graphics (BTLV_INPUT_GetMessageBoxMode) are those of one. */
+extern void BTL_SERVER_FLOW_ResortActionOrder(BtlServerFlow *flow, void *entries, u32 count);
+extern void bw_bm_set_resort_fn(void (*fn)(BtlServerFlow *flow));
+
+static void resort_action_order(BtlServerFlow *flow)
+{
+    u8 *p = (u8 *)flow;
+    u8 num = p[0x782];
+    u8 idx = p[0x783];
+    u32 next = (u32)idx + 1u;
+
+    if (next < (u32)num && num <= 6u) {
+        BTL_SERVER_FLOW_ResortActionOrder(flow, p + 0x7E0 + next * 0x10u, (u32)num - next);
+    }
+}
+
 int BTL_SERVER_FLOW_RunBagModeSetup(BtlServerFlow *flow)
 {
     int result = 0;
     u32 *out = flow->cmdQueue;
+
+    bw_bm_set_resort_fn(resort_action_order);
 
     if (bw_bh_test_launcher_item() != 0) {
         flow->bagMode = 1;

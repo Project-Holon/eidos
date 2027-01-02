@@ -1136,6 +1136,13 @@ int bw_bm_verb_by_name(const char *name, u32 *values)
     return -1;
 }
 
+static void (*g_resort_fn)(struct BtlServerFlow *flow);
+
+void bw_bm_set_resort_fn(void (*fn)(struct BtlServerFlow *flow))
+{
+    g_resort_fn = fn;
+}
+
 s32 bw_bm_do(u32 verb, s32 a, s32 b, s32 c)
 {
     struct BtlPokeParam *pa, *pb = NULL;
@@ -1161,18 +1168,11 @@ s32 bw_bm_do(u32 verb, s32 a, s32 b, s32 c)
     }
     if (verb == 43u) {
         struct BtlServerFlow *flow = (struct BtlServerFlow *)bw_bc_flow(NULL);
-        u8 num, idx;
-        u32 next;
 
-        if (flow == NULL || BTL_SERVER_FLOW_ResortActionOrder == NULL) {
+        if (flow == NULL || g_resort_fn == NULL) {
             return -1;
         }
-        num = *(const u8 *)((const u8 *)flow + 0x782);
-        idx = *(const u8 *)((const u8 *)flow + 0x783);
-        next = (u32)idx + 1u;
-        if (next < num && num <= 6u) {
-            BTL_SERVER_FLOW_ResortActionOrder(flow, (u8 *)flow + 0x7E0 + next * 0x10u, (u32)num - next);
-        }
+        g_resort_fn(flow);
         return 0;
     }
     if (verb == 42u) {

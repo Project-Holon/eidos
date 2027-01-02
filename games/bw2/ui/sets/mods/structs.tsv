@@ -34,6 +34,7 @@ sdk/battle_more.c	SideAddCmd	own	the port's: the same in both games' btl_server_
 sdk/battle_more.c	SideEndCmd	own	the port's: the same in both games' btl_server_flow.c
 sdk/battle_more.c	RoomAddCmd	own	the port's: the same in both games' btl_server_flow.c
 sdk/battle_more.c	RoomEndCmd	own	the port's: the same in both games' btl_server_flow.c
+sdk/battle_more.c	DamageCmd	own	the port's: the same in both games' btl_server_flow.c
 sdk/battle_more.c	UseMoveCmd	own	the port's: the same in both games' btl_server_flow.c
 sdk/battle_code.c	BcWeather	own	the port's
 sdk/mon_deeds.c	struct BtlPokeParam	own	its first word, the same in both games

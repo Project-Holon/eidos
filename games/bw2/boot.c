@@ -104,7 +104,7 @@ void bw_mod_restart_set_handler(void (*fn)(u32 flags));     /* sdk/mod_restart.c
 extern s16 FX_SinCosTable_[4096 * 2];
 s16 FX_SinCosTable_[4096 * 2];
 
-static struct {
+typedef struct Bw2RunState {
     EidosFrameLoop loop;
     EidosFrameHooks hooks;
     unsigned long long limit;
@@ -124,7 +124,9 @@ static struct {
     int window;                 /* 1 asked for, 2 open */
     u32 unsupported[2];         /* what the compositor could not draw, so far */
     u8 top[SCREEN_BYTES], bottom[SCREEN_BYTES];
-} g_run;
+} Bw2RunState;
+static Bw2RunState *g_run_ptr;
+#define g_run (*g_run_ptr)
 
 /* The hardware's own changes to a register, without the write hooks. */
 static u32 reg_read(u32 addr, u32 width)
@@ -678,6 +680,10 @@ int main(int argc, char **argv)
      * (this may start the program again: sdk/dsmem.h). */
     if (bw_ds_identity_prepare(&status)) {
         return status;
+    }
+    g_run_ptr = (Bw2RunState *)calloc(1, sizeof *g_run_ptr);
+    if (g_run_ptr == NULL) {
+        return 1;
     }
     boot_serve_args(argc, argv);        /* (before anything prints: kenon reads this stdout) */
     setvbuf(stderr, NULL, _IONBF, 0);

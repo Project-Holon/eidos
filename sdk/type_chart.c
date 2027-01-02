@@ -160,10 +160,10 @@ int bw_type_chart_loaded(const u8 *game)
     if (&bw_dsref_ov093_gBtlCalcTypeAffinityTable == NULL || game == NULL || build(game) != 0) {
         return 0;
     }
+    memcpy(g_live, g_built, g_built_count * g_built_count);
     if (g_built_count == GAME_TYPES && !g_rows) {
         return 0;       /* the game's own chart, where it is */
     }
-    memcpy(g_live, g_built, g_built_count * g_built_count);
     bw_dsref_ov093_gBtlCalcTypeAffinityTable = g_live;
     return 1;
 }
@@ -183,8 +183,8 @@ void bw_type_chart_forget(void)
  * returns -1 if the chart is unavailable). */
 int bw_type_effectiveness(u32 atk, u32 def1, u32 def2)
 {
-    const u8 *tbl = g_live != NULL ? g_live : (const u8 *)bw_dsref_ov093_gBtlCalcTypeAffinityTable;
-    const u32 n = g_live != NULL ? g_built_count : GAME_TYPES;
+    const u8 *tbl = g_have ? g_live : (const u8 *)bw_dsref_ov093_gBtlCalcTypeAffinityTable;
+    const u32 n = g_have ? g_built_count : GAME_TYPES;
     u32 e1, e2;
 
     if (tbl == NULL || atk >= n || def1 >= n) {

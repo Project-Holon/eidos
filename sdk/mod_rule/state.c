@@ -796,6 +796,15 @@ static int mon_field_write(const BwRuleStateField *f, const BwRuleValue *sub, s3
         || rule_state_mon(sub, &mon) != 0 || mon.place == BW_MON_BATTLE || mon_set(mon, f->mon_field, (u32)value) != 0) {
         return -1;
     }
+    if (f->mon_field >= BW_MON_FIELD_MOVE1 && f->mon_field <= BW_MON_FIELD_MOVE4) {
+        u32 slot = f->mon_field - BW_MON_FIELD_MOVE1;
+        u32 max_pp = 0;
+
+        if (value != 0) {
+            (void)mon_get(mon, BW_MON_FIELD_MAX_PP1 + slot, &max_pp);
+        }
+        (void)mon_set(mon, BW_MON_FIELD_PP1 + slot, max_pp);
+    }
     if (recalc && mon.place == BW_MON_PARTY && st->mon_recalc != NULL) {
         (void)st->mon_recalc(mon);
     }

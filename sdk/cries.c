@@ -324,14 +324,21 @@ void PM_VOICE_Stop(struct PmVoice *voice)
     PM_VOICE_ResetParams(voice);
 }
 
-#ifdef EIDOS_BW2
 /*
- * arm9/pm_voice.c: reads the volume of a cry from archive 0xBF.  The game
- * clamps any species past GAME_CRY_ACTOR_LAST (684) to 1 (Bulbasaur).
- * For an added species, ask PM_VOICE_GetCryIndex first: if it plays one of
- * the game's cries, use that cry's own volume; for a custom mod wave archive
- * (or none), use full volume (0x7F) instead of Bulbasaur's.
+ * arm9/pm_voice.c: reads the volume of a cry from archive 194 (BW1) or 0xBF
+ * (BW2).  The game clamps any species past GAME_CRY_ACTOR_LAST to 1
+ * (Bulbasaur).  For an added species, ask PM_VOICE_GetCryIndex first: if it
+ * plays one of the game's cries, use that cry's own volume; for a custom mod
+ * wave archive (or none), use full volume (0x7F) instead of Bulbasaur's.
  */
+#ifdef EIDOS_BW2
+#define CRY_VOLUME_ARC 0xBFu
+#else
+#define CRY_VOLUME_ARC 194u
+#endif
+#ifndef GAME_CRY_ACTOR_LAST
+#define GAME_CRY_ACTOR_LAST GAME_SPECIES_LAST
+#endif
 extern void ARC_TOOL_ReadMember(void *dst, u32 arcId, u32 memberId) GAME_FN;
 extern int PERAPVOICE_IsRecorded(const void *voice) GAME_FN;
 extern const void *PERAPVOICE_GetSamples(const void *voice) GAME_FN;
@@ -353,7 +360,7 @@ u32 PM_VOICE_PrepareCry(u32 species, u32 form, void **recordedVoice, u8 **data,
             return 0;
         }
     }
-    ARC_TOOL_ReadMember(record, 0xBF, cry);
+    ARC_TOOL_ReadMember(record, CRY_VOLUME_ARC, cry);
     *volume = (s8)record[1];
     if (recordedVoice == NULL) {
         return 0;
@@ -368,4 +375,3 @@ u32 PM_VOICE_PrepareCry(u32 species, u32 form, void **recordedVoice, u8 **data,
     }
     return 0;
 }
-#endif

@@ -14,3 +14,4 @@
 0x02FE3FF8 0x02FE3FF8 # the DTCM's interrupt check flag
 0x02014B50 0x02014B50 # no address: the mark of a zip's directory (sdk/save_move.c)
 0x020A5CD4 0x02098858 # sOsDeviceTypes: the table arm9/os_emulator.c reads in both games
+0x020A023C 0x020A023C # BW1 trainer graphic table (guarded by #ifndef EIDOS_BW2 in sdk/trainer_sprites.c)
