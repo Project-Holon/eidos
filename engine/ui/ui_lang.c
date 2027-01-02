@@ -151,6 +151,47 @@ static char *cell_dup(const char *s, size_t n)
     return out;
 }
 
+/* A row of the mods' words; it takes `en` and `tr`.  0 with no memory left. */
+static int mod_push(u32 owner, char *en, char *tr)
+{
+    ModRow r;
+
+    if (en != NULL && tr != NULL && g_mod_n == g_mod_cap) {
+        u32 cap = g_mod_cap != 0u ? g_mod_cap * 2u : 256u;
+        ModRow *grown = (ModRow *)realloc(g_mod, cap * sizeof(ModRow));
+
+        if (grown != NULL) {
+            g_mod = grown;
+            g_mod_cap = cap;
+        }
+    }
+    if (en == NULL || tr == NULL || g_mod_n == g_mod_cap) {
+        free(en);
+        free(tr);
+        return 0;
+    }
+    r.en = en;
+    r.tr = tr;
+    r.hash = fnv1a(en);
+    r.seq = ++g_seq;
+    r.owner = owner;
+    g_mod[g_mod_n++] = r;
+    return 1;
+}
+
+/* `s` after the `n` spaces at `lead`; NULL with no memory left. */
+static char *led_dup(const char *lead, size_t n, const char *s)
+{
+    const size_t len = strlen(s) + 1u;
+    char *out = (char *)malloc(n + len);
+
+    if (out != NULL) {
+        memcpy(out, lead, n);
+        memcpy(out + n, s, len);
+    }
+    return out;
+}
+
 int ui_lang_mod_add(u32 owner, const char *text, size_t len)
 {
     const char *p = text, *end = text + len;
@@ -162,7 +203,8 @@ int ui_lang_mod_add(u32 owner, const char *text, size_t len)
     }
     while (p < end) {
         const char *ls = p, *le = p, *eq;
-        ModRow r;
+        char *en, *tr, *led_en = NULL, *led_tr = NULL;
+        size_t lead = 0;
 
         while (le < end && *le != '\n') {
             le++;
@@ -180,33 +222,27 @@ int ui_lang_mod_add(u32 owner, const char *text, size_t len)
         if (eq == le) {
             continue;               /* no '=' on the line */
         }
-        if (g_mod_n == g_mod_cap) {
-            u32 cap = g_mod_cap != 0u ? g_mod_cap * 2u : 256u;
-            ModRow *grown = (ModRow *)realloc(g_mod, cap * sizeof(ModRow));
-
-            if (grown == NULL) {
-                break;
-            }
-            g_mod = grown;
-            g_mod_cap = cap;
-        }
-        r.en = cell_dup(ls, (size_t)(eq - ls));
-        r.tr = cell_dup(eq + 1, (size_t)(le - (eq + 1)));
-        if (r.en == NULL || r.tr == NULL) {
-            free(r.en);
-            free(r.tr);
-            break;
-        }
-        if (r.en[0] == '\0' || r.tr[0] == '\0') {
-            free(r.en);             /* nothing to translate, or no
+        en = cell_dup(ls, (size_t)(eq - ls));
+        tr = cell_dup(eq + 1, (size_t)(le - (eq + 1)));
+        if (en != NULL && tr != NULL && (en[0] == '\0' || tr[0] == '\0')) {
+            free(en);               /* nothing to translate, or no
                                      * translation yet: the English stays */
-            free(r.tr);
+            free(tr);
             continue;
         }
-        r.hash = fnv1a(r.en);
-        r.seq = ++g_seq;
-        r.owner = owner;
-        g_mod[g_mod_n++] = r;
+        /* A label that starts with spaces (" (host)") is drawn after other
+         * text: the line counts for it too, its translation after the same
+         * spaces. */
+        while (ls[lead] == ' ') {
+            lead++;
+        }
+        if (lead > 0u && en != NULL && tr != NULL) {
+            led_en = led_dup(ls, lead, en);
+            led_tr = led_dup(ls, lead, tr);
+        }
+        if (!mod_push(owner, en, tr) || (lead > 0u && !mod_push(owner, led_en, led_tr))) {
+            break;
+        }
         added++;
     }
     if (g_mod_n > 1u) {

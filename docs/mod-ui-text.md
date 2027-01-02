@@ -43,6 +43,8 @@ Close = 关闭
 
 - The English must match the interface's text exactly, capitals included.
   Spaces around the `=` do not count.
+- A label that starts with spaces, such as ` (host)`, keeps them at the start
+  of its line. The translation gets the same spaces.
 - A line with nothing after the `=` keeps the English, so a file can be
   filled in a little at a time.
 - `\n` is a line break, `\=` an equals sign and `\\` a backslash.
