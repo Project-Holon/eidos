@@ -288,12 +288,14 @@ The interfaces a tool can call directly (`sdk/vfs.h`):
 | `bw_vfs_member_overrides(rel)` | how many member files the mods contribute, 0 for none, `-1` for a malformed mod directory |
 | `bw_vfs_build_merged(rel, &out, &size)` | build the merged archive from scratch: 1 with a malloc'd image, 0 when no mod contributes a member, `-1` on an error |
 | `bw_vfs_acquire(rel, &data, &size, &handle)` | the cached form the FS shim uses; release with `bw_vfs_release(handle)` |
-| `bw_vfs_flush()` | forget every cached merged archive |
+| `bw_vfs_flush()` | forget every cached merged archive, and which archives no mod changes |
 
 A merged image is cached per path with a reference count held by the open
 files reading it. An open file keeps its image across a change to the mod
 list; an image nobody holds is rebuilt after a change (`sdk/vfs_narc.c`, the
-cache; confirmed in `tests/test_vfs_members.c`).
+cache; confirmed in `tests/test_vfs_members.c`). That no mod changes an
+archive is remembered the same way, so a file added to a mod's folder while
+the game runs is seen after a flush.
 
 ## Files of another game
 
