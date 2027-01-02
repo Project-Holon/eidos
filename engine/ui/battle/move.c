@@ -3,10 +3,13 @@
  */
 
 #include "battle.h"
+#include "mod_state.h"
 
 extern u32 WAZA_TOOL_GetParam(u32 move, u32 param)
     __attribute__((weak));                                    /* 0x0201BD28 */
 extern int bw_ui_battle_auto_move(void) __attribute__((weak));
+extern int bw_type_effectiveness(u32 atk, u32 def1, u32 def2) __attribute__((weak));
+extern const BwModState *bw_mod_state_table(void) __attribute__((weak));
 
 /* sdk/battle_gimmick.c: the gimmick the move screen offers a Pokemon, and the player's choice */
 extern u32 bw_gimmick_offer(int pokeId, u32 species, u32 form, u32 item, const u16 *moves, const u8 *types,
@@ -474,8 +477,33 @@ static void move_page(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, 
             m->row[i].words = ui_tr("Struggle");
             m->row[i].type = 0;
         } else if (mv[i].id != 0) {
+            const char *eff = NULL;
+
+            if (eidos_settings_get(EIDOS_OPT_MOVE_EFFECT) != 0 && m->n_foe == 1 && mv[i].category != 0
+                && WAZA_TOOL_GetParam != NULL && bw_type_effectiveness != NULL && bw_mod_state_table != NULL) {
+                const BwModState *mst = bw_mod_state_table();
+                BwMonRef foe;
+                u32 t1 = 0, t2 = 0;
+
+                if (mst != NULL && mst->battle_ref != NULL && mst->battle_get != NULL
+                    && mst->battle_ref(1u, 0u, &foe) == 0
+                    && mst->battle_get(foe, BW_MON_FIELD_TYPE1, &t1) == 0
+                    && mst->battle_get(foe, BW_MON_FIELD_TYPE2, &t2) == 0) {
+                    int mult = bw_type_effectiveness(WAZA_TOOL_GetParam((u32)mv[i].id, 0), t1, t2);
+
+                    if (mult == 0)       eff = "0x";
+                    else if (mult == 1)  eff = "1/4";
+                    else if (mult == 2)  eff = "1/2";
+                    else if (mult == 8)  eff = "2x";
+                    else if (mult >= 16) eff = "4x";
+                }
+            }
             bt_move_name(mv[i].id, name, sizeof name);
-            snprintf(pp, sizeof pp, "%d/%d", mv[i].pp, mv[i].maxpp);
+            if (eff != NULL) {
+                snprintf(pp, sizeof pp, "%s %d/%d", eff, mv[i].pp, mv[i].maxpp);
+            } else {
+                snprintf(pp, sizeof pp, "%d/%d", mv[i].pp, mv[i].maxpp);
+            }
             m->row[i].words = bt_page_keep(name);
             m->row[i].right = bt_page_keep(pp);
             m->row[i].type = mv[i].type;

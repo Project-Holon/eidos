@@ -177,3 +177,23 @@ void bw_type_chart_forget(void)
 {
     g_have = 0;
 }
+
+/* Effectiveness of attacking type `atk` against defending types `def1` and `def2`
+ * using the live type chart (4 = 1x, 8 = 2x, 16 = 4x, 2 = 1/2x, 1 = 1/4x, 0 = 0x;
+ * returns -1 if the chart is unavailable). */
+int bw_type_effectiveness(u32 atk, u32 def1, u32 def2)
+{
+    const u8 *tbl = g_live != NULL ? g_live : (const u8 *)bw_dsref_ov093_gBtlCalcTypeAffinityTable;
+    const u32 n = g_live != NULL ? g_built_count : GAME_TYPES;
+    u32 e1, e2;
+
+    if (tbl == NULL || atk >= n || def1 >= n) {
+        return -1;
+    }
+    e1 = tbl[atk * n + def1];           /* 0 = 0x, 2 = 1/2x, 4 = 1x, 8 = 2x */
+    if (def2 >= n || def2 == def1) {
+        return (int)e1;
+    }
+    e2 = tbl[atk * n + def2];
+    return (int)((e1 * e2) / 4u);
+}

@@ -193,6 +193,9 @@ enum {
     EIDOS_OPT_DISCORD,              /* the status in Discord: 0 off, 1 on (the
                                        default), 2 on, with the player's name
                                        (engine/boot/discord.c)             */
+    EIDOS_OPT_MOVE_EFFECT,          /* 0 off (the default), 1 on: show type
+                                       effectiveness badges on battle move
+                                       buttons (engine/ui/battle/move.c) */
     /* The game's own five options (the Game tab of the settings opened from
      * inside the game).  They are the save's, not settings.ini's: the model
      * holds no value for them, eidos_settings_get and _set go to the save's

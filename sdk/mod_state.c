@@ -1307,6 +1307,45 @@ s32 bw_state_item_kinds(void)
     return n;
 }
 
+extern void *MOVE_POKEMON_SAVE_GetBlock(void *saveControl) __attribute__((weak));
+extern void  MOVE_POKEMON_SAVE_SetRepelStepCount(void *pSave, u8 cooldown) __attribute__((weak));
+
+#ifdef EIDOS_BW2
+#define BW_REPEL_STEP_OFFSET 0x2Du
+#else
+#define BW_REPEL_STEP_OFFSET 0x31u
+#endif
+
+s32 bw_state_repel_get(void)
+{
+    void *save, *blk;
+
+    if (g_game_data == NULL || GAME_DATA_GetSaveControl == NULL || MOVE_POKEMON_SAVE_GetBlock == NULL) {
+        return -1;
+    }
+    save = GAME_DATA_GetSaveControl(live_game_data());
+    if (save == NULL || (blk = MOVE_POKEMON_SAVE_GetBlock(save)) == NULL) {
+        return -1;
+    }
+    return (s32)(*(const volatile u8 *)((const u8 *)blk + BW_REPEL_STEP_OFFSET));
+}
+
+int bw_state_repel_set(u32 steps)
+{
+    void *save, *blk;
+
+    if (steps > 255u || g_game_data == NULL || GAME_DATA_GetSaveControl == NULL
+        || MOVE_POKEMON_SAVE_GetBlock == NULL || MOVE_POKEMON_SAVE_SetRepelStepCount == NULL) {
+        return -1;
+    }
+    save = GAME_DATA_GetSaveControl(live_game_data());
+    if (save == NULL || (blk = MOVE_POKEMON_SAVE_GetBlock(save)) == NULL) {
+        return -1;
+    }
+    MOVE_POKEMON_SAVE_SetRepelStepCount(blk, (u8)steps);
+    return 0;
+}
+
 s32 bw_state_clock(u32 what)
 {
     struct { u32 hour, minute, second; } now = { 0, 0, 0 };

@@ -1243,6 +1243,9 @@ const BwRuleStateField g_rule_state_fields[] = {
     { .name = "player_back_sprite", .kind = BW_RULE_SK_PLAIN, .writable = 1,
       .readable = 1, .writable_ok = 1, .mon_field = 0 },
     { .name = "player_front_sprite", .kind = BW_RULE_SK_PLAIN, .writable = 1,
+      .readable = 1, .writable_ok = 1, .mon_field = 0 },
+    /* Repel steps remaining (0..255). */
+    { .name = "repel_steps", .kind = BW_RULE_SK_PLAIN, .writable = 1,
       .readable = 1, .writable_ok = 1, .mon_field = 0 }
 };
 

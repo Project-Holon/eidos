@@ -161,6 +161,8 @@ static const EidosOption k_options[EIDOS_OPT_COUNT] = {
       1, k_offon, "", 0, NULL },
     { "Extras", "discord_status", "Discord status", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
       1, k_discord, "", 0, NULL },
+    { "Extras", "move_effectiveness", "Move effectiveness", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      0, k_offon, "", 0, NULL },
     /* the game's own (the save's): the defaults are CONFIG_Init's */
     { "Game", "text_speed", "Text speed", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
       1, k_game_speeds, "", 0, NULL },
