@@ -85,7 +85,9 @@ static Result perf_connect(int early)
         Handle limit = perf_session_info();
         if (rc == 0x10801 && limit != INVALID_HANDLE &&
             perf_sessions_limit > 0 && perf_sessions_used >= perf_sessions_limit) {
-            if (envIsSyscallHinted(0x7E)) {
+            /* An installed title is told every call is there, and one its NPDM
+             * does not list stops the program: only a .nro may ask. */
+            if (!envIsNso() && envIsSyscallHinted(0x7E)) {
                 perf_limit_error = svcSetResourceLimitLimitValue(limit, LimitableResource_Sessions,
                                                                  perf_sessions_limit + 1);
                 if (R_SUCCEEDED(perf_limit_error)) rc = svcConnectToNamedPort(&port, "SaltySD");
