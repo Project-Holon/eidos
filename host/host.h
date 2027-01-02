@@ -126,8 +126,8 @@ void host_fibers_home(void) __attribute__((noreturn));
 extern int host_gl_es;
 /* its version as major * 10 + minor (30 for OpenGL ES 3.0) */
 extern int host_gl_es_version;
-/* The framebuffer that is the window's: 0, except on iOS, where SDL's view
- * has one of its own (host/sdl.c). */
+/* Window framebuffer, normally 0. SDL's iOS view and a hidden Windows
+ * window without a drawable use their own (host/sdl.c). */
 extern unsigned host_gl_window_fbo;
 
 /* The ROM dialog on phones (host/pick_mobile.c), as install/picker.h's

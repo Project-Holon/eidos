@@ -4790,14 +4790,6 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
         return -1;
     }
     backdrop = s->backdrop.valid && g_bd.prog != 0 && !s->wbuffer;
-#if defined(__vita__)
-    /* An error an earlier call left is not this frame's (the check at the
-     * end): vitaGL raises GL_INVALID_ENUM for each glPixelStorei parameter
-     * it does not know, which the presenter's uploads and its pictures
-     * set. */
-    while (glGetError() != GL_NO_ERROR) {
-    }
-#endif
     if (fbo_resize(g, fb, w, h) != 0) {
         return -1;
     }
@@ -5228,6 +5220,10 @@ static int render_into(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
 
 static int render_with_aa(EidosGl *g, GlFb *fb, const G3dSnapshot *s, int w, int h)
 {
+    /* A previous 2D draw can leave a sticky error. Only errors from this
+     * 3D pass should trigger the software fallback. */
+    while (glGetError() != GL_NO_ERROR) {
+    }
     g3d_hw_set_wide_capture(g != NULL && g->u_cap >= 0);
     if (g != NULL && g->u_cap >= 0 && s != NULL && s->cap_serial != 0u && s->cap_serial != g->wide_serial) {
         /* a new capture: the wide picture of the field it was taken of */

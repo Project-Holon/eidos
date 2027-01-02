@@ -30,6 +30,9 @@
 #define SDL_MAIN_HANDLED   /* main() is host/main.c's */
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#if defined(SDL_PLATFORM_WINDOWS)
+#include <SDL3/SDL_opengl.h>
+#endif
 
 #include "host.h"
 
@@ -740,12 +743,59 @@ static int gl_new_enough(void)
     return sscanf(v, "%d.%d", &major, &minor) != 2 || major * 10 + minor >= 33;
 }
 
+#if defined(SDL_PLATFORM_WINDOWS)
+/* A hidden Wine window can have a context but no drawable. Give automated
+ * runs a colour buffer so the final composition and screenshots still run.
+ * The GL context owns both objects until it is destroyed. */
+static bool hidden_gl_target(SDL_Window *window)
+{
+    int width, height;
+    GLuint color;
+    PFNGLCHECKFRAMEBUFFERSTATUSPROC check;
+
+    host_gl_window_fbo = 0;
+    if (!getenv("EIDOS_WINDOW_HIDDEN") || !(SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN)) {
+        return true;
+    }
+    check = (PFNGLCHECKFRAMEBUFFERSTATUSPROC)SDL_GL_GetProcAddress("glCheckFramebufferStatus");
+    if (!check || check(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_UNDEFINED) {
+        return true;
+    }
+    if (!SDL_GetWindowSizeInPixels(window, &width, &height)) {
+        return false;
+    }
+#define LOAD_GL(type, name) type name = (type)SDL_GL_GetProcAddress(#name); if (!name) return false
+    LOAD_GL(PFNGLGENFRAMEBUFFERSPROC, glGenFramebuffers);
+    LOAD_GL(PFNGLBINDFRAMEBUFFERPROC, glBindFramebuffer);
+    LOAD_GL(PFNGLGENRENDERBUFFERSPROC, glGenRenderbuffers);
+    LOAD_GL(PFNGLBINDRENDERBUFFERPROC, glBindRenderbuffer);
+    LOAD_GL(PFNGLRENDERBUFFERSTORAGEPROC, glRenderbufferStorage);
+    LOAD_GL(PFNGLFRAMEBUFFERRENDERBUFFERPROC, glFramebufferRenderbuffer);
+#undef LOAD_GL
+    glGenFramebuffers(1, &host_gl_window_fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, host_gl_window_fbo);
+    glGenRenderbuffers(1, &color);
+    glBindRenderbuffer(GL_RENDERBUFFER, color);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, width, height);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, color);
+    glBindRenderbuffer(GL_RENDERBUFFER, 0);
+    return check(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+}
+#endif
+
 u32 w2c_env_SDL_GL_CreateContext(struct w2c_env *e, u32 w)
 {
     SDL_GLContext c;
 
     (void)e;
     c = SDL_GL_CreateContext((SDL_Window *)handle_ptr(w));
+#if defined(SDL_PLATFORM_WINDOWS)
+    /* Wine on macOS only exposes core contexts with the forward-compatible flag. */
+    if (c == NULL && SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG)) {
+        c = SDL_GL_CreateContext((SDL_Window *)handle_ptr(w));
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
+    }
+#endif
 #if defined(HOST_GL_ES_FALLBACK)
     /* The Switch: Mesa's desktop OpenGL first (the shaders as they are, the
      * GPU 3D with its anti-aliasing), OpenGL ES 3.0 when that fails. */
@@ -769,6 +819,14 @@ u32 w2c_env_SDL_GL_CreateContext(struct w2c_env *e, u32 w)
             SDL_SetError("OpenGL is older than 3.3");
             return 0;
         }
+#if defined(SDL_PLATFORM_WINDOWS)
+        if (!hidden_gl_target((SDL_Window *)handle_ptr(w))) {
+            host_gl_window_fbo = 0;
+            SDL_GL_DestroyContext(c);
+            SDL_SetError("Cannot create the hidden window's OpenGL framebuffer");
+            return 0;
+        }
+#endif
         if (SDL_GetWindowSafeArea((SDL_Window *)handle_ptr(w), &safe)
             && SDL_GetWindowSize((SDL_Window *)handle_ptr(w), &ww, &wh)
             && (safe.x != 0 || safe.y != 0 || safe.w != ww || safe.h != wh)) {
