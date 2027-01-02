@@ -3,6 +3,26 @@
 Each release's notes on GitHub start with its section here
 (tools/release_notes.py). Newest first.
 
+## 0.3.3
+
+Brings Black 2 and White 2 mod parity (expanded TM pocket, Free Space, cries, test saves, and move previews), adds custom trainer front and back sprites, opt-in move effectiveness badges in battle, expanded mod rules, and cuts passive C-Gear wireless bandwidth.
+
+### Black 2 & White 2
+- **Expanded Mod Limits**: Expanded the TM pocket to 136 slots, Free Space to 2,048 items, and added-species cry playback & volume to match Black and White.
+- **Test Saves & Move Preview**: Added `--test-saves` and `--preview-move` support for Black 2 and White 2.
+
+### Battles
+- **Move Effectiveness Badges**: Added an opt-in `Settings > Gameplay > Move effectiveness` option showing super-effective, not-very-effective, and no-effect hints on move buttons in both Black & White and Black 2 & White 2 (off by default).
+
+### Multiplayer
+- **C-Gear Wireless Bandwidth**: Suppressed passive C-Gear `:radio` broadcasts when alone in a room, stopped sending empty leave frames, and throttled/deduplicated idle `:radio` beacons to ~0.5–1 Hz while keeping active Entralink, Union Room, and link sessions at full rate.
+
+### Mods
+- **Custom Trainer Sprites**: Lifted the trainer class sprite cap (`trType > 0x69`), added `eidos/tables/trainer_sprites.txt` for custom trainer front and back sprites, and added `player_front_sprite` / `player_back_sprite` rule state in both Black & White and Black 2 & White 2.
+- **Writable Pokémon & World State**: Rules can now write party/box IVs, EVs, EXP, moves (with automatic PP reset), PP, form, Poké Ball, `repel_steps`, and `time_offset`, and read `species_ability1`, `species_ability2`, and `species_ability_hidden`.
+- **Battle AI & Formulas**: Added writable AI move scores (`battle.ai` `score0..3`) and switch order (`battle.ai_replace` `order0..5`), customizable battle formulas (`battle_crit_ratio`, `battle_para_percent`, `battle_status_phys_ratio`, `battle_status_spec_ratio`, `battle_status_chip_divisor`), and `battle resort_order`.
+- **Turn Order & Move Queries**: Fixed `picked_move` during speed/turn-order calculation, added `move_accuracy` and `move_priority`, added ally references in battle actions, and allowed base type names in `evolutions.txt`.
+
 ## 0.3.2
 
 Brings outdoor shadows, sprite lighting, Glow, and Pokémon standing in water, snow, and sand to the Native renderer, fixes a freeze when getting on the Bicycle, and sorts the launcher's mods by category.

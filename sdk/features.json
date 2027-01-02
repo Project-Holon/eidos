@@ -221,6 +221,6 @@
   "tables/pickup.txt": "0.3.2",
   "tables/special_spots.txt": "0.3.2",
   "tables/grottoes.txt": "0.3.2",
-  "tables/trainer_sprites.txt": "0.3.2"
+  "tables/trainer_sprites.txt": "0.3.3"
  }
 }
