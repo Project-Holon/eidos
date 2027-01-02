@@ -227,8 +227,9 @@ void bw_vfs_sound_names_close(struct BwSoundNames *names);
 
 /*
  * Forget every cached merged archive (images still held stay valid until
- * released).  The mod list calls it on every change; a tool that rewrites a
- * mod's files while the game runs calls it too.
+ * released) and which archives no mod changes.  The mod list calls it on
+ * every change; a tool that rewrites a mod's files while the game runs calls
+ * it too.
  */
 void bw_vfs_flush(void);
 

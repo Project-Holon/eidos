@@ -432,6 +432,26 @@ static int synthetic(void)
                     bw_vfs_acquire("a/0/0/0", &data, &size, &handle), 0);
         check_archive("empty mod", "a/0/0/0", 0, want, 3);
     }
+    {
+        /* "nothing to merge" is kept until a layer changes or a flush */
+        printf("an archive no mod changes\n");
+        BW_CHECK_EQ("a member in memory is seen with no flush",
+                    bw_vfs_mem_set(bw_mod_root_at(0), "a/0/0/0", 1, "new", 3) == 0 &&
+                    bw_vfs_acquire("a/0/0/0", &data, &size, &handle) == 1, 1);
+        bw_vfs_release(handle);
+        BW_CHECK_EQ("cleared", bw_vfs_mem_clear(bw_mod_root_at(0), "a/0/0/0", 1), 1);
+        bw_vfs_flush_path("a/0/0/0");
+        BW_CHECK_EQ("nothing to merge again",
+                    bw_vfs_acquire("a/0/0/0", &data, &size, &handle), 0);
+        BW_REQUIRE("write a member", write_text(MODS "/empty/a/0/0/0/1.bin", "new") == 0);
+        BW_CHECK_EQ("the folders are not read again",
+                    bw_vfs_acquire("a/0/0/0", &data, &size, &handle), 0);
+        bw_vfs_flush();
+        BW_CHECK_EQ("a flush reads them",
+                    bw_vfs_acquire("a/0/0/0", &data, &size, &handle), 1);
+        bw_vfs_release(handle);
+        remove(MODS "/empty/a/0/0/0/1.bin");
+    }
 
     bw_set_mod_root(MODS "/m1");
     BW_CHECK_EQ("manifest name", strcmp(bw_mod_name_at(0), "First mod"), 0);
