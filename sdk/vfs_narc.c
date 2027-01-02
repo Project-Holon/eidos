@@ -39,6 +39,7 @@
 #include "vfs_borrow.h"
 #include "plat_dir.h"
 #include "plat_thread.h"
+#include "text_fit.h"
 #include "vfs_msg.h"
 #include "vfs_pokegra.h"
 #include "vfs_sdat.h"
@@ -1091,6 +1092,7 @@ static int apply_msg(const char *rel, const Collect *c, const u8 **data,
 {
     u32 i;
 
+    bw_text_fit_enable();
     for (i = 0; i < c->msg_count; i++) {
         u32 idx = c->msg[i].index;
         BwMsgLines *lists[64];
