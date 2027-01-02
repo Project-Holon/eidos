@@ -10,6 +10,7 @@
 #include "game_state.h"
 #include "input.h"
 #include "nav_int.h"
+#include "settings.h"
 #include "ui.h"
 #include "ui_lang.h"
 
@@ -505,7 +506,8 @@ static int field_key(int sc, unsigned mods)
         if (was == NAV_WALK) {
             return 1;                   /* it stopped the walk */
         }
-        if (was == NAV_GUIDE && !shift) {
+        if (was == NAV_GUIDE && !shift
+            && eidos_settings_get(EIDOS_OPT_NAV_GUIDANCE) != EIDOS_GUIDANCE_ON_DEMAND) {
             nav_route_stop(1);
         } else {
             nav_route_start(shift ? NAV_WALK : NAV_GUIDE);

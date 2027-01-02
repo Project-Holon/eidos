@@ -2028,6 +2028,8 @@ faces north =
 faces south =
 faces west =
 faces east =
+On demand =
+Hide unreachable targets =
 
 # Labels the interface draws that have no translation of its own yet.
 

@@ -47,7 +47,7 @@ static const char *const k_modes[] = { "windowed", "fullscreen", "borderless" };
 static const char *const k_arrangements[] = { "vertical", "horizontal", "one" };
 static const char *const k_offon[] = { "off", "on" };
 static const char *const k_nav_detail[] = { "brief", "detailed" };
-static const char *const k_nav_guidance[] = { "step by step", "full route" };
+static const char *const k_nav_guidance[] = { "step by step", "full route", "on demand" };
 static const char *const k_nav_directions[] = { "controls", "cardinal" };
 static const char *const k_discord[] = { "off", "on", "on, with name" };
 static const char *const k_backdrops[] = { "real map", "original" };
@@ -189,10 +189,12 @@ static const EidosOption k_options[EIDOS_OPT_COUNT] = {
       0, k_offon, "", 0, NULL },
     { "Accessibility", "navigation_detail", "Navigation detail", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       0, k_nav_detail, "", 0, NULL },
-    { "Accessibility", "navigation_guidance", "Navigation guidance", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+    { "Accessibility", "navigation_guidance", "Navigation guidance", EIDOS_OPTKIND_CHOICE, 0, EIDOS_GUIDANCE_ON_DEMAND, 1,
       0, k_nav_guidance, "", 0, NULL },
     { "Accessibility", "navigation_directions", "Navigation directions", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       0, k_nav_directions, "", 0, NULL },
+    { "Accessibility", "hide_unreachable", "Hide unreachable targets", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      0, k_offon, "", 0, NULL },
 };
 
 /* The shadows on a console whose GPU cannot draw the sun's in time (EIDOS_LIGHT_SHADOWS, host/main.c): the game's own by

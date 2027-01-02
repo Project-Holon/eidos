@@ -162,7 +162,7 @@ int acc_on_pad(void) { return 0; }
 const char *ui_tr(const char *en) { return en; }
 const char *ui_trf(const char *fmt) { return fmt; }
 int eidos_ui_text_wanted(void) { return 0; }
-static int g_detail = 1, g_full_route, g_cardinal;
+static int g_detail = 1, g_full_route, g_cardinal, g_hide_unreachable;
 int eidos_settings_get(int id)
 {
     if (id == EIDOS_OPT_NAV_DETAIL) {
@@ -171,7 +171,10 @@ int eidos_settings_get(int id)
     if (id == EIDOS_OPT_NAV_GUIDANCE) {
         return g_full_route;
     }
-    return id == EIDOS_OPT_NAV_DIRECTIONS ? g_cardinal : 0;
+    if (id == EIDOS_OPT_NAV_DIRECTIONS) {
+        return g_cardinal;
+    }
+    return id == EIDOS_OPT_NAV_HIDE_UNREACHABLE ? g_hide_unreachable : 0;
 }
 int bw_overlay_is_loaded(u32 id) { (void)id; return 0; }
 u32 bw_input_player_buttons(void) { return g_held; }
@@ -333,6 +336,11 @@ int main(void)
         expect("back over the gap", key(J, 0, 1), "Pokemon Center, exit, 4 down, 12 right, 3 of 4|");
         expect("and on", key(J, 0, 1), "Youngster, person, 2 up, 6 right, 2 of 4|");
     }
+    g_hide_unreachable = 1;
+    expect("filter retains the exit", key(L, 0, 1), "Pokemon Center, exit, 4 down, 12 right, 3 of 3|");
+    expect("filter skips the enclosed item", key(L, 0, 1), "sign, 4 up, 2 right, 1 of 3|");
+    g_hide_unreachable = 0;
+    (void)key(L, 0, 1);
     expect("exits", key(L, SHIFT, 1), "Doors, Pokemon Center, 4 down, 12 right, 1 of 1|");
     expect("people", key(L, SHIFT, 1), "People, Youngster, 2 up, 6 right, 1 of 1|");
     g_t[PERSON].turned = ACC_LEFT + 1;
@@ -387,6 +395,20 @@ int main(void)
     expect("cardinal directions across two legs", key(K, 0, 1), "Youngster, 7 steps, 6 steps east, 1 step north|");
     nav_route_stop(0);
     g_full_route = 0;
+    g_detail = 0;
+    g_full_route = EIDOS_GUIDANCE_ON_DEMAND;
+    expect("on-demand route", key(K, 0, 1), "6 east, 1 north|");
+    expect("on demand repeats on K", key(K, 0, 1), "6 east, 1 north|");
+    g_said[0] = '\0';
+    g_held = BW_KEY_RIGHT;
+    frames(4 + 8);
+    g_held = 0;
+    frames(5);
+    expect("on demand does not track movement", g_said, "");
+    expect("on demand recalculates from the current tile", key(K, 0, 1), "5 east, 1 north|");
+    put(3, 5, ACC_UP);
+    g_full_route = 0;
+    g_detail = 1;
     g_cardinal = 0;
 
     /* the auto-walk stops beside the person and faces them */
@@ -789,6 +811,17 @@ int main(void)
     put(19, 5, ACC_RIGHT);
     expect("nothing in the light", key(L, SHIFT, 1), "Too dark. Use Flash.|");
     g_dark = 0;
+
+    /* A person standing in the only opening is a temporary blocker. */
+    g_things = 2;
+    thing(PERSON, ACC_C_PERSON, "Youngster", 7, 5);
+    thing(SIGN, ACC_C_SIGN, "sign", 9, 5);
+    g_change++;
+    put(3, 5, ACC_RIGHT);
+    g_hide_unreachable = 1;
+    (void)key(L, 0, 1);
+    expect("filter retains an object beyond a temporary blocker", key(L, 0, 1),
+           "sign, 6 right, 2 of 2|");
 
     printf(g_failed != 0 ? "%d failed\n" : "all passed\n", g_failed);
     return g_failed != 0;
