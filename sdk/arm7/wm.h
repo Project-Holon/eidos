@@ -45,6 +45,11 @@ typedef struct BwWmAir {
  */
 void bw_arm7_wm_set_air(const BwWmAir *air);
 int  bw_arm7_wm_has_air(void);
+/* Passive shared-air mode (C-Gear :radio): throttle idle beacons to 0.5-1 Hz
+ * while no link is active; lifted immediately on active links or rooms. */
+void bw_arm7_wm_set_passive_air(int passive);
+/* Allow the next beacon immediately (e.g. when a new peer joins the room). */
+void bw_arm7_wm_nudge_beacon(void);
 /* The game was told that the wireless is on: from here on the radio answers,
  * with or without an air (alone it hears nobody).  A radio that does not answer
  * at all is an error the game halts for ever on (arm9/net_err.c). */

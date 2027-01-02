@@ -2689,11 +2689,15 @@ static void relay_frame(char type, const u8 *payload, u32 size)
 
     switch (type) {
     case BW_MOD_NET_MSG_WELCOME:
-        /* "<peer> <name>" */
+        /* "<peer> <name>" — also sent after a room move ('A'), so clear any
+         * peers from the previous room before the new room's P frames arrive. */
         peer = relay_peer(payload, size, &at);
+        bw_mutex_lock(g_lock);
+        memset(g_session.peers, 0, sizeof(g_session.peers));
         g_session.self = peer;
         copy_text_n(text, sizeof(text), (const char *)payload + at, size - at);
         copy_text(g_session.name, sizeof(g_session.name), text);
+        bw_mutex_unlock(g_lock);
         break;
 
     case BW_MOD_NET_MSG_PEER:

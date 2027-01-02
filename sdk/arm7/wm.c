@@ -161,8 +161,11 @@ enum {  /* WMErrCode */
 #define DATA_MAX     512
 
 #define LINK_TIMEOUT_MS   6000u
-#define FLUSH_MS          20u
-#define BEACON_AIR_MS     500u
+#define FLUSH_MS                20u
+#define BEACON_AIR_MS           500u
+#define BEACON_ACTIVE_CHANGE_MS 100u
+#define BEACON_PASSIVE_CHANGE_MS 1000u
+#define BEACON_PASSIVE_IDLE_MS  2000u
 #define JOIN_RETRY_MS     250u
 #define JOIN_TIMEOUT_MS   4000u
 #define KEEPALIVE_MS      1000u
@@ -228,6 +231,10 @@ static struct {
     int gi_override;
     u16 gi_len;
     u8  gi[GI_MAX];
+    int passive_air;            /* 1 in passive C-Gear :radio room */
+    u64 last_beacon_ms;
+    u16 last_beacon_len, last_beacon_ch, last_beacon_period;
+    u8  last_beacon_gi[GI_MAX];
 
     /* a child */
     u8  parent_mac[6];
@@ -497,18 +504,45 @@ static u16 build_gameinfo(u8 *gi)
     return (u16)(GI_HEADER + ulen);
 }
 
+static u16 child_count(void);
+
+static u32 beacon_interval_ms(int same_payload)
+{
+    if (g_wm.passive_air && child_count() == 0 && !is_child()) {
+        return same_payload ? BEACON_PASSIVE_IDLE_MS : BEACON_PASSIVE_CHANGE_MS;
+    }
+    return same_payload ? BEACON_AIR_MS : BEACON_ACTIVE_CHANGE_MS;
+}
+
 static void air_beacon(void)
 {
     u8 gi[GI_MAX];
     u16 len = build_gameinfo(gi);
-    u8 *r = record('B', 6u + len);
+    u16 ch = st16(S_PPARAM + PP_CHANNEL);
+    u16 period = st16(S_PPARAM + PP_BEACON_PERIOD);
+    u64 now = now_ms();
+    int same = g_wm.last_beacon_ms != 0
+               && len == g_wm.last_beacon_len
+               && ch == g_wm.last_beacon_ch
+               && period == g_wm.last_beacon_period
+               && memcmp(gi, g_wm.last_beacon_gi, len) == 0;
+    u32 min_ms = beacon_interval_ms(same);
+    u8 *r;
 
+    if (g_wm.last_beacon_ms != 0 && now - g_wm.last_beacon_ms < min_ms)
+        return;
+    r = record('B', 6u + len);
     if (r == NULL)
         return;
-    wr16(r + 0, st16(S_PPARAM + PP_CHANNEL));
-    wr16(r + 2, st16(S_PPARAM + PP_BEACON_PERIOD));
+    wr16(r + 0, ch);
+    wr16(r + 2, period);
     wr16(r + 4, len);
     memcpy(r + 6, gi, len);
+    g_wm.last_beacon_ms = now;
+    g_wm.last_beacon_len = len;
+    g_wm.last_beacon_ch = ch;
+    g_wm.last_beacon_period = period;
+    memcpy(g_wm.last_beacon_gi, gi, len);
 }
 
 /* ------------------------------------------------------------------ */
@@ -556,7 +590,7 @@ static void drop_all_links(int tell)
     u32 a;
 
     if (is_parent()) {
-        if (tell)
+        if (tell && child_count() > 0)
             air_leave(g_wm.mac, 0xFFFF);
         for (a = 1; a < 16; a++)
             g_wm.children[a].used = 0;
@@ -1141,7 +1175,7 @@ static void command(u8 *cmd)
         set16(S_PWR_MGT_MODE, rd32(cmd + 4) ? 1 : 0);
         post_parent(SC_PARENT_START, 0, g_wm.mac, NULL, 0);
         air_beacon();
-        g_wm.next_beacon_air = now + BEACON_AIR_MS;
+        g_wm.next_beacon_air = now + beacon_interval_ms(1);
         g_wm.next_beacon_sent = now + 200u;
         break;
     case API_END_PARENT:
@@ -1282,7 +1316,7 @@ static void timers(u64 now)
     if (is_parent()) {
         if (now >= g_wm.next_beacon_air) {
             air_beacon();
-            g_wm.next_beacon_air = now + BEACON_AIR_MS;
+            g_wm.next_beacon_air = now + beacon_interval_ms(1);
         }
         if (now >= g_wm.next_beacon_sent) {
             u16 period = st16(S_PPARAM + PP_BEACON_PERIOD);
@@ -1370,6 +1404,25 @@ int bw_arm7_wm_has_air(void)
     return g_wm.has_air;
 }
 
+void bw_arm7_wm_set_passive_air(int passive)
+{
+    int next = passive ? 1 : 0;
+
+    if (g_wm.passive_air && !next) {
+        /* Leaving passive :radio (e.g. entering Union Room or Entralink):
+         * lift throttle immediately so discovery is instant. */
+        g_wm.last_beacon_ms = 0;
+        g_wm.next_beacon_air = now_ms();
+    }
+    g_wm.passive_air = next;
+}
+
+void bw_arm7_wm_nudge_beacon(void)
+{
+    g_wm.last_beacon_ms = 0;
+    g_wm.next_beacon_air = now_ms();
+}
+
 int bw_arm7_wm_partner_mac(u8 out[6])
 {
     int a;
@@ -1402,10 +1455,12 @@ void bw_arm7_wm_reset(void)
 {
     BwWmAir air = g_wm.air;
     int has = g_wm.has_air;
+    int passive = g_wm.passive_air;
 
     memset(&g_wm, 0, sizeof g_wm);
     g_wm.air = air;
     g_wm.has_air = has;
+    g_wm.passive_air = passive;
 }
 
 void bw_arm7_wm_step(void)

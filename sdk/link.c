@@ -59,6 +59,7 @@ static struct {
     volatile int air_busy;      /* a join is running on its thread         */
     int air_game;               /* the air is the multiplayer game's session */
     u64 air_last_try;
+    u32 last_peers;             /* last observed peer count in the room    */
     /* the multiplayer game's air: the peer each console's MAC came from */
     struct { u8 mac[6]; u32 peer; } macs[16];
 } g_link;
@@ -141,7 +142,7 @@ static void unlock(void)
 /* EIDOS_LINK_RATE_LOG=1: every 10 seconds, how many radio messages went out
  * and came in (each one is a D frame of the relay's 60 a second per player,
  * metaxy docs/SPEC.md section 6). */
-static u32 g_rate_out, g_rate_in;
+static u32 g_rate_out, g_rate_in, g_rate_solo_skip;
 static u64 g_rate_since;
 
 static void rate_tick(void)
@@ -160,16 +161,37 @@ static void rate_tick(void)
     if (g_rate_since == 0) {
         g_rate_since = now;
     } else if (now >= g_rate_since + 10000u) {
-        fprintf(stderr, "eidos: link: radio messages in 10 s: %u out, %u in (%.1f a second out)\n",
-                (unsigned)g_rate_out, (unsigned)g_rate_in, g_rate_out / ((now - g_rate_since) / 1000.0));
-        g_rate_out = g_rate_in = 0;
+        fprintf(stderr, "eidos: link: radio messages in 10 s: %u out (%u solo skipped), %u in (%.1f a second out)\n",
+                (unsigned)g_rate_out, (unsigned)g_rate_solo_skip, (unsigned)g_rate_in,
+                g_rate_out / ((now - g_rate_since) / 1000.0));
+        g_rate_out = g_rate_in = g_rate_solo_skip = 0;
         g_rate_since = now;
     }
+}
+
+static char g_air_key[80];
+
+static int is_radio_key(const char *key)
+{
+    size_t len = strlen(key);
+
+    return len >= 6u && strcmp(key + len - 6u, ":radio") == 0;
+}
+
+static void sync_passive_air(void)
+{
+    int passive = g_link.air_up && !g_link.air_game && g_link.state != BW_LINK_OPEN && is_radio_key(g_air_key);
+
+    bw_arm7_wm_set_passive_air(passive);
 }
 
 static int air_send(void *user, const u8 *bytes, u32 n)
 {
     (void)user;
+    if (bw_mod_net_peer_count() == 0) {
+        g_rate_solo_skip++;
+        return 0;
+    }
     g_rate_out++;
     return bw_mod_net_link_send(0, bytes, n) == 0 ? 0 : -1;
 }
@@ -264,8 +286,6 @@ static const char *air_activity(void)
 }
 
 /* The room key: the eidos version and the activity. */
-static char g_air_key[80];
-
 static void air_key(char *out, u32 size)
 {
     char *c;
@@ -457,6 +477,7 @@ static void radio_on(void)
     memcpy(bw_ds_ptr(BW_FW_MAC_ADDR), mac, 6);
     bw_mod_net_set_link_handler(on_link);
     bw_arm7_wm_set_air(&k_air);
+    bw_arm7_wm_set_passive_air(0);
     g_link.state = BW_LINK_OPEN;
     g_link.was_active = 1;
     g_link.reason[0] = '\0';
@@ -536,7 +557,17 @@ void bw_link_leave(void)
 
 void bw_link_frame(void)
 {
+    u32 peers;
+
     rate_tick();
+    sync_passive_air();
+    peers = bw_mod_net_peer_count();
+    if (peers > g_link.last_peers) {
+        /* A peer joined the room: allow our next beacon immediately so they
+         * discover us without waiting for the passive refresh interval. */
+        bw_arm7_wm_nudge_beacon();
+    }
+    g_link.last_peers = peers;
     if (g_link.air_installed && g_link.state != BW_LINK_OPEN) {
         if (g_link.air_up && !bw_mod_net_session_active()) {
             g_link.air_up = 0;         /* the relay dropped us: try again    */
