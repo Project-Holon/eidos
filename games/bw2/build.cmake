@@ -350,6 +350,7 @@ set(_bw2_window
     ${_bw2}/avatar/sets.c ${_bw2}/avatar/masks.c ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_fldmmdl_objcode.c
     ${_bw2}/ui/text_places.c ${_e}/ui/keyboard_parts.c ${_bw2_settings}
     ${_e}/boot/render.c ${_e}/boot/beside.c ${_e}/boot/capture.c ${_e}/boot/refresh.c ${_e}/boot/speed.c
+    ${_e}/boot/sound_categories.c
     ${_e}/platform/platform.c ${_e}/platform/plat_embed.c ${_e}/platform/geometry.c
     ${_e}/platform/font.c ${_e}/platform/mod_panel_draw.c ${_e}/platform/plat_fps.c ${_e}/platform/plat_gl.c ${_e}/platform/plat_g3d.c
     ${_e}/platform/plat_sun.c ${_e}/platform/plat_gl3d.c ${_e}/platform/plat_gl2d.c
@@ -573,6 +574,8 @@ target_link_options(eidos_bw2 PRIVATE
     "-Wl,--wrap=MCSS_ReloadResource"
     "-Wl,--wrap=ov168_BTLV_MCSS_GetSlotPosition"
     "-Wl,--wrap=PM_VOICE_StopFinished"
+    "-Wl,--wrap=NNSi_SndHandleSetSeqNo"
+    "-Wl,--wrap=NNSi_SndHandleSetSeqArc"
     "-Wl,--wrap=PRINTSYS_PrintStream"
     "-Wl,--wrap=PRINTSYS_PrintStreamCallBack"
     "-Wl,--wrap=PRINTSYS_PrintStreamSetSpeed")

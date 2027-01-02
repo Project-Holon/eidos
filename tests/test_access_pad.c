@@ -33,7 +33,7 @@ void acc_command(int key, unsigned mods)
 }
 static unsigned g_at;           /* where the player is */
 static unsigned at(void) { return g_at; }
-static const AccGroup k_group = { "test", NULL, NULL, NULL, NULL, NULL, at };
+static const AccGroup k_group = { "test", NULL, NULL, NULL, NULL, at };
 int acc_group_count(void) { return 1; }
 const AccGroup *acc_group_at(int i) { return i == 0 ? &k_group : NULL; }
 const char *acc_pad_control(int kind, int index, char *out, int cap)

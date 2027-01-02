@@ -58,29 +58,9 @@ static int menus_key(int scancode, unsigned mods)
     return 0;
 }
 
-static const char *menus_help(void)
-{
-    const AccScreen *s = screen_now();
-
-    if (s == NULL) {
-        return NULL;
-    }
-    if (s == &menu_screen_x) {
-        return ui_tr("Shift M: your money. Shift T twice: back to the title screen without saving.");
-    }
-    if (s == &menu_screen_bag) {
-        return acc_keys(ui_tr("{LEFT} and {RIGHT}: change pocket. {START}: sort the pocket. {SELECT}: move an item. "
-                              "{Y}: register for the {Y} menu. Shift M: your money."));
-    }
-    if (s == &menu_screen_summary) {
-        return acc_keys(ui_tr("{L} and {R}: change page. {UP} and {DOWN}: change Pokemon."));
-    }
-    return ui_tr("Shift M: your money.");
-}
-
 static unsigned menus_at(void)
 {
     return screen_now() != NULL ? ACC_AT_MENU : 0u;
 }
 
-const AccGroup acc_group_menus = { "menus", k_screens, menu_x_tick, menus_key, menus_help, NULL, menus_at };
+const AccGroup acc_group_menus = { "menus", k_screens, menu_x_tick, menus_key, NULL, menus_at };

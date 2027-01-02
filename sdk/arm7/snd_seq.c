@@ -66,7 +66,7 @@ enum { LFO_PITCH, LFO_VOLUME, LFO_PAN };
 
 typedef struct {
     int active, start, auto_sweep;
-    int type;
+    int type, output_category;
     int env_status;
     s32 env;
     int attack, sustain, decay, release;    /* rates, sustain raw byte  */
@@ -121,6 +121,7 @@ static struct {
     ExChan ch[CHANNELS];
     Track  tr[TRACKS];
     Player pl[PLAYERS];
+    int output_category[PLAYERS];
     s16    local_var[PLAYERS][16];
     s16    global_var[16];
     u32    locked;
@@ -807,6 +808,7 @@ static void note_on(Player *p, Track *t, int key, int velocity, s32 len)
     }
     e = &g.ch[c];
     e->type = type;
+    e->output_category = g.output_category[t->player];
     if (type == CH_PCM) {
         if (resolve_wave(&p->bank, &in, e) != 0) {
             free_channel(c);
@@ -1287,6 +1289,7 @@ static void channels_frame(void)
                 bw_sndhw_setup_psg(c, e->duty, vol & 0xFF, vol >> 8, e->hw_timer, pan);
             else
                 bw_sndhw_setup_noise(c, vol & 0xFF, vol >> 8, e->hw_timer, pan);
+            bw_sndhw_set_output_category(c, e->output_category);
             bw_sndhw_start(c);
             e->start = 0;
             if (!bw_sndhw_busy(c))
@@ -1309,6 +1312,7 @@ void bw_sndseq_reset(void)
     tables_init();
     memset(g.ch, 0, sizeof(g.ch));
     memset(g.tr, 0, sizeof(g.tr));
+    memset(g.output_category, 0, sizeof(g.output_category));
     for (i = 0; i < CHANNELS; i++) {
         g.ch[i].track = -1;
         g.ch[i].next = -1;
@@ -1338,6 +1342,12 @@ void bw_sndseq_frame(void)
 static Player *player_of(int player)
 {
     return (player >= 0 && player < PLAYERS) ? &g.pl[player] : NULL;
+}
+
+void bw_sndseq_set_output_category(int player, int category)
+{
+    if (player >= 0 && player < PLAYERS)
+        g.output_category[player] = category;
 }
 
 void bw_sndseq_prepare(int player, BwBlob seq, u32 offset, const BwSndSeqBank *bank)

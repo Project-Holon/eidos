@@ -12,10 +12,13 @@
 #include <string.h>
 
 #include "nav_int.h"
+#include "settings.h"
 #include "ui_lang.h"
 
 #define ORDER_MAX    256
 #define REACH_TILES  6000       /* tiles looked at for the order, at most     */
+#define FILTER_SLICE  500
+#define FILTER_TILES 12000
 
 static struct {
     int cat;                    /* -1 all                                     */
@@ -27,11 +30,25 @@ static struct {
     int things, made;
     u32 asked;                  /* a story event nothing leads to: it is spoken once it is known why */
     int asked_how;
-    u32 machines;
-} g_list = { -1, 0, 0, { 0 }, 0, { 0, 0, 0, 0 }, 0, 0, 0, 0, 0 };
+    u32 machines, change;
+    int filter;
+} g_list = { .cat = -1 };
+
+static struct {
+    u32 key;
+    AccTile place;
+    int zone, valid;
+    char name[sizeof(((AccThing *)0)->name)];
+} g_spoken;
 
 static AccSearch g_reach;
 static u32 g_reach_change;
+
+/* A deliberately permissive flood for filtering. It keeps a target visible
+ * if a temporary obstruction or a possible re-entry could open a way. */
+static AccSearch g_filter;
+static u32 g_filter_change;
+static int g_filter_zone, g_filter_uncertain;
 
 static const char *category_name(int c)
 {
@@ -55,6 +72,21 @@ const char *nav_dir_word(int dir)
     static const char *const words[4] = { "up", "down", "left", "right" };
 
     return ui_tr(words[dir & 3]);
+}
+
+int nav_cardinal_at(s32 map)
+{
+    /* On the grid, Up moves along -Z and Right along +X. Rails use the
+     * line's movement axes, which turn with the camera. */
+    return map >= 0 && (map & ACC_MAP_CURVED) == 0
+        && eidos_settings_get(EIDOS_OPT_NAV_DIRECTIONS) != 0;
+}
+
+const char *nav_dir_word_at(int dir, s32 map)
+{
+    static const char *const words[4] = { "north", "south", "west", "east" };
+
+    return nav_cardinal_at(map) ? ui_tr(words[dir & 3]) : nav_dir_word(dir);
 }
 
 const AccThing *nav_thing_by_key(u32 key)
@@ -217,18 +249,20 @@ const AccThing *nav_via(const AccThing *t)
     return best;
 }
 
-void nav_offset(const AccThing *t, const AccTile *from, int *dx, int *dz)
+s32 nav_offset(const AccThing *t, const AccTile *from, int *dx, int *dz)
 {
     if (t->hops > 0) {
         const AccThing *via = nav_via(t);
 
-        *dx = *dz = 0;
         if (via != NULL) {
-            nav_offset(via, from, dx, dz);
+            return nav_offset(via, from, dx, dz);
         }
-        return;
+        *dx = *dz = 0;
+        return -1;
     }
     nav_offset_here(t, from, dx, dz);
+    /* Return the movement frame for those offsets, including rail transitions. */
+    return from->map < 0 || t->at.map < 0 ? -1 : from->map | (t->at.map & ACC_MAP_CURVED);
 }
 
 static void nav_offset_here(const AccThing *t, const AccTile *from, int *dx, int *dz)
@@ -302,14 +336,108 @@ int nav_not_now(const AccThing *t)
     return acc_path_reach(reach, &g) < 0;
 }
 
+static int filter_matches(const AccPlayer *p, u32 change)
+{
+    return g_filter.state != ACC_PATH_IDLE && g_filter_zone == p->zone
+        && g_filter_change == change && g_filter.how == p->how
+        && same_tile(&g_filter.from, &p->at);
+}
+
+static void filter_advance(void)
+{
+    int i;
+
+    if (acc_path_run(&g_filter, FILTER_SLICE) == ACC_PATH_NONE) {
+        nav_trace("reachability filter checked %d tiles", g_filter.looked);
+        for (i = 0; i < g_filter.nodes; i++) {
+            if (g_filter.node[i].parent >= 0 && g_filter.node[i].kind == ACC_STEP_NO) {
+                /* Water, falls and holes can change how the player travels. */
+                g_filter_uncertain = 1;
+                break;
+            }
+        }
+        g_list.made = 0;
+    } else if (g_filter.looked >= FILTER_TILES) {
+        g_filter.state = ACC_PATH_LIMIT;
+    }
+}
+
+static void filter_start(const AccPlayer *p, u32 change, int things)
+{
+    int i;
+
+    if (filter_matches(p, change)) {
+        return;
+    }
+    g_filter_change = change;
+    g_filter_zone = p->zone;
+    g_filter_uncertain = 0;
+    acc_path_start(&g_filter, &p->at, p->how, NULL, ACC_PATH_THROUGH);
+    if (g_filter.state != ACC_PATH_BUSY) {
+        return;
+    }
+
+    /* Treat entrances as possible starts even when their route is unknown. */
+    for (i = 0; i < things; i++) {
+        const AccThing *t = acc_world_thing(i);
+        int x, z, dir;
+
+        if (t == NULL || !acc_is_exit(t) || t->nowhere || t->hops != 0
+            || t->at.map != p->at.map) {
+            continue;
+        }
+        for (z = 0; z < (t->d > 0 ? t->d : 1); z++) {
+            for (x = 0; x < (t->w > 0 ? t->w : 1); x++) {
+                AccTile at = t->at;
+
+                at.x += (s16)x;
+                at.z += (s16)z;
+                if (t->step_on) {
+                    (void)acc_path_also_from(&g_filter, &at);
+                } else {
+                    for (dir = 0; dir < 4; dir++) {
+                        const AccTile beside = acc_tile_next(at, dir);
+
+                        (void)acc_path_also_from(&g_filter, &beside);
+                    }
+                }
+            }
+        }
+    }
+    filter_advance();
+}
+
+static int filter_target(const AccThing *t, const AccPlayer *p)
+{
+    AccGoal goal;
+
+    if (g_filter.state != ACC_PATH_NONE || g_filter_uncertain || t->at.map != p->at.map
+        || abs(t->at.h - p->at.h) > ACC_SAME_FLOOR || t->hops || t->far || t->nowhere
+        || t->story || t->leader || t->machine || t->special || t->player || acc_is_exit(t)
+        || t->category == ACC_C_WILD || t->category == ACC_C_PLACE || t->key == ACC_KEY_HIDDEN) {
+        return 0;
+    }
+    goal = nav_goal(t);
+    const int steps = acc_path_reach(&g_filter, &goal);
+
+    nav_trace("reachability filter for %s: %d", t->name, steps);
+    return steps < 0;
+}
+
 static void make_order(void)
 {
     static Entry e[ORDER_MAX];
     const AccPlayer *p = nav_player();
     const AccSearch *reach = nav_reach();
     const int things = acc_world_things(), dark = acc_world_dark();
+    const int filter = eidos_settings_get(EIDOS_OPT_NAV_HIDE_UNREACHABLE);
+    const int filter_here = filter && p->grid && (p->at.map & ACC_MAP_CURVED) == 0 && !dark;
+    const u32 change = filter_here ? acc_world_change() : 0;
     int i, n = 0;
 
+    if (filter_here) {
+        filter_start(p, change, things);
+    }
     for (i = 0; i < things && n < ORDER_MAX; i++) {
         const AccThing *t = acc_world_thing(i);
         AccGoal g;
@@ -330,6 +458,13 @@ static void make_order(void)
         } else if (reach != NULL) {
             g = nav_goal(t);
             steps = acc_path_reach(reach, &g);
+        }
+        if (steps < 0 && filter_here && filter_target(t, p)) {
+            if (g_list.has_chosen && g_list.chosen == t->key) {
+                g_list.has_chosen = 0;
+                g_spoken.valid = 0;
+            }
+            continue;
         }
         if (t->hops > 0) {
             e[n].far = 0x200000 + t->hops * 256;    /* behind all that is here, the next part first */
@@ -367,15 +502,19 @@ static void make_order(void)
     g_list.from = p->at;
     g_list.things = things;
     g_list.machines = acc_world_machines();
+    g_list.filter = filter;
+    g_list.change = change;
     g_list.made = 1;
 }
 
 static void order_now(void)
 {
     const AccPlayer *p = nav_player();
+    const int filter = eidos_settings_get(EIDOS_OPT_NAV_HIDE_UNREACHABLE);
+    const u32 change = filter && p->grid && (p->at.map & ACC_MAP_CURVED) == 0 && !acc_world_dark() ? acc_world_change() : 0;
 
     if (!g_list.made || !same_tile(&g_list.from, &p->at) || g_list.things != acc_world_things()
-        || g_list.machines != acc_world_machines()) {
+        || g_list.machines != acc_world_machines() || g_list.filter != filter || g_list.change != change) {
         make_order();
     }
 }
@@ -394,14 +533,19 @@ static int chosen_place(void)
 
 void nav_choose(const AccThing *t)
 {
+    g_spoken.valid = 0;
     g_list.chosen = t->key;
     g_list.has_chosen = 1;
 }
 
 const AccThing *nav_chosen(void)
 {
-    const AccThing *t = g_list.has_chosen ? nav_thing_by_key(g_list.chosen) : NULL;
+    const AccThing *t;
 
+    if (nav_player() != NULL && eidos_settings_get(EIDOS_OPT_NAV_HIDE_UNREACHABLE)) {
+        order_now();
+    }
+    t = g_list.has_chosen ? nav_thing_by_key(g_list.chosen) : NULL;
     if (t == NULL && nav_player() != NULL) {
         make_order();
         if (g_list.n > 0) {
@@ -413,22 +557,32 @@ const AccThing *nav_chosen(void)
     return t;
 }
 
+int nav_chosen_was_spoken(const AccThing *t)
+{
+    const AccPlayer *p = nav_player();
+
+    return g_spoken.valid && p != NULL && t->key == g_spoken.key
+        && p->zone == g_spoken.zone && p->at.map == g_spoken.place.map
+        && strcmp(t->name, g_spoken.name) == 0;
+}
+
 /* ---- the words ----------------------------------------------------- */
 
 void nav_part_offset(AccLine *l, const AccThing *t, const AccPlayer *p)
 {
     int dx, dz;
 
-    nav_offset(t, &p->at, &dx, &dz);
+    const s32 map = nav_offset(t, &p->at, &dx, &dz);
+
     if (dx == 0 && dz == 0) {
         acc_part(l, "%s", ui_tr("here"));
         return;
     }
     if (dz != 0) {
-        acc_part(l, "%d %s", abs(dz), nav_dir_word(dz < 0 ? ACC_UP : ACC_DOWN));
+        acc_part(l, "%d %s", abs(dz), nav_dir_word_at(dz < 0 ? ACC_UP : ACC_DOWN, p->grid ? map : -1));
     }
     if (dx != 0) {
-        acc_part(l, "%d %s", abs(dx), nav_dir_word(dx < 0 ? ACC_LEFT : ACC_RIGHT));
+        acc_part(l, "%d %s", abs(dx), nav_dir_word_at(dx < 0 ? ACC_LEFT : ACC_RIGHT, p->grid ? map : -1));
     }
 }
 
@@ -482,6 +636,7 @@ static void say_chosen(int with_category)
     char why[256] = "";
     AccLine l;
 
+    g_spoken.valid = 0;
     if (t != NULL && out_of_reach(t)) {
         const int closed = nav_closed(t, why, (int)sizeof why);
 
@@ -534,13 +689,22 @@ static void say_chosen(int with_category)
     }
     if (t->player != ACC_PLAYER_AWAY && !t->nowhere) {
         static const char *const faces[4] = { "faces up", "faces down", "faces left", "faces right" };
+        static const char *const compass[4] = { "faces north", "faces south", "faces west", "faces east" };
+        const AccPlayer *p = nav_player();
+        const s32 map = p->grid && ACC_SAME_MAP(p->at.map, t->at.map) ? p->at.map | t->at.map : -1;
+        const char *const *facing = nav_cardinal_at(map) ? compass : faces;
 
-        nav_part_offset(&l, t, nav_player());
-        acc_part(&l, "%s", t->turned > 0 ? ui_tr(faces[(t->turned - 1) & 3]) : "");
+        nav_part_offset(&l, t, p);
+        acc_part(&l, "%s", t->turned > 0 ? ui_tr(facing[(t->turned - 1) & 3]) : "");
         part_storey(&l, t);
         acc_part(&l, "%s", why);
     }
     acc_position(&l, at + 1, g_list.n);
+    g_spoken.key = t->key;
+    g_spoken.place = nav_player()->at;
+    g_spoken.zone = nav_player()->zone;
+    memcpy(g_spoken.name, t->name, sizeof g_spoken.name);
+    g_spoken.valid = 1;
     acc_line_say(&l, ACC_NOW);
 }
 
@@ -568,6 +732,12 @@ void nav_too_dark(void)
 
 void nav_list_tick(void)
 {
+    const AccPlayer *p = nav_player();
+
+    if (p != NULL && p->free && !p->moving && g_filter.state == ACC_PATH_BUSY
+        && eidos_settings_get(EIDOS_OPT_NAV_HIDE_UNREACHABLE) && filter_matches(p, acc_world_change())) {
+        filter_advance();
+    }
     if (g_list.asked != 0 && nav_player() != NULL && g_list.asked == g_list.chosen) {
         say_chosen(g_list.asked_how);
     } else {
@@ -583,6 +753,7 @@ static int can_browse(void)
         return 0;
     }
     if (acc_world_things() == 0) {
+        g_spoken.valid = 0;
         acc_say(ACC_NOW, ui_tr("Nothing here"));
         return 0;
     }
@@ -740,7 +911,7 @@ void nav_where_am_i(void)
     if (p->grid && (p->at.map & ACC_MAP_CURVED) == 0) {
         acc_part(&l, "%s %d %d", ui_tr("tile"), p->at.x, p->at.z);
     }
-    acc_part(&l, "%s %s", ui_tr("facing"), nav_dir_word(p->dir));
+    acc_part(&l, "%s %s", ui_tr("facing"), nav_dir_word_at(p->dir, p->grid ? p->at.map : -1));
     if (p->grid) {
         ahead = nav_ahead(p, p->dir, &st);
         ahead = ahead[0] != '\0' ? ahead : player_ahead(p);

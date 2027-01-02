@@ -10,6 +10,7 @@
 #include "game_state.h"
 #include "input.h"
 #include "nav_int.h"
+#include "settings.h"
 #include "ui.h"
 #include "ui_lang.h"
 
@@ -326,7 +327,7 @@ static void beside(int quiet)
         if (nav_tones_on()) {
             nav_tone(st.kind == ACC_STEP_WARP ? NAV_TONE_DOOR : NAV_TONE_LEDGE, dir);
         } else {
-            acc_sayf(ACC_QUEUE, "%s, %s", name, nav_dir_word(dir));
+            acc_sayf(ACC_QUEUE, "%s, %s", name, nav_dir_word_at(dir, g_player.grid ? g_player.at.map : -1));
         }
     }
     g_walk.beside = seen;
@@ -505,7 +506,8 @@ static int field_key(int sc, unsigned mods)
         if (was == NAV_WALK) {
             return 1;                   /* it stopped the walk */
         }
-        if (was == NAV_GUIDE && !shift) {
+        if (was == NAV_GUIDE && !shift
+            && eidos_settings_get(EIDOS_OPT_NAV_GUIDANCE) != EIDOS_GUIDANCE_ON_DEMAND) {
             nav_route_stop(1);
         } else {
             nav_route_start(shift ? NAV_WALK : NAV_GUIDE);
@@ -533,18 +535,9 @@ static void field_off(void)
     g_have = 0;
 }
 
-static const char *field_help(void)
-{
-    if (!g_have) {
-        return NULL;
-    }
-    return ui_tr("On the map: J and L, previous and next thing. Shift J and Shift L, the kind of thing. "
-                 "K, directions to it, K again to stop. Shift K, walk there, any key stops it. P, where you are.");
-}
-
 static unsigned field_at(void)
 {
     return walking_screen() && g_player.free ? ACC_AT_WALK : 0u;
 }
 
-const AccGroup acc_group_field = { "field", k_screens, field_tick, field_key, field_help, field_off, field_at };
+const AccGroup acc_group_field = { "field", k_screens, field_tick, field_key, field_off, field_at };

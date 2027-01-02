@@ -57,7 +57,6 @@ static void title_poll(int entering)
         acc_part(&l, "Pok\xC3\xA9mon %s", ui_tr(tt_white() ? "White Version" : "Black Version"));
         acc_part(&l, "%s", ui_tr("PRESS START"));
         acc_part(&l, ui_trf("START is %s"), acc_keys("{START}"));
-        acc_part(&l, "%s", ui_tr("F8 for help"));
         if (eidos_settings_pads() > 0) {
             char hold[96], start[48];
 
@@ -389,23 +388,6 @@ static void menu_lines(void)
 }
 
 const AccScreen acc_screen_menu = { "title menu", menu_match, menu_poll, NULL, menu_lines };
-
-const char *acc_title_help(void)
-{
-    static char out[300];
-
-    if (strcmp(acc_screen_name(), "title menu") != 0) {
-        return "";
-    }
-    /* (Saves, Mods and Version: port.c, by their keys) */
-    (void)snprintf(out, sizeof out, "%s", acc_keys(ui_tr("In this menu, {SELECT}: style.")));
-    if (title_quit_on()) {
-        const size_t n = strlen(out);
-
-        (void)snprintf(out + n, sizeof out - n, " %s: %s.", acc_keys("{START}"), ui_tr("Quit"));
-    }
-    return out;
-}
 
 /* ---- the menu's questions and notices ---- */
 

@@ -123,6 +123,7 @@ void bw_sndseq_frame(void);
 
 /* PREPARE_SEQ: `seq` is the sequence payload from seqBase, `offset` where
  * track 0 starts.  The player is left prepared, not started.             */
+void bw_sndseq_set_output_category(int player, int category);
 void bw_sndseq_prepare(int player, BwBlob seq, u32 offset, const BwSndSeqBank *bank);
 void bw_sndseq_start(int player);
 void bw_sndseq_stop(int player);

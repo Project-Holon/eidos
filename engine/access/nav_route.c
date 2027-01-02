@@ -14,6 +14,7 @@
 #include "input.h"
 #include "nav_int.h"
 #include "overlay.h"
+#include "settings.h"
 #include "ui_lang.h"
 
 void wo_gone(u32 key) __attribute__((weak));     /* world_others.c; the tests have no other players */
@@ -53,6 +54,9 @@ static struct {
     AccThing thing;             /* as it was last seen                        */
     AccGoal goal;
     int announced;              /* the first line was said                    */
+    int target_named;           /* the scanner named the requested target    */
+    u32 named_key;
+    int full_announced;
     int retry;                  /* this search is a second one: quiet         */
     int at;                     /* the step of the way now                    */
     int said_dir;               /* the stretch said last: its way and its end */
@@ -267,6 +271,7 @@ static void look(const AccPlayer *p, int again)
     g_r.goal = nav_goal(&g_r.thing);
     g_r.phase = PH_SEARCH;
     g_r.retry = again;
+    g_r.full_announced = 0;
     g_r.at = 0;
     g_r.through = g_r.walked_off = 0;
     g_r.reason[0] = '\0';
@@ -359,6 +364,8 @@ void nav_route_to(int mode, const AccThing *to)
     memset(&g_r, 0, sizeof g_r);
     g_r.mode = mode;
     g_r.key = t->key;
+    g_r.target_named = to == NULL && nav_chosen_was_spoken(t);
+    g_r.named_key = t->key;
     g_r.thing = *t;
     g_r.said_dir = -1;
     g_r.last = p->at;
@@ -541,14 +548,21 @@ static int stretch_end(int i)
     return i;
 }
 
-static void part_stretch(AccLine *l, int i)
+static void part_stretch(AccLine *l, int i, int with_steps)
 {
     const int end = stretch_end(i);
     const AccPathStep *s = &g_way.step[i];
-    const char *dir = nav_dir_word(s->dir);
+    s32 map = s->from.map;
+    const char *dir;
     int push = 0;
     int k, grass = 0, sand = 0;
 
+    /* One spoken stretch can cross from a grid onto a rail. Label the
+     * whole stretch with the controls if any part needs rail movement. */
+    for (k = i; k < end; k++) {
+        map |= (g_way.step[k].from.map | g_way.step[k].to.map) & ACC_MAP_CURVED;
+    }
+    dir = nav_dir_word_at(s->dir, map);
     if (s->kind == ACC_STEP_LEDGE) {
         acc_part(l, "%s, %s", dir, ui_tr("over the ledge"));
         return;
@@ -563,7 +577,11 @@ static void part_stretch(AccLine *l, int i)
         acc_part(l, "%s, %s", dir, ui_tr("you slide"));
         return;
     }
-    acc_part(l, "%d %s", end - i, dir);
+    if (with_steps) {
+        acc_part(l, ui_trf("%d %s %s"), end - i, ui_tr(end - i == 1 ? "step" : "steps"), dir);
+    } else {
+        acc_part(l, "%d %s", end - i, dir);
+    }
     for (k = i; k < end; k++) {
         grass |= (g_way.step[k].terrain & (ACC_T_GRASS | ACC_T_DARK)) != 0;
         push |= (g_way.step[k].terrain & ACC_T_PUSH) != 0;
@@ -596,10 +614,69 @@ static void part_leader(AccLine *l)
     }
 }
 
-/* The way was found the first time, or the player asked for it: its thing,
- * its length and, for directions, the first stretch, in one line. */
+static int brief_target(void)
+{
+    return g_r.target_named && g_r.key == g_r.named_key && !g_lead.on && !g_far.on
+        && eidos_settings_get(EIDOS_OPT_NAV_DETAIL) == 0;
+}
+
+/* Read only the path the game has found. Do not invent the continuation
+ * beyond an exit, a field move, or the current step of a puzzle. */
+static const char *lead_hint(void);
+static const char *button_hint(void);
+
+static void say_full_route(AccLine *line, int first, int on_demand)
+{
+    unsigned how = ACC_NOW;
+    int i;
+
+    for (i = first; i < g_way.steps; i = stretch_end(i)) {
+        AccLine stretch;
+
+        acc_line_start(&stretch);
+        part_stretch(&stretch, i, !on_demand);
+        if (line->n + stretch.n + 2 >= (int)sizeof line->s) {
+            acc_line_say(line, how);
+            acc_line_start(line);
+            how = ACC_QUEUE;
+        }
+        acc_part(line, "%s", stretch.s);
+    }
+    if (on_demand) {
+        AccLine arrival;
+
+        acc_line_start(&arrival);
+        if (g_way.steps == 0) {
+            acc_part(&arrival, "%s", ui_tr("Arrived"));
+        }
+        if (g_way.face >= 0) {
+            const AccPlayer *p = nav_player();
+            const AccPathStep *last = g_way.steps > 0 ? &g_way.step[g_way.steps - 1] : NULL;
+            const s32 map = last != NULL ? last->to.map : p->at.map;
+
+            if (g_way.face != (last != NULL ? last->dir : p->dir)) {
+                acc_part(&arrival, "%s %s", ui_tr("face"), nav_dir_word_at(g_way.face, map));
+            }
+        }
+        acc_part(&arrival, "%s", g_lead.stepping ? lead_hint() : button_hint());
+        if (line->n + arrival.n + 2 >= (int)sizeof line->s) {
+            acc_line_say(line, how);
+            acc_line_start(line);
+            how = ACC_QUEUE;
+        }
+        acc_part(line, "%s", arrival.s);
+    } else {
+        note_stretch(first);
+        g_r.full_announced = 1;
+    }
+    acc_line_say(line, how);
+}
+
+/* The way was found the first time, or the player asked for it. */
 static void say_way(void)
 {
+    const int guidance = g_r.mode == NAV_GUIDE ? eidos_settings_get(EIDOS_OPT_NAV_GUIDANCE) : EIDOS_GUIDANCE_STEP;
+    const int brief = brief_target();
     AccLine l;
 
     acc_line_start(&l);
@@ -626,11 +703,15 @@ static void say_way(void)
     if (g_lead.on && g_lead.stepping) {
         acc_part(&l, "%s %s", ui_tr("next:"), g_r.thing.name);
     } else if (g_r.mode == NAV_WALK) {
-        acc_part(&l, "%s %s", ui_tr("Walking to"), g_r.thing.name);
-    } else {
+        if (brief) {
+            acc_part(&l, "%s", ui_tr("Walking"));
+        } else {
+            acc_part(&l, "%s %s", ui_tr("Walking to"), g_r.thing.name);
+        }
+    } else if (!brief) {
         acc_part(&l, "%s", g_r.thing.name);
     }
-    if (g_way.steps > 0) {
+    if (g_way.steps > 0 && (!brief || g_r.mode == NAV_WALK)) {
         acc_part(&l, "%d %s", g_way.steps, ui_tr(g_way.steps == 1 ? "step" : "steps"));
     }
     if (g_r.through) {
@@ -650,12 +731,21 @@ static void say_way(void)
             acc_part(&l, "%s", ui_tr("out of this place, which ends it"));
         }
     }
-    if (g_r.mode == NAV_GUIDE && g_way.steps > 0) {
-        part_stretch(&l, 0);
-        note_stretch(0);
+    if (guidance == EIDOS_GUIDANCE_ON_DEMAND) {
+        say_full_route(&l, 0, 1);
+        end_route();
+        return;
     }
-    if (g_way.steps > 0 || (g_r.mode == NAV_WALK && g_r.key != KEY_SPOT)) {
-        acc_line_say(&l, ACC_NOW);
+    if (guidance == EIDOS_GUIDANCE_FULL && g_way.steps > 0) {
+        say_full_route(&l, 0, 0);
+    } else {
+        if (g_r.mode == NAV_GUIDE && g_way.steps > 0) {
+            part_stretch(&l, 0, brief);
+            note_stretch(0);
+        }
+        if (g_way.steps > 0 || (g_r.mode == NAV_WALK && g_r.key != KEY_SPOT)) {
+            acc_line_say(&l, ACC_NOW);
+        }
     }
     g_r.announced = 1;
     g_lead.said_key = g_r.key;
@@ -1098,7 +1188,7 @@ static int to_boulder(const AccPlayer *p, const AccThing *t)
 
 static void part_push(AccLine *l)
 {
-    acc_part(l, "%s %s", ui_tr("push"), nav_dir_word(g_push.push.dir));
+    acc_part(l, "%s %s", ui_tr("push"), nav_dir_word_at(g_push.push.dir, g_push.push.boulder.at.map));
     if (g_push.push.times > 1) {
         acc_part(l, "%d %s", g_push.push.times, ui_tr("steps"));
     }
@@ -1455,7 +1545,7 @@ static void lead_arrived(int face, int facing)
         acc_part(&l, "%s", ui_tr("Arrived"));
     }
     if (face >= 0 && face != facing && !(mode == NAV_WALK && g_lead.step.act == ACC_ACT_PUSH)) {
-        acc_part(&l, "%s %s", ui_tr("face"), nav_dir_word(face));
+        acc_part(&l, "%s %s", ui_tr("face"), nav_dir_word_at(face, p != NULL && p->grid ? p->at.map : -1));
     }
     acc_part(&l, "%s", lead_hint());
     end_route();
@@ -1481,12 +1571,15 @@ static const char *button_hint(void)
     if ((g_r.thing.key & ~7u) == ACC_KEY_DIVE) {
         return g_r.thing.state == NULL ? acc_keys(ui_tr("press {A}")) : g_r.thing.state;
     }
-    return g_r.thing.player == ACC_PLAYER_HERE || acc_is_exit(&g_r.thing) || g_r.thing.category == ACC_C_PLACE || g_r.thing.category == ACC_C_WILD ? ""
-         : acc_keys(ui_tr("press {A}"));
+    if (g_r.key == KEY_PUSH || (g_r.key == KEY_SPOT && !g_open.item)) {
+        return acc_keys(ui_tr("press {A}"));
+    }
+    return "";
 }
 
 static void arrived(int face, int facing)
 {
+    const AccPlayer *p = nav_player();
     AccLine l;
 
     if (g_lead.on && g_lead.stepping) {
@@ -1494,6 +1587,7 @@ static void arrived(int face, int facing)
         return;
     }
     acc_line_start(&l);
+    acc_part(&l, "%s", ui_tr("Arrived"));
     if (g_r.key == KEY_SPOT && g_way.steps == 0) {
         int known;
 
@@ -1501,16 +1595,14 @@ static void arrived(int face, int facing)
         acc_part(&l, "%s", g_open.thing.name);
         acc_part(&l, "%s %s", g_r.thing.name, ui_tr("is in the way"));
         acc_part(&l, "%s", g_open.item ? "" : acc_world_field_move(g_open.kind - 1, &known));
-    } else {
-        acc_part(&l, "%s", ui_tr("Arrived"));
     }
     /* (over a border: the place's name was just said) */
-    if (g_r.mode == NAV_WALK && (g_r.key != KEY_SPOT || g_way.steps > 0)
+    if (g_r.mode == NAV_WALK && !brief_target() && (g_r.key != KEY_SPOT || g_way.steps > 0)
         && strcmp(g_r.thing.name, nav_place_name()) != 0) {
         acc_part(&l, "%s", g_r.thing.name);
     }
     if (face >= 0 && face != facing) {
-        acc_part(&l, "%s %s", ui_tr("face"), nav_dir_word(face));
+        acc_part(&l, "%s %s", ui_tr("face"), nav_dir_word_at(face, p != NULL && p->grid ? p->at.map : -1));
     }
     if (face >= 0 || (g_r.thing.key & ~7u) == ACC_KEY_DIVE) {
         acc_part(&l, "%s", button_hint());
@@ -1734,6 +1826,13 @@ static void guide(void)
     if (i >= g_way.steps) {
         return;
     }
+    if (eidos_settings_get(EIDOS_OPT_NAV_GUIDANCE) != 0) {
+        if (!g_r.full_announced) {
+            acc_line_start(&l);
+            say_full_route(&l, i, 0);
+        }
+        return;
+    }
     if (g_way.step[i].dir == g_r.said_dir && same_tile(&g_way.step[stretch_end(i) - 1].to, &g_r.said_to)) {
         /* still on the stretch said last.  Who stops on it has miscounted:
          * what is left of it, once */
@@ -1742,7 +1841,7 @@ static void guide(void)
         }
     }
     acc_line_start(&l);
-    part_stretch(&l, i);
+    part_stretch(&l, i, 0);
     for (k = i; k < stretch_end(i); k++) {
         if (g_way.step[k].kind == ACC_STEP_BLOCKED) {
             const AccThing *b = g_way.blocker >= 0 ? acc_world_thing(g_way.blocker) : NULL;
@@ -2086,8 +2185,12 @@ void nav_route_tick(void)
     if (push_moved(p) || dowse_on(p) || with_player(p) || waiting(p) || !search(p)) {
         return;
     }
-    if (!g_r.announced) {
+    if (!g_r.announced || (g_r.mode == NAV_GUIDE
+        && eidos_settings_get(EIDOS_OPT_NAV_GUIDANCE) == EIDOS_GUIDANCE_ON_DEMAND)) {
         say_way();
+        if (g_r.mode == NAV_OFF) {
+            return;
+        }
     }
     off = !place_on_way(p);
     if (off && ((p->moving && g_r.mode == NAV_WALK)

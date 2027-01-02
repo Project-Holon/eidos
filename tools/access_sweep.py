@@ -26,21 +26,25 @@ WAYS = ("auto", "hand", "run", "use", "ear", "play")
 # N is a number, NAME anything the list has (a thing, a place, an exit).
 WORDS = {
     # walks so far (understand() in engine/access/test/nav_sweep.c)
-    "N up", "N down", "N left", "N right", "up", "down", "left", "right", "over the ledge",
+    "over the ledge",
+    *(pattern.format(direction)
+      for direction in ("up", "down", "left", "right", "north", "south", "west", "east")
+      for pattern in ("{}", "N {}", "N step {}", "N steps {}", "face {}", "faces {}", "push {}")),
+    "northwest", "southwest", "northeast", "southeast", "Walking",
     "hold on to push through the wall", "you slide", "across the ice", "through quicksand", "walk", "do not run",
     # is there; turns; may press the button
-    "Arrived", "face up", "face down", "face left", "face right", "press X", "press X to pull it", "press X and read the book",
+    "Arrived", "press X", "press X to pull it", "press X and read the book",
     # how far, and what stands in the way or closes it: a judgement of its own
     "NAME", "stairs up", "stairs down", "Walking to stairs up", "Walking to stairs down", "the way out", "farther in", "Walking to NAME", "N step", "N steps", "N of N", "here", "through NAME", "to NAME", "over other floors",
     "NAME is in the way", "something is in the way", "No way there", "no way there now", "not in this season",
     "water is in the way", "a waterfall is in the way", "a hole is in the way", "a boulder can fill it",
-    "a boulder can be pushed in from the other side", "a boulder has to be pushed", "push up", "push down", "push left", "push right",
+    "a boulder can be pushed in from the other side", "a boulder has to be pushed",
     "The hole is filled", "in the hole", "Surf", "Waterfall", "Cut", "Strength", "needs Surf", "needs Waterfall", "needs Cut", "needs Strength", "needs Dive",
     "Go through this first: NAME", "Too dark. Use Flash.", "It is dark", "Stopped", "Not now", "Walking on",
     "NAME walks about here", "wait", "It is too far away", "only once you have won or lost here", "take the way up",
     "when the ship is back in port", "when the battles are over", "walk into the floating stone", "it flies on",
     # what a thing is: heard with it, nothing to do
-    "person", "exit", "wild Pok\u00e9mon", "faces up", "faces down", "faces left", "faces right", "asleep", "closed", "open", "read",
+    "person", "exit", "wild Pok\u00e9mon", "asleep", "closed", "open", "read",
     # a Gym's machines
     "next: NAME", "on another floor", "not here now", "push on to get in", "walk on to jump",
     "curtain with a flame", "curtain with a leaf", "curtain with a water drop", "next: arrow left", "next: arrow right", "next: switch of track N", "look for a cannon", "look for a floor switch",

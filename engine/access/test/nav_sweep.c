@@ -131,10 +131,12 @@ static void hold(u32 keys)
 
 static int dir_of(const char *s, size_t n)
 {
+    static const char *const compass[4] = { "north", "south", "west", "east" };
     int i;
 
     for (i = 0; i < 4; i++) {
-        if (strlen(k_dir[i]) == n && strncmp(s, k_dir[i], n) == 0) {
+        if ((strlen(k_dir[i]) == n && strncmp(s, k_dir[i], n) == 0)
+            || (strlen(compass[i]) == n && strncmp(s, compass[i], n) == 0)) {
             return i;
         }
     }
@@ -179,10 +181,16 @@ static void understand(const char *line)
         const size_t n = strcspn(p, ",");
         char part[100];
         char way[20];
+        char unit[6];
         int count, used = 0;
 
         snprintf(part, sizeof part, "%.*s", (int)(n < 99 ? n : 99), p);
-        if (sscanf(part, "%d %19s%n", &count, way, &used) == 2 && part[used] == 0 && dir_of(way, strlen(way)) >= 0) {
+        if (sscanf(part, "%d %5s %19s%n", &count, unit, way, &used) != 3
+            || (strcmp(unit, "step") != 0 && strcmp(unit, "steps") != 0)) {
+            used = 0;
+            (void)sscanf(part, "%d %19s%n", &count, way, &used);
+        }
+        if (used > 0 && part[used] == 0 && dir_of(way, strlen(way)) >= 0) {
             dir = dir_of(way, strlen(way));
             left = count;
             once = 0;

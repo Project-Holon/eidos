@@ -84,6 +84,16 @@ int main(void)
     BW_CHECK_EQ("with the text", strncmp(out, "Player12A", 9), 0);
     BW_CHECK_EQ("and it is closed", eidos_pkb() == NULL, 1);
 
+    printf("Enter\n");
+    eidos_pkb_open("NAME", "MULTIPLAYER", "Your name?", "", 7, 0);
+    eidos_pkb_type("Test");
+    BW_CHECK_EQ("typing leaves the prompt open", (long)eidos_pkb_result(out, (int)sizeof out), 0);
+    eidos_pkb_type("\n");
+    eidos_pkb_type("late");
+    BW_CHECK_EQ("Enter is OK", (long)eidos_pkb_result(out, (int)sizeof out), 1);
+    BW_CHECK_EQ("Enter submits the typed name", strcmp(out, "Test"), 0);
+    BW_CHECK_EQ("and it is closed", eidos_pkb() == NULL, 1);
+
     printf("a password\n");
     eidos_pkb_open("SIGN IN", "PASSWORD", "Your password?", "", 64, EIDOS_PKB_SECRET);
     k = eidos_pkb();

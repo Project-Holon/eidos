@@ -208,3 +208,31 @@ an alarm started with the channel by one `START_TIMER`) plays.
 `SEQ_SE_DECIDE2` and `SEQ_BGM_GYM` from main RAM and streams one of GYM's
 own waves through a ring buffer, which must equal the wave played in one
 piece sample for sample. The SDAT has no STRM entries.
+
+## PC listening levels
+
+The Sound tab has Master volume plus levels for music, menu sounds,
+Pokémon cries and move sounds. When accessibility is active, Sound also
+shows the accessibility cue volume. Each category defaults to 100 percent
+and is saved in the profile's settings. The master level
+still applies to the final game output. Mute when unfocused is off by default.
+Turning it on silences the game's audio when its window loses focus and
+restores the saved levels on return. The game, sound timing, and multiplayer
+continue running, and Prism speech is independent of the mute.
+
+The game's SDK assigns the active sound archive's sequence ID to its physical
+ARM7 player. The PC mixer looks up that ID in the archive's own symbol table.
+BGM and fanfare sequences use Music. Select, confirm, cancel, and system UI
+sequences use Menu sound. Numbered move sequences and move effectiveness
+effects use Move sound. The game's direct one-shot PCM8 playback path for
+cries uses Pokémon cry volume. Unclassified sequences remain audible through
+Master volume, including sequence archives without a resolved category.
+Mods with a replacement sound archive should preserve the game's symbol
+conventions for those categories to be identified. The symbol table is read
+when the first sequence starts.
+
+The mixer changes only what is played to the host. The game's channel
+registers, timers, priority, and internal captures keep their original
+values. Accessibility cue volume scales footsteps, navigation tones, and
+progress beeps before adding them to the game audio. Prism speech uses its
+existing path and is independent of those levels.

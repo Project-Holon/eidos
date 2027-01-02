@@ -3,7 +3,6 @@
  */
 #include <string.h>
 
-#include "acc_binds.h"
 #include "access.h"
 #include "platform.h"
 #include "game_mem.h"
@@ -16,7 +15,6 @@
 /* SDL's scancodes, which do not change (USB's own numbers) */
 #define SC_T   ACC_KEY_T
 #define SC_F7  64
-#define SC_F8  65
 #define SC_F9  66
 
 void acc_message_frame(void);
@@ -69,24 +67,6 @@ void acc_key_event(int scancode, unsigned mods)
     }
 }
 
-static void help(void)
-{
-    int i;
-
-    char hold[96], start[96];
-
-    acc_say(ACC_NOW, ui_tr("T: the last line again. Period and Comma: what the screen shows, a line at a time. F7: command keys on or off."));
-    if (eidos_settings_pads() > 0) {
-        acc_sayf(ACC_QUEUE, ui_trf("On the gamepad, hold %s and press %s for its commands."),
-                 acc_pad_holder(hold, (int)sizeof hold), acc_bind_held_name(ACC_BIND_HELP, 0, start, (int)sizeof start));
-    }
-    for (i = 0; i < GROUPS; i++) {
-        if (k_groups[i]->help != NULL) {
-            acc_say(ACC_QUEUE, k_groups[i]->help());
-        }
-    }
-}
-
 void acc_command(int key, unsigned mods)
 {
     int i;
@@ -128,10 +108,6 @@ static void keys(void)
         }
         if (!g_commands || eidos_ui_text_wanted()) {
             continue;               /* letters are being typed */
-        }
-        if (sc == SC_F8) {
-            help();
-            continue;
         }
         acc_command(sc, g_key[k].mods);
     }

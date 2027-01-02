@@ -491,6 +491,9 @@ static void poll(int entering)
         if (entering && g_sui.level == 1 && !g_sui_mp_only) {
             acc_part(&l, ui_trf("%s tab"), sui_tab_title(tab));
             acc_position(&l, sui_strip_pos(tab) + 1, sui_strip_count());
+            if (sui_strip_count() > 1) {
+                acc_part(&l, "%s", acc_keys(ui_tr("Press {R} for the next tab or {L} for the previous tab.")));
+            }
         }
         row_parts(g_sui.cursor, &l, 1);
         acc_line_say(&l, ACC_NOW);
@@ -531,24 +534,6 @@ static void poll(int entering)
     }
     shown_watch(!entering);
     remember(value);
-}
-
-const char *port_settings_help(void)
-{
-    static char out[256];
-    char l[64], r[64], x[64], y[64];
-    int n;
-
-    if (!match()) {
-        return "";
-    }
-    n = snprintf(out, sizeof out, ui_trf("%s and %s: the tab before and after."),
-                 port_key_for(EIDOS_PAD_L, l, (int)sizeof l), port_key_for(EIDOS_PAD_R, r, (int)sizeof r));
-    if (g_sui.tab == TAB_MODS && n > 0 && n < (int)sizeof out) {
-        snprintf(out + n, sizeof out - (size_t)n, ui_trf(" On a mod, %s and %s: earlier or later in the load order."),
-                 port_key_for(EIDOS_PAD_Y, y, (int)sizeof y), port_key_for(EIDOS_PAD_X, x, (int)sizeof x));
-    }
-    return out;
 }
 
 /* The row, its value and what it does. */

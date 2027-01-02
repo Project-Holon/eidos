@@ -149,18 +149,9 @@ static int key(int sc, unsigned mods)
     return 1;
 }
 
-static const char *help(void)
-{
-    static char out[700];
-
-    snprintf(out, sizeof out, "%s %s%s", ui_tr("F9: game speed, multiplayer and mod status. F10: a mod's Tracker."),
-             port_title_help(), port_settings_help());
-    return out;
-}
-
 static const AccScreen *const k_screens[] = {
     &port_screen_online, &port_screen_settings, &port_screen_mods, &port_screen_saves, &port_screen_dialog,
     &port_screen_tracker, NULL
 };
 
-const AccGroup acc_group_port = { "port", k_screens, tick, key, help, NULL };
+const AccGroup acc_group_port = { "port", k_screens, tick, key, NULL };

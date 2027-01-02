@@ -11,6 +11,7 @@
 
 #include "../engine/access/nav_int.h"
 #include "input.h"
+#include "settings.h"
 
 #define W 24
 #define H 12
@@ -161,7 +162,20 @@ int acc_on_pad(void) { return 0; }
 const char *ui_tr(const char *en) { return en; }
 const char *ui_trf(const char *fmt) { return fmt; }
 int eidos_ui_text_wanted(void) { return 0; }
-int eidos_settings_get(int id) { (void)id; return 0; }
+static int g_detail = 1, g_full_route, g_cardinal, g_hide_unreachable;
+int eidos_settings_get(int id)
+{
+    if (id == EIDOS_OPT_NAV_DETAIL) {
+        return g_detail;
+    }
+    if (id == EIDOS_OPT_NAV_GUIDANCE) {
+        return g_full_route;
+    }
+    if (id == EIDOS_OPT_NAV_DIRECTIONS) {
+        return g_cardinal;
+    }
+    return id == EIDOS_OPT_NAV_HIDE_UNREACHABLE ? g_hide_unreachable : 0;
+}
 int bw_overlay_is_loaded(u32 id) { (void)id; return 0; }
 u32 bw_input_player_buttons(void) { return g_held; }
 u32 bw_input_frame_number(void) { static u32 n; return ++n; }
@@ -322,6 +336,11 @@ int main(void)
         expect("back over the gap", key(J, 0, 1), "Pokemon Center, exit, 4 down, 12 right, 3 of 4|");
         expect("and on", key(J, 0, 1), "Youngster, person, 2 up, 6 right, 2 of 4|");
     }
+    g_hide_unreachable = 1;
+    expect("filter retains the exit", key(L, 0, 1), "Pokemon Center, exit, 4 down, 12 right, 3 of 3|");
+    expect("filter skips the enclosed item", key(L, 0, 1), "sign, 4 up, 2 right, 1 of 3|");
+    g_hide_unreachable = 0;
+    (void)key(L, 0, 1);
     expect("exits", key(L, SHIFT, 1), "Doors, Pokemon Center, 4 down, 12 right, 1 of 1|");
     expect("people", key(L, SHIFT, 1), "People, Youngster, 2 up, 6 right, 1 of 1|");
     g_t[PERSON].turned = ACC_LEFT + 1;
@@ -332,8 +351,68 @@ int main(void)
     g_t[PERSON].creature = 0;
     expect("where", key(P, 0, 1), "Test Route, Winter, 17:45, tile 3 5, facing up, ahead: free|");
 
+    g_detail = 0;
+    expect("brief route to spoken selection", key(K, 0, 1), "6 steps right|");
+    nav_route_stop(0);
+    nav_choose(&g_t[PERSON]);
+    expect("brief names an unspoken selection", key(K, 0, 1), "Youngster, 7 steps, 6 right|");
+    nav_route_stop(0);
+    (void)key(L, 0, 1);
+    g_full_route = 1;
+    expect("full route names both legs at once", key(K, 0, 1), "6 steps right, 1 step up|");
+    g_said[0] = '\0';
+    frames(12);
+    expect("full route is not repeated each frame", g_said, "");
+    g_held = BW_KEY_RIGHT;
+    frames(4 + 8 * 6);
+    g_held = 0;
+    frames(10);
+    expect("full route stays quiet at the announced turn", g_said, "");
+    g_held = BW_KEY_RIGHT;
+    frames(4);
+    g_held = 0;
+    frames(20);
+    expect("full route speaks a replacement after going off course", g_said, "2 steps up|");
+    nav_route_stop(0);
+    put(3, 5, ACC_UP);
+    g_full_route = 0;
+    g_detail = 1;
+
+    g_cardinal = 1;
+    expect("grid up is north", nav_dir_word_at(ACC_UP, 1), "north");
+    expect("grid down is south", nav_dir_word_at(ACC_DOWN, 1), "south");
+    expect("grid left is west", nav_dir_word_at(ACC_LEFT, 1), "west");
+    expect("grid right is east", nav_dir_word_at(ACC_RIGHT, 1), "east");
+    expect("rail directions stay relative to the controls", nav_dir_word_at(ACC_RIGHT, 1 | ACC_MAP_CURVED), "right");
+    expect("unresolved movement directions stay relative to the controls", nav_dir_word_at(ACC_UP, -1), "up");
+    g_t[PERSON].turned = ACC_LEFT + 1;
+    expect("cardinal scanner and trainer facing", key(L, 0, 1), "Youngster, 2 north, 6 east, faces west, 1 of 1|");
+    g_t[PERSON].turned = 0;
+    expect("cardinal player heading", key(P, 0, 1), "Test Route, Winter, 17:45, tile 3 5, facing north, ahead: free|");
+    expect("cardinal step by step", key(K, 0, 1), "Youngster, 7 steps, 6 east|");
+    nav_route_stop(0);
+    g_full_route = 1;
+    expect("cardinal directions across two legs", key(K, 0, 1), "Youngster, 7 steps, 6 steps east, 1 step north|");
+    nav_route_stop(0);
+    g_full_route = 0;
+    g_detail = 0;
+    g_full_route = EIDOS_GUIDANCE_ON_DEMAND;
+    expect("on-demand route", key(K, 0, 1), "6 east, 1 north|");
+    expect("on demand repeats on K", key(K, 0, 1), "6 east, 1 north|");
+    g_said[0] = '\0';
+    g_held = BW_KEY_RIGHT;
+    frames(4 + 8);
+    g_held = 0;
+    frames(5);
+    expect("on demand does not track movement", g_said, "");
+    expect("on demand recalculates from the current tile", key(K, 0, 1), "5 east, 1 north|");
+    put(3, 5, ACC_UP);
+    g_full_route = 0;
+    g_detail = 1;
+    g_cardinal = 0;
+
     /* the auto-walk stops beside the person and faces them */
-    expect("walk", key(K, SHIFT, 400), "Walking to Youngster, 7 steps|Arrived, Youngster, press A|");
+    expect("walk", key(K, SHIFT, 400), "Walking to Youngster, 7 steps|Arrived, Youngster|");
     if (g_p.at.x != 9 || g_p.at.z != 4 || g_p.dir != ACC_UP) {
         printf("FAIL: stands at %d %d facing %d\n", g_p.at.x, g_p.at.z, g_p.dir);
         g_failed++;
@@ -364,7 +443,7 @@ int main(void)
     frames(4 + 8 * 2);
     g_held = 0;
     frames(20);
-    expect("the end", g_said, "Arrived, face left, press A|");
+    expect("the end", g_said, "Arrived, face left|");
 
     /* any key stops; a battle does not */
     put(3, 5, ACC_UP);
@@ -390,7 +469,7 @@ int main(void)
     g_p.free = 1;
     g_said[0] = '\0';
     frames(300);
-    expect("on after a battle", g_said, "+Walking on|Arrived, Youngster, press A|");
+    expect("on after a battle", g_said, "+Walking on|Arrived, Youngster|");
 
     /* nothing leads there */
     put(3, 5, ACC_UP);
@@ -406,7 +485,7 @@ int main(void)
     g_change++;
     g_said[0] = '\0';
     frames(200);
-    expect("goes on", g_said, "Arrived, Youngster, press A|");
+    expect("goes on", g_said, "Arrived, Youngster|");
 
     /* the pad's table */
     put(3, 5, ACC_UP);
@@ -576,7 +655,7 @@ int main(void)
     g_puzzle = 3;
     g_change++;
     frames(120);
-    expect("and there", g_said, "Walking to Leader Test, 4 steps|Arrived, Leader Test, press A|");
+    expect("and there", g_said, "Walking to Leader Test, 4 steps|Arrived, Leader Test|");
 
     /* a Leader whom one could walk to, but not in time (the wind of Black 2's Mistralton Gym): first to a
      * place to wait at, where the walk stands until the Gym has done something, then the straight way */
@@ -608,7 +687,7 @@ int main(void)
     g_step.act = -1;
     g_p.free = 1;
     frames(120);
-    expect("then the straight way", g_said, "Walking to Leader Test, 3 steps|Arrived, Leader Test, press A|");
+    expect("then the straight way", g_said, "Walking to Leader Test, 3 steps|Arrived, Leader Test|");
     g_first = 0;
 
     /* nothing the player can do leads there: said, and no walk */
@@ -712,7 +791,7 @@ int main(void)
     g_rods = ACC_RODS_MARKED;
     g_maybe_n = 1;
     frames(120);
-    expect("marked", g_said, "Arrived, hidden item, press A|");
+    expect("marked", g_said, "Arrived, hidden item|");
     if (abs(g_p.at.x - 3) + abs(g_p.at.z - 2) != 1) {
         printf("FAIL not beside it: %d %d\n", g_p.at.x, g_p.at.z);
         g_failed++;
@@ -732,6 +811,17 @@ int main(void)
     put(19, 5, ACC_RIGHT);
     expect("nothing in the light", key(L, SHIFT, 1), "Too dark. Use Flash.|");
     g_dark = 0;
+
+    /* A person standing in the only opening is a temporary blocker. */
+    g_things = 2;
+    thing(PERSON, ACC_C_PERSON, "Youngster", 7, 5);
+    thing(SIGN, ACC_C_SIGN, "sign", 9, 5);
+    g_change++;
+    put(3, 5, ACC_RIGHT);
+    g_hide_unreachable = 1;
+    (void)key(L, 0, 1);
+    expect("filter retains an object beyond a temporary blocker", key(L, 0, 1),
+           "sign, 6 right, 2 of 2|");
 
     printf(g_failed != 0 ? "%d failed\n" : "all passed\n", g_failed);
     return g_failed != 0;

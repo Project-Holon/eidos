@@ -180,7 +180,6 @@ typedef struct AccGroup {
     /* A command key (SDL scancode), while commands are on and nothing is
      * being typed.  1: used. */
     int  (*key)(int scancode, unsigned mods);
-    const char *(*help)(void);          /* the group's keys now, for F8, or NULL */
     void (*off)(void);                  /* speech was turned off: let go of the game */
     unsigned (*at)(void);               /* ACC_AT_* of the screen that is up      */
 } AccGroup;

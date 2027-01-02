@@ -420,6 +420,10 @@ static void cmd_setup_pcm(const BwSndCommand *c)
     bw_sndhw_setup_pcm(ch, format, data, avail, loop, pnt, len,
                        (int)((a2 >> 24) & 0x7Fu), (int)((a2 >> 22) & 3u), timer,
                        (int)((a3 >> 16) & 0x7Fu));
+    /* Both games play cries as direct, one-shot PCM8 channels. The microphone
+     * preview is PCM16, and the streamed audio paths use looping channels. */
+    bw_sndhw_set_output_category(ch, format == BW_SNDHW_FMT_PCM8 && loop == BW_SNDHW_REPEAT_ONESHOT
+                                ? BW_SOUND_CRY : BW_SOUND_OTHER);
 }
 
 static void cmd_setup_capture(const BwSndCommand *c)

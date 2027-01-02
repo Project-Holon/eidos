@@ -652,6 +652,11 @@ Screen layout	Agencement	Bildschirmlayout	Layout schermi	Distribución
 Swap screens	Inverser écrans	Bildschirmtausch	Inverti schermi	Cambiar pantallas
 Screen gap	Écart écrans	Abstand	Spazio schermi	Separación
 Master volume	Volume général	Gesamtlautstärke	Volume generale	Volumen general
+Music volume	Volume de la musique	Musiklautstärke	Volume musica	Volumen de la música
+Accessibility cue volume	Volume des signaux d’accessibilité	Lautstärke der Bedienungshilfetöne	Volume dei segnali di accessibilità	Volumen de señales de accesibilidad
+Menu sound volume	Volume des sons des menus	Menütonlautstärke	Volume dei suoni dei menu	Volumen de sonidos del menú
+Pokémon cry volume	Volume des cris des Pokémon	Lautstärke der Pokémon-Rufe	Volume dei versi dei Pokémon	Volumen de gritos de Pokémon
+Move sound volume	Volume des sons des capacités	Lautstärke der Attackengeräusche	Volume dei suoni delle mosse	Volumen de sonidos de movimientos
 Instant text	Texte instantané	Sofort-Text	Testo istantaneo	Texto instantáneo
 Battle backdrop	Décor de combat	Kampfhintergrund	Sfondo lotta	Fondo de combate
 Battle platforms	Socles de combat	Kampfplattformen	Piattaforme lotta	Plataformas
@@ -1310,7 +1315,6 @@ EV, IV	EV, IV	EV, IV	EV, IV	EV, IV
 Everything	Tout	Alles	Tutto	Todo
 exclamation mark	point d'exclamation	Ausrufezeichen	punto esclamativo	signo de exclamación
 exit	sortie	Ausgang	uscita	salida
-F8 for help	F8 pour l'aide	F8 für Hilfe	F8 per l'aiuto	F8 para la ayuda
 F9: game speed, multiplayer and mod status. F10: a mod's Tracker.	F9: vitesse du jeu, multijoueur et état des mods. F10: le Tracker d'un mod.	F9: Spieltempo, Mehrspieler und Mod-Status. F10: der Tracker einer Mod.	F9: velocità di gioco, multigiocatore e stato delle mod. F10: il Tracker di una mod.	F9: velocidad del juego, multijugador y estado de los mods. F10: el Tracker de un mod.
 face	tournez-vous vers	dreh dich nach	girati verso	mira hacia
 facing	face vers	Blick nach	rivolto verso	mirando hacia
@@ -1519,6 +1523,7 @@ power %d	puissance %d	Stärke %d	potenza %d	potencia %d
 Press each control as it is asked for. For one it does not have, wait.	Appuyez sur chaque commande demandée. Si elle n'existe pas, attendez.	Drücke jedes Element, wenn danach gefragt wird. Wenn es fehlt, warte.	Premi ogni comando quando viene chiesto. Se non c'è, aspetta.	Pulsa cada control cuando se pida. Si no lo tiene, espera.
 press {A}	appuyez sur {A}	drücke {A}	premi {A}	pulsa {A}
 Press {A} to open the gift box.	Appuyez sur {A} pour ouvrir la boîte cadeau.	Drücke {A}, um die Geschenkbox zu öffnen.	Premi {A} per aprire il pacco regalo.	Pulsa {A} para abrir la caja de regalo.
+Press {R} for the next tab or {L} for the previous tab.	Appuyez sur {R} pour l’onglet suivant ou sur {L} pour l’onglet précédent.	Drücke {R} für den nächsten Tab oder {L} für den vorherigen Tab.	Premi {R} per la scheda successiva o {L} per quella precedente.	Pulsa {R} para la pestaña siguiente o {L} para la anterior.
 Pressed	Appuyé	Gedrückt	Premuto	Pulsado
 Previous box	Boîte précédente	Vorige Box	Box precedente	Caja anterior
 Previous page	Page précédente	Vorige Seite	Pagina precedente	Página anterior
@@ -2005,3 +2010,28 @@ Letters	Lettres	Buchstaben	Lettere	Letras
 Erase	Effacer	Löschen	Cancella	Borrar
 Trainer Class	Classe de Dresseur	Trainerklasse	Classe Allenatore	Clase de Entrenador
 Not received yet	Pas encore obtenu	Noch nicht erhalten	Non ancora ottenuta	Todavía no obtenida
+Mute when unfocused	Couper le son hors focus	Ohne Fensterfokus stummschalten	Disattiva audio senza focus	Silenciar al perder el foco
+Navigation detail	Détails du guidage	Navigationsdetails	Dettagli navigazione	Detalle de navegación
+Brief	Bref	Kurz	Breve	Breve
+Detailed	Détaillé	Detailliert	Dettagliato	Detallado
+Walking	En marche	Unterwegs	In cammino	En camino
+Navigation guidance	Guidage de navigation	Navigationsführung	Guida alla navigazione	Guía de navegación
+Step by step	Étape par étape	Schritt für Schritt	Passo dopo passo	Paso a paso
+Full route	Itinéraire complet	Ganze Route	Percorso completo	Ruta completa
+Navigation directions	Directions de navigation	Navigationsrichtungen	Direzioni di navigazione	Direcciones de navegación
+Up, down, left, right	Haut, bas, gauche, droite	Oben, unten, links, rechts	Su, giù, sinistra, destra	Arriba, abajo, izquierda, derecha
+Cardinal	Points cardinaux	Himmelsrichtungen	Punti cardinali	Puntos cardinales
+north	nord	Norden	nord	norte
+south	sud	Süden	sud	sur
+west	ouest	Westen	ovest	oeste
+east	est	Osten	est	este
+northwest	nord-ouest	Nordwesten	nord-ovest	noroeste
+southwest	sud-ouest	Südwesten	sud-ovest	suroeste
+northeast	nord-est	Nordosten	nord-est	noreste
+southeast	sud-est	Südosten	sud-est	sureste
+faces north	regarde vers le nord	schaut nach Norden	guarda a nord	mira al norte
+faces south	regarde vers le sud	schaut nach Süden	guarda a sud	mira al sur
+faces west	regarde vers l'ouest	schaut nach Westen	guarda a ovest	mira al oeste
+faces east	regarde vers l'est	schaut nach Osten	guarda a est	mira al este
+On demand	À la demande	Auf Abruf	Su richiesta	A petición
+Hide unreachable targets	Masquer les cibles inaccessibles	Unerreichbare Ziele ausblenden	Nascondi obiettivi irraggiungibili	Ocultar objetivos inalcanzables

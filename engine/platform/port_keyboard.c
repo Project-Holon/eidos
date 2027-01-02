@@ -290,11 +290,14 @@ void eidos_pkb_type(const char *utf8)
 {
     int i;
 
-    for (i = 0; g_up && utf8 != NULL && utf8[i] != '\0'; i++) {
+    for (i = 0; g_up && g_result == 0 && utf8 != NULL && utf8[i] != '\0'; i++) {
         unsigned char ch = (unsigned char)utf8[i];
 
         if (ch == 0x08) {
             (void)backspace();
+        } else if (ch == '\n') {
+            /* The platform sends Return and keypad Enter as a newline. */
+            (void)press_bar(EIDOS_PKB_OK);
         } else if (ch >= 0x20 && ch < 0x7F) {
             (void)insert((char)ch);
         }
@@ -478,8 +481,7 @@ int eidos_pkb_input(unsigned pressed)
         changed |= backspace();
     }
     if (pressed & KEY_START) {
-        g_result = 1;
-        changed = 1;
+        changed |= press_bar(EIDOS_PKB_OK);
     }
     if (pressed & KEY_SELECT) {
         changed |= set_page((g_kb.page + 1) % EIDOS_PKB_PAGES);

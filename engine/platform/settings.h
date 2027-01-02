@@ -208,7 +208,23 @@ enum {
     EIDOS_OPT_GAME_BUTTON_MODE,     /* the game's fifth row ("Save before
                                        IR"), in the row's order: 0 save,
                                        1 no save                           */
+    EIDOS_OPT_MUSIC_VOLUME,
+    EIDOS_OPT_CUE_VOLUME,
+    EIDOS_OPT_MENU_VOLUME,
+    EIDOS_OPT_CRY_VOLUME,
+    EIDOS_OPT_MOVE_VOLUME,
+    EIDOS_OPT_MUTE_UNFOCUSED,
+    EIDOS_OPT_NAV_DETAIL,
+    EIDOS_OPT_NAV_GUIDANCE,
+    EIDOS_OPT_NAV_DIRECTIONS,
+    EIDOS_OPT_NAV_HIDE_UNREACHABLE,
     EIDOS_OPT_COUNT
+};
+
+enum {
+    EIDOS_GUIDANCE_STEP,
+    EIDOS_GUIDANCE_FULL,
+    EIDOS_GUIDANCE_ON_DEMAND
 };
 
 /* 1 for one of the game's own options (EIDOS_OPT_GAME_*). */

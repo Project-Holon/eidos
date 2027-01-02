@@ -167,7 +167,7 @@ SAID_BY_ENGINE_UI = {"%d of %d checks found", "%s, %d of %d found", "%s, in reac
 
 # The speech's keys, in the middle of everything (docs/accessibility-players.md).
 KEYS = "\n".join("pckey %s\nframes 8" % k for k in (
-    "F8", "T", "J", "Shift+K", "K", "Shift+L", "P", "G", "H", "Shift+H", "I", "N", "F", "Shift+M", "F9", "F7", ".", ","))
+    "T", "J", "Shift+K", "K", "Shift+L", "P", "G", "H", "Shift+H", "I", "N", "F", "Shift+M", "F9", "F7", ".", ","))
 TITLE = """frames 300
 mash title_menu A 40
 frames 90

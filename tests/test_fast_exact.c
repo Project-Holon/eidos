@@ -44,13 +44,17 @@ static s32 rnd_in(s32 lo, s32 hi)
 
 /* Sixteen random channels, changed now and then, into `out`: the same calls
  * from the same seed whatever the mixer. */
-static void mix_all(u32 seed, const u8 *pcm, size_t n_pcm, s16 *out)
+static void mix_all(u32 seed, const u8 *pcm, size_t n_pcm, s16 *out, int category_gains)
 {
     u32 at = 0;
     int i;
 
     g_seed = seed;
     bw_sndhw_reset();
+    bw_sndhw_set_output_gain(BW_SOUND_MUSIC, category_gains ? 0 : 100);
+    bw_sndhw_set_output_gain(BW_SOUND_MENU, category_gains ? 25 : 100);
+    bw_sndhw_set_output_gain(BW_SOUND_CRY, category_gains ? 65 : 100);
+    bw_sndhw_set_output_gain(BW_SOUND_MOVE, category_gains ? 90 : 100);
     while (at < MIX_FRAMES) {
         u32 n = (u32)rnd_in(1, 900);
 
@@ -82,6 +86,7 @@ static void mix_all(u32 seed, const u8 *pcm, size_t n_pcm, s16 *out)
             case 6: bw_sndhw_set_pan(i, pan); break;
             default: break;
             }
+            bw_sndhw_set_output_category(i, i % BW_SOUND_CATEGORY_COUNT);
         }
         if (rnd() % 5u == 0) {
             bw_sndhw_set_master_volume(rnd_in(0, 127));
@@ -127,12 +132,12 @@ static void check_mixer(void)
         memset(a, 0, MIX_FRAMES * 2u * sizeof(s16));
         memset(b, 0, MIX_FRAMES * 2u * sizeof(s16));
         bw_sndhw_frame_mix = 1;
-        mix_all(seed, pcm, PCM, a);
+        mix_all(seed, pcm, PCM, a, r >= 20);
         for (i = 0; i < BW_SNDHW_CHANNELS; i++) {
             cnt[i] = bw_sndhw_cnt(i);
         }
         bw_sndhw_frame_mix = 0;
-        mix_all(seed, pcm, PCM, b);
+        mix_all(seed, pcm, PCM, b, r >= 20);
         for (i = 0; i < BW_SNDHW_CHANNELS; i++) {
             bad_state += cnt[i] != bw_sndhw_cnt(i);
         }

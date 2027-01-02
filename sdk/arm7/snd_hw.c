@@ -27,6 +27,7 @@
 typedef struct {
     /* registers */
     int volume, shift, pan, hold, duty, repeat, format, busy;
+    int output_category;
     const u8 *src;
     size_t avail;
     u32 timer, pnt, len;
@@ -293,6 +294,7 @@ void bw_sndhw_setup_pcm(int ch, int format, const void *src, size_t avail,
         return;
     c->busy = 0;
     c->format = format & 3;
+    c->output_category = BW_SOUND_OTHER;
     c->src = (const u8 *)src;
     c->avail = avail;
     c->repeat = repeat & 3;
@@ -316,6 +318,7 @@ void bw_sndhw_setup_psg(int ch, int duty, int volume, int shift, u32 timer, int 
         return;
     c->busy = 0;
     c->format = BW_SNDHW_FMT_PSG;
+    c->output_category = BW_SOUND_OTHER;
     c->src = NULL;
     c->avail = 0;
     c->repeat = 0;
@@ -552,6 +555,20 @@ static s32 clip16(s64 v)
     return v < -32768 ? -32768 : (v > 32767 ? 32767 : (s32)v);
 }
 
+static int g_output_gain[BW_SOUND_CATEGORY_COUNT] = { 100, 100, 100, 100, 100 };
+
+void bw_sndhw_set_output_category(int channel, int category)
+{
+    if (channel >= 0 && channel < BW_SNDHW_CHANNELS && category >= 0 && category < BW_SOUND_CATEGORY_COUNT)
+        g_hw.ch[channel].output_category = category;
+}
+
+void bw_sndhw_set_output_gain(int category, int percent)
+{
+    if (category > BW_SOUND_OTHER && category < BW_SOUND_CATEGORY_COUNT)
+        g_output_gain[category] = clampi(percent, 0, 100);
+}
+
 int bw_sndhw_frame_mix = -1;
 
 /* EIDOS_SND_BLOCK=0 (a test switch): a frame at a time always. */
@@ -591,6 +608,7 @@ static void mix_block(s16 *out, u32 n)
         Chan *c = &g_hw.ch[i];
         const int pan = g_hw.master_pan >= 0 ? g_hw.master_pan : c->pan;
         const int vol = c->volume, div = k_div[c->shift], pl = 128 - pan;
+        const int gain = g_output_gain[c->output_category];
         const u32 inc_hi = (u32)(c->inc >> 32), inc_lo = (u32)c->inc;
         u32 acc = (u32)c->acc;
         s32 level = (c->busy || (c->ended && c->hold)) ? (c->out * vol) >> div : 0;
@@ -600,8 +618,13 @@ static void mix_block(s16 *out, u32 n)
         for (f = 0; f < n; f++) {
             u32 ticks;
             /* (|level| is at most 32768 * 127, so a product fits 32 bits) */
-            ml[f] += level * pl;
-            mr[f] += level * pan;
+            if (gain == 100) {
+                ml[f] += level * pl;
+                mr[f] += level * pan;
+            } else if (gain != 0) {
+                ml[f] += (s64)level * pl * gain / 100;
+                mr[f] += (s64)level * pan * gain / 100;
+            }
             if (!c->busy)
                 continue;
             acc += inc_lo;
@@ -647,7 +670,7 @@ void bw_sndhw_mix(s16 *out, u32 frames)
         return;
     }
     for (f = 0; f < frames; f++) {
-        s64 mix_l = 0, mix_r = 0;
+        s64 mix_l = 0, mix_r = 0, audible_l = 0, audible_r = 0;
         s64 sel_l, sel_r;
 
         for (i = 0; i < BW_SNDHW_CHANNELS; i++) {
@@ -677,22 +700,33 @@ void bw_sndhw_mix(s16 *out, u32 frames)
             }
             ch_l[i] = (s64)level[i] * (128 - pan[i]);
             ch_r[i] = (s64)level[i] * pan[i];
-            if ((i == 1 && bypass1) || (i == 3 && bypass3))
-                continue;
-            mix_l += ch_l[i];
-            mix_r += ch_r[i];
+            const int in_mix = (i != 1 || !bypass1) && (i != 3 || !bypass3);
+            const int gain = g_output_gain[g_hw.ch[i].output_category];
+
+            if (in_mix) {
+                mix_l += ch_l[i];
+                mix_r += ch_r[i];
+            }
+            if (gain != 100) {
+                ch_l[i] = ch_l[i] * gain / 100;
+                ch_r[i] = ch_r[i] * gain / 100;
+            }
+            if (in_mix) {
+                audible_l += ch_l[i];
+                audible_r += ch_r[i];
+            }
         }
         switch (g_hw.out_left) {
         case 1:  sel_l = ch_l[1]; break;
         case 2:  sel_l = ch_l[3]; break;
         case 3:  sel_l = ch_l[1] + ch_l[3]; break;
-        default: sel_l = mix_l; break;
+        default: sel_l = audible_l; break;
         }
         switch (g_hw.out_right) {
         case 1:  sel_r = ch_r[1]; break;
         case 2:  sel_r = ch_r[3]; break;
         case 3:  sel_r = ch_r[1] + ch_r[3]; break;
-        default: sel_r = mix_r; break;
+        default: sel_r = audible_r; break;
         }
 
         /* Captures sample their source at channel 1's / 3's timer. */

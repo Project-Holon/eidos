@@ -46,6 +46,9 @@
 static const char *const k_modes[] = { "windowed", "fullscreen", "borderless" };
 static const char *const k_arrangements[] = { "vertical", "horizontal", "one" };
 static const char *const k_offon[] = { "off", "on" };
+static const char *const k_nav_detail[] = { "brief", "detailed" };
+static const char *const k_nav_guidance[] = { "step by step", "full route", "on demand" };
+static const char *const k_nav_directions[] = { "controls", "cardinal" };
 static const char *const k_discord[] = { "off", "on", "on, with name" };
 static const char *const k_backdrops[] = { "real map", "original" };
 static const char *const k_outlines[] = { "off", "thin" };
@@ -174,6 +177,26 @@ static const EidosOption k_options[EIDOS_OPT_COUNT] = {
       0, k_game_sounds, "", 0, NULL },
     { "Game", "save_before_ir", "Save before IR", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       0, k_game_ir, "", 0, NULL },
+    { "Sound", "music_volume", "Music volume", EIDOS_OPTKIND_INT, 0, 100, 5, 100,
+      NULL, "%", 0, NULL },
+    { "Sound", "accessibility_cue_volume", "Accessibility cue volume", EIDOS_OPTKIND_INT, 0, 100, 5, 100,
+      NULL, "%", 0, NULL },
+    { "Sound", "menu_sound_volume", "Menu sound volume", EIDOS_OPTKIND_INT, 0, 100, 5, 100,
+      NULL, "%", 0, NULL },
+    { "Sound", "cry_volume", "Pokémon cry volume", EIDOS_OPTKIND_INT, 0, 100, 5, 100,
+      NULL, "%", 0, NULL },
+    { "Sound", "move_volume", "Move sound volume", EIDOS_OPTKIND_INT, 0, 100, 5, 100,
+      NULL, "%", 0, NULL },
+    { "Sound", "mute_unfocused", "Mute when unfocused", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      0, k_offon, "", 0, NULL },
+    { "Accessibility", "navigation_detail", "Navigation detail", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      0, k_nav_detail, "", 0, NULL },
+    { "Accessibility", "navigation_guidance", "Navigation guidance", EIDOS_OPTKIND_CHOICE, 0, EIDOS_GUIDANCE_ON_DEMAND, 1,
+      0, k_nav_guidance, "", 0, NULL },
+    { "Accessibility", "navigation_directions", "Navigation directions", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      0, k_nav_directions, "", 0, NULL },
+    { "Accessibility", "hide_unreachable", "Hide unreachable targets", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      0, k_offon, "", 0, NULL },
 };
 
 /* The shadows on a console whose GPU cannot draw the sun's in time (EIDOS_LIGHT_SHADOWS, host/main.c): the game's own by
@@ -349,6 +372,23 @@ typedef struct Model {
 } Model;
 
 static Model g_cur, g_saved;
+
+/* The Vita sound worker reads these levels while Settings can change them. */
+static SDL_AtomicInt g_sound_levels[] = { { 100 }, { 100 }, { 100 }, { 100 }, { 100 } };
+
+static int sound_level_option(int id)
+{
+    return id >= EIDOS_OPT_MUSIC_VOLUME && id <= EIDOS_OPT_MOVE_VOLUME;
+}
+
+static void apply_sound_levels(void)
+{
+    int id;
+
+    for (id = EIDOS_OPT_MUSIC_VOLUME; id <= EIDOS_OPT_MOVE_VOLUME; id++) {
+        SDL_SetAtomicInt(&g_sound_levels[id - EIDOS_OPT_MUSIC_VOLUME], g_cur.v[id]);
+    }
+}
 static int g_ovr[EIDOS_OPT_COUNT];       /* set from the command line         */
 static int g_ovr_val[EIDOS_OPT_COUNT];
 static EidosPlatform *g_plat;
@@ -523,7 +563,7 @@ static int apply_layout(void)
 
 static void apply_volume(void)
 {
-    eidos_platform_set_volume(g_plat, g_cur.v[EIDOS_OPT_SOUND_VOLUME]);
+    eidos_platform_set_volume(g_plat, g_cur.v[EIDOS_OPT_SOUND_VOLUME], g_cur.v[EIDOS_OPT_MUTE_UNFOCUSED]);
 }
 
 static void apply_pixel_scale(void)
@@ -589,6 +629,10 @@ static int apply_bindings(void)
 
 static int apply_option_group(int id)
 {
+    if (sound_level_option(id)) {
+        SDL_SetAtomicInt(&g_sound_levels[id - EIDOS_OPT_MUSIC_VOLUME], g_cur.v[id]);
+        return 0;
+    }
     if (g_plat == NULL) {
         return 0;
     }
@@ -609,6 +653,7 @@ static int apply_option_group(int id)
     case EIDOS_OPT_LAYOUT_GAP:
         return apply_layout();
     case EIDOS_OPT_SOUND_VOLUME:
+    case EIDOS_OPT_MUTE_UNFOCUSED:
         apply_volume();
         return 0;
     case EIDOS_OPT_OUTLINES:
@@ -621,6 +666,7 @@ static int apply_option_group(int id)
 
 static void apply_all(void)
 {
+    apply_sound_levels();
     apply_panel();                /* the panel's place in the arrangement */
     if (g_plat == NULL) {
         return;
@@ -651,6 +697,9 @@ const EidosOption *eidos_settings_option(int id)
 
 int eidos_settings_get(int id)
 {
+    if (sound_level_option(id)) {
+        return SDL_GetAtomicInt(&g_sound_levels[id - EIDOS_OPT_MUSIC_VOLUME]);
+    }
     ensure_init();
     if (eidos_settings_option_is_game(id)) {
         /* the save's value; with no game (or no save yet) the game's default */
@@ -2912,6 +2961,7 @@ int eidos_settings_load(void)
     }
     model_defaults(&m);
     g_cur = g_saved = m;
+    apply_sound_levels();
     apply_input();
     apply_panel();
     /* The port's own session handler is bound here, at the port's
@@ -2930,6 +2980,7 @@ int eidos_settings_load(void)
     parse_file(fp, &m);
     fclose(fp);
     g_cur = g_saved = m;
+    apply_sound_levels();
     apply_input();
     apply_panel();
     if (g_plat != NULL) {

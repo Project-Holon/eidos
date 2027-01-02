@@ -57,7 +57,6 @@ start eidos with `--speech on`. eidos looks for the file once, when it starts.
 
 | Key | What it does |
 |---|---|
-| F8 | the keys of the screen you are on |
 | Period, Comma | the next line of what the screen shows, the line before |
 | T | the last line again; in a talk the whole message |
 | F7 | command keys off, and on again |
@@ -134,7 +133,7 @@ Pokemon's summary, a move in battle, the Pokedex, the Trainer Card, a mail, a ta
 |---|---|---|
 | J, L | left, right | the thing before, the next thing |
 | Shift J, Shift L | up, down | the kind of thing: everything, doors, connections, people, items, signs and things, wild Pokemon, obstacles, ground, story |
-| K | A | directions to it; again to stop |
+| K | A | directions to it. Press again to stop ongoing guidance or to reread in On demand mode. |
 | Shift K | the left button (Xbox X, Square, Switch Y) | walk there; any key or button stops |
 | P | the upper button (Xbox Y, Triangle, Switch X) | where you are, the season, the clock, outdoors "evening" or the like, the weather, and what is ahead |
 | N | R, then B | in a gate: the news board, a line for each press |
@@ -149,8 +148,26 @@ After R, L stays held: let it go, and the buttons are the map's again.
 - Going through the list starts nothing: it tells where each thing lies. K or Shift K
   starts. When you choose another thing, the directions to the old one end, and K leads to
   the new one at once.
-- Directions come a stretch at a time: "6 right, through tall grass". At the
-  end: "Arrived, face up, press A".
+- Directions come a stretch at a time, such as "6 steps right, through tall grass".
+  Navigation detail under Accessibility defaults to Brief. Starting guidance for
+  an item the scanner just named goes straight to the route. Detailed also says
+  the destination and total length. At the end, you hear "Arrived", with a facing
+  direction if you need to turn and extra instructions if the route requires an action.
+  Navigation guidance also has a Full route option. It reads the known stretches
+  together instead of repeating them at each turn. After an obstacle or a
+  required action, the next known segment is read when the route picks up again.
+  If the route changes, the new directions are read. On demand reads the known
+  route each time you press K, from where you are standing. It stops after the
+  readout, so you can ask for updated directions as you walk. Shift K still
+  starts auto-walk.
+  Navigation directions defaults to up, down, left, and right. Cardinal uses
+  north, south, west, and east on ordinary grid maps, including for the
+  scanner, facing, and Dowsing Machine. Curved streets, bridges, and other
+  rail sections keep the control directions because the controls turn with the
+  path there. Hide unreachable targets is off by default. When enabled, the
+  scanner skips targets it can rule out on the current floor after checking
+  around temporary blockers and possible entrances. Targets with uncertain
+  routes, including exits and story targets, stay in the list.
 - Story has what the story waits for on this map, right now: a place to step on
   ("story event"), or somebody to talk to ("story event, Fennel"). Shift J from
   Everything goes straight to it. No such section: nothing waits here, look
@@ -158,7 +175,7 @@ After R, L stays held: let it go, and the buttons are the map's again.
 - Hidden items are in the list only while the Dowsing Machine runs, first under
   Items: "hidden item, up and right". It shows the side, never how far, so that is
   all you hear. Follow the rods, which tell each turn, or press Shift K to be walked
-  after them. "Arrived, hidden item, press A": take it.
+  after them. "Arrived, hidden item": take it.
 - Doors lead into, out of and through a building: a house, a Pokemon Center, a
   Gym, a tower. Connections lead from one area to another: a route, a street, a
   forest, a bridge, a gate, a cave and its floors.
@@ -311,6 +328,10 @@ What a move, an item or a Pokemon does is in the lines: right stick down, or Per
 - H and Shift H end with the weather, if the battle's picture shows it: "rain".
 
 ## Settings that help
+
+When Settings opens, speech names the current tab and the buttons for switching tabs.
+With the default keyboard controls, press E for the next tab or Q for the previous tab.
+On a gamepad, use the right or left shoulder button. The hint uses your current bindings.
 
 - **Instant text** (Extras): a page is there at once, so game and speech keep in
   step.

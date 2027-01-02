@@ -24,8 +24,6 @@ void port_notices_tick(void);
 void port_title_tick(void);
 void port_online_tick(void);
 /* The keys of the title menu's three windows, "" elsewhere. */
-const char *port_title_help(void);
-const char *port_settings_help(void);
 /* The game speed, the session, the run-status panel, the Tracker's totals: F9. */
 void port_notices_status(void);
 int  port_online_status(AccLine *l, int whole);
