@@ -36,6 +36,10 @@ void     bw_cond_destroy(BwCond *c);
 void     bw_cond_wait(BwCond *c, BwMutex *m);
 void     bw_cond_broadcast(BwCond *c);
 
+/* bw_thread_start for work there is another way to do: NULL when the system
+ * gives no thread.  core and prio as bw_vita_thread_start's, on the Vita alone.
+ * Not in the wasm32 build, whose threads take turns (NULL there). */
+BwThread *bw_thread_try(void (*fn)(void *arg), void *arg, int core, int prio);
 /* Start `fn(arg)` on a new host thread.                                   */
 BwThread *bw_thread_start(void (*fn)(void *arg), void *arg);
 /* Wait for the thread to return, then release the handle.                 */
@@ -67,6 +71,12 @@ unsigned long long bw_thread_self_id(void);
 void      bw_thread_sleep_ns(unsigned long long ns);
 /* End the calling thread here (its joiner wakes); never returns.          */
 void      bw_thread_exit(void) __attribute__((noreturn));
+#endif
+
+#if defined(__vita__)
+/* bw_thread_start on core `core` (0 to 2), `prio` steps before (or, below 0,
+ * after) the other threads. */
+BwThread *bw_vita_thread_start(void (*fn)(void *arg), void *arg, int core, int prio);
 #endif
 
 /* The number of hardware threads (at least 1). */

@@ -1060,6 +1060,11 @@ if((NOT CMAKE_BUILD_TYPE OR CMAKE_BUILD_TYPE STREQUAL "Debug")
     set_property(SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mem_fast.c APPEND PROPERTY
         COMPILE_OPTIONS -O2 -fno-omit-frame-pointer)
 endif()
+if(VITA)
+    # no stack walk there (sdk/plat_crash.c), and the engine is the slow part
+    set_property(SOURCE ${BW_ENGINE_SOURCES} APPEND PROPERTY
+        COMPILE_OPTIONS -O3 -fomit-frame-pointer)
+endif()
 # sdk/mem_fast.c defines memcpy and memcmp themselves: no builtin may turn
 # its loops, or its memmove call, into a call to the function it is in.
 if(NOT MSVC)
@@ -1926,6 +1931,15 @@ target_include_directories(test_bg_row PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/g2d)
 target_link_libraries(test_bg_row PRIVATE eidos)
 add_test(NAME test_bg_row COMMAND test_bg_row)
+
+# The engine's faster ways (the sound mixer over blocks of frames, the polygon
+# sort in place, the textures' colour tables, the matrix and light shortcuts)
+# give the plain ways' answers: random input, no game data.
+add_executable(test_fast_exact ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_fast_exact.c)
+target_include_directories(test_fast_exact PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/engine/g3d)
+target_link_libraries(test_fast_exact PRIVATE eidos)
+add_test(NAME test_fast_exact COMMAND test_fast_exact)
 
 # The map mesh: builds Route 1 and Accumula Town and renders them to PPM
 # files (second argument) for a look; needs only the data root.
@@ -3277,6 +3291,7 @@ if(EIDOS_BOOT)
     endif()
     add_executable(eidos_boot
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/audio.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/beside.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/speed.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/capture.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/check_mod.c

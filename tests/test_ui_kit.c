@@ -1186,12 +1186,200 @@ static int test_themes(void)
     return 0;
 }
 
+/* ------------------------------------------------------------------ */
+/* The picture as a list                                               */
+/* ------------------------------------------------------------------ */
+
+static u32 g_rs;
+static u8 g_kept[40 * 30 * 4];           /* a picture its owner keeps, and its number */
+static u32 g_kept_serial;
+
+static u32 rnd(void)
+{
+    g_rs = g_rs * 1664525u + 1013904223u;
+    return g_rs >> 8;
+}
+
+static int rin(int lo, int hi)
+{
+    return lo + (int)(rnd() % (u32)(hi - lo + 1));
+}
+
+/* One of everything the kit draws with, placed anywhere, over the edges too.
+ * `look`: its text or its dots, at the same place and size. */
+static void random_draw(EidosUiCtx *c, u32 seed, u32 look)
+{
+    static const char *const k_text[] = { "Bulbasaur", "Lv. 12", "i", "", "caf\xC3\xA9 iii", "HP 20/ 31" };
+    static u8 px[24 * 24 * 4], screen[256 * 192 * 4];
+    UiImage im;
+    int i, x, y, a;
+    u32 col;
+
+    g_rs = seed;
+    x = rin(-30, c->canvas->w + 5);
+    y = rin(-30, c->canvas->h + 5);
+    a = rnd() % 3u ? 255 : rin(0, 255);
+    col = rnd() & 0xFFFFFFu;
+    switch (rnd() % 12u) {
+    case 0: ui_fill(c, x, y, rin(1, 200), rin(1, 160), col, a); break;
+    case 1: ui_panel(c, x, y, rin(4, 160), rin(4, 90), (int)(rnd() & 15u), rin(0, 9), col, rnd() & 0xFFFFFFu, a); break;
+    case 2: ui_text(c, x, y, k_text[(rnd() + look) % 6u], col, rnd() % 4u ? (s32)(rnd() & 0xFFFFFFu) : -1, (int)(rnd() % 3u), rin(1, 3)); break;
+    case 3: ui_ellipse(c, x, y, rin(1, 60), rin(1, 60), rnd() % 4u ? col : UI_NONE, rnd() & 0xFFFFFFu, a); break;
+    case 4: ui_line(c, x, y, x + rin(-40, 40), y + rin(-40, 40), col, a); break;
+    case 5:
+    case 6:
+        memset(&im, 0, sizeof im);
+        im.w = rin(1, 24);
+        im.h = rin(1, 24);
+        im.rgba = px;
+        g_rs += look * 97u;
+        for (i = 0; i < im.w * im.h * 4; i++) {
+            px[i] = (u8)rnd();
+        }
+        for (i = 3; i < im.w * im.h * 4; i += 4) {
+            px[i] = rnd() % 3u == 0 ? px[i] : rnd() % 2u ? 255 : 0;
+        }
+        g_rs = seed ^ 0x33u;
+        ui_image(c, x, y, &im, rin(1, 3));
+        break;
+    case 7:
+        for (i = rin(3, 60); i > 0; i--) {      /* dots, as an icon is drawn */
+            col ^= look * 0x10101u;
+            ui_fill(c, x + rin(0, 20), y + rin(0, 20), rin(1, 3), rin(1, 2), rnd() % 2u ? col : rnd() & 0xFFFFFFu, a);
+        }
+        break;
+    case 8:
+        for (i = 0; i < 256 * 192; i++) {
+            const u32 v = (u32)(i % 7 == 0 ? 0x00203040u : 0x00A0B0C0u) + (u32)i % 3u + look % 5u;
+
+            memcpy(screen + (size_t)i * 4, &v, 4);
+        }
+        ui_blit_screen(c, x, y, screen, rin(0, 100), rin(0, 90), rin(1, 60), rin(1, 60), rin(1, 2), (int)(rnd() & 1u));
+        break;
+    case 9: ui_blit_screen_half(c, x, y, screen, rin(0, 100), rin(0, 90), rin(1, 60), rin(1, 60)); break;
+    case 10:
+        memset(&im, 0, sizeof im);
+        im.w = 40;
+        im.h = rin(1, 20);
+        im.rgba = g_kept + (size_t)(look % 10u) * 40u * 4u;
+        ui_image_kept(c, x, y, &im, g_kept_serial);
+        break;
+    default: ui_pixel(c, x, y, col, a); break;
+    }
+}
+
+static int test_list(void)
+{
+    enum { ITEMS = 60, FRAMES = 700 };
+    EidosUiCanvas plain, listed;
+    EidosUiCtx c = { 0 }, d = { 0 };
+    u32 item[ITEMS], look[ITEMS] = { 0 }, all = 2166136261u, bad = 0, bad_dots = 0, bad_rows = 0, parts = 0, same = 0, f, i;
+    u8 *before = NULL;
+    int y0, y1;
+
+    memset(&plain, 0, sizeof plain);
+    memset(&listed, 0, sizeof listed);
+    ui_list_mode = 1;
+    ui_list_canvas(&listed);
+    g_rs = 77u;
+    for (i = 0; i < ITEMS; i++) {
+        item[i] = rnd();
+    }
+    for (f = 0; f < FRAMES; f++) {
+        const int w = f / 100u % 2u ? 480 : 393, h = f / 100u % 2u ? 272 : 221;
+        const u32 seed = f * 7919u + 5u;
+        size_t n = (size_t)w * (size_t)h * 4u;
+        int part;
+
+        g_rs = seed;
+        for (i = rnd() % 4u; i > 0; i--) {      /* a few things change, or nothing */
+            item[rnd() % ITEMS] = rnd();
+        }
+        for (i = rnd() % 3u; i > 0; i--) {      /* ... or only what one shows */
+            look[rnd() % ITEMS]++;
+        }
+        if (f % 6u == 0u) {                     /* ... or the kept picture is another one */
+            for (i = 0; i < sizeof g_kept; i++) {
+                g_kept[i] = i % 4u == 3u && rnd() % 2u ? 255 : (u8)rnd();
+            }
+            g_kept_serial++;
+        }
+        ui_begin(&c, &plain, w, h, 2);
+        ui_begin(&d, &listed, w, h, 2);
+        for (i = 0; i < ITEMS; i++) {
+            EidosUiRect s1, s2;
+            int cx, cy, cw, ch;
+
+            g_rs = item[i] ^ 0x5A5Au;
+            cx = rin(0, w - 1);
+            cy = rin(0, h - 1);
+            cw = rin(1, 200);
+            ch = rin(1, 150);
+            ui_push(&c, cx & 15, cy & 15, &s1);
+            ui_push(&d, cx & 15, cy & 15, &s2);
+            if (i % 5u == 0) {
+                ui_clip(&c, cx, cy, cw, ch);
+                ui_clip(&d, cx, cy, cw, ch);
+            }
+            random_draw(&c, item[i], look[i]);
+            random_draw(&d, item[i], look[i]);
+            ui_pop(&c, cx & 15, cy & 15, &s1);
+            ui_pop(&d, cx & 15, cy & 15, &s2);
+            if (i % 9u == f % 9u) {
+                u8 a[4], b[4];
+
+                ui_dot(&c, cx, cy, a);
+                ui_dot(&d, cx, cy, b);
+                bad_dots += memcmp(a, b, 4) != 0;
+            }
+            if (f % 23u == 11u && i == 40u) {
+                ui_paint_touch(&listed);        /* what follows is drawn at once */
+            }
+        }
+        part = ui_paint(&y0, &y1);
+        bad += memcmp(plain.rgba, listed.rgba, n) != 0;
+        if (part) {
+            /* the rows around y0 to y1 are as they were */
+            parts++;
+            same += y0 >= y1;
+            if (y0 >= y1) {
+                y0 = y1 = h;
+            }
+            bad_rows += memcmp(before, listed.rgba, (size_t)y0 * (size_t)w * 4u) != 0;
+            bad_rows += memcmp(before + (size_t)y1 * (size_t)w * 4u, listed.rgba + (size_t)y1 * (size_t)w * 4u, n - (size_t)y1 * (size_t)w * 4u) != 0;
+        }
+        if (f % 31u == 7u) {
+            ui_fill(&d, 5, 5, 40, 40, 0x123456, 255);   /* over the finished picture: the next one is drawn whole */
+            ui_paint_touch(&listed);
+        }
+        before = (u8 *)realloc(before, n);
+        memcpy(before, listed.rgba, n);
+        for (i = 0; i < n; i++) {
+            all = (all ^ plain.rgba[i]) * 16777619u;
+        }
+    }
+    BW_CHECK_EQ("pictures from the list that differ", bad, 0);
+    BW_CHECK_EQ("dots asked for in the middle that differ", bad_dots, 0);
+    BW_CHECK_EQ("rows said to be unchanged that changed", bad_rows, 0);
+    BW_CHECK_EQ("most pictures were painted in part", parts > FRAMES / 2, 1);
+    BW_CHECK_EQ("some needed nothing", same > 5u, 1);
+    printf("list: %u of %u painted in part, %u with nothing new, pictures %08lx\n", (unsigned)parts, (unsigned)FRAMES,
+           (unsigned)same, (unsigned long)all);
+    ui_list_canvas(NULL);
+    ui_list_mode = -1;
+    free(before);
+    free(plain.rgba);
+    free(listed.rgba);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     BW_TEST_SETUP(argc, argv);
 
     if (test_canvas() != 0 || test_blend() != 0 || test_text() != 0 ||
-        test_panels() != 0 || test_pieces() != 0 || test_icon_rows() != 0 || test_themes() != 0) {
+        test_panels() != 0 || test_pieces() != 0 || test_icon_rows() != 0 || test_themes() != 0 ||
+        test_list() != 0) {
         BW_REPORT("test_ui_kit");
     }
     test_small_font_otilde();

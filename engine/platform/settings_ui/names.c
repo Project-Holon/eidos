@@ -67,6 +67,8 @@ const char *const k_sui_option_help[EIDOS_OPT_COUNT][2] = {
 #ifdef EIDOS_PS4
     [EIDOS_OPT_AA]                  = { "Auto: not in real-map battles.",
                                         "Always makes those slower." },
+#endif
+#ifdef EIDOS_FPS_COUNTER
     [EIDOS_OPT_FPS]                 = { "The frames shown each second.", "" },
 #endif
     [EIDOS_OPT_FAST_MODE]           = { "", "" },
@@ -115,6 +117,8 @@ const char *const k_sui_option_labels[EIDOS_OPT_COUNT] = {
     [EIDOS_OPT_GLOW]                = "Glow",
 #ifdef EIDOS_PS4
     [EIDOS_OPT_AA]                  = "3D anti-aliasing",
+#endif
+#ifdef EIDOS_FPS_COUNTER
     [EIDOS_OPT_FPS]                 = "FPS counter",
 #endif
     [EIDOS_OPT_TRANSITIONS]         = "Map transitions",
@@ -211,6 +215,8 @@ static const ValueName k_value_names[] = {
     { EIDOS_OPT_AA,                  0, "Auto" },
     { EIDOS_OPT_AA,                  1, "Always" },
     { EIDOS_OPT_AA,                  2, "Never" },
+#endif
+#ifdef EIDOS_FPS_COUNTER
     { EIDOS_OPT_FPS,                 0, "Off" },
     { EIDOS_OPT_FPS,                 1, "On" },
 #endif

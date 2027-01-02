@@ -10,6 +10,9 @@ VENEERS = {}
 # layout/open_pointers.tsv; a word joins this table when a run proves it.
 UNLISTED_DATA_POINTERS = {}
 
+# tools/ovlink.py: the same for the overlays.  None: every such word of theirs is listed.
+UNLISTED_POINTERS = {}
+
 # tools/armdata.py: the ARM9's tables whose words are overlay functions'
 # entries.  EIDOS_SCAN_LOG=1 names words that look like one.
 OVERLAY_POINTER_TABLES = (

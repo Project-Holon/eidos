@@ -370,9 +370,9 @@ const char *ui_trf(const char *fmt)
     }
 }
 
-#ifdef EIDOS_PS4
-/* The words only the PS4's settings have: fr, de, it, es (k_ui_lang's columns). */
-static const struct { const char *en, *tr[4]; } k_ps4_words[] = {
+#if defined(EIDOS_PS4) || defined(__vita__)
+/* The words only the consoles' settings have (the PS4 all, the Vita the FPS counter's): fr, de, it, es (k_ui_lang's columns). */
+static const struct { const char *en, *tr[4]; } k_console_words[] = {
     { "3D anti-aliasing",
       { "Anticrénelage 3D", "3D-Kantenglättung", "Antialiasing 3D", "Suavizado 3D" } },
     { "FPS counter",
@@ -412,10 +412,10 @@ static const char *table_lookup(u32 h, const char *en)
             return k_ui_lang[lo].spoken && !ACC_ASK(acc_on) ? NULL : k_ui_lang[lo].tr[g_col];
         }
     }
-#ifdef EIDOS_PS4
-    for (lo = 0; lo < sizeof(k_ps4_words) / sizeof(k_ps4_words[0]); lo++) {
-        if (strcmp(k_ps4_words[lo].en, en) == 0) {
-            return k_ps4_words[lo].tr[g_col];
+#if defined(EIDOS_PS4) || defined(__vita__)
+    for (lo = 0; lo < sizeof(k_console_words) / sizeof(k_console_words[0]); lo++) {
+        if (strcmp(k_console_words[lo].en, en) == 0) {
+            return k_console_words[lo].tr[g_col];
         }
     }
 #endif

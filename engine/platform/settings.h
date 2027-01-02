@@ -73,6 +73,11 @@ extern "C" {
 /* Options                                                             */
 /* ------------------------------------------------------------------ */
 
+/* The systems with the FPS counter (Display > FPS counter): the consoles that can fall behind. */
+#if defined(EIDOS_PS4) || defined(__vita__)
+#define EIDOS_FPS_COUNTER 1
+#endif
+
 enum {
     EIDOS_OPT_DISPLAY_MODE = 0,
     EIDOS_OPT_DISPLAY_PIXEL_SCALE,  /* 0 = auto, else 1..EIDOS_PIXEL_SCALE_MAX */
@@ -164,6 +169,8 @@ enum {
                                        default: not in a battle on the real map,
                                        which the GPU has not the time for),
                                        1 always, 2 never                   */
+#endif
+#ifdef EIDOS_FPS_COUNTER
     EIDOS_OPT_FPS,                  /* the frames shown a second, in the corner: 0 off (the default), 1 on */
 #endif
     EIDOS_OPT_EXTRAS_EV_IV,         /* 0 off, 1 on: EV/IV pages and nature

@@ -169,6 +169,7 @@ int ui_leave_picture(EidosUiView *view)
             g_ui_before_shown = 1;
             ui_fade_start();
         }
+        ui_paint_touch(&g_ui_canvas);
         memcpy(g_ui_canvas.rgba, g_ui_before, (size_t)g_ui_before_w * (size_t)g_ui_before_h * 4);
         view->blur = 0;
         return 1;
@@ -210,6 +211,7 @@ int eidos_ui_holding(void)
 void eidos_ui_hold_canvas(void)
 {
     if (g_ui_prev != NULL && g_ui_prev_w == ui_canvas_pw(&g_ui_canvas) && g_ui_prev_h == ui_canvas_ph(&g_ui_canvas)) {
+        ui_paint_touch(&g_ui_canvas);
         memcpy(g_ui_canvas.rgba, g_ui_prev, (size_t)g_ui_prev_w * (size_t)g_ui_prev_h * 4);
     }
 }
@@ -413,6 +415,7 @@ void ui_leave_check(EidosUiView *view)
             u8 *p = g_ui_canvas.rgba, *end = p + (size_t)ui_canvas_pw(&g_ui_canvas) * (size_t)ui_canvas_ph(&g_ui_canvas) * 4;
             u32 k = 16u - d;
 
+            ui_paint_touch(&g_ui_canvas);
             for (; p < end; p += 4) {
                 u32 v;
 
@@ -504,6 +507,7 @@ void ui_black_under(EidosUiCanvas *cv)
     u8 *p = cv->rgba, *end = p + (size_t)ui_canvas_pw(cv) * (size_t)ui_canvas_ph(cv) * 4u;
     int changed = 0;
 
+    ui_paint_touch(cv);
     for (; p < end; p += 4) {
         while (end - p >= 256 && ui_all_opaque(p, 64)) {
             p += 256;                   /* (most of a page) */
@@ -531,6 +535,7 @@ void ui_fade_apply(EidosUiCanvas *cv)
     if (g_ui_fade_left <= 0) {
         return;
     }
+    ui_paint_touch(cv);
     t = ease(g_ui_fade_left, FADE_FRAMES);
     slide = SLIDE_PIXELS * ui_canvas_sub(cv) * (256 - t) / 256;
     if (slide > 0) {
@@ -631,6 +636,8 @@ void ui_keep_prev(EidosUiCanvas *cv)
     static int shown_ok;
     const int pw = ui_canvas_pw(cv), ph = ui_canvas_ph(cv);
     size_t n = (size_t)pw * (size_t)ph * 4;
+    int y0, y1;
+    const int part = ui_paint(&y0, &y1);        /* only the rows y0 up to y1 can differ */
 
     if (g_ui_prev == NULL || g_ui_prev_w != pw || g_ui_prev_h != ph) {
         free(g_ui_prev);
@@ -647,11 +654,12 @@ void ui_keep_prev(EidosUiCanvas *cv)
         /* The first and the last rows that differ: the rows around them
          * are the same in both, so only the band between is copied (most
          * frames change a small part of the interface). */
-        size_t row = (size_t)pw * 4, first, last, h = (size_t)ph;
+        /* (ui_paint: the rows outside y0 to y1 are the same) */
+        size_t row = (size_t)pw * 4, first, last, h = part ? (size_t)y1 : (size_t)ph;
 
-        for (first = 0; first < h && same_row(g_ui_prev + first * row, cv->rgba + first * row, row); first++) {
+        for (first = part ? (size_t)y0 : 0; first < h && same_row(g_ui_prev + first * row, cv->rgba + first * row, row); first++) {
         }
-        if (first == h) {
+        if (first >= h) {
             cv->generation = shown_gen;
             return;
         }
@@ -659,8 +667,12 @@ void ui_keep_prev(EidosUiCanvas *cv)
              last--) {
         }
         memcpy(g_ui_prev + first * row, cv->rgba + first * row, (last - first) * row);
+        cv->from = shown_gen;
+        cv->y0 = (int)first;
+        cv->y1 = (int)last;
     } else {
         memcpy(g_ui_prev, cv->rgba, n);
+        cv->from = cv->generation;      /* (from none) */
     }
     shown_gen = cv->generation;
     shown_ok = 1;

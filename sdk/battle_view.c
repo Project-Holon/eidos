@@ -1024,6 +1024,11 @@ static void camera_clearance(G3dBackdrop *out)
 
     if (g_clr_off < 0) {
         g_clr_off = getenv("EIDOS_NO_CAMCLEAR") != NULL;
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+        /* (its shader is a loop over the entries at every pixel: here the battle's trees are taken out of the
+         * scene itself (trees_out), and no wall is cleared) */
+        g_clr_off = 1;
+#endif
     }
     if (g_clr_off) {
         return;
@@ -1142,6 +1147,35 @@ static int water_at(const void *map, float x, float z, float y)
     return bmap_water_at((const BmapScene *)map, x, z, y);
 }
 
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+/* The trees a battle leaves out (bmap_place_trees), out of the placed scene: the triangles that carry a tree's tag
+ * near its place, and the canopy over it, folded to nothing (k_fsb_clr_es2's rule, a triangle at a time). */
+static void trees_out(BmapScene *s)
+{
+    float out[TREES_KEPT][4];
+    const unsigned n = bmap_place_trees(s, out, TREES_KEPT);
+    unsigned i, k;
+
+    for (i = 0; n > 0u && i + 3u <= s->nv; i += 3u) {
+        BmapVertex *v = &s->v[i];
+
+        if (v->a == 0 || (s->sky_count > 0u && i >= s->sky_first && i < s->sky_first + s->sky_count)) {
+            continue;
+        }
+        for (k = 0; k < n; k++) {
+            const float dx = (v[0].x + v[1].x + v[2].x) / 3.0f - out[k][0], dz = (v[0].z + v[1].z + v[2].z) / 3.0f - out[k][2];
+            const float w = -out[k][3] + 1.5f;
+
+            if (out[k][3] < 0.0f && (v->a == 255 || fabsf((float)v->a - out[k][1]) < 0.5f) && dx * dx + dz * dz < w * w) {
+                v[1] = v[0];
+                v[2] = v[0];
+                break;
+            }
+        }
+    }
+}
+#endif
+
 static void job_main(void *arg)
 {
     BvJob *j = (BvJob *)arg;
@@ -1228,6 +1262,13 @@ static void job_main(void *arg)
         }
     }
     bmap_place_spec(&p->s, &spec);
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+    if (p->s.nv > 300000u) {
+        p->s.grass_lost = 1;            /* (8 MB: more than the GPU draws in time; given up below) */
+    } else {
+        trees_out(&p->s);
+    }
+#endif
     if (p->s.grass_lost) {
         /* The place has tall grass and the memory for it was not there (a console): the map without it is bare
          * ground with the grass tiles' marks, not the place.  No map then, and the battle keeps the game's own
@@ -2109,6 +2150,9 @@ static void warm_field(uintptr_t gd, unsigned zone)
 
     if (off < 0) {
         off = getenv("EIDOS_BMAP_NO_WARM") != NULL;
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+        off = 1;        /* (no remade model to make ahead: a core and the memory card kept busy for nothing) */
+#endif
     }
     if (g_warm != NULL && g_warm->done) {
         warm_wait();

@@ -775,8 +775,9 @@ static int ras_pixel(const Engine *e, int kind, u32 n, u16 cnt,
     if (kind == RAS_TEXT_EXT) {
         const G2dBgLayer *layer = &e->bgs[n];
         u32 tw = layer->nscr->tiles_wide, th = layer->nscr->tiles_high;
-        u32 px = ((u32)(x + layer->hofs)) % (tw * 8u);
-        u32 py = ((u32)(y + layer->vofs)) % (th * 8u);
+        /* (32 or 64 tiles: a mask) */
+        u32 px = (tw & (tw - 1u)) == 0u ? (u32)(x + layer->hofs) & (tw * 8u - 1u) : ((u32)(x + layer->hofs)) % (tw * 8u);
+        u32 py = (th & (th - 1u)) == 0u ? (u32)(y + layer->vofs) & (th * 8u - 1u) : ((u32)(y + layer->vofs)) % (th * 8u);
         u16 entry = layer->nscr->entries[
             g2d_bg_screen_index((int)(px / 8u), (int)(py / 8u),
                                 layer->screen_size)];
@@ -960,6 +961,128 @@ static int ras_same(const RasKeep *a, const RasKeep *b)
            && memcmp(a->colors, b->colors, sizeof a->colors) == 0;
 }
 
+/* A raster's rows on the worker pool, each band with a memo of its own.  Not
+ * for RAS_AFFINE_EXT: that one asks the avatar, which is not for several
+ * threads. */
+#define RAS_BANDS 6u
+typedef struct RasBand {
+    const Engine *e;
+    int kind;
+    u32 n;
+    u16 cnt;
+    const u8 *ext;
+    u8 *px;
+} RasBand;
+
+static void ras_band(void *arg, unsigned band)
+{
+    RasBand *b = (RasBand *)arg;
+    RasMemo mm;
+    s32 x, y, y1 = (s32)(SCREEN_H * (band + 1u) / RAS_BANDS);
+
+    mm.player_seen = 0;
+    mm.entry = 0xFFFFFFFFu;
+    mm.have_affine = 0;
+    mm.rgb_ok = 0;
+    mm.n_rows_known = 0;
+    for (y = (s32)(SCREEN_H * band / RAS_BANDS); y < y1; y++) {
+        for (x = 0; x < (s32)SCREEN_W; x++) {
+            G2dColor c;
+
+            if (ras_pixel(b->e, b->kind, b->n, b->cnt, b->ext, x, y, &c, &mm)) {
+                put_rgb(b->px + ((size_t)y * SCREEN_W + (u32)x) * 4u, c);
+            }
+        }
+    }
+}
+
+/*
+ * An extended affine BG that is neither turned nor scaled (the Xtransceiver's
+ * faces), a tile at a time: what ras_pixel draws, which decodes a tile for
+ * each of its rows.  0: it is turned or scaled, nothing drawn.
+ */
+static int ras_tiles(const Engine *e, u32 n, u16 cnt, const u8 *ext, u8 *px, RasMemo *mm)
+{
+    const u32 w = 128u << (((u32)cnt >> 14) & 3u), sb = screen_base(e, cnt);
+    const int wrap = (cnt & 0x2000u) != 0;
+    u32 t[256];                         /* the palette `have`'s colours */
+    u32 have = 0xFFFFFFFFu;
+    G2dAffine m;
+    s32 rx, ry, x, y, nx, ny;
+
+    read_affine(e, n, &m, &rx, &ry);
+    if (m.pa != 256 || m.pd != 256 || m.pb != 0 || m.pc != 0) {
+        return 0;
+    }
+    rx = fx8_floor(rx);
+    ry = fx8_floor(ry);
+    for (y = 0; y < (s32)SCREEN_H; y = ny) {
+        s32 ty = ry + y;
+
+        ny = y + 8 - (s32)((u32)ty & 7u);
+        if (ny > (s32)SCREEN_H) {
+            ny = (s32)SCREEN_H;
+        }
+        if (wrap) {
+            ty = (s32)((u32)ty & (w - 1u));
+        } else if (ty < 0 || (u32)ty >= w) {
+            continue;
+        }
+        for (x = 0; x < (s32)SCREEN_W; x = nx) {
+            s32 tx = rx + x, i, j;
+            u32 pal;
+            u16 entry;
+
+            nx = x + 8 - (s32)((u32)tx & 7u);
+            if (nx > (s32)SCREEN_W) {
+                nx = (s32)SCREEN_W;
+            }
+            if (wrap) {
+                tx = (s32)((u32)tx & (w - 1u));
+            } else if (tx < 0 || (u32)tx >= w) {
+                continue;
+            }
+            entry = bw_rd16(e->bgv + sb + (((u32)ty / 8u) * (w / 8u) + (u32)tx / 8u) * 2u);
+            if (mm->entry != entry) {
+                g2d_bg_tile(&e->ncgr[n], G2D_SCR_TILE(entry), G2D_SCR_HFLIP(entry), G2D_SCR_VFLIP(entry), mm->tile);
+                mm->entry = entry;
+                player_tile(ext != NULL ? ext + (u32)G2D_SCR_PAL(entry) * 512u : e->bg_pal_raw, mm);
+            }
+            pal = ext != NULL ? (u32)G2D_SCR_PAL(entry) : 0u;
+            if (pal != have) {
+                u32 k;
+
+                for (k = 0; k < 256u; k++) {
+                    u8 b[4];
+
+                    put_rgb(b, ext != NULL ? bgr555(bw_rd16(ext + (pal * 256u + k) * 2u)) : e->bg_colors[k]);
+                    memcpy(&t[k], b, 4);
+                }
+                have = pal;
+            }
+            for (j = 0; j < ny - y; j++) {
+                const u32 at = (((u32)ty + (u32)j) & 7u) * 8u + ((u32)tx & 7u);
+                u8 *d = px + ((size_t)(y + j) * SCREEN_W + (size_t)x) * 4u;
+
+                for (i = 0; i < nx - x; i++, d += 4) {
+                    const u32 v = mm->tile[at + (u32)i];
+
+                    if (v == 0) {
+                        continue;
+                    }
+                    if (mm->rgb_ok) {
+                        memcpy(d, &mm->rgb[(at + (u32)i) * 3u], 3);
+                        d[3] = 255;
+                    } else {
+                        memcpy(d, &t[v], 4);
+                    }
+                }
+            }
+        }
+    }
+    return 1;
+}
+
 static int build_raster(Engine *e, int kind, u32 n, u16 cnt, const u8 *ext)
 {
     static int off = -1, check;
@@ -1007,12 +1130,24 @@ static int build_raster(Engine *e, int kind, u32 n, u16 cnt, const u8 *ext)
     mm.rgb_ok = 0;
     mm.n_rows_known = 0;
     e->raster_px[slot] = px;
-    for (y = 0; y < (s32)SCREEN_H; y++) {
-        for (x = 0; x < (s32)SCREEN_W; x++) {
-            G2dColor c;
+    if (kind != RAS_AFFINE_EXT && g2d_fast_paths()) {
+        RasBand b;
 
-            if (ras_pixel(e, kind, n, cnt, ext, x, y, &c, &mm)) {
-                put_rgb(px + ((size_t)y * SCREEN_W + (u32)x) * 4u, c);
+        b.e = e;
+        b.kind = kind;
+        b.n = n;
+        b.cnt = cnt;
+        b.ext = ext;
+        b.px = px;
+        g2d_par_run(RAS_BANDS, ras_band, &b);
+    } else if (kind != RAS_AFFINE_EXT || !g2d_fast_paths() || !ras_tiles(e, n, cnt, ext, px, &mm)) {
+        for (y = 0; y < (s32)SCREEN_H; y++) {
+            for (x = 0; x < (s32)SCREEN_W; x++) {
+                G2dColor c;
+
+                if (ras_pixel(e, kind, n, cnt, ext, x, y, &c, &mm)) {
+                    put_rgb(px + ((size_t)y * SCREEN_W + (u32)x) * 4u, c);
+                }
             }
         }
     }
@@ -2303,8 +2438,14 @@ int g2d_hw_main_zero_done(void)
     return g_zero_done;
 }
 
+/* Where the main compose of render_scaled_impl writes the screen with its 3D
+ * layer off too (NULL: it does not), and whether it did. */
+static u8 *g_behind_out;
+static int g_behind_made;
+
 static int compose_graphics(Engine *e, const u8 *rgba3d, u8 *rgba, u8 *out6)
 {
+    int behind_fail = 0;
     int blend3d = 0;
 
     G2dFrameDesc desc;
@@ -2381,14 +2522,27 @@ static int compose_graphics(Engine *e, const u8 *rgba3d, u8 *rgba, u8 *out6)
             zero6 = (u8 *)malloc((size_t)SCREEN_PX * 3u);
         }
         desc.zero6 = zero6;
+        if (e->main && rgba3d != NULL && e->scale == 1u) {
+            desc.behind = g_behind_out;
+            desc.behind_fail = &behind_fail;
+        }
         g2d_frame_compose_desc_scaled(&desc, SCREEN_W, SCREEN_H, e->scale, rgba);
+        if (desc.behind != NULL) {
+            g_behind_made = !behind_fail;
+        }
         if (zero6 != NULL) {
             /* as g2d_hw_main_graphics_dsmem writes its screen */
-            for (i = 0; i < SCREEN_PX; i++) {
-                g_zero_out[i * 4u + 0] = (u8)(zero6[i * 3u + 0] * 255u / 63u);
-                g_zero_out[i * 4u + 1] = (u8)(zero6[i * 3u + 1] * 255u / 63u);
-                g_zero_out[i * 4u + 2] = (u8)(zero6[i * 3u + 2] * 255u / 63u);
-                g_zero_out[i * 4u + 3] = 255;
+            u8 six[64], *zo = g_zero_out;
+            const u8 *zi = zero6;
+
+            for (i = 0; i < 64u; i++) {
+                six[i] = (u8)(i * 255u / 63u);
+            }
+            for (i = 0; i < SCREEN_PX; i++, zi += 3, zo += 4) {
+                zo[0] = six[zi[0] & 63u];
+                zo[1] = six[zi[1] & 63u];
+                zo[2] = six[zi[2] & 63u];
+                zo[3] = 255;
             }
             free(zero6);
             g_zero_done = 1;
@@ -2695,6 +2849,13 @@ static void engine_task(void *arg, unsigned i)
         j->main_rc = render_engine(j->hw, G2D_HW_MAIN, j->main_scale, j->rgba3d,
                                    j->main_out, &j->main_flags,
                                    j->main_graphics6, 0);
+        if (g_behind_out != NULL) {
+            j->behind_rc = 0;
+            if (j->main_rc != 0 || !g_behind_made) {    /* (the GPU has the screen, or it shows no graphics) */
+                g_behind_out = NULL;
+                engine_task(arg, 2u);
+            }
+        }
     } else if (i == 1) {
         j->sub_rc = render_engine(j->hw, G2D_HW_SUB, j->sub_scale, NULL,
                                   j->sub_out, &j->sub_flags, NULL, 1);
@@ -2797,6 +2958,7 @@ static int render_scaled_impl(const G2dHwState *hw, u32 scale, int adaptive,
             /* the screen and the screen with its 3D layer off read the same
              * main-engine VRAM: gathered once for both */
             struct BufSet *sh = jobs.behind != NULL ? pool_take() : NULL;
+            const u16 bright = bw_rd16(hw->io + REG_MASTER_BRIGHT);
 
             if (sh != NULL) {
                 gather(sh->bgv, hw->bg_page[0], 0x80000u / G2D_HW_PAGE_SIZE);
@@ -2811,7 +2973,12 @@ static int render_scaled_impl(const G2dHwState *hw, u32 scale, int adaptive,
                 gather(sh->objv, hw->obj_page[0], 0x40000u / G2D_HW_PAGE_SIZE);
                 g_shared_main = sh;
             }
-            g2d_par_run(jobs.behind != NULL ? 3u : 2u, engine_task, &jobs);
+            /* one compose makes both; the master brightness is each one's own, after it */
+            g_behind_made = 0;
+            g_behind_out = !g2d_compose_plain && g2d_fast_paths()
+                           && ((bright & 0xC000u) == 0u || (bright & 0x1Fu) == 0u) ? jobs.behind : NULL;
+            g2d_par_run(jobs.behind != NULL && g_behind_out == NULL ? 3u : 2u, engine_task, &jobs);
+            g_behind_out = NULL;
             g_shared_main = NULL;
             if (sh != NULL) {
                 buf_set_give(sh);

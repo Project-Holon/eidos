@@ -145,6 +145,8 @@ static const EidosOption k_options[EIDOS_OPT_COUNT] = {
 #ifdef EIDOS_PS4
     { "Display", "antialiasing", "3D anti-aliasing", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
       0, k_aa, "", 0, NULL },
+#endif
+#ifdef EIDOS_FPS_COUNTER
     { "Display", "fps_counter", "FPS counter", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       0, k_offon, "", 0, NULL },
 #endif

@@ -136,6 +136,7 @@ src/game/arm9/msgdata.c	MSGDATA_DecryptUnits	d1d4917a5ed2
 src/game/arm9/msl_crt.c	abs	a2e0c5af3a25
 src/game/arm9/msl_string_mem.c	memcmp	0ca80404a886
 src/game/arm9/msl_string_mem.c	memcpy	becfe738d268
+src/game/arm9/msl_string_mem.c	memmove	7506352fd26f
 src/game/arm9/myitem_savedata.c	MYITEM_SAVEDATA_GetPocket	5ee882595e33
 src/game/arm9/myitem_savedata.c	MYITEM_SAVEDATA_GetSlot	3d04ffb29de4
 src/game/arm9/myitem_savedata.c	MYITEM_SAVEDATA_Init	308e7db00083

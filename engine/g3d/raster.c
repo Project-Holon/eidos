@@ -1021,82 +1021,109 @@ static void sort_keys(SortKey *k, SortKey *tmp, u32 n)
     }
 }
 
+/* a / b for b > 0 as C has it.  A 32-bit ARM core (the Vita's) has no
+ * instruction for it: the float unit's quotient, put right by what is left. */
+static s32 div_fast(s32 a, s32 b)
+{
+    u32 n, q;
+    s32 r;
+
+    if (b < 256 || !(G3D_DIV_DOUBLE || g3d_raster_div_double)) {
+        return a / b;
+    }
+    n = a < 0 ? 0u - (u32)a : (u32)a;
+    q = (u32)((float)n / (float)b);
+    r = (s32)(n - q * (u32)b);
+    while (r < 0) {
+        q--;
+        r += b;
+    }
+    while (r >= b) {
+        q++;
+        r -= b;
+    }
+    return a < 0 ? (s32)(0u - q) : (s32)q;
+}
+
+/* The opaque polygons first, as sent, then the translucent ones, which the
+ * automatic mode (manual 0) sorts.  In place: only the translucent polygons, a
+ * few in a field's thousands, are copied and have a key.  (The renderer calls
+ * it from one thread: its room is kept from one frame to the next.) */
 void g3d_geom_sort(G3dGeom *g, int manual)
 {
-    SortKey *k;
-    G3dPoly *copy;
-    u32 i, any = 0;
+    static SortKey *k;
+    static G3dPoly *tr;
+    static u32 cap;
+    u32 i, n_op = 0, n_tr = 0;
 
     if (g == NULL || g->n_polys < 2u) {
         return;
     }
-    /* the keys, then room for as many again (the translucent ones, and the
-     * merge sort's second array) */
-    k = (SortKey *)malloc((size_t)g->n_polys * 3u * sizeof(*k));
-    copy = (G3dPoly *)malloc((size_t)g->n_polys * sizeof(*copy));
-    if (k == NULL || copy == NULL) {
+    if (g->n_polys > cap) {
+        const u32 c = g->n_polys + 1024u;
+        SortKey *nk = (SortKey *)malloc((size_t)c * 2u * sizeof(*nk));
+        G3dPoly *np = (G3dPoly *)malloc((size_t)c * sizeof(*np));
+
+        if (nk == NULL || np == NULL) {
+            free(nk);
+            free(np);
+            return;
+        }
         free(k);
-        free(copy);
-        return;
+        free(tr);
+        k = nk;
+        tr = np;
+        cap = c;
     }
     for (i = 0; i < g->n_polys; i++) {
         const G3dPoly *p = &g->polys[i];
-        u32 a5 = G3D_ATTR_ALPHA(p->attr);
-        u32 j;
-        s32 ymin = 0x7FFFFFFF, xmin = 0x7FFFFFFF;
+        const u32 a5 = G3D_ATTR_ALPHA(p->attr), fmt = (p->teximage >> 26) & 7u, pm = G3D_ATTR_MODE(p->attr);
 
-        k[i].index = i;
         /* [HW] translucent: alpha 1..30, or a texture with its own alpha
          * (A3I5 and A5I3) unless the polygon is a decal or a shadow */
-        u32 fmt = (p->teximage >> 26) & 7u, pm = G3D_ATTR_MODE(p->attr);
-
-        k[i].translucent = (p->attr != 0 && a5 > 0u && a5 < 31u) ? 1u : 0u;
-        if (p->attr != 0 && a5 == 31u && (fmt == 1u || fmt == 6u)
-            && pm != G3D_POLY_MODE_DECAL && pm != G3D_POLY_MODE_SHADOW) {
-            k[i].translucent = 1u;
+        if (p->attr != 0 && a5 > 0u
+            && (a5 < 31u || ((fmt == 1u || fmt == 6u) && pm != G3D_POLY_MODE_DECAL && pm != G3D_POLY_MODE_SHADOW))) {
+            tr[n_tr++] = *p;
+        } else {
+            if (n_op != i) {
+                g->polys[n_op] = *p;
+            }
+            n_op++;
         }
-        any |= k[i].translucent;
-        for (j = 0; k[i].translucent && j < p->count && j < 4u; j++) {
-            const G3dVertex *v = &g->verts[g->idx[p->first + j]];
-            s64 w = v->w > 0 ? v->w : 1;
-            s32 sy = (s32)(96 - ((s64)v->y * 96) / w);
-            s32 sx = (s32)(128 + ((s64)v->x * 128) / w);
+    }
+    for (i = 0; i < n_tr && !manual; i++) {
+        const G3dPoly *p = &tr[i];
+        s32 ymin = 0x7FFFFFFF, xmin = 0x7FFFFFFF;
+        u32 j;
 
+        for (j = 0; j < p->count && j < 4u; j++) {
+            const G3dVertex *v = &g->verts[g->idx[p->first + j]];
+            const s32 w = v->w > 0 ? v->w : 1;
+            s32 sy, sx;
+
+            if (v->x > -0x1000000 && v->x < 0x1000000 && v->y > -0x1000000 && v->y < 0x1000000) {
+                sy = 96 - div_fast(v->y * 96, w);        /* (the products fit 32 bits) */
+                sx = 128 + div_fast(v->x * 128, w);
+            } else {
+                sy = (s32)(96 - ((s64)v->y * 96) / w);
+                sx = (s32)(128 + ((s64)v->x * 128) / w);
+            }
             if (sy < ymin || (sy == ymin && sx < xmin)) {
                 ymin = sy;
                 xmin = sx;
             }
         }
+        k[i].index = i;
+        k[i].translucent = 1u;
         k[i].ytop = ymin;
         k[i].xtop = xmin;
     }
-    if (any) {
-        /* The opaque polygons first, as sent, then the translucent ones: the
-         * keys are in the order sent, so one pass splits them, and only the
-         * automatic mode has anything to sort (its translucent polygons). */
-        SortKey *tr = k + g->n_polys, *tmp = k + 2u * (size_t)g->n_polys;
-        u32 n_op = 0, n_tr = 0;
-
-        for (i = 0; i < g->n_polys; i++) {
-            if (k[i].translucent) {
-                tr[n_tr++] = k[i];
-            } else {
-                k[n_op++] = k[i];
-            }
-        }
-        if (!manual) {
-            sort_keys(tr, tmp, n_tr);
-        }
-        for (i = 0; i < n_op; i++) {
-            copy[i] = g->polys[k[i].index];
-        }
-        for (i = 0; i < n_tr; i++) {
-            copy[n_op + i] = g->polys[tr[i].index];
-        }
-        memcpy(g->polys, copy, (size_t)g->n_polys * sizeof(*copy));
+    if (!manual) {
+        sort_keys(k, k + cap, n_tr);
     }
-    free(k);
-    free(copy);
+    for (i = 0; i < n_tr; i++) {
+        g->polys[n_op + i] = tr[manual ? i : k[i].index];
+    }
 }
 
 /*

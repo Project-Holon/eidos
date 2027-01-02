@@ -235,6 +235,7 @@ static void floor_lay(EidosUiCanvas *cv, float scroll, int dim)
     u8 dark[256];
     int x, y, i;
 
+    ui_paint_touch(cv);
     for (i = 0; i < 256; i++) {
         const int v = i * (255 - dim) + 127;
 
@@ -267,6 +268,117 @@ static void floor_lay(EidosUiCanvas *cv, float scroll, int dim)
     }
 }
 
+/*
+ * The floor where the interface is kept as a list (kit.c): two whole pictures, the rows' tiles one way and the other, so
+ * that a frame changes only the rows that moved.  They hold the active theme's colours: `raw` lists every colour of the
+ * floor once and `as` what the theme made of it, and a theme that makes something else of one makes the pictures anew.
+ */
+static struct {
+    int W, H, white;
+    u32 *pic;                       /* 2 of pw x ph */
+    int pw, ph;
+    u32 *raw, *as, n;
+    u32 serial;
+} g_keep;
+
+static int by_value(const void *a, const void *b)
+{
+    const u32 x = *(const u32 *)a, y = *(const u32 *)b;
+
+    return x < y ? -1 : x > y;
+}
+
+static void keep_free(void)
+{
+    free(g_keep.pic);
+    free(g_keep.raw);
+    free(g_keep.as);
+    g_keep.pic = g_keep.raw = g_keep.as = NULL;
+    g_keep.W = 0;
+}
+
+static int keep_ready(EidosUiCtx *c, int W, int H, int white)
+{
+    const int nx = (W + 1) / 2, ny = (H + 1) / 2;
+    const size_t cells = (size_t)nx * (size_t)ny;
+    u32 i, n;
+    int x, y, which;
+
+    if (g_keep.pic != NULL && g_keep.W == W && g_keep.H == H && g_keep.white == white) {
+        for (i = 0; i < g_keep.n && ui_theme_color(g_keep.raw[i]) == g_keep.as[i]; i++) {
+        }
+        if (i == g_keep.n) {
+            return 1;
+        }
+    }
+    ui_paint_touch(c->canvas);      /* (nothing noted goes by the old one) */
+    keep_free();
+    g_keep.serial++;
+    g_keep.pw = nx * 2;
+    g_keep.ph = ny * 2;
+    g_keep.pic = (u32 *)malloc(cells * 8u * sizeof *g_keep.pic);
+    g_keep.raw = (u32 *)malloc(cells * 2u * sizeof *g_keep.raw);
+    if (g_keep.pic == NULL || g_keep.raw == NULL) {
+        keep_free();
+        return 0;
+    }
+    memcpy(g_keep.raw, g_floor.col, cells * 2u * sizeof *g_keep.raw);
+    qsort(g_keep.raw, cells * 2u, sizeof *g_keep.raw, by_value);
+    for (i = 0, n = 0; i < cells * 2u; i++) {
+        if (n == 0u || g_keep.raw[i] != g_keep.raw[n - 1u]) {
+            g_keep.raw[n++] = g_keep.raw[i];
+        }
+    }
+    g_keep.n = n;
+    g_keep.as = (u32 *)malloc(n * sizeof *g_keep.as);
+    if (g_keep.as == NULL) {
+        keep_free();
+        return 0;
+    }
+    for (i = 0; i < n; i++) {
+        g_keep.as[i] = ui_theme_color(g_keep.raw[i]);
+    }
+    for (which = 0; which < 2; which++) {
+        for (y = 0; y < ny; y++) {
+            u32 *to = g_keep.pic + ((size_t)which * (size_t)g_keep.ph + (size_t)y * 2u) * (size_t)g_keep.pw;
+
+            for (x = 0; x < nx; x++) {
+                const size_t k = (size_t)y * (size_t)nx + (size_t)x;
+                const u32 v = ui_theme_color(g_floor.col[k * 2u + (size_t)(g_floor.odd[k] ^ which)]);
+
+                to[2 * x] = to[2 * x + 1] = (v >> 16 & 255u) | (v & 0xFF00u) | (v & 255u) << 16 | 0xFF000000u;
+            }
+            memcpy(to + g_keep.pw, to, (size_t)g_keep.pw * sizeof *to);
+        }
+    }
+    g_keep.W = W;
+    g_keep.H = H;
+    g_keep.white = white;
+    return 1;
+}
+
+static void keep_lay(EidosUiCtx *c, int H, float scroll)
+{
+    int y;
+
+    /* the rows of one parity that follow one another, at once */
+    for (y = 0; y < H;) {
+        const int row = floor_row(y, H, scroll);
+        UiImage im;
+        int to = y + 2;
+
+        while (to < H && floor_row(to, H, scroll) == row) {
+            to += 2;
+        }
+        memset(&im, 0, sizeof im);
+        im.w = g_keep.pw;
+        im.h = to - y;
+        im.rgba = (const u8 *)(g_keep.pic + ((size_t)row * (size_t)g_keep.ph + (size_t)y) * (size_t)g_keep.pw);
+        ui_image_kept(c, 0, y, &im, g_keep.serial);
+        y = to;
+    }
+}
+
 void title_backdrop(EidosUiCtx *c, int W, int H, int frame)
 {
     title_backdrop_dim(c, W, H, frame, 0);
@@ -285,6 +397,10 @@ void title_backdrop_dim(EidosUiCtx *c, int W, int H, int frame, int dim)
     g_floor_frame = frame;
     if (ready && c->ox == 0 && c->oy == 0 && c->canvas->w == W && c->canvas->h == H && c->clip.x <= 0 && c->clip.y <= 0
         && c->clip.x + c->clip.w >= W && c->clip.y + c->clip.h >= H) {
+        if (dim == 0 && ui_listed(c) && keep_ready(c, W, H, white)) {
+            keep_lay(c, H, scroll);
+            return;
+        }
         floor_lay(c->canvas, scroll, dim);
         return;
     }

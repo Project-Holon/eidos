@@ -204,6 +204,8 @@ void sui_build_rows(void)
         }
 #ifdef EIDOS_PS4
         sui_add_row(ROW_OPTION, EIDOS_OPT_AA, 0);
+#endif
+#ifdef EIDOS_FPS_COUNTER
         sui_add_row(ROW_OPTION, EIDOS_OPT_FPS, 0);
 #endif
         sui_add_row(ROW_OPTION, EIDOS_OPT_GPU_2D, 0);

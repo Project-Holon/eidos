@@ -1180,6 +1180,7 @@ void eidos_shade_light(const float *dir, float strength, float hour[2][3], int s
 
 /* ---- the 3D hardware's questions (engine/g3d/hw3d.c) ---- */
 
+int eidos_shade_wants(void);
 u64 eidos_shade_look(u32 key_tex, u32 key_pal, const u8 *texel, const G3dGeom *geom);
 void eidos_shade_paint(const u8 *texel, const u8 *pal, u8 *rgba);
 
@@ -1400,6 +1401,12 @@ static u64 mix(u64 h, const void *p, u32 n)
     return h;
 }
 
+/* 0 where _look would answer 0 for every sheet. */
+int eidos_shade_wants(void)
+{
+    return !g_plain_view && g_battle && g_light.on && g_at >= 0;
+}
+
 u64 eidos_shade_look(u32 key_tex, u32 key_pal, const u8 *texel, const G3dGeom *geom)
 {
     const u32 addr = (key_tex & 0xFFFFu) << 3;
@@ -1411,7 +1418,7 @@ u64 eidos_shade_look(u32 key_tex, u32 key_pal, const u8 *texel, const G3dGeom *g
     u64 key, h, stand = 0;
 
     g_now.sheet = NULL;
-    if (g_plain_view || !g_battle || !g_light.on || g_at < 0) {
+    if (!eidos_shade_wants()) {
         return 0;
     }
     for (i = 0; i < SLOTS && s == NULL; i++) {

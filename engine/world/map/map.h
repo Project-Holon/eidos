@@ -24,7 +24,11 @@
 
 #define TILE        16.0f
 #define CELL_UNITS  512.0f
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+#define REACH       768.0f   /* (the Vita's: some 25 cells, not 121: their triangles and their reading) */
+#else
 #define REACH       2560.0f  /* cells within this distance of the player load */
+#endif
 #define NEAR_REACH  640.0f   /* cells beyond this are far (BmapDraw.far, no ground index) */
 #define MAX_STEP    64.0f    /* ground higher than this above the lowest is a roof */
 #define NO_CHUNK    0xFFFFFFFFu

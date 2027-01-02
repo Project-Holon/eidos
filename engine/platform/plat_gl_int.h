@@ -127,6 +127,13 @@ struct EidosGl {
     GLuint behind_tex;
     GLuint zero_tex;               /* the screen with a black 3D layer, or 0 */
     int has_zero;                  /* zero_tex holds this frame's          */
+    /* what the pictures sent hold (plat_gl.c send_picture): the two
+     * screens, behind_tex, zero_tex, the canvas and the layer over it */
+    struct EidosGlSent {
+        unsigned char *px;
+        size_t size;
+        int w, h, ok;              /* ok 0: the texture was written another way */
+    } sent[6];
     GLuint side_tex;               /* the screen's continuation past its right
                                       edge (the world's wide_bg), or 0      */
     int has_side;                  /* side_tex holds this frame's          */
@@ -214,5 +221,11 @@ GLuint eidos_gl_compile_es2(EidosGl *g, const char *vsrc, const char *fsrc, cons
 void eidos_gl_quad_vao(EidosGl *g, GLuint *vao);
 /* SDL_GL_MakeCurrent, or nothing where the presenter owns no SDL context. */
 void eidos_gl_make_current(EidosGl *g);
+
+#if defined(__vita__)
+/* The 3D's target is about to be drawn to again: the world's picture that is
+ * made of it is kept first, when it has to be (plat_gl.c). */
+void eidos_gl_vita_before_3d(EidosGl *g);
+#endif
 
 #endif

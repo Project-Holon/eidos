@@ -43,7 +43,11 @@ static int px_of(const EidosUiCtx *c, Px *p)
     p->y0 = y0 * p->s;
     p->x1 = x1 * p->s;
     p->y1 = y1 * p->s;
-    return c->canvas->rgba != NULL && x0 < x1 && y0 < y1;
+    if (c->canvas->rgba == NULL || x0 >= x1 || y0 >= y1) {
+        return 0;
+    }
+    ui_paint_touch(c->canvas);      /* (drawn at once: what was noted so far goes under it) */
+    return 1;
 }
 
 /* The columns [*x0, *x1) of the buffer's row y between the leaning edges:

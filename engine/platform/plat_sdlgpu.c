@@ -31,7 +31,7 @@ unsigned long long bw_clock_ns(void);        /* sdk/plat_thread.h */
 
 static int g_fps;
 
-int eidos_ps4_fps(void)
+int eidos_shown_fps(void)
 {
     return g_fps;
 }

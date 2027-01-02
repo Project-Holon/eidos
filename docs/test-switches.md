@@ -202,7 +202,21 @@ holds the move steps (their frames then count from when it opens), and
 | `EIDOS_SOUND_LOG=1` | Switch: a line each time the sound ran out of samples, with the gap's length (`host/switch/nx_audio.c`). |
 | `EIDOS_PREPARE_ASK=1` | The title menu's question about the battle models (`Prepare Battle Assets`) is asked although `EIDOS_UI_THEME` names the style. |
 | `EIDOS_IO_TIME=1` | The 64-bit program's file operations (opens, reads, seeks): a line for each that took 2 ms or more, with the count and the time of all of them up to then (`host/wasi.c`). |
-| `EIDOS_NO_FILE_CACHE=1` | The game's small data files (32 KiB or less) are opened each time, not kept in memory after their first read (`kept_find`, `sdk/fs.c`). For comparing. |
+| `EIDOS_NO_FILE_CACHE=1` | The game's small data files (64 KiB or less) are opened each time, not kept in memory after their first read (`kept_find`, `sdk/fs.c`). For comparing. |
+| `EIDOS_NO_FILE_PAGES=1` | The data folder's archives are read straight from the file each time, not through kept pages of 16 KB (`sdk/fs.c`). For comparing. |
+| `EIDOS_LANG_PLAIN=1` | The language map is searched row by row, where the port finds a row by its address (`sdk/langmap.c`). For comparing. |
+| `EIDOS_SND_BLOCK=0` | The sound mixer works sample by sample, where the port mixes a channel's whole run at once (`sdk/arm7/snd_hw.c`). The samples are the same. |
+| `EIDOS_G2D_FAST=0` | The 2D compositor without its shortcuts for rows with one layer, no window or no blend (`engine/g2d/`). The picture is the same. |
+| `EIDOS_G2D_WORKERS=N` | Native builds: the number of the compositor's worker threads (default: the cores less one, at most 7; 0: none, the frame loop does it all; `engine/g2d/par.c`). |
+| `EIDOS_G3D_FAST=0` | The 3D geometry and textures without their shortcuts (`engine/g3d/`): lists word by word, every texture hashed every frame, the snapshot copied. The picture is the same. |
+| `EIDOS_TEX_CHECK=1` | Every texture whose hash was left out because no video memory was written is hashed after all, and a difference is printed (`engine/g3d/hw3d.c`). |
+| `EIDOS_GL_SEND_ALL=1` | OpenGL: the 2D pictures and the interface are sent whole each time, where the port sends the rows that changed (`send_picture`, `engine/platform/plat_gl.c`). |
+| `EIDOS_UI_LIST=1`, `0` or `check` | The one-screen interface is kept as a list of what it draws, and only the squares of 16 x 16 dots that changed are painted (`engine/ui/kit.c`). On for the Vita, off elsewhere. `check` draws both ways, compares every picture and prints the first dots that differ. |
+| `EIDOS_VITA_PLAIN=1` | PS Vita: everything of 2026-12-27 that makes it faster and has a switch is off (`vita_parts`, `engine/boot/vita.c`); a switch's own line in env.txt still counts. The start-up log says which parts are on. |
+| `EIDOS_VITA_MEM=0` | PS Vita: memory copies and fills by plain loops, where the port uses the system's, and the DS's video memory written a word at a time (`sdk/mem_fast.c`). For comparing. |
+| `EIDOS_SOUND_THREAD=1` or `0` | The game's sound is made by a thread of its own (`engine/boot/beside.c`). On for the Vita (core 2), off elsewhere. |
+| `EIDOS_GL_THREAD=1`, `2` or `0` | OpenGL: a picture that is late is drawn and shown by a thread of its own beside the game's next step (`engine/boot/beside.c`). `2`: every picture that can be, late or not. On for the Vita (core 1), off elsewhere, and never in the 64-bit build (nor is the sound's thread). |
+| `EIDOS_BESIDE_TEST=none` or `MS` | A test of those two threads: the system gives none (the frame loop does the work), or each piece of their work takes MS milliseconds longer. |
 | `EIDOS_NO_READ_AHEAD=1` | The game's data folder is not read ahead in the background when it is set, so a screen's first visit reads its files from the disk (`bw_set_data_root`, `sdk/vfs.c`; the reader is in `host/par.c`). For comparing. |
 | `EIDOS_SWITCH_READ=rows`, `=one` | Nintendo Switch: how a picture is read back from the GPU. `gpu` (the default) copies it with a compute shader (host/switch/gl_read.c), `rows` reads one row at a time (the way before 2026-12-03), `one` is a single `glReadPixels`. For comparing on a console. |
 | `EIDOS_SWITCH_READ_LOG=1` | Nintendo Switch: the mean time of 300 reads, in the log. |
@@ -401,7 +415,7 @@ starts. They can be set by hand to try that behaviour on a desktop.
 | `EIDOS_LINK_RATE_LOG=1`, `EIDOS_WM_LOG=1` | The wireless link's rate, and the DS wireless library's calls (`sdk/link.c`, `sdk/arm7/wm.c`). |
 | `EIDOS_LANG_LOG=1` | Each data word that points at the cartridge language's own data (`sdk/armdata.c`). |
 | `EIDOS_LANG_AUDIT=<dir>` | Compares every overlay's language data with the files in that folder (`sdk/langmap.c`). |
-| `EIDOS_RENDERER_REPORT=1` | Which presenter and video driver came up (`engine/platform/platform.c`). |
+| `EIDOS_RENDERER_REPORT=1` | Which presenter and video driver came up (`engine/platform/platform.c`), and at the end how many pictures and turns of the sound the threads of `engine/boot/beside.c` did. |
 | `EIDOS_DEBUG_CAP=1` | OpenGL errors round the display capture, for 40 frames (`engine/platform/plat_gl.c`). |
 | `EIDOS_IO_DUMP=1`, `EIDOS_PEEK=addr:words` | The DS registers, and DS memory beside them, with each screenshot (`engine/boot/shots.c`). |
 | `EIDOS_DEBUG_IO=1`, `EIDOS_WASI_TRACE=1` | 64-bit builds: the module's file reads, and each file it fails to open (`host/wasi.c`). |
