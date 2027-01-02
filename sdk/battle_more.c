@@ -119,6 +119,7 @@ enum { CMD_ACTIVATE_ITEM = 0, CMD_RESTORE_PP = 9, CMD_TAKE_PP = 10, CMD_SET_STAG
 #define ROOM_MAGIC   7
 #define NOT_OUT      6                  /* BTL_SERVER_FLOW_GetFrontPosOfPoke: not on the field */
 #define PRIORITY_0   7                  /* CalcMovePriority's zero */
+#define EVENT_MOVE_PRIORITY 0x11
 #define EVENT_BEFORE_MOVE 0x22
 #define EVENT_NO_EFFECT   0x2B          /* whether a target is reached at all: each of them, before the hit */
 #define EVENT_WEATHER_DAMAGE 0x7F
@@ -175,6 +176,7 @@ extern void bw_mod_battle_payload(void *flow, void *poke, u32 battle_id, u32 poi
 /* ------------------------------------------------------------------ */
 
 static struct { s32 move, target, missed; } g_last[24];         /* its last move, whom that reached, the turn (+ 1) it missed */
+static struct { s32 move, turn; } g_picked[24];                 /* the move picked for this turn (seen at EVENT_MOVE_PRIORITY before CalcPokeSpeed) */
 static struct { s16 weather; u8 reach, set; } g_weather_for[24];
 static u8 g_terrain_turns[24];
 static struct { u16 move, cls; } g_class;
@@ -222,8 +224,14 @@ void bw_bm_watch(void *flow, int event)
             memset(&g_seen[id], 0, sizeof g_seen[id]);
             memset(&g_forbid[id], 0, sizeof g_forbid[id]);
             memset(&g_last[id], 0, sizeof g_last[id]);
+            memset(&g_picked[id], 0, sizeof g_picked[id]);
             g_weather_for[id].set = 0;
             g_terrain_turns[id] = 0;
+        }
+    } else if (event == EVENT_MOVE_PRIORITY) {
+        if (var(BW_BVAR_POKE, &id) && var(BW_BVAR_MOVE, &n) && id >= 0 && id < 24) {
+            g_picked[id].move = n;
+            g_picked[id].turn = bw_mod_battle_turn() + 1;
         }
     } else if (event == EVENT_BEFORE_MOVE) {
         memset(&g_flags, 0, sizeof g_flags);
@@ -371,8 +379,15 @@ static s32 picked_move(s32 id)
     if (poke_of(id) == NULL || BTL_SERVER_FLOW_GetActionWordByPokeId == NULL || BTL_ACTION_GetFightMove == NULL) {
         return -1;
     }
-    return BTL_SERVER_FLOW_GetActionWordByPokeId((struct BtlServerFlow *)bw_bc_flow(NULL), (u8)id, &action) != 0
-           && (action & 0xFu) == 1u ? (s32)BTL_ACTION_GetFightMove(&action) : 0;
+    if (BTL_SERVER_FLOW_GetActionWordByPokeId((struct BtlServerFlow *)bw_bc_flow(NULL), (u8)id, &action) != 0) {
+        return (action & 0xFu) == 1u ? (s32)BTL_ACTION_GetFightMove(&action) : 0;
+    }
+    /* During BuildActionOrder (before flow->numActOrder is updated), CalcMovePriority (0x11)
+     * runs right before CalcPokeSpeed (0x13) for the same battler. */
+    if (id >= 0 && id < 24 && g_picked[id].turn == bw_mod_battle_turn() + 1) {
+        return g_picked[id].move;
+    }
+    return 0;
 }
 
 void bw_bm_missed(u32 who)

@@ -59,10 +59,21 @@ struct MyItem {
     struct BagSlot tmhm[BAG_TMHM_COUNT];           /* 624 */
     struct BagSlot medicine[BAG_MEDICINE_COUNT];   /* 7D8 */
     struct BagSlot berries[BAG_BERRIES_COUNT];     /* 898 */
+#ifdef EIDOS_BW2
+    u32 freeSpaceFlags[21];                        /* 998 */
+#else
     u8 reserved[0x28];                             /* 998 */
+#endif
 };
 
+#ifdef EIDOS_BW2
+typedef char bag_block_is_0x9ec[sizeof(struct MyItem) == 0x9EC ? 1 : -1];
+#define BAG_POCKET_FREE_SPACE 5u
+#define BAG_FREE_SPACE_COUNT  (BAG_ITEMS_COUNT + BAG_KEY_ITEMS_COUNT + BAG_TMHM_COUNT + BAG_MEDICINE_COUNT + BAG_BERRIES_COUNT)
+extern void bw_free_space_clear(void) __attribute__((weak));
+#else
 typedef char bag_block_is_0x9c0[sizeof(struct MyItem) == 0x9C0 ? 1 : -1];
+#endif
 
 #if defined(__GNUC__) || defined(__clang__)
 #define GAME_FN __attribute__((weak))
@@ -423,6 +434,11 @@ void MYITEM_SAVEDATA_Init(struct MyItem *bag)
     if (g_bound == bag) {
         g_bound = NULL;
     }
+#ifdef EIDOS_BW2
+    if (bw_free_space_clear != NULL) {
+        bw_free_space_clear();
+    }
+#endif
 }
 
 /* Array and size of a pocket. */
@@ -455,6 +471,12 @@ u32 MYITEM_SAVEDATA_GetPocket(struct MyItem *bag, u32 pocket, struct BagSlot **s
             *count = BAG_TMHM_COUNT;
         }
         break;
+#ifdef EIDOS_BW2
+    case BAG_POCKET_FREE_SPACE:
+        *slots = NULL;
+        *count = BAG_FREE_SPACE_COUNT;
+        break;
+#endif
     default:
         *slots = NULL;
         break;
@@ -463,7 +485,11 @@ u32 MYITEM_SAVEDATA_GetPocket(struct MyItem *bag, u32 pocket, struct BagSlot **s
 }
 
 /* Slot `index` of a pocket, NULL past its end. */
+#ifdef EIDOS_BW2
+struct BagSlot *MYITEM_SAVEDATA_GetSlot(struct MyItem *bag, u32 pocket, u16 index)
+#else
 struct BagSlot *MYITEM_SAVEDATA_GetSlot(struct MyItem *bag, u32 pocket, u32 index)
+#endif
 {
     struct BagSlot *slots = NULL;
     u32 count = 0;

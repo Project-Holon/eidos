@@ -323,3 +323,49 @@ void PM_VOICE_Stop(struct PmVoice *voice)
     V_ACTIVE(voice) = 0;
     PM_VOICE_ResetParams(voice);
 }
+
+#ifdef EIDOS_BW2
+/*
+ * arm9/pm_voice.c: reads the volume of a cry from archive 0xBF.  The game
+ * clamps any species past GAME_CRY_ACTOR_LAST (684) to 1 (Bulbasaur).
+ * For an added species, ask PM_VOICE_GetCryIndex first: if it plays one of
+ * the game's cries, use that cry's own volume; for a custom mod wave archive
+ * (or none), use full volume (0x7F) instead of Bulbasaur's.
+ */
+extern void ARC_TOOL_ReadMember(void *dst, u32 arcId, u32 memberId) GAME_FN;
+extern int PERAPVOICE_IsRecorded(const void *voice) GAME_FN;
+extern const void *PERAPVOICE_GetSamples(const void *voice) GAME_FN;
+extern void PERAPVOICE_Unpack(s8 *dst, const s8 *src) GAME_FN;
+extern u32 GFL_USE_GetRandom(u32 range) GAME_FN;
+
+u32 PM_VOICE_PrepareCry(u32 species, u32 form, void **recordedVoice, u8 **data,
+                        u32 *dataSize, u32 *sampleRate, u32 *frequency, s8 *volume)
+{
+    u16 record[2];
+    u32 cry = species;
+
+    if (species < 1u) {
+        cry = 1u;
+    } else if (species > GAME_CRY_ACTOR_LAST) {
+        PM_VOICE_GetCryIndex(species, form, &cry);
+        if (cry < 1u || cry > GAME_CRY_ACTOR_LAST) {
+            *volume = 0x7F;
+            return 0;
+        }
+    }
+    ARC_TOOL_ReadMember(record, 0xBF, cry);
+    *volume = (s8)record[1];
+    if (recordedVoice == NULL) {
+        return 0;
+    }
+    if (species == 441u && form == 0u && PERAPVOICE_IsRecorded(recordedVoice[0]) == 1) {
+        PERAPVOICE_Unpack((s8 *)data[0], (const s8 *)PERAPVOICE_GetSamples(recordedVoice[0]));
+        *dataSize = 0x1FF4u;
+        *sampleRate = 0x1FF4u;
+        *volume = 0x78;
+        *frequency = GFL_USE_GetRandom(0x2000u) + 0x8000u;
+        return 1;
+    }
+    return 0;
+}
+#endif

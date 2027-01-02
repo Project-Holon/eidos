@@ -168,10 +168,12 @@ static const struct {
 
 /* The item and move data ids the rules name (FILE_UTIL_GetItemParam,
  * WAZA_TOOL_GetParam). */
-#define BW_RULE_ITEM_POCKET 5u
-#define BW_RULE_MOVE_TYPE   0u
-#define BW_RULE_MOVE_CLASS  2u
-#define BW_RULE_MOVE_POWER  3u
+#define BW_RULE_ITEM_POCKET   5u
+#define BW_RULE_MOVE_TYPE     0u
+#define BW_RULE_MOVE_CLASS    2u
+#define BW_RULE_MOVE_POWER    3u
+#define BW_RULE_MOVE_ACCURACY 4u
+#define BW_RULE_MOVE_PRIORITY 6u
 
 /* A party member's field, by position. */
 static int party_field(const BwModState *st, u32 slot, u32 field, u32 *out)
@@ -344,17 +346,20 @@ static int state_read_v4(const BwModState *st, const BwRuleStateField *f,
         return 1;
     }
     if (strcmp(f->name, "move_type") == 0 || strcmp(f->name, "move_power") == 0 ||
-        strcmp(f->name, "move_class") == 0) {
+        strcmp(f->name, "move_class") == 0 || strcmp(f->name, "move_accuracy") == 0 ||
+        strcmp(f->name, "move_priority") == 0) {
         u32 id = strcmp(f->name, "move_type") == 0 ? BW_RULE_MOVE_TYPE :
-                 (strcmp(f->name, "move_power") == 0 ? BW_RULE_MOVE_POWER
-                                                     : BW_RULE_MOVE_CLASS);
+                 strcmp(f->name, "move_power") == 0 ? BW_RULE_MOVE_POWER :
+                 strcmp(f->name, "move_class") == 0 ? BW_RULE_MOVE_CLASS :
+                 strcmp(f->name, "move_accuracy") == 0 ? BW_RULE_MOVE_ACCURACY :
+                                                         BW_RULE_MOVE_PRIORITY;
 
         if (st->move_value == NULL || sub == NULL || sub->i < 0 ||
             st->move_value((u16)sub->i, id, &v) != 0) {
             *rc = -1;
             return 1;
         }
-        *out = (s32)v;
+        *out = id == BW_RULE_MOVE_PRIORITY ? (s32)(s8)(u8)v : (s32)v;
         return 1;
     }
     if (strcmp(f->name, "place") == 0 || strcmp(f->name, "side") == 0) {

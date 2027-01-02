@@ -180,17 +180,11 @@ with a row for each of the game's items. `games/bw2/items.c` reads it from the
 item's record, where Black has it and where both versions of this game hold the
 same value.
 
-Three things differ from Black for the player or the mod's maker:
-
-- The Bag has room for 8 added TMs, the free places of this game's TM pocket.
-  Black's larger pocket (`sdk/tm_pocket.c`) is not taken: this Bag's lists are
-  made for the pocket as it is. The game says that the Bag is full.
-- An added item cannot be put into the Free Space. The save has one mark for
-  each of the game's own items there, and none after them
-  (`games/bw2/items.c`, `ov/patch_ov142_itemmenu_free_space.c`).
-- The cry of a species past the game's last one plays at Bulbasaur's volume:
-  the game reads the volume of a species from a table and takes the first row
-  for a number it does not know.
+The Bag's expanded TM pocket (`sdk/tm_pocket.c`, up to 27 added TMs stored in
+per-save sidecar files), Free Space for added items (`games/bw2/items.c`,
+`ov/patch_ov142_itemmenu_free_space.c`, persisted in `eidos.freespace`), and
+added-species cry volume (`sdk/cries.c`, `PM_VOICE_PrepareCry`) all work as in
+Black.
 
 ### The mods' events
 

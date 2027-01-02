@@ -234,6 +234,9 @@ extern void bw_dex_ext_new_game(void) __attribute__((weak));    /* sdk/dex_save.
 extern void bw_dex_ext_save_loaded(void) __attribute__((weak)); /* sdk/dex_save.c */
 extern void bw_tm_pocket_new_game(void) __attribute__((weak));    /* sdk/tm_pocket.c */
 extern void bw_tm_pocket_save_loaded(void) __attribute__((weak)); /* sdk/tm_pocket.c */
+extern void bw_free_space_new_game(void) __attribute__((weak));   /* games/bw2/items.c */
+extern void bw_free_space_save_loaded(void) __attribute__((weak)); /* games/bw2/items.c */
+extern void bw_free_space_save(void) __attribute__((weak));       /* games/bw2/items.c */
 extern void bw_mod_export_set_game_data(void *game_data) __attribute__((weak));  /* sdk/mod_export.c */
 extern void bw_mod_avatar_set_game_data(void *game_data) __attribute__((weak));  /* sdk/mod_avatar.c */
 
@@ -249,6 +252,9 @@ static void build_game_new(const BwEventCall *call, BwEventPayload *out)
     /* and the TM pocket's (sdk/tm_pocket.c) */
     if (bw_tm_pocket_new_game != NULL) {
         bw_tm_pocket_new_game();
+    }
+    if (bw_free_space_new_game != NULL) {
+        bw_free_space_new_game();
     }
     /* and the rules' cells (sdk/mod_rule/rules.c) */
     if (bw_mod_rule_new_game != NULL) {
@@ -309,6 +315,9 @@ static void build_save_begin(const BwEventCall *call, BwEventPayload *out)
      * the mods' files (sdk/tm_pocket.c), before the game writes the save */
     if (bw_tm_pocket_save != NULL && SAVE_CONTROL_GetBlock != NULL && save != NULL) {
         bw_tm_pocket_save(SAVE_CONTROL_GetBlock((struct SaveControl *)save, SAVE_BLOCK_MY_ITEM));
+    }
+    if (bw_free_space_save != NULL) {
+        bw_free_space_save();
     }
 }
 
@@ -401,6 +410,9 @@ static void build_save_load(const BwEventCall *call, BwEventPayload *out)
     bw_deeds_save_loaded();
     if (bw_tm_pocket_save_loaded != NULL) {
         bw_tm_pocket_save_loaded();     /* (and the TM pocket's, sdk/tm_pocket.c) */
+    }
+    if (bw_free_space_save_loaded != NULL) {
+        bw_free_space_save_loaded();
     }
     if (bw_mod_rule_save_loaded != NULL) {
         bw_mod_rule_save_loaded();

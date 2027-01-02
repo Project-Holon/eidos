@@ -31,6 +31,7 @@ sdk/mod_vfs.c
 sdk/mod_bw.c
 sdk/bw_limits.c
 sdk/machines.c
+sdk/tm_pocket.c
 sdk/form_gfx.c
 sdk/dex_data.c
 sdk/learnsets.c
