@@ -3903,6 +3903,12 @@ if(TARGET SDL3::Headers)
     add_test(NAME test_switch_touch_mouse COMMAND test_switch_touch_mouse)
 endif()
 
+# One "/" between the parts of a path on the Switch.
+add_executable(test_switch_path_slashes ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_switch_path_slashes.c)
+target_include_directories(test_switch_path_slashes PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/host/switch ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+add_test(NAME test_switch_path_slashes COMMAND test_switch_path_slashes)
+
 # The accessibility layer's navigation (engine/access/nav*.c, field.c) in small
 # worlds of the tests' own: the pathfinder, then the list, the directions and
 # the auto-walk.  No game data and no port.
