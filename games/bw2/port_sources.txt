@@ -11,6 +11,7 @@ sdk/vfs_narc.c
 sdk/vfs_pokegra.c
 sdk/vfs_borrow.c
 sdk/vfs_msg.c
+sdk/text_fit.c
 sdk/vfs_sdat.c
 sdk/inflate.c
 sdk/plat_dir.c

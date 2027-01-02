@@ -112,6 +112,7 @@ nothing to switch.
 | The events of mods at places a call alone does not reach ([mod-events.md](mod-events.md)) | several `patch_ov*`; `sdk/mod_event*.c`, `stubs/reimpl_vm_control.c` |
 | Link trades and battles a mod may refuse, and a joiner's save after a trade | `patch_ov119_*`, `patch_ov019_union_oneself.c`; `sdk/mod_event_link.c`, `sdk/mp.c` |
 | Pictures made for a window wider than a DS screen (the Hall of Fame, effects, cameras) | `patch_ov180_*`, `patch_ov094_*` and others; `sdk/ui_hof.c` |
+| A mod's text line that passes its window's edge is drawn up to 1 px a character tighter (`EIDOS_TEXT_FIT_LOG=1` logs each, [test-switches.md](test-switches.md)) | `PRINTSYS_PrintStep` in `sdk/text_fit.c` |
 | Guards where the DS reads past a table or divides by zero and goes on, and a host stops | named in each file's header |
 
 The list of every file is the folder itself: each header says what it changes.

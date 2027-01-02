@@ -273,6 +273,7 @@ src/game/arm9/poke_tool.c	POKE_TOOL_SetPartyValueRaw	7db33ce3ca70
 src/game/arm9/poke_tool_ext.c	POKE_TOOL_CalcGraphicIndex	da6870c03a28
 src/game/arm9/poke_tool_ext.c	POKE_TOOL_CalcIconPalette	e91c472fe161
 src/game/arm9/pokegra.c	POKEGRA_CalcArcIndex	a5314e00c059
+src/game/arm9/printsys.c	PRINTSYS_PrintStep	97e16a64668c
 src/game/arm9/pxi_fifo.c	PXI_InitFifo	acbd09a4a6d9
 src/game/arm9/pxi_fifo.c	PXIi_HandlerRecvFifoNotEmpty	4fe14d3206d5
 src/game/arm9/rc4s_arm4cw.c	CRYPTO_RC4Encrypt	851fd4a39343
