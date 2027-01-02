@@ -1078,12 +1078,6 @@ u32 w2c_wasi__snapshot__preview1_fd_readdir(struct w2c_wasi__snapshot__preview1 
             }
             memset(head, 0, sizeof head);
             memcpy(head, &idx, 8);
-#if defined(__SWITCH__)
-            /* With no inode wasi-libc's readdir asks for each file's stat and
-             * ends the list at the first that fails: stderr.txt, which the
-             * Switch does not open twice, hid every file after it. */
-            memcpy(head + 8, &idx, 8);
-#endif
             memcpy(head + 16, &nl, 4);
             head[20] = (u8)(e->d_type == DT_DIR ? FT_DIR : FT_REG);
             for (k = 0; k < 24 && at < len; k++) {
