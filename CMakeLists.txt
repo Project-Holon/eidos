@@ -3903,7 +3903,7 @@ if(TARGET SDL3::Headers)
     add_test(NAME test_switch_touch_mouse COMMAND test_switch_touch_mouse)
 endif()
 
-# The names below a mods folder, in ASCII on the Switch.
+# A mod's folder, named in ASCII on the Switch.
 add_executable(test_switch_mod_folder ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_switch_mod_folder.c)
 target_include_directories(test_switch_mod_folder PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/host/switch ${CMAKE_CURRENT_SOURCE_DIR}/tests)

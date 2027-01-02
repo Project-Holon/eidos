@@ -1,5 +1,5 @@
 /*
- * host/switch/mod_folder.h -- the names below a mods folder, in ASCII.
+ * host/switch/mod_folder.h -- a mod's folder, named in ASCII.
  *
  * The Switch does not list a folder whose name has a letter outside ASCII.
  * The catalog names a mod's folder after the mod, so "Pokemon Versao Preta"
@@ -10,16 +10,17 @@
 
 #include <string.h>
 
-/* Each letter outside ASCII after "/mods/" in the UTF-8 `path` becomes
- * one '_', in place.  The rest of the path, and any other path, stays. */
+/* Each letter outside ASCII in the folder's name after "/mods/" in the UTF-8
+ * `path` becomes one '_', in place.  The names inside that folder stay (the
+ * Switch opens them as they are), and so does any other path. */
 static inline void switch_ascii_mod_path(char *path)
 {
-    char *from = strstr(path, "/mods/"), *to = from;
+    char *from = strstr(path, "/mods/"), *to;
 
     if (from == NULL) {
         return;
     }
-    for (; *from != '\0'; from++) {
+    for (from += strlen("/mods/"), to = from; *from != '\0' && *from != '/'; from++) {
         const unsigned char c = (unsigned char)*from;
 
         if (c < 0x80) {
@@ -28,7 +29,7 @@ static inline void switch_ascii_mod_path(char *path)
             *to++ = '_';                /* the letter's first byte; the others go */
         }
     }
-    *to = '\0';
+    memmove(to, from, strlen(from) + 1);
 }
 
 #endif
