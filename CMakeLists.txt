@@ -3955,6 +3955,12 @@ if(TARGET SDL3::Headers)
     add_test(NAME test_switch_touch_mouse COMMAND test_switch_touch_mouse)
 endif()
 
+# A mod's folder, named in ASCII on the Switch.
+add_executable(test_switch_mod_folder ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_switch_mod_folder.c)
+target_include_directories(test_switch_mod_folder PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/host/switch ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+add_test(NAME test_switch_mod_folder COMMAND test_switch_mod_folder)
+
 # The accessibility layer's navigation (engine/access/nav*.c, field.c) in small
 # worlds of the tests' own: the pathfinder, then the list, the directions and
 # the auto-walk.  No game data and no port.

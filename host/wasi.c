@@ -42,6 +42,7 @@
 #endif
 #if defined(__SWITCH__)
 #include <switch.h>
+#include "mod_folder.h"
 #endif
 
 /* errno values of WASI */
@@ -167,6 +168,7 @@ static char *full_path(u32 dir, u32 path, u32 len)
         slash = strchr(s, '/');
         if (colon != NULL && colon > s && (slash == NULL || colon < slash)) {
             memmove(out, s, strlen(s) + 1);
+            switch_ascii_mod_path(out);
             return out;
         }
     }
