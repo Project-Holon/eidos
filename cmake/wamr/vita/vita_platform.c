@@ -152,3 +152,55 @@ os_get_dbus_mirror(void *ibus)
 {
     return (uint8 *)ibus;
 }
+
+/* ---- waiting (core/shared/utils/runtime_timer.c asks for these) ---- */
+
+int
+os_cond_init(korp_cond *cond)
+{
+    return pthread_cond_init(cond, NULL) == 0 ? BHT_OK : BHT_ERROR;
+}
+
+int
+os_cond_destroy(korp_cond *cond)
+{
+    return pthread_cond_destroy(cond) == 0 ? BHT_OK : BHT_ERROR;
+}
+
+int
+os_cond_wait(korp_cond *cond, korp_mutex *mutex)
+{
+    return pthread_cond_wait(cond, mutex) == 0 ? BHT_OK : BHT_ERROR;
+}
+
+int
+os_cond_signal(korp_cond *cond)
+{
+    return pthread_cond_signal(cond) == 0 ? BHT_OK : BHT_ERROR;
+}
+
+int
+os_cond_broadcast(korp_cond *cond)
+{
+    return pthread_cond_broadcast(cond) == 0 ? BHT_OK : BHT_ERROR;
+}
+
+int
+os_cond_reltimedwait(korp_cond *cond, korp_mutex *mutex, uint64 useconds)
+{
+    struct timespec until;
+    int rc;
+
+    if (useconds == BHT_WAIT_FOREVER) {
+        return os_cond_wait(cond, mutex);
+    }
+    clock_gettime(CLOCK_REALTIME, &until);
+    until.tv_sec += (time_t)(useconds / 1000000u);
+    until.tv_nsec += (long)(useconds % 1000000u) * 1000;
+    if (until.tv_nsec >= 1000000000L) {
+        until.tv_sec++;
+        until.tv_nsec -= 1000000000L;
+    }
+    rc = pthread_cond_timedwait(cond, mutex, &until);
+    return rc == 0 || rc == ETIMEDOUT ? rc : BHT_ERROR;
+}

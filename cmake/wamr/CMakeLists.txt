@@ -118,7 +118,8 @@ target_compile_options(eidos_wamr PRIVATE -w)
 if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
     # nothing to link: the platform layer is the module's C library
 elseif(VITA)
-    target_link_libraries(eidos_wamr PUBLIC pthread m)
+    # (the program is linked with -pthread, which takes the whole of libpthread: named here too it would be in twice)
+    target_link_libraries(eidos_wamr PUBLIC m)
 elseif(WIN32)
     # Winsock and the native API the Windows platform layer calls; the
     # POSIX clock MinGW provides lives in winpthread.
