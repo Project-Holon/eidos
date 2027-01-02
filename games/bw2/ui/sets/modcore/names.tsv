@@ -1,0 +1,6 @@
+# Names the other game spells in another way.
+EVENT_MOD_MESSAGE_Create	ov036_EVENT_MOD_MESSAGE_Create	the port's own (patch_ov021_scrcmd_msgwin.c), in this game's field overlay
+FLDEFF_NAMIPOKE_StartUnder	ov036_FLDEFF_NAMIPOKE_StartUnder	the port's own (ov/patch_ov036_fldeff_namipoke.c)
+FLDEFF_NAMIPOKE_EndUnder	ov036_FLDEFF_NAMIPOKE_EndUnder	the same
+EVENT_MOD_MESSAGE_IsPlayerStill	ov036_EVENT_MOD_MESSAGE_IsPlayerStill	the same
+MYITEM_SAVEDATA_GetItemQuantity	MYITEM_SAVEDATA_GetItemCountByID	the same function

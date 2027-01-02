@@ -48,7 +48,6 @@ void g3d_mtx_mul(G3dMtx *out, const G3dMtx *a, const G3dMtx *b)
     u32 i, j, k;
 
     for (i = 0; i < 4; i++) {
-#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
         /* (a row of the identity, as most of a translation's and the last of
          * most others: b's own row) */
         const fx32 *q = a->m + i * 4;
@@ -60,7 +59,6 @@ void g3d_mtx_mul(G3dMtx *out, const G3dMtx *a, const G3dMtx *b)
             }
             continue;
         }
-#endif
 #if defined(__ARM_NEON) && defined(__vita__)
         {
             /* (the four sums of the row, each in 64 bits as below) */

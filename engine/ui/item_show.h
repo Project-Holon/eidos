@@ -1,6 +1,6 @@
 /*
  * engine/ui/item_show.h -- the key-item showcase and the item card of the
- * one-screen field (item_show.c; recipe_field.c runs them).
+ * one-screen field (item_show.c; engine/ui/field/ runs them).
  */
 #ifndef EIDOS_UI_ITEM_SHOW_H
 #define EIDOS_UI_ITEM_SHOW_H

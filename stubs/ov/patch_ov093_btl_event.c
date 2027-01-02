@@ -1,5 +1,5 @@
 /*
- * patches: src/game/ov093/btl_event.c BTL_EVENT_DispatchToFactors BTL_EVENT_MultiplyVar
+ * patches: src/game/ov093/btl_event.c BTL_EVENT_DispatchToFactors BTL_EVENT_MultiplyVar BTL_EVENT_MarkFactorDead
  *
  * The battle tells sdk/battle_handlers.c which move, ability or item a
  * running handler belongs to (the factor's type and key, and the
@@ -12,9 +12,16 @@
  * base, in line order (bw_bh_row_end).  A skip check (Mold Breaker's)
  * is told the row it asks about (bw_bh_checking), so it can skip one base
  * of such a factor and let the next one run.
- * Otherwise both functions are the game's own.
+ * A base with a condition (`22 while=rain`) runs only while the state holds
+ * (bw_bh_while, sdk/battle_terrain.c bw_bt_holds); while it does not, its
+ * rows are passed over as a skipped base's are.
+ * A factor that marks itself used up (a Gem, before its power event) loses
+ * its type but still answers events.  BTL_EVENT_MarkFactorDead keeps the
+ * type it had, so its line still counts (line_type).
+ * Otherwise the functions are the game's own.
  *
  * symbols:
+ *   gBtlEventFactorStorage  0x021F4470  data  a4
  *   gBtlEventFactorList  0x021F3CB0  data  a4
  *   gBtlEventVarStack    0x021F3ECC  data  a4
  */
@@ -23,7 +30,9 @@ typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned int u32;
 
+#define BTL_EVENT_TYPE_DEAD 6
 #define BTL_EVENT_TYPE_ANY 7
+#define BTL_EVENT_FACTOR_MAX 0x84
 
 struct BtlEventFactor;
 
@@ -82,6 +91,7 @@ struct BtlEventVarStack {
     u8 modes[BTL_EVENT_VAR_MAX];
 };
 
+extern struct BtlEventFactor gBtlEventFactorStorage[BTL_EVENT_FACTOR_MAX];
 extern struct BtlEventFactorList gBtlEventFactorList;
 extern struct BtlEventVarStack gBtlEventVarStack;
 
@@ -96,6 +106,31 @@ extern void bw_bh_leave(void);
 extern int bw_bh_row_end(int type, int id, int row);
 extern int bw_bh_ratio(int ratio);
 extern void bw_bh_checking(int type, int id, int row);
+
+/* the state row `row` waits for (0: none), and whether it holds now (sdk/battle_terrain.c) */
+extern int bw_bh_while(int type, int id, int row);
+extern int bw_bt_holds(void *flow, int cond, int event);
+
+/* sdk/battle_code.c: the row a mod's code runs from */
+extern void bw_bc_dispatch(int type, int event);
+
+/* the type each used-up factor had */
+static u8 s_type_before[BTL_EVENT_FACTOR_MAX];
+
+void BTL_EVENT_MarkFactorDead(struct BtlEventFactor *factor)
+{
+    if (factor->factorType != BTL_EVENT_TYPE_DEAD) {
+        s_type_before[factor - gBtlEventFactorStorage] = (u8)factor->factorType;
+    }
+    factor->factorType = BTL_EVENT_TYPE_DEAD;
+}
+
+/* the type a factor's line is written under */
+static int line_type(const struct BtlEventFactor *factor)
+{
+    return factor->factorType == BTL_EVENT_TYPE_DEAD ? s_type_before[factor - gBtlEventFactorStorage]
+                                                     : factor->factorType;
+}
 
 void BTL_EVENT_DispatchToFactors(struct BtlServerFlow *context, int eventId, int factorType, int checkSkip)
 {
@@ -123,12 +158,20 @@ void BTL_EVENT_DispatchToFactors(struct BtlServerFlow *context, int eventId, int
         for (; i < count; i++) {
             handler = (BtlEventHandler *)&handlers[i];
             if (eventId != handler->eventId) continue;
+            /* (first: finding the weather out runs an event of its own) */
+            end = bw_bh_while(line_type(factor), factor->key, (int)i);
+            if (end != 0 && !bw_bt_holds(context, end, eventId)) {
+                end = bw_bh_row_end(line_type(factor), factor->key, (int)i);
+                if (end <= (int)i) break;
+                i = (u32)end - 1;
+                continue;
+            }
             if (checkSkip) {
                 /* (the skip checks ask the base of this row: a joined
                  * table's blocked base gives way to its next one) */
-                bw_bh_checking(factor->factorType, factor->key, (int)i);
+                bw_bh_checking(line_type(factor), factor->key, (int)i);
                 if (BTL_EVENT_IsEventBlocked(context, factor, eventId)) {
-                    end = bw_bh_row_end(factor->factorType, factor->key, (int)i);
+                    end = bw_bh_row_end(line_type(factor), factor->key, (int)i);
                     if (end <= (int)i) break;
                     i = (u32)end - 1;
                     continue;
@@ -136,7 +179,8 @@ void BTL_EVENT_DispatchToFactors(struct BtlServerFlow *context, int eventId, int
             }
             factor->running = 1;
             ownerId = factor->ownerId;
-            bw_bh_enter(factor->factorType, factor->key, (int)i);
+            bw_bh_enter(line_type(factor), factor->key, (int)i);
+            bw_bc_dispatch(line_type(factor), eventId);
             handler->handler(factor, context, ownerId, factor->work);
             bw_bh_leave();
             if (factor->keepRunning) factor->keepRunning = 0;
@@ -147,7 +191,7 @@ void BTL_EVENT_DispatchToFactors(struct BtlServerFlow *context, int eventId, int
                 break;
             }
             /* (a joined table: the next base's rows; otherwise the game's stop) */
-            end = bw_bh_row_end(factor->factorType, factor->key, (int)i);
+            end = bw_bh_row_end(line_type(factor), factor->key, (int)i);
             if (end <= (int)i) break;
             i = (u32)end - 1;
         }

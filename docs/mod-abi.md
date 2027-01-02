@@ -50,8 +50,9 @@ typedef struct BwMonRef {
     u32 handle;   /* opaque; passed back to the state calls, never read */
     u8  place;    /* BW_MON_PARTY, BW_MON_BOX, BW_MON_BATTLE, BW_MON_WILD */
     u8  side;     /* in battle: 0 the player's side, 1 the opponent's */
-    u8  box;      /* in a box: the box number */
-    u8  slot;     /* the position in the party, the box or the battle side */
+    u8  box;      /* in a box: the box number; in battle: the trainer the Pokemon belongs to (0 the player, 1 the
+                   * opponent, 2 the player's partner, 3 the opponent's) */
+    u8  slot;     /* the position in the party, the box or, in battle, that trainer's team */
 } BwMonRef;
 ```
 
@@ -181,6 +182,62 @@ word at a time: `bw_script_arg_u16`, `bw_script_arg_u32`,
 `bw_script_set_arg_u16` and `bw_script_set_arg_u32`. They are not part of the
 frozen surface, and a handler may read and write the bytes of `args` itself.
 
+### A mod's own script commands
+
+A mod can add field script commands of its own. Opcodes 1000 and 1001 are
+past the end of the field VM's table, so the game has no command there. The
+port reads them before the game's bounds check:
+
+```
+1000  u16 1000 | u16 L | u32 key | u16 arg[argc]     L = 4 + 2 * argc, argc <= 32
+1001  u16 1001 | u32 key | u16 var                   1 or 0 into var
+```
+
+All fields are little-endian. The key is FNV-1a 32 of `"<namespace>:<name>"`.
+The namespace is the manifest's `state` line when it is valid, otherwise the
+mod's folder name: the same string that names the mod's save data folder.
+An argument follows the game's own rule (`SCRIPT_WORK_GetWorkValue`): under
+0x4000 it is a number, otherwise a variable. Variables are the saved works
+0x4000 to 0x413D and the script's own works 0x8000 to 0x805F. 1001 lets a
+script check whether a mod with the command is loaded before it calls it.
+
+```c
+typedef struct BwScriptCmd {
+    u32 key;                               /* the command's key */
+    u32 vm;                                /* the running script machine */
+    u16 argc;                              /* how many arguments the call carries */
+    u16 call;                              /* 0 at the first call, then the frames waited */
+    u16 args[BW_SCRIPT_CMD_ARGS_MAX];      /* the arguments as written */
+    u16 values[BW_SCRIPT_CMD_ARGS_MAX];    /* the same, variables read */
+} BwScriptCmd;
+
+typedef int (*BwScriptCmdHandler)(void *mod_state, BwScriptCmd *cmd);
+
+enum { BW_SCRIPT_CMD_DONE = 0, BW_SCRIPT_CMD_YIELD = 1, BW_SCRIPT_CMD_WAIT = 2 };
+```
+
+A mod binds a command with the service `script_command(name, fn, argc)`,
+usually from its start entry. `argc` -1 accepts any count. The answers:
+
+- `DONE`: the script goes on with the next command in the same frame.
+- `YIELD`: the script goes on at the next frame.
+- `WAIT`: the same command runs again at the next frame, with `call` one
+  higher and the same `vm`. Handlers keep per-call state by `vm`.
+
+The rules for several mods:
+
+- The first mod to bind a key keeps it. A second bind of the same key by
+  another mod fails with -1, and the log names both.
+- A command whose key no loaded mod has is stepped over, and the log says so
+  once. So is a call whose count differs from the bind's.
+- A mod that stops takes its commands with it.
+
+A wasm mod passes the handler's table index (`eidos_script_command` in
+`eidos_wasm.h`, handler type `EidosScriptCmdHandler`). One wasm mod binds at
+most 64 commands, and all mods together at most 256. The battle effect VM
+has no mod commands. The code is `sdk/mod_script_cmd.c`, with the dispatch
+in `stubs/reimpl_vm_control.c`, and `tests/test_mod_script_cmd.c` checks it.
+
 ### The state and service calls
 
 `sdk/mod_state.h` declares `BwModState`, one function per value of
@@ -208,13 +265,13 @@ frozen within a version.
 
 ## 3. The version
 
-`api` is one integer, the major version of the surface. It is 6. A mod states
+`api` is one integer, the major version of the surface. It is 8. A mod states
 the version it was built against in its manifest, and the port checks that
 number against its own before it loads the mod. A mod may also compare the
 `api` in the host table with the number it was built against and refuse to
 start by returning a non-zero value from its start entry. The port loads the
 mod when its number is between `BW_MOD_API_MIN` and `BW_MOD_API_VERSION`
-(3 and 6) and refuses it otherwise, with a message naming both. An older
+(3 and 8) and refuses it otherwise, with a message naming both. An older
 number is accepted only when the newer version appended to the surface and
 moved nothing, so the old mod reads every struct at the layout it was built
 for. Any other mismatch means the mod reads a struct at a layout the port
@@ -292,8 +349,31 @@ The version moves when the surface moves.
   the game's language, `docs/mod-strings.md`) and the rule language's
   `@<key>` text; the services table's `confirm_ask` with the event
   `confirm.done` (129, payload `BwConfirmDone`) and the rule action `ask`
-  (a question that does not wait, `docs/mod-services.md`, "Messages").
-  Version 7 is open: `sdk/api/v7` is the current description.
+  (a question that does not wait, `docs/mod-services.md`, "Messages");
+  the services table's `script_command` with the types `BwScriptCmd`,
+  `BwScriptCmdHandler` and the enum `BW_SCRIPT_CMD_*` (a mod's own field
+  script commands, opcodes 1000 and 1001, section 1 above). The work
+  variable calls reach exactly the game's works: 0x4000 to 0x413D and
+  0x8000 to 0x805F (they reached past the ends before). The services
+  table's `slot_original` (a wrap's call to the next link inward,
+  `docs/mod-overrides.md`); `mon.create`'s `shiny_mode` with the enum
+  `BW_SHINY_*` (a shiny lock lifted or set) and `shiny_odds` (1 in N); and five more raw-hook rows:
+  `POKE_TOOL_Create`, `POKE_TOOL_SetupPartyParamEx`,
+  `POKE_TOOL_GetPartyValue`, `POKE_TOOL_SetPartyValue` and
+  `TR_TOOL_BuildParty`. Battle code (`docs/battle-code.md`): the event
+  `BW_EVENT_BATTLE_CODE` with `BwBattleCode`, the enums `BW_BC_*` and
+  `BW_BVAR_*`, and the services `battle_var` to `battle_field_remove`. The
+  terrains: the battle event `BW_BC_TERRAIN` with its values
+  `BW_BVAR_TERRAIN` and `BW_BVAR_TERRAIN_OLD`, the enum `BW_TERRAIN_*`, and
+  the services `battle_terrain_get` to `battle_terrain_end`. The battle's
+  song: `music` at the end of `encounter.trainer` and `encounter.static`.
+  Version 7 is frozen: the surface in `sdk/api/v7` does not change any
+  more.
+- **Version 8** moves nothing, so version 3 to 7 mods still load.
+  `move.known` also asks for the party screen's field moves
+  (`BW_MOVE_SITE_PARTY_MENU`), only of mods that state 8: an older mod that
+  answers for every site would add buttons it was not made for.
+  Version 8 is open: `sdk/api/v8` is the current description.
 
 The number cannot be forgotten. A test recomputes the hash of the surface out
 of the headers themselves and compares it with the number the header carries,
@@ -326,8 +406,8 @@ width and the hash follows it: the number beside the version number is the
 
 | Pointers | Hash |
 |---|---|
-| 32-bit | 0x6ED47D43 (the number in `sdk/mod_api.h`) |
-| 64-bit | 0x02777027 |
+| 32-bit | 0x8C0C2DA7 (the number in `sdk/mod_api.h`) |
+| 64-bit | 0x9C9DD6DC |
 
 The payload structs, the ids and the enums hold no pointer and hash the
 same everywhere.

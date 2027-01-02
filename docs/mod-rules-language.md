@@ -59,7 +59,8 @@ rule <name> on <event>
 | `box <mon> <n>` | move a party Pokemon (or party position) to box `n` (0 first); applied at the next field step (version 4) |
 | `withdraw <box> <slot>` | move the Pokemon at (`box`, `slot`) to the party; applied at the next field step (version 4) |
 | `gift "<file>"` | put the Wonder Card of `<file>` in the Mystery Gift album, once per save (version 7, below) |
-| `ask <expr> [<tag>]` | ask the player a yes/no question with the game's own menu (version 7). The answer is the event `confirm.done` (`event.answer` 1 yes, 0 no; `event.tag` the tag, 0 when none); a rule on it sees only its own mod's answers, so `when event.tag == 2 and event.answer == 1` picks the yes to `ask @q.trade 2` |
+| `battle <verb> <values>` | in a `battle.code` rule: one of the battle code services, `heal`, `damage`, `stat`, `status`, `cure`, `types`, `weather`, `flinch`, `counter`, `item`, `line`, `banner`, `field_add`, `field_remove`, `terrain` and `terrain_end`, with the service's values in its order; commas may part them, and a negative value needs one (`battle stat event.owner, 1, -1`). `field_add` names its events after its three values (version 7, `docs/battle-code.md`) |
+| `ask <expr> [<tag>]` | ask the player a yes/no question with the game's own menu (version 7). The answer is the event `confirm.done` (`event.answer` 1 yes, 0 no; `event.tag` the tag, 0 when none); a rule on it sees only its own mod's answers, so `when event.tag == 2 && event.answer == 1` picks the yes to `ask @q.trade 2` |
 
 ### Targets
 
@@ -229,7 +230,7 @@ names:
 | `party_alive` | how many party Pokemon have HP left, eggs left out (version 4) | read |
 | `party_has_type[t]` | whether a party Pokemon (not an egg) has type `t` (version 4) | read |
 | `item_count[i]` | how many of item `i` the bag holds | read |
-| `work[w]` | script work variable `w`: the saved ones (0x4000 to 0x40FF), and the script's own (0x8000 to 0x80FF) while a field script runs a command (version 6) | read, write |
+| `work[w]` | script work variable `w`: the saved ones (0x4000 to 0x413D, in Black 2 and White 2 to 0x41AE), and the script's own (0x8000 to 0x805F) while a field script runs a command (version 6) | read, write |
 | `item_pocket[i]` | the bag pocket of item `i` (version 4) | read |
 | `move_type[v]` | a move's type (version 4) | read |
 | `move_power[v]` | a move's power, 0 for a move that does no direct damage (version 4) | read |
@@ -243,6 +244,17 @@ names:
 | `battle_style` | the battle style option: shift or set | read |
 | `in_battle` | whether a battle is in progress | read |
 | `national_dex` | whether the Pokedex has its National mode; a rule can write 1 only (version 7) | read, write |
+| `tera_type[m]` | the Tera type of a Pokemon in the party or a box, -1 when none is set; a rule writes a type id 0 to 30, or -1 to clear it (`docs/battle-gimmicks.md`) | read, write |
+| `dynamax_level[m]` | its Dynamax level, 0 to 10 | read, write |
+| `gigantamax[m]` | whether it can Gigantamax, 0 or 1 | read, write |
+| `battle_value[k]` | in a `battle.code` rule: the running battle event's value of key `k` (`BW_BVAR_*`, `docs/battle-code.md`) | read, write |
+| `battle_ratio[k]` | the same value; a write multiplies it by N / 4096 | read, write |
+| `battle_work[n]` | one of the four numbers (0 to 3) the code's factor keeps | read, write |
+| `battle_terrain` | in a `battle.code` rule: the terrain that is up, 0 none, 1 Misty, 2 Grassy, 3 Electric, 4 Psychic | read |
+| `battle_terrain_turns` | its turns left | read |
+| `battle_weather` | in a `battle.code` rule: the weather that counts, 0 none, 1 sun, 2 rain, 3 hail, 4 sand | read |
+| `battle_weather_turns` | its turns left, 0 for a weather with no end | read |
+| `battle_grounded[b]` | in a `battle.code` rule: whether the Pokemon of battle id `b` (`event.owner`) is on the ground | read |
 
 `m` is a Pokemon reference, usually `event.mon`, or a party position (0 to
 5); `s` a species; `i` an item; `v` a move; `t` a type; `z` a zone. A name not
@@ -310,7 +322,9 @@ names when it packs a mod, so a rule that would fail at load fails at pack
 time instead.
 
 A mod's cells live in its saved data (`docs/mod-state.md`), so they follow the
-game save. A keyed cell holds up to 1024 keys.
+game save. A value a rule sets goes to the file when the player saves. A
+reset without saving takes it back to what it was at the last save. A new game
+starts with every cell at 0. A keyed cell holds up to 1024 keys.
 
 ## 6. The implementation
 

@@ -11,6 +11,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
+import { editor } from "./editor.svelte";
 
 const AUTO_KEY = "eidos-launcher.auto-update";
 const FAIL_KEY = "eidos-launcher.update-failures";
@@ -25,7 +26,7 @@ export type UpdateState =
   | { kind: "current" }
   | { kind: "downloading"; version: string; done: number; total: number | null }
   | { kind: "installing"; version: string }
-  | { kind: "failed"; message: string };
+  | { kind: "failed"; message: string; quiet?: boolean };
 
 export const updates = $state<{ state: UpdateState; overlay: boolean }>({
   state: { kind: "idle" },
@@ -143,7 +144,9 @@ export async function checkForUpdate(manual = false): Promise<void> {
   try {
     update = await withTimeout(check(), CHECK_TIMEOUT_MS);
   } catch (e) {
-    updates.state = { kind: "failed", message: `Could not check for updates: ${text(e)}` };
+    // offline, mostly: the start says nothing, Settings does
+    console.warn("update check:", text(e));
+    updates.state = { kind: "failed", message: "Could not check for updates. Check your connection.", quiet: !manual };
     return;
   }
   if (!update) {
@@ -153,6 +156,12 @@ export async function checkForUpdate(manual = false): Promise<void> {
   const f = readFailures();
   if (!manual && f && f.version === update.version && f.count >= 2 && Date.now() - f.at < RETRY_AFTER_MS) {
     updates.state = { kind: "failed", message: `Update to ${update.version} failed twice. Try again in Settings.` };
+    return;
+  }
+  // the installer closes the launcher: not over an open save, the next
+  // launch updates
+  if (!manual && editor.view) {
+    updates.state = { kind: "idle" };
     return;
   }
   await install(update);

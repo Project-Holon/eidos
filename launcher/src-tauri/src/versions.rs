@@ -8,20 +8,12 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use crate::game::{Game, GAMES};
 use crate::layout::Layout;
 use crate::profile::LATEST;
 
 /// The id of the local build entry.
 pub const LOCAL: &str = "local";
-
-/// The executables looked for in a version folder, best first.
-const EXES: [&str; 5] = [
-    "eidos.exe",
-    "eidos",
-    "eidos.AppImage",
-    "eidos_boot.exe",
-    "eidos_boot",
-];
 
 /// The release asset name pattern for a platform
 /// (`eidos-<version>-windows.zip`, ...; docs/distribution.md).
@@ -67,9 +59,27 @@ pub fn compare(a: &str, b: &str) -> Ordering {
     })
 }
 
+/// The names of the eidos program, the best one first (without `.exe`).
+const PROGRAMS: [&str; 3] = ["eidos", "eidos.AppImage", "eidos_boot"];
+
+/// The first released version that plays Black 2 and White 2 too.
+const FIRST_SEQUELS: &str = "0.3.1";
+
+/// The games version `id` plays: one program, which has all four from
+/// FIRST_SEQUELS on.  A local build is taken for a new one.
+pub fn plays(id: &str) -> Vec<Game> {
+    let all = id == LOCAL || compare(id, FIRST_SEQUELS) != Ordering::Less;
+    GAMES.into_iter().filter(|g| all || !g.sequel()).collect()
+}
+
 /// The eidos executable inside a folder (or one folder below it).
 pub fn find_exe(dir: &Path) -> Option<PathBuf> {
-    let in_dir = |d: &Path| EXES.iter().map(|n| d.join(n)).find(|p| p.is_file());
+    let in_dir = |d: &Path| {
+        PROGRAMS
+            .iter()
+            .flat_map(|n| [d.join(format!("{n}.exe")), d.join(n)])
+            .find(|p| p.is_file())
+    };
     if let Some(p) = in_dir(dir) {
         return Some(p);
     }
@@ -140,6 +150,21 @@ pub fn resolve(
         },
         id => from_disk(id),
     }
+}
+
+/// The same for one game: a version that does not play it is refused by
+/// name.
+pub fn resolve_game(
+    layout: &Layout,
+    local_build: Option<&Path>,
+    wanted: &str,
+    game: Game,
+) -> Result<Resolved, String> {
+    let v = resolve(layout, local_build, wanted)?;
+    if !plays(&v.id).contains(&game) {
+        return Err(format!("eidos {} does not play Pokémon {}.", v.id, game.name()));
+    }
+    Ok(v)
 }
 
 /// Unpacks a zip into `dest`, refusing paths that leave it. Nothing stays at
@@ -248,6 +273,23 @@ mod tests {
         assert_eq!(resolve(&l, None, "0.9.0").unwrap().id, "0.9.0");
         assert!(resolve(&l, None, "0.8.0").is_err());
         assert!(resolve(&l, None, LOCAL).is_err());
+    }
+
+    #[test]
+    fn one_program_plays_the_four_games_from_0_3_1_on() {
+        let t = tempfile::tempdir().unwrap();
+        let l = Layout::new(t.path());
+        touch(&l.version("0.3.0").join("eidos.exe"));
+        touch(&l.version("0.3.1").join("in/eidos.exe"));
+        assert_eq!(plays("0.3.0"), [Game::Black, Game::White]);
+        assert_eq!(plays("0.3.1"), GAMES);
+        assert_eq!(plays(LOCAL), GAMES);
+        for g in GAMES {
+            assert!(resolve_game(&l, None, LATEST, g).unwrap().exe.ends_with("in/eidos.exe"));
+        }
+        let e = resolve_game(&l, None, "0.3.0", Game::Black2).unwrap_err();
+        assert_eq!(e, "eidos 0.3.0 does not play Pokémon Black 2.");
+        assert!(resolve_game(&l, None, "0.3.0", Game::White).unwrap().exe.ends_with("eidos.exe"));
     }
 
     #[test]

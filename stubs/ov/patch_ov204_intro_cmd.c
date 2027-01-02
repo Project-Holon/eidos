@@ -5,7 +5,7 @@
  * port hook "mp_intro" (sdk/mp_trainer.h, docs/multiplayer.md): the
  * professor's scenes without the two questions, in a game of the
  * Multiplayer screen.  The intro runs twice (the title's new-game proc,
- * stubs/ov/reimpl_ov088_func_021BC230.c): phase 1 before the name entry and
+ * stubs/ov/patch_ov088_STARTMENU_NewGameIntroMain.c): phase 1 before the name entry and
  * phase 7 after it.  Its scenes are rows of commands (IntroCommand, 24
  * bytes) in the overlay's scenario tables; a row of tag 1 goes on in
  * another scenario, a row of tag 0x34 ends the proc.

@@ -781,7 +781,7 @@ A state read.
 | `move_id` | u32 | 0x152, 0x133, 0x134, 0x1b2, 0x208, 0x207 or 0x206, `src/matched/ov/ov021_func_021B5F24.c:27-46` | the tutor move |
 | `compat` | u32 | `POKE_TOOL_CheckTutorCompat(a, v)`, `src/matched/ov/ov021_func_021B5F24.c:28-43` | the compatibility test that picked the move |
 
-### `tm.type` (0x021B62C8, ov021, `SCRCMD_POKEMON_FLD_GetMonTypeForTm`)
+### `tm.type` (0x021B62C8, ov021, `SCRCMD_POKEMON_FLD_GetMonHiddenPowerType`)
 
 A state read. It resolves the TM id 0x151, then the mon's compatibility and
 Hidden Power type.

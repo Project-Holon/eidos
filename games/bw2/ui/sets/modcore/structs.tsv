@@ -1,0 +1,58 @@
+# The structs of the mods' files (tools/uibind.py says what the columns are).
+sdk/mod_avatar.c	BwModAvatar	own	the port's
+sdk/mod_avatar.c	BwPortMmdlHeader	ov012/fldmmdl_types.h	MmdlHeader	obj_id=objId obj_code=objCode move_code=moveCode event_type=eventType event_flag=eventFlag event_id=eventId dir_header=dirHeader param0 param1 param2 move_limit_x=moveLimitX move_limit_z=moveLimitZ pos_type=posType pos	compared
+sdk/mod_avatar.c	struct BwPortVecFx32	own	the port's
+sdk/follow.c	struct BwPortVecFx32	own	the port's
+sdk/follow.c	Place	own	the port's
+sdk/follow.c	Step	own	the port's
+sdk/follow.c	BwPortRailPlace	arm9/zonedata_types.h	RailLocation	rail=railIndex type key width=widthGrid line=lineGrid	compared
+sdk/follow.c	BwPortMmdlHeader	ov012/fldmmdl_types.h	MmdlHeader	obj_id=objId obj_code=objCode move_code=moveCode event_type=eventType event_flag=eventFlag event_id=eventId dir_header=dirHeader param0 param1 param2 move_limit_x=moveLimitX move_limit_z=moveLimitZ pos_type=posType pos	compared
+sdk/mod_event.c	BwEventHandlerRec	own	the port's
+sdk/mod_event.c	BwEventPair	own	the port's
+sdk/mod_event.c	BwEventRow	own	the port's
+sdk/mod_event.c	BwEventScope	own	the port's
+sdk/mod_export.c	BwModMonRecord	own	the port's
+sdk/mod_file.c	ListCtx	own	the port's
+sdk/mod_frame.c	BwModFrameHandlerRec	own	the port's
+sdk/mod_handoff.c	BwHandoffMod	own	the port's
+sdk/mod_handoff.c	BwHandoffSend	own	the port's
+sdk/mod_handoff.c	BwHandoffStream	own	the port's
+sdk/mod_handoff.c	BwHandoffWaiting	own	the port's
+sdk/mod_loader.c	BwModLoaderBinding	own	the port's
+sdk/mod_loader.c	BwModLoaderKind	own	the port's
+sdk/mod_loader.c	BwModLoaderMod	own	the port's
+sdk/mod_loader.c	BwModLoaderRoot	own	the port's
+sdk/mod_loader.c	BwModLoaderScriptBinding	own	the port's
+sdk/mod_loader.c	BwModLoaderSlot	own	the port's
+sdk/mod_message.c	BwModAsk	own	the port's
+sdk/mod_message.c	BwModMessageSlot	own	the port's
+sdk/mod_panel.c	BwModPanelState	own	the port's
+sdk/mod_rule/file.c	BwRuleLines	own	the port's
+sdk/mod_script.c	BwModScriptCommandRec	own	the port's
+sdk/mod_script.c	BwModScriptHandlerRec	own	the port's
+sdk/mod_script_cmd.c	CmdRec	own	the port's
+sdk/mod_slot.c	BwModRow	own	the port's
+sdk/mod_slot.c	BwModSlot	own	the port's
+sdk/mod_slot.c	BwModSlotHook	own	the port's
+sdk/mod_slot.c	BwModSwitchRow	own	the port's
+sdk/mod_state.c	BwModMove	own	the port's
+sdk/mod_state.c	LearnKept	own	the port's
+sdk/mod_state.c	struct BwVecFx32	own	the port's
+sdk/mod_table.c	LineEntry	own	the port's
+sdk/mod_table.c	ModTable	own	the port's
+sdk/mod_table.c	TableEntry	own	the port's
+sdk/mod_timer.c	BwModSplit	own	the port's
+sdk/mod_timer.c	BwModTimerState	own	the port's
+sdk/mod_v6.c	ChartMod	own	the port's
+sdk/mod_v6.c	InputJob	own	the port's
+sdk/mod_v6.c	InputWork	own	the port's
+sdk/mod_v6.c	PortNameInArgs	ov012/namein_args.h	NameInArgs	first: kind species traits mon boxName boxManager boxIndex maxLen canceled name saveIntr pokedex	compared
+sdk/mod_v6.c	ScriptJob	own	the port's
+sdk/mod_v6.c	ScriptRunWork	own	the port's
+sdk/mod_v7.c	BwV7Date	own	the port's
+sdk/mp.c	BwMpPos	own	the port's
+sdk/mp.c	BwMpRecv	own	the port's
+sdk/mp.c	BwMpSend	own	the port's
+sdk/mp.c	BwMpShared	own	the port's
+sdk/mp.c	GameList	own	the port's
+sdk/mp.c	BwMpVec	own	a place, three fixed-point numbers, as both games write it

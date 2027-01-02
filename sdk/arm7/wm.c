@@ -207,6 +207,7 @@ static struct {
     BwWmAir air;
     int has_air;
     int registered;
+    int needed;                 /* the game was told that the wireless is on */
 
     /* the ARM9's buffers, as host pointers, and their wire values */
     u8 *status;
@@ -1331,7 +1332,7 @@ static void timers(u64 now)
 
 static void sync_registration(void)
 {
-    int want = g_wm.has_air || g_wm.status != NULL;
+    int want = g_wm.has_air || g_wm.needed || g_wm.status != NULL;
 
     if (want && !g_wm.registered) {
         bw_pxi_arm7_set_callback(BW_PXI_TAG_WM, wm_callback);
@@ -1353,6 +1354,13 @@ void bw_arm7_wm_set_air(const BwWmAir *air)
         g_wm.has_air = 0;
         g_wm.out_len = 0;
     }
+    if (bw_pxi_powered())
+        sync_registration();
+}
+
+void bw_arm7_wm_needed(void)
+{
+    g_wm.needed = 1;
     if (bw_pxi_powered())
         sync_registration();
 }

@@ -41,14 +41,105 @@ keys, joined with `+`:
 A key is that base's: `stages` after `22` changes Intimidate's stat drop,
 not another base's. A part that names the line's own id is the built-in
 one, as on a line of one base. A part whose base has a line of several
-bases itself is refused, and so is one base named twice.
+bases itself is refused.
+
+A base may stand twice when it keeps nothing between events
+(`"repeat": true` in `handler_params.json`), each time with its own keys:
+
+    300 = stat_ratio stat=speed ratio=2.0 while=electric_terrain + stat_ratio stat=def ratio=1.5 while=grassy_terrain
+    301 = 22 stat=atk + 22 stat=spatk      # Intimidate on both attacking stats
+
+Any other base named twice refuses the line. `code` stands once: name all
+its events after it.
 
 Some handlers keep state in their factor's work slots (Truant remembers
 the turn it loafs, Levitate whether it is in the air). `handler_params.json`
 lists the slots for each id that uses them (`"work": [0, 1]`). Two bases
 whose slots overlap would overwrite each other's state, so such a line is
 refused (item slot 6 is the engine's own and does not count). Kenon
-refuses the same lines before they reach the game.
+refuses the same lines before they reach the game. A few ids use slots that
+the list missed until 0.3.1 (`"work_warn"`). Lines that already use them
+keep loading, and the log warns.
+
+## Conditions: `while`
+
+`while=<state>` after a base switches that base on and off with the field:
+
+    300 = stat_ratio stat=speed ratio=2.0 while=electric_terrain      # Surge Surfer
+    301 = 34 while=rain + 144 while=sun                               # a speed boost in rain, Regenerator in sun
+    302 = start_terrain terrain=grassy while=no_weather
+    303 = code turn_end while=trick_room                              # battle code too
+
+| State | Holds while |
+|---|---|
+| `electric_terrain`, `grassy_terrain`, `misty_terrain`, `psychic_terrain` | that terrain is up |
+| `terrain`, `no_terrain` | any of the four is up, none is |
+| `sun`, `rain`, `hail`, `sand` | that weather counts. The game decides: Cloud Nine and Air Lock switch the weather off |
+| `no_weather` | no weather counts |
+| `trick_room`, `gravity` | the room or Gravity is up |
+
+It works in the ability, move and item tables, on game ids, eidos's bases
+and `code`. Each base of a line has its own `while` or none. A word that is
+not a state, or `while` twice on one base, leaves that line out with a log
+line. The other lines stay.
+
+The rules, all from the way the battle runs handlers:
+
+- The state is tested each time one of the base's handlers would run, and
+  nothing is remembered. A terrain that starts or ends in the middle of a
+  turn counts at once for everything after it. A base with no `while` works
+  as before.
+- While the state does not hold the base does nothing and shows nothing: no
+  pop-up and no line.
+- An entry effect (Intimidate, Drizzle, `start_terrain`) is tested when its
+  holder enters or gains the ability, and at no other time. It does not
+  start later when the state begins.
+- Speed is worked out when the game orders the turn, so a boost that begins
+  after that counts from the next turn, as with Swift Swim.
+- The trainer AI's speed and damage estimates run the same handlers, so they
+  see the condition and `stat_ratio` as the battle does.
+- Mold Breaker, Gastro Acid, Embargo and the like switch a base off as
+  before, whether its state holds or not. Skill Swap, Trace and the others
+  move the whole ability with its conditions.
+- The game also tests some abilities by their number, outside their
+  handlers (the table at the end). An ability that works like one of those
+  counts there whatever the state is.
+- `301 = 300` takes the base of 300's line, not its keys and not its `while`.
+- A move or an ability that starts a terrain does not hear its own change:
+  the game never runs one factor inside itself.
+
+A row that only undoes what its base set up always runs, or the effect would
+stay on after the state ended. A row that is the effect itself obeys the
+`while`, whatever event it answers:
+
+| Always runs | Obeys the condition |
+|---|---|
+| Damp: the end of its hold on Aftermath | Regenerator and Natural Cure, as their holder leaves |
+| Flash Fire: its mark comes off when the ability changes | Leppa Berry, when a move has no PP left |
+| Mold Breaker, Turboblaze, Teravolt: the end of the skipping of abilities | everything else |
+| Infiltrator: the end of the skipping of screens | |
+
+In a `code` part every event obeys the condition, `leave` too. What must
+always be undone goes in the code of a line without `while`.
+
+Some bases take no `while`, and a line that gives them one is left out.
+`handler_params.json` marks them `"no_while": true` and gives the reason in
+`notes`:
+
+- abilities that change the holder's form or appearance (Forecast, Flower
+  Gift, Zen Mode, Illusion, `stance_change`), that keep a count or a switch
+  over turns (Truant, Slow Start, Unburden, Klutz, Unnerve), that take
+  themselves off the field (Liquid Ooze), or that the game also
+  tests by number when a Pokemon wants to leave (Shadow Tag, Magnet Pull,
+  Arena Trap, Run Away). Cloud Nine and Air Lock too: the weather itself
+  asks for them;
+- the Choice items;
+- moves that act over more than one turn or whose effect goes on after the
+  move (the charge moves, Thrash, Uproar, Rage, Rollout, Protect and its
+  kin, Bide), Brick Break, and the eidos move bases that have no handlers
+  (`super_effective`, `second_type`, `hits_floating`) or are also asked for
+  when the move is chosen (`needs_berry`);
+- ids with no handlers. They are not in `handler_params.json`.
 
 ## eidos's own move bases
 
@@ -137,10 +228,10 @@ Grass against Leech Seed) and the AI's switching choices still see the
 two types.
 
 These names are for move lines; ability lines have names of their own
-(below). A name can be one part of a line of several bases. The code is in `stubs/ov/patch_ov093_hand_waza.c`: Misty Terrain
-and Crafty Shield add a field and a side event factor of their own and
-end them in the turn check, so the game's field and side effect tables
-keep their size.
+(below). A name can be one part of a line of several bases. The code is in `stubs/ov/patch_ov093_hand_waza.c`: the terrains
+(`sdk/battle_terrain.c`) and Crafty Shield add a field and a side event
+factor of their own and end them in the turn check, so the game's field and
+side effect tables keep their size.
 
 Their battle lines are added when a mod's line names the base, in that
 mod's text (`a/0/0/2`). A mod that ships its own line at the same bank and
@@ -166,6 +257,7 @@ index keeps it, so a mod can reword them or translate them:
 | `laser_focus` |  | 2039 start |
 | `spectral_thief` |  | 2042 stats stolen |
 | `belch`, `needs_berry` |  | 2045 cannot be chosen |
+| `start_terrain`, battle code | the terrain's own, above | the terrain's own, above; 2048 (Electric) and 2051 (Psychic) when no mod has a move of that terrain |
 
 A line that names the move takes the move's own name at run time (bank
 203, so the mod's `203.msg` and `203.<lang>.msg` name it). The rest of each
@@ -185,6 +277,57 @@ where the line names no move. A mod gives its own with `15.fr.msg`,
 `14.de.msg` and the like. The guards, `set_type`, `strength_sap`, Pollen
 Puff and Grassy Terrain's heal show the game's own lines (Protect's, Rough
 Skin's, Soak's, "HP was restored").
+
+A terrain that an ability or battle code starts shows the same lines. Where
+a line names the move (`Electric Terrain protected ...`), it names the first
+move in the tables with that terrain's base. With no such move, English shows
+lines 2048 and 2051, which name none, and the other languages show nothing.
+eidos never shows an English line in another language. When an ability's
+terrain has no start line in the game's language, the log says so once at
+the start. A mod can write the line: `15.fr.msg`, lines 400, 403, 405 and
+407.
+
+### A terrain's background
+
+A terrain can hold a background of its own until it ends, as in the later
+games:
+
+    571 = electric_terrain background=60
+    165 = start_terrain terrain=electric background=60
+    572 = grassy_terrain background=12 scroll=20     # drifts to the left
+
+`background` is the first of a picture's three files in `a/0/9/5`, the
+archive of the moves' effect backgrounds: the map (NSCR, 256 or 512 pixels
+wide and high), the tiles (NCGR, 16 colours a tile) and the colours (NCLR,
+the map's palettes 8 to 15). The game's pictures are 0, 3, 6 and so on up to
+123, the same numbers as `EffectBackground` in a move's effect script takes.
+A mod can replace one (`a/0/9/5/60.bin`, `61.bin`, `62.bin`) or add its own
+after the last file, 164.
+
+- The picture stands in for the battle's scenery, the real map's or the
+  game's own, in the one-screen and the two-screen layout. The Pokemon, the
+  camera, the plates and the messages stay as they are.
+- It stands still, or moves with `scroll` (to the left) and `scroll.2` (up),
+  -120 to 120 pixels a second. A picture one DS screen wide goes round that
+  screen as it moves.
+- A move that shows a background of its own shows it; the terrain's is back
+  when the move's effect ends. Darkening and colouring of the scenery by a
+  move (`TintStage`) works on the held picture too.
+- When another terrain takes its place, that terrain's background shows, or
+  the battle's own view when it has none. The battle's own view is back when
+  the terrain ends.
+- The change goes through black. With battle animations off it happens at
+  once.
+- An ability line with no `background`, and battle code
+  (`docs/battle-code.md`), take the keys of the first move in the tables with
+  that terrain's base. `background=none` on the ability's line: none.
+- A file that is not there or is no such picture is said in the log, and the
+  battle keeps its own view.
+- No `background`: the battle looks as it does today.
+
+It is a matter of the view alone. The server says when it changes, so both
+machines of a link battle, a co-op partner and a recording show it at the same
+point, and nothing in the battle reads it.
 
 ## eidos's own ability bases
 
@@ -222,6 +365,8 @@ place of a base id:
 | `parental_bond` | The holder's damaging moves that hit once hit twice, the second hit with part of the power, and the game says "Hit 2 times!". Not moves that hit several targets or several times, moves with a charge turn (Fly, Solar Beam and the others Sleep Talk cannot call), nor moves of `kind` (`one_hit`: Self-Destruct, Explosion, Endeavor, Fling and Final Gambit; `move_kinds.txt` changes the list). | `ratio` (0.25; 0.5 for Generation VI), `kind` (`one_hit`) |
 | `stance_change` | Before a damaging move ("X used Y!") the holder takes its attack form, before King's Shield (a move whose line names `kings_shield`) its guard form, with its pop-up and "X transformed!". It takes the guard form again when it leaves the battle. The species needs both forms (a mod's Aegislash-style species). | `form` (1, the attack form), `form.2` (0, the guard form) |
 | `grass_pelt` | The holder's Defense is higher while Grassy Terrain (`grassy_terrain`) is up. | `ratio` (1.5) |
+| `stat_ratio` | One of the holder's stats is multiplied. Attack and Sp. Atk count for its own physical and special moves, Defense and Sp. Def for the stat a move hits it on, accuracy for its own moves. Evasion divides the accuracy of moves aimed at it: 1.25 leaves 0.8 of it. Mold Breaker ignores it for `def`, `spdef` and `evasion`. | `stat` (atk), `ratio` (1.5) |
+| `start_terrain` | The holder starts a terrain when it enters the battle or gains the ability, with its pop-up and the terrain's line, as Drizzle starts rain. The same terrain up already: nothing, and no pop-up. Another one is replaced. | `terrain` (electric), `turns` (5), `ratio` and `hp` (the terrain's own: Misty 0.5 for Dragon moves, the others 1.5 for their type; Grassy's heal 1/16) |
 
 Some later abilities are a game ability with keys and need no base of
 eidos's own:
@@ -233,11 +378,14 @@ eidos's own:
 | Well-Baked Body | `157 type=fire stat=def stages=2` (Sap Sipper on Fire) |
 | Steelworker | `boost_type` (its defaults) |
 | Water Compaction | `hit_type_stat` (its defaults) |
+| Surge Surfer | `stat_ratio stat=speed ratio=2.0 while=electric_terrain` |
+| Electric, Grassy, Misty and Psychic Surge | `start_terrain terrain=electric` (`grassy`, `misty`, `psychic`) |
 
 The bases' lines are the game's own: the ability's pop-up and the line of
 the closest game ability (Soundproof's "It doesn't affect ...", Clear
 Body's, Color Change's, Pickpocket's, the stat change lines). They need no
-text of their own in any language. The code is at the end of
+text of their own in any language, but for `start_terrain`, which shows the
+terrain moves' lines. The code is at the end of
 `stubs/ov/patch_ov093_hand_tokusei.c`; each base reads its keys with
 `bw_bh_arg`.
 
@@ -293,6 +441,10 @@ kind: their move records say so. Code: `sdk/move_kinds.c`.
 | `kind` | `contact`, `punch`, `sound`, `physical`, `special`, `status`, `bite`, `pulse`, `ball`, `powder`, `one_hit` | a kind of move eidos's ability bases test (the first three are the move record's flags, the last five `move_kinds.txt`) |
 | `priority` | -6 to 6 | priority an eidos ability base adds |
 | `form` | 0 to 31 | a form an eidos ability base gives the holder (`stance_change`) |
+| `terrain` | `electric`, `grassy`, `misty`, `psychic` | the terrain an eidos ability base starts (`start_terrain`) |
+| `background` | a file of `a/0/9/5`, or `none` | the background the view holds while a terrain is up ("A terrain's background") |
+| `scroll`, `scroll.2` | -120 to 120 | that background's movement, pixels a second to the left and up |
+| `while` | a state (Conditions, above) | not a number of the base's: when its handlers run |
 
 `ratio` also takes the power doubling of Gust, Pursuit, Revenge, Payback,
 Hex, Acrobatics, Round and the like (`ratio=1.5`: half again). `chance`
@@ -316,8 +468,24 @@ values, and notes for the places that cannot be changed:
 
     {"ability": {"22": {"keys": {"stat": "atk", "stages": -1}, "notes": []}, ...}}
 
-eidos's own move bases are listed in `"move"` under their names
-(`"misty_terrain"`), from a hand-written block in the generator.
+Every id with handlers is listed, with no keys when it takes none. An id
+that is not listed has no handlers. Beside `keys` and `notes` an entry may
+have:
+
+| Field | Meaning |
+|---|---|
+| `work` | the factor slots the base keeps numbers in: two bases of one line may not share one |
+| `work_warn` | more such slots, found later: a line with two bases that share one loads, and the log warns that they may disturb each other |
+| `no_while` | true: the base takes no `while`; the reason is in `notes` |
+| `repeat` | true: the base may stand more than once on a line |
+
+The top `keys` list holds each key's words, `while` and `terrain` too. eidos
+reads the same marks from the files the generator writes beside it
+(`battle_handler_flags.inc`, `battle_handler_always.inc`), so eidos and
+Kenon take the same lines.
+
+eidos's own bases are listed in `"move"` and `"ability"` under their names
+(`"misty_terrain"`), from hand-written blocks in the generator.
 
 `tools/handler_params.py` writes it, and `sdk/battle_handler_sites.inc`
 (the same places for the engine), from the game itself: the handler
@@ -338,7 +506,7 @@ Anything else is listed under `notes` as not adjustable, never guessed.
     python -I tools/handler_params.py <aletheia root> <extract dir> <out dir>
 
 It reads the extract's `y9.bin` and `overlays_dec/y9_0093.bin` (the
-player's own ROM, which CI does not have), so its two outputs are kept in
+player's own ROM, which CI does not have), so its outputs are kept in
 the repository and written again when the aletheia pin moves.
 
 ## How it works
@@ -362,6 +530,13 @@ of a factor that answers an event; for a joined table it runs the first
 answering row of each base instead (`bw_bh_row_end`), so Intimidate and
 Drizzle both act on the switch-in. A running row is mapped back to its base
 and its row in that base's table, so the base's keys and site list apply.
+
+The same dispatch tests a base's `while` before anything else
+(`bw_bh_while`, `bw_bt_holds` in `sdk/battle_terrain.c`) and passes over the
+base's rows while the state does not hold. The weather it asks for is the
+game's own answer (`BTL_SERVER_FLOW_GetEffectiveWeather`), which is a battle
+event itself. A handler of that event sees the weather that is up, or the
+question would ask itself.
 
 ## What a copy does not inherit
 
@@ -417,6 +592,7 @@ which mod ability a check took as a game one
 (`eidos: battle tables: ability 165 is taken as 104 ...`). An added Mummy
 spreads itself; Mummy as one of several bases spreads Mummy. Mold Breaker
 also ignores eidos's guarding bases (`guard_kind`, `fur_coat`,
-`block_kind`, `bulletproof`, `grass_pelt` and the three veils). Forecast,
+`block_kind`, `bulletproof`, `grass_pelt`, `stat_ratio` on a guarding stat
+and the three veils). Forecast,
 Flower Gift and Illusion still compare a new ability with their own id, to
 see that it changed.

@@ -22,26 +22,32 @@
 #include <string.h>
 
 #include "ui_lang.h"
+#include "../access/hooks.h"
 
 typedef struct UiLangRow {
     u32 hash;                   /* FNV-1a of the English                    */
     const char *en;
     const char *tr[4];          /* French, German, Italian, Spanish; NULL:
                                    the English                              */
+    int spoken;                 /* a word of the speech's: only known while
+                                   it is on                                 */
 } UiLangRow;
 
 #include "ui_lang_table.h"
 
 /* The game's language ids (src/game/version.h). */
+#define LANG_ENGLISH 2
 #define LANG_FRENCH  3
 #define LANG_ITALIAN 4
 #define LANG_GERMAN  5
 #define LANG_SPANISH 7
 
 static int g_col = -1;          /* the table's column, -1 English */
+static int g_english = 1;       /* the game is the English one */
 
 void ui_lang_set(int game_language)
 {
+    g_english = game_language == LANG_ENGLISH;
     switch (game_language) {
     case LANG_FRENCH:  g_col = 0; break;
     case LANG_GERMAN:  g_col = 1; break;
@@ -49,6 +55,30 @@ void ui_lang_set(int game_language)
     case LANG_SPANISH: g_col = 3; break;
     default:           g_col = -1; break;
     }
+}
+
+unsigned ui_date_first(unsigned month, unsigned day)
+{
+    return g_col >= 0 ? day : month;
+}
+
+unsigned ui_date_second(unsigned month, unsigned day)
+{
+    return g_col >= 0 ? month : day;
+}
+
+void ui_date(char *out, size_t n, unsigned year, unsigned month, unsigned day, int pad)
+{
+    static const char between[5] = "/./-";          /* as the table's columns: French, German, Italian, Spanish */
+    const char s = g_col >= 0 ? between[g_col] : '/';
+
+    snprintf(out, n, pad ? "%02u%c%02u%c%04u" : "%u%c%u%c%u", ui_date_first(month, day), s, ui_date_second(month, day), s,
+             year);
+}
+
+int ui_lang_has_words(void)
+{
+    return g_col >= 0 || g_english;
 }
 
 static u32 fnv1a(const char *s)
@@ -340,6 +370,26 @@ const char *ui_trf(const char *fmt)
     }
 }
 
+#if defined(EIDOS_PS4) || defined(__vita__)
+/* The words only the consoles' settings have (the PS4 all, the Vita the FPS counter's): fr, de, it, es (k_ui_lang's columns). */
+static const struct { const char *en, *tr[4]; } k_console_words[] = {
+    { "3D anti-aliasing",
+      { "Anticrénelage 3D", "3D-Kantenglättung", "Antialiasing 3D", "Suavizado 3D" } },
+    { "FPS counter",
+      { "Compteur de FPS", "FPS-Anzeige", "Contatore FPS", "Contador de FPS" } },
+    { "The frames shown each second.",
+      { "Images affichées par seconde.", "Gezeigte Bilder pro Sekunde.", "Immagini mostrate al secondo.", "Imágenes mostradas por segundo." } },
+    { "Always",
+      { "Toujours", "Immer", "Sempre", "Siempre" } },
+    { "Never",
+      { "Jamais", "Nie", "Mai", "Nunca" } },
+    { "Auto: not in real-map battles.",
+      { "Auto: sauf combats sur la carte.", "Auto: nicht in Karten-Kämpfen.", "Auto: non in lotte su mappa.", "Auto: no en combates con mapa." } },
+    { "Always makes those slower.",
+      { "Toujours les ralentit.", "Immer macht diese langsamer.", "Sempre le rallenta.", "Siempre los hace más lentos." } },
+};
+#endif
+
 /* The table's words for en in the game's language, NULL when it has none. */
 static const char *table_lookup(u32 h, const char *en)
 {
@@ -348,13 +398,6 @@ static const char *table_lookup(u32 h, const char *en)
     if (g_col < 0) {
         return NULL;
     }
-#if defined(__vita__)
-    if (strcmp(en, "FPS counter") == 0) {       /* (the Vita's alone: not in the table) */
-        static const char *const k_fps[4] = { "Compteur FPS", "FPS-Anzeige", "Contatore FPS", "Contador de FPS" };
-
-        return k_fps[g_col];
-    }
-#endif
     while (lo < hi) {
         u32 mid = (lo + hi) / 2;
 
@@ -366,9 +409,16 @@ static const char *table_lookup(u32 h, const char *en)
     }
     for (; lo < sizeof(k_ui_lang) / sizeof(k_ui_lang[0]) && k_ui_lang[lo].hash == h; lo++) {
         if (strcmp(k_ui_lang[lo].en, en) == 0) {
-            return k_ui_lang[lo].tr[g_col];
+            return k_ui_lang[lo].spoken && !ACC_ASK(acc_on) ? NULL : k_ui_lang[lo].tr[g_col];
         }
     }
+#if defined(EIDOS_PS4) || defined(__vita__)
+    for (lo = 0; lo < sizeof(k_console_words) / sizeof(k_console_words[0]); lo++) {
+        if (strcmp(k_console_words[lo].en, en) == 0) {
+            return k_console_words[lo].tr[g_col];
+        }
+    }
+#endif
     return NULL;
 }
 
@@ -387,6 +437,14 @@ const char *ui_tr(const char *en)
     dump(h, en);
     word = table_lookup(h, en);
     return word != NULL ? word : en;
+}
+
+const char *ui_tr_type_key(void)
+{
+    static const char key[] = "Type (a letter)";
+    const char *word = ui_tr(key);
+
+    return word == key ? "Type" : word;
 }
 
 const char *ui_tr_mod(const char *text)

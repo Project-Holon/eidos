@@ -14,6 +14,8 @@
 
 #include "setup.h"
 
+#include "family.h"
+
 #define MANIFEST_NAME "eidos_manifest.json"
 #define PARTIAL_MARK  ".eidos_partial"
 #define CONFIG_NAME   "config.txt"
@@ -106,7 +108,7 @@ void bw_setup_set_home(const char *dir)
     }
 }
 
-int bw_setup_home(char *out, size_t n)
+int bw_setup_shared_home(char *out, size_t n)
 {
     char buf[BW_SETUP_PATH_MAX];
     char probe[BW_SETUP_PATH_MAX];
@@ -126,6 +128,22 @@ int bw_setup_home(char *out, size_t n)
     return bw_os_app_home(out, n);
 }
 
+/* The folder of a pair's data: Black's and White's is the eidos home itself. */
+static int family_home(const BwFamily *f, char *out, size_t n)
+{
+    char home[BW_SETUP_PATH_MAX];
+
+    if (f->home[0] == '\0') {
+        return bw_setup_shared_home(out, n);
+    }
+    return bw_setup_shared_home(home, sizeof(home)) == 0 ? join(out, n, home, f->home) : -1;
+}
+
+int bw_setup_home(char *out, size_t n)
+{
+    return family_home(bw_family_here, out, n);
+}
+
 int bw_setup_default_extract(char *out, size_t n)
 {
     char home[BW_SETUP_PATH_MAX];
@@ -136,28 +154,34 @@ int bw_setup_default_extract(char *out, size_t n)
     return join(out, n, home, "extract");
 }
 
-int bw_setup_config_path(char *out, size_t n)
+static int config_path(const BwFamily *f, char *out, size_t n)
 {
     char home[BW_SETUP_PATH_MAX];
 
-    if (bw_setup_home(home, sizeof(home)) != 0) {
+    if (family_home(f, home, sizeof(home)) != 0) {
         return -1;
     }
     return join(out, n, home, CONFIG_NAME);
+}
+
+int bw_setup_config_path(char *out, size_t n)
+{
+    return config_path(bw_family_here, out, n);
 }
 
 /* ------------------------------------------------------------------ */
 /* The config file                                                     */
 /* ------------------------------------------------------------------ */
 
-int bw_setup_config_load(BwSetupConfig *c)
+/* (each pair has a file of its own, in its folder) */
+static int config_load(const BwFamily *f, BwSetupConfig *c)
 {
     char path[BW_SETUP_PATH_MAX];
     char line[BW_SETUP_PATH_MAX + 32];
     FILE *fp;
 
     memset(c, 0, sizeof(*c));
-    if (bw_setup_config_path(path, sizeof(path)) != 0) {
+    if (config_path(f, path, sizeof(path)) != 0) {
         return -1;
     }
     if (bw_path_kind_utf8(path) == BW_PATH_NONE) {
@@ -200,7 +224,12 @@ int bw_setup_config_load(BwSetupConfig *c)
     return 0;
 }
 
-int bw_setup_config_save(const BwSetupConfig *c)
+int bw_setup_config_load(BwSetupConfig *c)
+{
+    return config_load(bw_family_here, c);
+}
+
+static int config_save(const BwFamily *f, const BwSetupConfig *c)
 {
     char home[BW_SETUP_PATH_MAX];
     char path[BW_SETUP_PATH_MAX];
@@ -208,7 +237,7 @@ int bw_setup_config_save(const BwSetupConfig *c)
     FILE *fp;
     int bad, i;
 
-    if (bw_setup_home(home, sizeof(home)) != 0
+    if (family_home(f, home, sizeof(home)) != 0
         || join(path, sizeof(path), home, CONFIG_NAME) != 0
         || bw_mkdirs_utf8(home) != 0) {
         return -1;
@@ -250,6 +279,11 @@ int bw_setup_config_save(const BwSetupConfig *c)
     return 0;
 }
 
+int bw_setup_config_save(const BwSetupConfig *c)
+{
+    return config_save(bw_family_here, c);
+}
+
 /* The config's lines of one game and one cartridge: the folder `game` was
  * last played from, and the ROM the cartridge `code` came from (NULL: left
  * as it is). */
@@ -258,8 +292,8 @@ static void config_note(BwSetupConfig *c, BwGame game, const char *dir,
 {
     int i;
 
-    if (dir != NULL && (game == BW_GAME_BLACK || game == BW_GAME_WHITE)) {
-        (void)copy(c->game_root[game == BW_GAME_WHITE], BW_SETUP_PATH_MAX, dir);
+    if (dir != NULL && game != BW_GAME_UNKNOWN) {
+        (void)copy(c->game_root[bw_game_second(game)], BW_SETUP_PATH_MAX, dir);
     }
     if (rom == NULL || code == NULL || strlen(code) != 4) {
         return;
@@ -313,30 +347,35 @@ int bw_setup_remember(const char *extract_dir, const char *rom)
 }
 
 /* ------------------------------------------------------------------ */
-/* The two games                                                       */
+/* The games                                                           */
 /* ------------------------------------------------------------------ */
+
+/* `name` is `title`, with small letters or capitals and with or without the blank: "black 2", "Black2" */
+static int same_title(const char *name, const char *title)
+{
+    for (;; name++, title++) {
+        while (*name == ' ') {
+            name++;
+        }
+        while (*title == ' ') {
+            title++;
+        }
+        if ((*name | (*name >= 'A' && *name <= 'Z' ? 0x20 : 0)) != (*title | (*title >= 'A' && *title <= 'Z' ? 0x20 : 0))) {
+            return 0;
+        }
+        if (*name == '\0') {
+            return 1;
+        }
+    }
+}
 
 BwGame bw_setup_game_named(const char *name)
 {
-    static const char *const names[2] = { "black", "white" };
-    int g, i;
+    int g;
 
-    if (name == NULL) {
-        return BW_GAME_UNKNOWN;
-    }
-    for (g = 0; g < 2; g++) {
-        for (i = 0; names[g][i] != '\0'; i++) {
-            char ch = name[i];
-
-            if (ch >= 'A' && ch <= 'Z') {
-                ch = (char)(ch - 'A' + 'a');
-            }
-            if (ch != names[g][i]) {
-                break;
-            }
-        }
-        if (names[g][i] == '\0' && name[i] == '\0') {
-            return g == 0 ? BW_GAME_BLACK : BW_GAME_WHITE;
+    for (g = BW_GAME_BLACK; name != NULL && g < BW_GAMES; g++) {
+        if (same_title(name, bw_setup_game_title((BwGame)g))) {
+            return (BwGame)g;
         }
     }
     return BW_GAME_UNKNOWN;
@@ -344,21 +383,12 @@ BwGame bw_setup_game_named(const char *name)
 
 const char *bw_setup_game_title(BwGame game)
 {
-    return game == BW_GAME_BLACK ? "Black" : game == BW_GAME_WHITE ? "White" : "";
+    return game > BW_GAME_UNKNOWN && game < BW_GAMES ? bw_family_of(game)->title[bw_game_second(game)] : "";
 }
 
 BwGame bw_setup_game_of_code(const char *gamecode)
 {
-    if (gamecode == NULL || strlen(gamecode) != 4) {
-        return BW_GAME_UNKNOWN;
-    }
-    if (memcmp(gamecode, "IRB", 3) == 0) {
-        return BW_GAME_BLACK;
-    }
-    if (memcmp(gamecode, "IRA", 3) == 0) {
-        return BW_GAME_WHITE;
-    }
-    return BW_GAME_UNKNOWN;
+    return gamecode != NULL && strlen(gamecode) == 4 ? bw_rom_game_of_code(gamecode) : BW_GAME_UNKNOWN;
 }
 
 BwGame bw_setup_game_of(const char *extract_dir, char code[5])
@@ -386,50 +416,56 @@ BwGame bw_setup_game_of(const char *extract_dir, char code[5])
 
 /* Whether `dir` is an extraction of `game` the install made (not a
  * trusted folder); `playable`: and it can be played as it is. */
+#define FOR_ITS_FILES 2
 static int holds(const char *dir, BwGame game, int playable)
 {
     if (dir == NULL || dir[0] == '\0' || bw_setup_game_of(dir, NULL) != game) {
         return 0;
     }
+    if (playable == FOR_ITS_FILES) {
+        /* (whole, and of a game this program itself need not play) */
+        const BwRootState s = bw_setup_check(dir, 0, NULL, 0);
+
+        return s == BW_ROOT_OK || s == BW_ROOT_OTHER_IMAGE;
+    }
     return !playable || bw_setup_check(dir, 0, NULL, 0) == BW_ROOT_OK;
 }
 
-/* <home>/extract (index -1), or <home>/extract-<code> of known dump
+/* The pair's folder extract (index -1), or extract-<code> of its known dump
  * `index`; -1 past the last. */
-static int home_folder(int index, char *out, size_t n)
+static int home_folder(const BwFamily *f, int index, char *out, size_t n)
 {
     char home[BW_SETUP_PATH_MAX], name[32];
-    const char *code;
 
-    if (bw_setup_home(home, sizeof(home)) != 0) {
+    if (family_home(f, home, sizeof(home)) != 0) {
         return -1;
     }
     if (index < 0) {
         return join(out, n, home, "extract");
     }
-    code = bw_rom_known_code(index);
-    if (code == NULL) {
+    if (index >= f->ndumps) {
         return -1;
     }
-    snprintf(name, sizeof(name), "extract-%s", code);
+    snprintf(name, sizeof(name), "extract-%s", f->dumps[index].gamecode);
     return join(out, n, home, name);
 }
 
 /* The install's folder of `game`, in bw_setup_find_game's order. */
 static int game_folder(BwGame game, int playable, char *out, size_t n)
 {
+    const BwFamily *f = bw_family_of(game);
     BwSetupConfig c;
     char dir[BW_SETUP_PATH_MAX];
     int i;
 
-    if (game != BW_GAME_BLACK && game != BW_GAME_WHITE) {
+    if (game == BW_GAME_UNKNOWN) {
         return -1;
     }
-    if (bw_setup_config_load(&c) < 0) {
+    if (config_load(f, &c) < 0) {
         memset(&c, 0, sizeof(c));
     }
-    if (holds(c.game_root[game == BW_GAME_WHITE], game, playable)) {
-        return copy(out, n, c.game_root[game == BW_GAME_WHITE]);
+    if (holds(c.game_root[bw_game_second(game)], game, playable)) {
+        return copy(out, n, c.game_root[bw_game_second(game)]);
     }
     if (holds(c.played, game, playable)) {
         return copy(out, n, c.played);
@@ -437,7 +473,7 @@ static int game_folder(BwGame game, int playable, char *out, size_t n)
     if (holds(c.data_root, game, playable)) {
         return copy(out, n, c.data_root);
     }
-    for (i = -1; home_folder(i, dir, sizeof(dir)) == 0; i++) {
+    for (i = -1; home_folder(f, i, dir, sizeof(dir)) == 0; i++) {
         if (holds(dir, game, playable)) {
             return copy(out, n, dir);
         }
@@ -450,8 +486,24 @@ int bw_setup_find_game(BwGame game, char *out, size_t n)
     return game_folder(game, 1, out, n);
 }
 
+int bw_setup_find_data(int bit, char *out, size_t n)
+{
+    char dir[BW_SETUP_PATH_MAX], extract[BW_SETUP_PATH_MAX];
+    int game = BW_GAME_BLACK;
+
+    while (game < BW_GAMES && bit != 1 << (game - BW_GAME_BLACK)) {
+        game++;
+    }
+    if (game == BW_GAMES || game_folder((BwGame)game, FOR_ITS_FILES, dir, sizeof dir) != 0) {
+        return -1;
+    }
+    bw_setup_split(dir, extract, sizeof extract, out, n);
+    return 0;
+}
+
 int bw_setup_place_for(const char *gamecode, char *out, size_t n)
 {
+    const BwFamily *f = bw_family_of(bw_setup_game_of_code(gamecode));
     BwSetupConfig c;
     char dir[BW_SETUP_PATH_MAX], have[5];
     int i;
@@ -459,7 +511,7 @@ int bw_setup_place_for(const char *gamecode, char *out, size_t n)
     if (gamecode == NULL || strlen(gamecode) != 4) {
         return -1;
     }
-    if (bw_setup_config_load(&c) < 0) {
+    if (config_load(f, &c) < 0) {
         memset(&c, 0, sizeof(c));
     }
     /* the folder that holds this cartridge already (whatever state it is
@@ -468,14 +520,14 @@ int bw_setup_place_for(const char *gamecode, char *out, size_t n)
         && strcmp(have, gamecode) == 0) {
         return copy(out, n, c.data_root);
     }
-    for (i = -1; home_folder(i, dir, sizeof(dir)) == 0; i++) {
+    for (i = -1; home_folder(f, i, dir, sizeof(dir)) == 0; i++) {
         if (bw_setup_game_of(dir, have) != BW_GAME_UNKNOWN && strcmp(have, gamecode) == 0) {
             return copy(out, n, dir);
         }
     }
     /* a new one: English Black's is <home>/extract unless another
      * cartridge has that folder */
-    if (strcmp(gamecode, "IRBO") == 0 && home_folder(-1, dir, sizeof(dir)) == 0) {
+    if (strcmp(gamecode, f->dumps[0].gamecode) == 0 && home_folder(f, -1, dir, sizeof(dir)) == 0) {
         int kind = bw_path_kind_utf8(dir);
 
         if (kind == BW_PATH_NONE || (kind == BW_PATH_DIR && bw_dir_is_empty_utf8(dir) == 1)
@@ -487,7 +539,7 @@ int bw_setup_place_for(const char *gamecode, char *out, size_t n)
     {
         char home[BW_SETUP_PATH_MAX], name[32];
 
-        if (bw_setup_home(home, sizeof(home)) != 0) {
+        if (family_home(f, home, sizeof(home)) != 0) {
             return -1;
         }
         snprintf(name, sizeof(name), "extract-%s", gamecode);
@@ -495,8 +547,26 @@ int bw_setup_place_for(const char *gamecode, char *out, size_t n)
     }
 }
 
+/* The game played last is one for the whole install, so it stands in the
+ * first pair's config file, whichever pair it is of. */
+static int note_played(const char *dir)
+{
+    const BwFamily *f = bw_family_of(BW_GAME_BLACK);
+    BwSetupConfig c;
+
+    if (config_load(f, &c) < 0) {
+        memset(&c, 0, sizeof(c));
+    }
+    if (strcmp(c.played, dir) == 0) {
+        return 0;
+    }
+    (void)copy(c.played, sizeof(c.played), dir);
+    return config_save(f, &c);
+}
+
 int bw_setup_set_current(const char *extract_dir)
 {
+    const BwFamily *f;
     BwSetupConfig c;
     char dir[BW_SETUP_PATH_MAX];
     BwGame game;
@@ -504,25 +574,27 @@ int bw_setup_set_current(const char *extract_dir)
     if (extract_dir == NULL || extract_dir[0] == '\0') {
         return -1;
     }
-    if (bw_setup_config_load(&c) < 0) {
-        memset(&c, 0, sizeof(c));
-    }
     if (bw_os_abspath(extract_dir, dir, sizeof(dir)) != 0) {
         (void)copy(dir, sizeof(dir), extract_dir);
     }
     trim_seps(dir);
     game = bw_setup_game_of(dir, NULL);
+    f = bw_family_of(game);
+    if (config_load(f, &c) < 0) {
+        memset(&c, 0, sizeof(c));
+    }
     if (strcmp(c.played, dir) == 0
-        && (game == BW_GAME_UNKNOWN || strcmp(c.game_root[game == BW_GAME_WHITE], dir) == 0)) {
-        return 0;       /* nothing to write */
+        && (game == BW_GAME_UNKNOWN || strcmp(c.game_root[bw_game_second(game)], dir) == 0)) {
+        return note_played(dir);        /* nothing to write in the pair's own */
     }
     (void)copy(c.played, sizeof(c.played), dir);
     config_note(&c, game, dir, NULL, NULL);
-    return bw_setup_config_save(&c);
+    return config_save(f, &c) == 0 ? note_played(dir) : -1;
 }
 
 int bw_setup_remember_game(const char *extract_dir, const char *rom)
 {
+    const BwFamily *f;
     BwSetupConfig c;
     char dir[BW_SETUP_PATH_MAX], file[BW_SETUP_PATH_MAX], def[BW_SETUP_PATH_MAX];
     char code[5];
@@ -532,9 +604,6 @@ int bw_setup_remember_game(const char *extract_dir, const char *rom)
         return -1;
     }
     rom = rom_to_keep(rom);
-    if (bw_setup_config_load(&c) < 0) {
-        memset(&c, 0, sizeof(c));
-    }
     if (bw_os_abspath(extract_dir, dir, sizeof(dir)) != 0) {
         (void)copy(dir, sizeof(dir), extract_dir);
     }
@@ -544,13 +613,17 @@ int bw_setup_remember_game(const char *extract_dir, const char *rom)
         (void)copy(file, sizeof(file), rom);
     }
     game = bw_setup_game_of(dir, code);
+    f = bw_family_of(game);
+    if (config_load(f, &c) < 0) {
+        memset(&c, 0, sizeof(c));
+    }
     (void)copy(c.played, sizeof(c.played), dir);
     config_note(&c, game, dir, code, file[0] != '\0' ? file : NULL);
     /* the folder the first two lines mean (the one named there, else the
      * default one): its ROM line follows, as it always did */
     if (c.data_root[0] != '\0') {
         (void)copy(def, sizeof(def), c.data_root);
-    } else if (bw_setup_default_extract(def, sizeof(def)) != 0) {
+    } else if (home_folder(f, -1, def, sizeof(def)) != 0) {
         def[0] = '\0';
     }
     if (def[0] != '\0') {
@@ -564,7 +637,7 @@ int bw_setup_remember_game(const char *extract_dir, const char *rom)
     if (file[0] != '\0' && def[0] != '\0' && strcmp(def, dir) == 0) {
         (void)copy(c.rom, sizeof(c.rom), file);
     }
-    return bw_setup_config_save(&c);
+    return config_save(f, &c) == 0 ? note_played(dir) : -1;
 }
 
 /* ------------------------------------------------------------------ */
@@ -637,7 +710,9 @@ static int played_cartridge(const char *extract_dir)
 {
     char code[5];
 
-    return bw_setup_game_of(extract_dir, code) != BW_GAME_UNKNOWN && strchr("OFDIS", code[3]) != NULL;
+    const BwGame game = bw_setup_game_of(extract_dir, code);
+
+    return bw_game_played(game) && strchr(bw_family_of(game)->regions, code[3]) != NULL;
 }
 
 BwRootState bw_setup_check(const char *path, int trusted,
@@ -652,6 +727,14 @@ BwRootState bw_setup_check(const char *path, int trusted,
 
     bw_setup_split(path, ex, sizeof(ex), data, sizeof(data));
     if (has(data, "a", BW_PATH_DIR) && trusted) {
+        char code[5];
+
+        /* (a folder with no header.bin is taken at its word) */
+        if (!bw_game_played(bw_setup_game_of(ex, code)) && code[0] != '\0') {
+            say(why, why_len, "The game data in %s is of another game (game code %s). "
+                "eidos needs Pokemon %s.", ex, code, bw_games_wanted());
+            return BW_ROOT_OTHER_IMAGE;
+        }
         return BW_ROOT_OK;
     }
     kind = bw_path_kind_utf8(ex);
@@ -678,7 +761,7 @@ BwRootState bw_setup_check(const char *path, int trusted,
     }
     if (!trusted && !bw_rom_known_sha1(sha) && !played_cartridge(ex)) {
         say(why, why_len, "The game data in %s was made from a ROM that is not "
-            "a supported dump of Pokemon Black or White (SHA-1 %s).", ex, sha);
+            "a supported dump of Pokemon %s (SHA-1 %s).", ex, bw_games_wanted(), sha);
         return BW_ROOT_OTHER_IMAGE;
     }
     if (!has(data, "a", BW_PATH_DIR) || !has(ex, "arm9_dec.bin", BW_PATH_FILE)) {
@@ -720,7 +803,7 @@ int bw_setup_parse_arg(BwSetupRequest *req, int argc, char **argv, int *i)
         const char *name = a[6] == '=' ? a + 7 : (*i + 1 < argc ? argv[++*i] : NULL);
 
         req->game = bw_setup_game_named(name);
-        return req->game != BW_GAME_UNKNOWN ? 1 : -1;
+        return bw_game_played(req->game) ? 1 : -1;       /* (one this program does not play is a wrong argument) */
     } else {
         return 0;
     }
@@ -733,17 +816,25 @@ int bw_setup_parse_arg(BwSetupRequest *req, int argc, char **argv, int *i)
 
 const char *bw_setup_usage(void)
 {
-    return "  --data-root PATH   the game data (an extraction folder, or its data\n"
+    static char text[1024];
+    int g, more = 0;
+
+    for (g = BW_GAME_BLACK; g < BW_GAMES; g++) {
+        more += bw_game_played(g);
+    }
+    snprintf(text, sizeof text,
+           "  --data-root PATH   the game data (an extraction folder, or its data\n"
            "                     folder); default: the saved one, else the\n"
            "                     platform's (see docs/installer.md)\n"
-           "  --game NAME        the game to start: black or white; without it the\n"
-           "                     one played last\n"
+           "  --game NAME        the game to start: %s%s\n"
            "  --rom PATH         (or --rom=PATH) make the game data from this ROM,\n"
            "                     no window; each game has its own data, neither\n"
            "                     replaces the other\n"
            "  --no-window        never open the setup window; say what is missing\n"
            "  --reset-data       delete the game data eidos made, then exit\n"
-           "  --move-data PATH   move the game data to PATH, then exit\n";
+           "  --move-data PATH   move the game data to PATH, then exit\n",
+           bw_games_wanted(), more > 1 ? "; without it the\n                     one played last" : ", the only one of this program");
+    return text;
 }
 
 int bw_setup_resolve(const BwSetupRequest *req, BwSetupResolved *out)
@@ -759,6 +850,13 @@ int bw_setup_resolve(const BwSetupRequest *req, BwSetupResolved *out)
         memset(&c, 0, sizeof(c));
     }
     (void)copy(out->rom, sizeof(out->rom), c.rom);
+    if (req != NULL && req->follow_last && bw_family_here != bw_family_of(BW_GAME_BLACK)) {
+        BwSetupConfig first;            /* (note_played) */
+
+        if (config_load(bw_family_of(BW_GAME_BLACK), &first) >= 0 && bw_game_played(bw_setup_game_of(first.played, NULL))) {
+            (void)copy(c.played, sizeof(c.played), first.played);
+        }
+    }
 
     if (req != NULL && req->data_root != NULL && req->data_root[0] != '\0') {
         path = req->data_root;
@@ -778,7 +876,7 @@ int bw_setup_resolve(const BwSetupRequest *req, BwSetupResolved *out)
             /* (none to play: one whose data has to be made again, which
              * the check below words, and whose ROM may be remembered) */
             && game_folder((BwGame)req->game, 0, def, sizeof(def)) != 0) {
-            if (bw_setup_place_for(req->game == BW_GAME_WHITE ? "IRAO" : "IRBO", def, sizeof(def)) != 0) {
+            if (bw_setup_place_for(bw_family_of(req->game)->dumps[bw_game_second(req->game)].gamecode, def, sizeof(def)) != 0) {
                 def[0] = '\0';
             }
             bw_setup_split(def, out->extract_dir, sizeof(out->extract_dir),
@@ -791,7 +889,7 @@ int bw_setup_resolve(const BwSetupRequest *req, BwSetupResolved *out)
         }
         path = def;
     } else if (req != NULL && req->follow_last && c.played[0] != '\0'
-               && bw_setup_game_of(c.played, NULL) != BW_GAME_UNKNOWN) {
+               && bw_game_played(bw_setup_game_of(c.played, NULL))) {
         /* a standalone game: the game played last, in whatever state its
          * folder is (the check below words it) */
         (void)copy(def, sizeof(def), c.played);
@@ -960,7 +1058,7 @@ int bw_setup_install_game(const char *rom, BwGame want,
             bw_setup_game_title(game), bw_setup_game_title(want));
         return -1;
     }
-    if (bw_setup_place_for(code[0] != '\0' ? code : "IRBO", dir, sizeof(dir)) != 0) {
+    if (bw_setup_place_for(code[0] != '\0' ? code : bw_family_here->dumps[0].gamecode, dir, sizeof(dir)) != 0) {
         say(msg, msg_len, "This platform has no default place for the game data; "
                           "pass --data-root.");
         return -1;
@@ -1255,8 +1353,8 @@ int bw_setup_prepare(const BwSetupRequest *req, BwSetupResolved *out)
     fprintf(stderr,
             "eidos: no playable game data (looked in %s, from %s).\n"
             "eidos: %s\n"
-            "eidos: start eidos with --rom <your Pokemon Black or White ROM> to make it, or run\n"
-            "         eidos_extract <your Pokemon Black or White ROM> \"%s\"\n",
-            out->extract_dir, source_name(out->source), out->why, out->extract_dir);
+            "eidos: start eidos with --rom <your Pokemon %s ROM> to make it, or run\n"
+            "         eidos_extract <your Pokemon %s ROM> \"%s\"\n",
+            out->extract_dir, source_name(out->source), out->why, bw_games_wanted(), bw_games_wanted(), out->extract_dir);
     return BW_PREPARE_FAILED;
 }

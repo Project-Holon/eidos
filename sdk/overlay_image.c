@@ -47,6 +47,7 @@
 #include "overlay_image.h"
 #include "langmap.h"
 #include "mod_slot.h"
+#include "plat_thread.h"
 
 #define OVL_MAX 1024u
 
@@ -58,6 +59,7 @@ typedef struct OvlFile {
     u8  *bytes;
     u32  size;
     u8   tried;
+    u8   other;     /* another cartridge's file that could not be laid out as English Black's */
 } OvlFile;
 
 static OvlFile g_files[OVL_MAX];
@@ -111,13 +113,27 @@ static u8 *read_whole(const char *path, u32 *size_out)
     return buf;
 }
 
-static void load_file(u32 id)
+/* An overlay's file: unpacked in overlays_dec/, or in overlays/ when the cartridge does not store it packed. */
+static u8 *read_overlay(u32 id, u32 *size)
 {
     static const char *const dirs[] = { "overlays_dec/", "overlays/" };
-    OvlFile *f = &g_files[id];
     char rel[64];
     char path[1100];
+    u8 *b = NULL;
     u32 k;
+
+    for (k = 0; k < 2 && b == NULL; k++) {
+        snprintf(rel, sizeof(rel), "%sy9_%04lu.bin", dirs[k], (unsigned long)id);
+        if (extract_path(path, sizeof(path), rel) == 0) {
+            b = read_whole(path, size);
+        }
+    }
+    return b;
+}
+
+static void load_file(u32 id)
+{
+    OvlFile *f = &g_files[id];
 
     /* EIDOS_LANG_AUDIT (sdk/langmap.c): every overlay laid out once, so
      * the audit sees them all, not only the ones this run loads */
@@ -132,9 +148,7 @@ static void load_file(u32 id)
                 const BwOverlayDesc *d = bw_overlay_desc(i);
                 u8 *b, *eng;
 
-                snprintf(rel, sizeof(rel), "overlays_dec/y9_%04lu.bin", (unsigned long)i);
-                if (d == NULL || extract_path(path, sizeof(path), rel) != 0
-                    || (b = read_whole(path, &n)) == NULL) {
+                if (d == NULL || (b = read_overlay(i, &n)) == NULL) {
                     continue;
                 }
                 eng = bw_lang_relayout_overlay(i, d->ram_address, d->ram_size, b, n, &sz);
@@ -144,13 +158,10 @@ static void load_file(u32 id)
         }
     }
 
-    f->tried = 1;
-    for (k = 0; k < 2 && f->bytes == NULL; k++) {
-        snprintf(rel, sizeof(rel), "%sy9_%04lu.bin", dirs[k], (unsigned long)id);
-        if (extract_path(path, sizeof(path), rel) == 0) {
-            f->bytes = read_whole(path, &f->size);
-        }
+    if (f->bytes == NULL) {
+        f->bytes = read_overlay(id, &f->size);
     }
+    f->other = 0;
     /* another cartridge than English Black: the file laid out as English
      * Black's, at its English place (sdk/langmap.h) */
     if (f->bytes != NULL && bw_lang_active()) {
@@ -163,8 +174,11 @@ static void load_file(u32 id)
             free(f->bytes);
             f->bytes = eng;
             f->size = size;
+        } else {
+            f->other = 1;
         }
     }
+    f->tried = 1;       /* (last: a job beside the game asks too) */
 }
 
 const void *bw_ovl_file_bytes(u32 id, u32 offset, u32 size)
@@ -175,25 +189,70 @@ const void *bw_ovl_file_bytes(u32 id, u32 offset, u32 size)
         return NULL;
     }
     f = &g_files[id];
+    bw_shared_lock();
     if (!f->tried) {
         load_file(id);
     }
+    bw_shared_unlock();
     if (f->bytes == NULL || offset > f->size || size > f->size - offset) {
         return NULL;
     }
     return f->bytes + offset;
 }
 
+/* A cartridge of this program with no map: its file is not in English Black's layout, and nothing can put it there. */
+static int unknown_layout(void)
+{
+    const char *code;
+
+    (void)bw_lang_language();                   /* (reads the cartridge's code when nothing has yet) */
+    code = bw_lang_gamecode();
+    return !bw_lang_active() && code[0] == 'I' && code[1] == 'R'
+           && (code[2] == BW_LANG_SECOND || code[2] == BW_LANG_BASE_CODE[2])
+           && memcmp(code, BW_LANG_BASE_CODE, 4) != 0;
+}
+
+u8 *bw_ovl_file_copy(u32 id, u32 *size)
+{
+    static u8 said[OVL_MAX / 8u];
+    u8 *out = NULL;
+    int other;
+
+    if (id >= OVL_MAX) {
+        return NULL;
+    }
+    bw_shared_lock();
+    other = unknown_layout();
+    if (!other) {
+        (void)bw_ovl_file_bytes(id, 0, 0);
+        other = g_files[id].other;
+    }
+    if (other) {
+        if ((said[id / 8u] & (1u << (id % 8u))) == 0u) {
+            said[id / 8u] |= (u8)(1u << (id % 8u));
+            fprintf(stderr, "eidos: overlay %lu of cartridge %s cannot be laid out as " BW_LANG_BASE_NAME "'s: its tables are not read\n",
+                    (unsigned long)id, bw_lang_gamecode());
+        }
+    } else if (g_files[id].bytes != NULL && (out = (u8 *)malloc(g_files[id].size)) != NULL) {
+        memcpy(out, g_files[id].bytes, g_files[id].size);
+        *size = g_files[id].size;
+    }
+    bw_shared_unlock();
+    return out;
+}
+
 void bw_ovl_forget_files(void)
 {
     u32 id;
 
+    bw_shared_lock();
     for (id = 0; id < OVL_MAX; id++) {
         free(g_files[id].bytes);
         g_files[id].bytes = NULL;
         g_files[id].size = 0;
         g_files[id].tried = 0;
     }
+    bw_shared_unlock();
 }
 
 void bw_ovl_set_file(u32 id, const void *bytes, u32 size)
@@ -240,7 +299,7 @@ void bw_ovl_set_file(u32 id, const void *bytes, u32 size)
  * overlay when it needs it, which is after the mod layer has loaded (the
  * mods load at start-up, sdk/mod_loader.c): the registry already holds
  * the hooks then.  A hook installed later, when the player changes the
- * mod list in game (the settings' mod menu, engine/platform/settings_ui.c),
+ * mod list in game (the settings' mod menu, engine/platform/settings_ui/),
  * reaches the words through bw_ovl_resolve_code_pointers, the way the
  * ARM9's do (bw_arm9_resolve_code_pointers).
  */
@@ -428,6 +487,9 @@ static u32 ovl_apply_code_pointers(const BwOvlImage *o)
         key = f->addr & ~1u;
         if (ovl_own_entry(o, key) == NULL) {
             continue;           /* not one of the overlay's own functions */
+        }
+        if (f->name != NULL) {
+            continue;           /* an event's slot (tools/ovlink.py, k_slot): it asks for the hook itself */
         }
         w = ovl_word(img, r->where);
         if (w == NULL) {

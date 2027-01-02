@@ -13,6 +13,8 @@
  *               from black becomes the door cross-fade.
  */
 
+#include <stdio.h>
+
 /* The port's settings (engine/platform/settings.h), spelled out: this file
  * is on the overlay link list, which does not see the platform headers. */
 extern int eidos_settings_get(int id);
@@ -28,7 +30,7 @@ int eidos_door_fade_step(void)
     return eidos_field_transition() >= 1 ? 4 : 1;
 }
 
-/* The style chooser's preview (engine/ui/ui.c) starts the game on its save
+/* The style chooser's preview (engine/ui/core/) starts the game on its save
  * again and again under a dark cut: the season's sign that Continue fades
  * in through (192 frames) is the plain fade-in there
  * (stubs/ov/patch_ov021_event_fieldmap_control.c).  Set by the preview's
@@ -43,4 +45,12 @@ void eidos_field_set_plain_continue(int on)
 int eidos_field_plain_continue(void)
 {
     return g_plain_continue;
+}
+
+/* patch_ov020_event_mapchange.c's line for the log: an overlay's unit is packed as the game's, which the C library's
+ * own headers do not stand in the 64-bit build. */
+void eidos_missing_map_log(unsigned zone, unsigned zones)
+{
+    fprintf(stderr, "eidos: the save is in map %u, which no loaded mod has (%u maps): "
+            "continuing at the last Pokemon Center\n", zone, zones);
 }

@@ -1,6 +1,6 @@
 # Unified view: scene recipes (detection, state, input)
 
-This document is the code-derived input for the recipes of the one-screen layout (`engine/ui/ui.h`). For each scene it says how the port can tell the scene is active, where the scene's state lives and which fields a recipe reads, and which bottom-screen rectangle the game tests for each control, so that a click can become a tap at the centre of that rectangle. It extends `docs/unified-view-inventory.md` with run-time facts. Where the two disagree, this document is the newer reading of the code; the disagreements are listed in section 0.7.
+This document is the code-derived input for the recipes of the one-screen layout (`engine/ui/ui.h`). For each scene it says how the port can tell the scene is active, where the scene's state lives and which fields a recipe reads, and which bottom-screen rectangle the game tests for each control, so that a click can become a tap at the centre of that rectangle. It extends `docs/archive/unified-view-inventory.md` with run-time facts. Where the two disagree, this document is the newer reading of the code; the disagreements are listed in section 0.7.
 
 Evidence is written `ovNNN/file.c:LINE` for C in the aletheia checkout (`src/game`), `arm9/file.c:LINE` for ARM9 code, or an overlay address plus the table name for ROM data. Tables that are not in matched C were read from the decompressed overlay images of the aletheia extract (`extract/overlays_dec/y9_NNNN.bin`, or `extract/overlays/y9_NNNN.bin` for overlays that are not compressed) with a small dump script; the DS address is quoted so the read can be repeated. "Unverified" means the code did not settle the point; it is not a guess.
 
@@ -126,7 +126,7 @@ So "event == 0" is not a test for "no app"; use `gsp->overlayId`.
 
 DS key bits as the game uses them: A 0x001, B 0x002, SELECT 0x004, START 0x008, RIGHT 0x010, LEFT 0x020, UP 0x040, DOWN 0x080, R 0x100, L 0x200, X 0x400, Y 0x800 (`ov021/field_menu.c:231-237`, `ov070/itemmenu_types.h:ITEMMENU_KEY_*`, `ov021/field_event_check.c:1037-1039`). The game also has an input mode flag: `UI_SetInputMode(1)` after a touch (hide the key cursor), `UI_SetInputMode(0)` after a key (show it) (`ov021/field_menu.c:1006-1032`, `ov068/option_menu.c:1135-1139`). A key press while the mode is touch mostly only brings the cursor back and does nothing else (bag: `ov070/itemmenu.c:1529-1542`, Battle: `ov094/btlv_input.c:3399-3402`), so a recipe that presses a button should press it twice, or use taps.
 
-### 0.7 Corrections to `docs/unified-view-inventory.md`
+### 0.7 Corrections to `docs/archive/unified-view-inventory.md`
 
 | Inventory statement | What the code says | Evidence |
 |---|---|---|
@@ -301,7 +301,7 @@ Which proc each button opens: button id to proc kind `sProcKindOfButton` (ov010 
 | 5 SAVE | 4 | none | none; the row's `start` (`0x02161351`) is `EVENT_FIELD_PROCLINK_StartConfigEvent` | save report event (section 10) |
 | 6 OPTIONS | 5 | 68 | ov068 `0x021BB5C8` | options (section 8) |
 
-Kind 6 (overlay 131, summary) and kind 7 (town map) are not reachable from the X menu's own buttons (they come from the Y shortcut/party flows; `docs/unified-view-inventory.md` section 0).
+Kind 6 (overlay 131, summary) and kind 7 (town map) are not reachable from the X menu's own buttons (they come from the Y shortcut/party flows; `docs/archive/unified-view-inventory.md` section 0).
 
 ---
 
@@ -311,7 +311,7 @@ Kind 6 (overlay 131, summary) and kind 7 (town map) are not reachable from the X
 
 * `G->procSys->current->overlayId == 70` (0x46); also `bw_overlay_is_loaded(70)`. Entry: X menu kind 2 (ov010 `0x021712CC` row 2: overlay `0x46`, ProcData ov070 `0x021BB96C`, section 2). The bag is also opened by the shortcut/Y flows and by other apps (give item, sell, use item from the party list) with different `bagMode` values.
 * The proc functions are `ITEMMENU_Init` / `ITEMMENU_Main` / `ITEMMENU_Exit` (`ov070/itemmenu.c:2338,2406,2429`). `ITEMMENU_Init` allocates the work with `PROCSYS_AllocProcWork(proc, 0x874, 0xe)` (`:2341`), so `Proc.work` is the `ItemMenuWork` (0x874 bytes, `ov070/itemmenu_types.h`) once `Proc.seq >= 2`. `Proc.procWork` is the caller's `ItemMenuArgs` (`saveData`, `myStatus`, `optionsSave`, `bagCursor`, `bag`, `actionPermissions`, `bagMode`, `bagFilter`; copied into the work at `:2350-2354`).
-* The screen is the main engine routed to the bottom with `GX_SetDispSelect(GX_DISP_SELECT_SUB_MAIN)` (`docs/unified-view-inventory.md` section 0, `ov070/itemmenu.c:2727,2772-2778`).
+* The screen is the main engine routed to the bottom with `GX_SetDispSelect(GX_DISP_SELECT_SUB_MAIN)` (`docs/archive/unified-view-inventory.md` section 0, `ov070/itemmenu.c:2727,2772-2778`).
 * Sub-state: `ItemMenuWork.taskFn` (+0x4F8) is the current task function. Compare it with:
 
 | `taskFn` | Meaning | Line |
@@ -369,7 +369,7 @@ The bag has two touch mechanisms:
 | 4 | x 0-63, y 40-104 | (31, 72) | pocket tab: pocket 0 (ITEMS) |
 | 5 | x 0-23, y 168-191 | (12, 180) | previous pocket (wraps) |
 | 6 | x 120-143, y 168-191 | (131, 180) | next pocket (wraps) |
-| 7 | x 152-175, y 168-191 | (163, 180) | SORT button: only if the pocket is not 2 or 3 (TMs & HMs, BERRIES) and has more than one entry; plays the button animation, sorts the pocket and prints "Items have been sorted!" (bank 3 message 0x8A) (`ITEMMENU_TaskInputGuardMessage`, `ov070/itemmenu.c:2655-2666`; the code calls this button's animation actor the "input guard" actor, `ITEMMENU_ShowInputGuardError`, `:2058`). Same as the START key |
+| 7 | x 152-175, y 168-191 | (163, 180) | SORT button: only if the pocket is not 2 or 3 (TMs & HMs, BERRIES) and has more than one entry; plays the button animation, sorts the pocket and prints "Items have been sorted!" (bank 3 message 0x8A) (`ITEMMENU_TaskInputGuardMessage`, `ov070/itemmenu.c:2655-2666`; the button's animation: `ITEMMENU_PlayPocketSortActorPress`, `:2058`). Same as the START key |
 | 8 | x 176-191, y 168-191 | (183, 180) | toggle the pocket's sort-mode flag (`ITEMMENU_TogglePocketSortFlag`), browse modes only; the Y key does this in every pocket except KEY ITEMS (where Y registers) |
 | 9 | x 192-215, y 168-191 | (203, 180) | select/confirm side button: `nextState = 0` and close (`StartSideButtonPress(3)`), not in bagMode 2 |
 | 10 | x 224-247, y 168-191 | (235, 180) | back/exit: `nextState = 1` and close |
@@ -822,7 +822,7 @@ After USE the party prompt (ov198, mode 3) opens unless the item needs no target
 ### Battle bag: last item used
 
 - Stored in the save, in the bag cursor block (`struct BagCursor`, arm9/myitem_savedata.c:54-63): `lastBattleItem` u16 at +0x28, `lastBattleItemPocket` u16 at +0x2A (also `battlePocketPosition[4]` +0x18, `battlePocketScroll[4]` +0x20). Accessors `MYITEM_SAVEDATA_GetLastBattleItem/Pocket` (myitem_savedata.c:589-597), `MYITEM_SAVEDATA_SetLastBattleItem` (:609-613).
-- Reach it at run time from `core->bag.myItemSave` (+0x1C of the bag work), which `BTLV_CORE_StartBagMenu` sets to `BTL_MAIN_GetMapMatrix(main)` (btlv_core.c:1604; `BTL_MAIN_GetMapMatrix` returns `main->setup->mapMatrix`, btl_main.c:2397-2400, a misnamed accessor of the bag cursor).
+- Reach it at run time from `core->bag.myItemSave` (+0x1C of the bag work), which `BTLV_CORE_StartBagMenu` sets to `BTL_MAIN_GetBagCursor(main)` (btlv_core.c:1604; `BTL_MAIN_GetBagCursor` returns `main->setup->bagCursor`, btl_main.c:2397-2400).
 - Set: `BTLV_CORE_SaveBagCursors(core)` (btlv_core.c:1739-1745) writes the pocket cursors and `selectedItem` / `selectedItemPage` as the last item, but only if `selectedItem != 0`, `plist.modeSlot != 6` and `bag.isComm != 1` (never in link battles). It is called by `BTL_CLIENT_StepSelectItem` after a valid item pick (btl_client.c:2390-2432 (call at :2424)).
 - Read: `B_BAG_MAIN_Create` copies it to `BagWork.keyItem` / `keyItemSlot` (b_bag_main.c:1338-1339) when `isComm != 1`, then `B_BAG_MAIN_CheckKeyItem` clears both if the player no longer owns the item (`MYITEM_SAVEDATA_HasItem`, b_bag_main.c:815).
 - Drawn: label "LAST USED ITEM" (message 8) in window 4, printed only if `keyItem != 0` (`B_BAG_MAIN_DrawLabels`, b_bag_main.c:534-555); the item icon (actor 6) is placed at (0x24, 0xB4) = (36, 180) (`d_0220DB7C`, `B_BAG_MAIN_DisplaySingle`, b_bag_main.c:1209).
@@ -885,7 +885,7 @@ Pad: the same `CURSOR_MOVE` neighbour bytes; A selects, B (-2) goes back.
 
 ### Battle: battle party for the opening screen (PSEL, ov223) is not a battle screen
 
-ov223 is a script-started proc (`SCRCMD_PROC_CallWordScreen` starts it with `gPselProcData`, ov010/scrcmd_proc.c:2145-2157; the C name of the script command is probably wrong). It offers three Pokemon: species ids 0x1EF, 0x1F2, 0x1F5 (495, 498, 501; ov223 0x021BC710) shown with text; input code (psel.c:1248-1275) only reads A/B or a touch to advance the printed text. No touch hit table was found in `ov223/psel.c`; the selection mechanism (task menu) is unverified. It does not appear in any battle flow.
+ov223 is a script-started proc (`SCRCMD_PROC_CallStarterScreen` starts it with `gPselProcData`, ov010/scrcmd_proc.c:2145-2157). It offers three Pokemon: species ids 0x1EF, 0x1F2, 0x1F5 (495, 498, 501; ov223 0x021BC710) shown with text; input code (psel.c:1248-1275) only reads A/B or a touch to advance the printed text. No touch hit table was found in `ov223/psel.c`; the selection mechanism (task menu) is unverified. It does not appear in any battle flow.
 
 ### Unverified summary for the battle sections
 - Which on-screen position (left/right/front/back) each odd and even view position has on the 3D field.
@@ -1035,9 +1035,15 @@ Badge screen (`VIEWER_TEXT`): touch handling is in `VIEWER_ACTOR_*` (`ov111/view
 
 ## 11. PC boxes (ov170, "BOX2")
 
+Since #78 the one-screen layout does not drive this app: the proc's Init, Main and Exit
+(`stubs/ov/patch_ov170_box2_main.c`) run the port's own box program (`engine/ui/pc_box.c`) when
+the box opens in the one-screen layout, and `engine/ui/recipe_pc.c` draws it.  The program keeps
+BOX2's rules and its order of save calls; the facts below describe the game's own app, which
+the DS layouts still run.
+
 ### Detection
 
-- Overlay 170 loaded (`ov170/box2_main.c:442` `BOX2_MAIN_Init` runs as the proc init; the overlay is ov170 per `docs/unified-view-inventory.md` section 3.10). The proc is the PC box app, pushed on the game system's proc stack.
+- Overlay 170 loaded (`ov170/box2_main.c:442` `BOX2_MAIN_Init` runs as the proc init; the overlay is ov170 per `docs/archive/unified-view-inventory.md` section 3.10). The proc is the PC box app, pushed on the game system's proc stack.
 - The proc work is a `BoxTask`, 0x30 bytes, allocated with `PROCSYS_AllocProcWork(manager, 0x30, 75)` (`ov170/box2_main.c:448`). So `Proc.work` of the current proc is the `BoxTask` while `Proc.overlayId == 170`.
 - The app has its own nested `ProcSys` (`BoxTask.procSys`, `ov170/box2_main.c:466`) that runs the sub screens (summary, name entry, bag). When the summary (ov131), the name entry (ov194) or the bag (ov070) is on top, that nested stack's current proc is the visible scene, not the box grid (`ov170/box2_main.c:3099` starts name entry for a box rename: kind 2, max length 8).
 - Sub-state: `BoxTask.state` (+0x28, initial value 11, `ov170/box2_main.c:454`) is the row of a state table in `box2_seq.c` / `box2_main.c`; the meaning of the individual rows is not tabulated here (unverified). `BoxParam.mode` (`BoxTask.params->mode`) picks the entry mode: 0 normal PC, 1, 2, 3, 4, 5 (`ov170/box2_ui.c:761-768` maps modes 0..5 to cursor tables; mode 4 is the trade/link mode, `ov170/box2_main.c:1919`; the names of modes 1, 2, 3, 5 are unverified).
@@ -1075,7 +1081,7 @@ Taps are tested with the per-frame 12-byte-stride tables below (the rectangle is
 
 | Table (DS address) | Function that tests it | Entries | What it is |
 |---|---|---|---|
-| 0x021F0DCC | `BOX2_UI_GetPartySlotHit/Point` (`box2_ui.c:1520,1525`; despite the name this is the box grid) | 30 | Box grid: 6 columns x 5 rows. Column x ranges 12-35, 36-59, 60-83, 84-107, 108-131, 132-155; row y ranges 40-63, 64-87, 88-111, 112-135, 136-159. Index = row * 6 + column. Centre of slot i: x = 23 + 24*(i % 6), y = 51 + 24*(i / 6). |
+| 0x021F0DCC | `BOX2_UI_GetBoxSlotHit/Point` (`box2_ui.c:1520,1525`) | 30 | Box grid: 6 columns x 5 rows. Column x ranges 12-35, 36-59, 60-83, 84-107, 108-131, 132-155; row y ranges 40-63, 64-87, 88-111, 112-135, 136-159. Index = row * 6 + column. Centre of slot i: x = 23 + 24*(i % 6), y = 51 + 24*(i / 6). |
 | 0x021F0574 | `BOX2_UI_GetHandSlotHit` (`box2_ui.c:1530`) | 6 | Six party slots in a staggered two-column tray on the left: (x 30-53, y 56-79), (66-89, 64-87), (30-53, 88-111), (66-89, 96-119), (30-53, 120-143), (66-89, 128-151) |
 | 0x021F1354 | `BOX2_UI_GetBodySlotHit` (`box2_ui.c:1535`) | 6 | The same tray mirrored on the right: (182-205, 56-79), (218-241, 64-87), (182-205, 88-111), (218-241, 96-119), (182-205, 120-143), (218-241, 128-151) |
 | 0x021F1174 | `BOX2_UI_GetGridSlotPoint` (`box2_ui.c:1565`) | 4 | Right-column buttons, x 200-223, y 22-45, 56-79, 90-113, 124-147; result slot = index + 36 |

@@ -96,280 +96,374 @@ static int cell_cmp(const void *a, const void *b)
     return x[0] != y[0] ? x[0] - y[0] : x[1] - y[1];
 }
 
+/* The picture being made, and where it stands. */
+typedef struct {
+    Bo s;
+    int w, h;                           /* its size in pixels */
+    double m[3][3];                     /* its plane */
+    double unit;                        /* a pixel in map units */
+    double ex[3], back[3];              /* level: across the picture, and the way the card leans: away from the field's camera */
+    double base[3];                     /* the floor under its lower left corner */
+    unsigned own[8], nown, line[8], nline;      /* the settings' colours */
+    double rmax;                        /* the standing thing's half width in pixels, or 0 */
+    int (*cells)[2];                    /* the shadow's cells: pixels across, pixels back */
+    unsigned ncell, ccell;
+} Pic;
+
+static const double k_up[3] = { 0.0, 1.0, 0.0 };
+
+/* Is pixel (c, r) one of the lying thing's own? */
+static int mine(const Pic *p, int c, int r)
+{
+    return c >= 0 && c < p->w && r >= 0 && r < p->h && px(p->s.pic, c, r)[3] >= 128 && rm_has_colour(p->own, p->nown, px(p->s.pic, c, r));
+}
+
+static int outline(const Pic *p, int c, int r)
+{
+    return rm_has_colour(p->line, p->nline, px(p->s.pic, c, r));
+}
+
+static void shade_cell(Pic *p, int across, int back)
+{
+    if (p->ncell == p->ccell) {
+        const unsigned n = p->ccell ? p->ccell * 2u : 256u;
+        int (*nw)[2] = (int (*)[2])realloc(p->cells, n * sizeof *p->cells);
+
+        if (nw == NULL) {
+            p->s.o->fail = 1;
+            return;
+        }
+        p->cells = nw;
+        p->ccell = n;
+    }
+    p->cells[p->ncell][0] = across;
+    p->cells[p->ncell++][1] = back;
+}
+
+/* Where the card stands.  0: it is no picture this builder can make. */
+static int read_card(Pic *p, const RmBatch *bt, const RmTex *tex, unsigned ntex, RmOut *out)
+{
+    double top[3], bot[3], corner[3];
+
+    if (bt->n != 2 || bt->tex < 0 || (unsigned)bt->tex >= ntex || tex[bt->tex].rgba == NULL || rm_plane(&bt->tri[0], p->m) != 0) {
+        return 0;
+    }
+    p->s.pic = &tex[bt->tex];
+    p->w = p->s.pic->w;
+    p->h = p->s.pic->h;
+    if (p->w > MAXPX || p->h > MAXPX) {
+        return 0;
+    }
+    rm_at(p->m, 0.5, 0.0, top);
+    rm_at(p->m, 0.5, 1.0, bot);
+    rm_at(p->m, 1.0, 1.0, corner);
+    rm_at(p->m, 0.0, 1.0, p->base);
+    rm_add(corner, p->base, -1.0, p->ex);
+    p->unit = sqrt(rm_dot(p->ex, p->ex)) / p->w;
+    rm_norm(p->ex);
+    rm_add(top, bot, -1.0, p->back);
+    p->back[1] = 0.0;
+    p->s.o = out;
+    p->s.src = bt->tri[0].id;
+    memcpy(p->s.rgb, bt->rgb, 3u);
+    return top[1] >= bot[1] && rm_norm(p->back) > 0.0;      /* (a picture that hangs head down is not handled) */
+}
+
+/* The standing thing (`stand`). */
+typedef struct {
+    int c, r0, r1;                      /* its middle column, its rows */
+    int half[MAXPX];                    /* by row: its half width beside the middle */
+    double foot[3];
+} Standing;
+
+static int read_standing(const Pic *p, const char *opt, Standing *st)
+{
+    const char *q = strchr(opt, ':');
+    int n = 0;
+
+    memset(st, 0, sizeof *st);
+    st->c = atoi(opt);
+    st->r0 = q != NULL ? atoi(q + 1) : 0;
+    q = q != NULL ? strchr(q + 1, ':') : NULL;
+    while (q != NULL && st->r0 + n < p->h && st->r0 + n < MAXPX) {
+        st->half[st->r0 + n++] = atoi(q + 1);
+        q = strchr(q + 1, '+');
+    }
+    st->r1 = st->r0 + n - 1;
+    rm_add(p->base, p->ex, (st->c + 0.5) * p->unit, st->foot);
+    return n != 0 && st->c >= 0 && st->c < p->w && st->r0 >= 0;
+}
+
+/* Corner k of the ring of row r, at the row's top. */
+static void ring(const Pic *p, const Standing *st, int r, int k, double o[3])
+{
+    const double an = 2.0 * PI * (k - 0.5) / N, rd = (st->half[r] + 0.5) * p->unit;
+    int q;
+
+    for (q = 0; q < 3; q++) {
+        o[q] = st->foot[q] + k_up[q] * (st->r1 + 1 - r) * p->unit + (p->ex[q] * sin(an) - p->back[q] * cos(an)) * rd;
+    }
+}
+
+/* The row whose pixels row r shows: the first over it that is not all outline. */
+static int shown_row(const Pic *p, const Standing *st, int r)
+{
+    while (r > st->r0 && outline(p, st->c, r)) {
+        r--;
+    }
+    return r;
+}
+
+/* The pixel's column on side k of row r, whose pixels are row rp's: never the outline. */
+static int shown_column(const Pic *p, const Standing *st, int r, int rp, int k)
+{
+    const int h = st->half[r] < st->half[rp] ? st->half[r] : st->half[rp];
+    int c = st->c + (int)rint(rm_wave((double)k / N) * h);
+
+    while (c != st->c && outline(p, c, rp)) {
+        c += c < st->c ? 1 : -1;
+    }
+    return c;
+}
+
+/* The step from row r to the row above (a shoulder, or the underside of a wider row); at the top its lid. */
+static void standing_step(Pic *p, const Standing *st, int r)
+{
+    const int above = r > st->r0 ? st->half[r - 1] : -1;
+    const int wide = st->half[r] > above ? r : r - 1, wp = shown_row(p, st, wide);
+    const double dir[3] = { 0.0, wide == r ? 1.0 : -1.0, 0.0 };
+    int k;
+
+    for (k = 0; k < N && above != st->half[r]; k++) {
+        double o0[3], o1[3], i0[3], i1[3];
+        int c = st->c;
+
+        ring(p, st, r, k, o0);
+        ring(p, st, r, k + 1, o1);
+        if (above < 0) {
+            rm_add(st->foot, k_up, (st->r1 + 1 - r) * p->unit, i0);
+            rm_add(st->foot, k_up, (st->r1 + 1 - r) * p->unit, i1);
+        } else {
+            ring(p, st, r - 1, k, i0);
+            ring(p, st, r - 1, k + 1, i1);
+            i0[1] -= p->unit;
+            i1[1] -= p->unit;
+            c = shown_column(p, st, wide, wp, k);
+        }
+        quad(&p->s, o0, o1, i1, i0, c, wide, dir);
+    }
+}
+
+static void make_standing(Pic *p, const Standing *st)
+{
+    int r, k, c, q;
+
+    for (r = st->r0; r <= st->r1; r++) {
+        const int rp = shown_row(p, st, r);
+
+        p->rmax = st->half[r] + 0.5 > p->rmax ? st->half[r] + 0.5 : p->rmax;
+        for (k = 0; k < N; k++) {
+            const double phi = 2.0 * PI * k / N;
+            double a0[3], a1[3], d0[3], d1[3], outward[3];
+
+            ring(p, st, r, k, a0);
+            ring(p, st, r, k + 1, a1);
+            rm_add(a1, k_up, -p->unit, d1);
+            rm_add(a0, k_up, -p->unit, d0);
+            for (q = 0; q < 3; q++) {
+                outward[q] = p->ex[q] * sin(phi) - p->back[q] * cos(phi);
+            }
+            quad(&p->s, a0, a1, d1, d0, shown_column(p, st, r, rp, k), rp, outward);
+        }
+        standing_step(p, st, r);
+    }
+    for (r = -12; r < 12; r++) {        /* (its shadow, a little wider to the right) */
+        for (c = -4; c < p->w + 4; c++) {
+            const double dx = (c + 0.5 - (st->c + 1.5)) / (p->rmax + 1.5), dz = (r + 0.5 + 1.0) / (p->rmax + 0.5);
+
+            if (dx * dx + dz * dz <= 1.0) {
+                shade_cell(p, c, r);
+            }
+        }
+    }
+}
+
+#define WEST 16                         /* the most columns a lying thing goes on west of its picture's first */
+
+/* The lying thing (`lie`). */
+typedef struct {
+    int r, c0, c1, west;                /* the setting */
+    int room[MAXPX + WEST], *half;      /* by column (from -WEST): its half thickness */
+    int big;                            /* the largest */
+    double dist;                        /* pixels from the picture's lower edge back to its middle */
+    double org[3], dn[3], fw[3];        /* its axis at column 0; the picture's downward as the field's camera sees it, and the way to that camera */
+} Lying;
+
+static int read_lying(const Pic *p, const char *opt, Lying *ly)
+{
+    int c, k;
+
+    memset(ly, 0, sizeof *ly);
+    ly->half = ly->room + WEST;
+    if (sscanf(opt, "%d:%d:%d:%d", &ly->r, &ly->c0, &ly->c1, &ly->west) != 4 || ly->c0 < 0 || ly->c1 >= p->w || ly->c1 < ly->c0
+        || ly->west < 0 || ly->west > WEST) {
+        return 0;
+    }
+    for (c = ly->c0; c <= ly->c1; c++) {
+        int h = 0;
+
+        while (mine(p, c, ly->r + h) || mine(p, c, ly->r - 1 - h)) {
+            h++;
+        }
+        ly->half[c] = h;
+        ly->big = h > ly->big ? h : ly->big;
+    }
+    for (c = ly->c0 - ly->west; c < ly->c0; c++) {
+        ly->half[c] = ly->half[ly->c0];
+    }
+    ly->dist = p->rmax + ly->big;       /* (the two things touch) */
+    for (k = 0; k < 3; k++) {
+        ly->org[k] = p->base[k] + p->back[k] * ly->dist * p->unit + k_up[k] * ly->big * p->unit;
+        ly->dn[k] = -k_up[k] * 0.6 - p->back[k] * 0.8;
+        ly->fw[k] = k_up[k] * 0.8 - p->back[k] * 0.6;
+    }
+    return 1;
+}
+
+/* Corner k of a ring of `half` pixels at the west edge of column c. */
+static void ring_lying(const Pic *p, const Lying *ly, int c, int half, int k, double o[3])
+{
+    const double an = 2.0 * PI * k / N;
+    int q;
+
+    for (q = 0; q < 3; q++) {
+        o[q] = ly->org[q] + p->ex[q] * c * p->unit + (ly->dn[q] * sin(an) + ly->fw[q] * cos(an)) * half * p->unit;
+    }
+}
+
+/* The picture's row on side k of column c, whose pixels are column src's: one of the thing's own. */
+static int lying_row(const Pic *p, const Lying *ly, int c, int src, int k)
+{
+    const double at = rm_wave((k + 0.5) / N) * ly->half[c];
+    const int lo = ly->r - ly->half[c], hi = ly->r + ly->half[c] - 1;
+    int r = at >= 0 ? ly->r + (int)floor(at) : ly->r - 1 - (int)floor(-at);
+
+    r = r > hi ? hi : r;
+    r = r < lo ? lo : r;
+    while (!mine(p, src, r) && r != ly->r) {
+        r += r < ly->r ? 1 : -1;
+    }
+    return r;
+}
+
+/* The end of column c on its side e (0 west, 1 east), or the step to a thinner column there: plain, the middle pixel. */
+static void lying_end(Pic *p, const Lying *ly, int c, int src, int e)
+{
+    const double west[3] = { -p->ex[0], -p->ex[1], -p->ex[2] };
+    const int edge = e == 0 ? c : c + 1, other = e == 0 ? c - 1 : c + 1;
+    const int has = other >= ly->c0 - ly->west && other <= ly->c1, oh = has ? ly->half[other] : 0;
+    int k;
+
+    for (k = 0; k < N && !(has && oh >= ly->half[c]); k++) {
+        double o0[3], o1[3], i0[3], i1[3];
+
+        ring_lying(p, ly, edge, ly->half[c], k, o0);
+        ring_lying(p, ly, edge, ly->half[c], k + 1, o1);
+        if (has) {
+            ring_lying(p, ly, edge, oh, k, i0);
+            ring_lying(p, ly, edge, oh, k + 1, i1);
+        } else {
+            rm_add(ly->org, p->ex, edge * p->unit, i0);
+            rm_add(ly->org, p->ex, edge * p->unit, i1);
+        }
+        quad(&p->s, o0, o1, i1, i0, src, ly->r, e == 0 ? west : p->ex);
+    }
+}
+
+static void make_lying(Pic *p, const Lying *ly)
+{
+    int c, k, q, r;
+
+    for (c = ly->c0 - ly->west; c <= ly->c1; c++) {
+        const int src = c > ly->c0 ? c : ly->c0, mid = (int)ly->dist;
+
+        for (k = 0; k < N; k++) {
+            const double phi = 2.0 * PI * (k + 0.5) / N;
+            double a0[3], a1[3], d0[3], d1[3], outward[3];
+
+            ring_lying(p, ly, c, ly->half[c], k, a0);
+            ring_lying(p, ly, c, ly->half[c], k + 1, a1);
+            rm_add(a1, p->ex, p->unit, d1);
+            rm_add(a0, p->ex, p->unit, d0);
+            for (q = 0; q < 3; q++) {
+                outward[q] = ly->dn[q] * sin(phi) + ly->fw[q] * cos(phi);
+            }
+            quad(&p->s, a0, a1, d1, d0, src, lying_row(p, ly, c, src, k), outward);
+        }
+        lying_end(p, ly, c, src, 0);
+        lying_end(p, ly, c, src, 1);
+        for (r = mid - ly->big - 3; r < mid + ly->big + 3; r++) {
+            if (fabs(r + 0.5 - (ly->dist - 1.0)) <= ly->half[c] + 1.0) {
+                shade_cell(p, c, r);
+                shade_cell(p, c + 1, r);
+            }
+        }
+    }
+}
+
+/* The shadow: the cells, each once, in their order. */
+static void make_shadow(Pic *p)
+{
+    unsigned i;
+    int k;
+
+    qsort(p->cells, p->ncell, sizeof *p->cells, cell_cmp);
+    p->s.kind_alpha = 15;
+    for (i = 0; i < p->ncell; i++) {
+        const int *x = p->cells[i];
+        double o[3], o1[3], o2[3], o3[3];
+
+        if (i > 0 && cell_cmp(x, p->cells[i - 1]) == 0) {
+            continue;
+        }
+        for (k = 0; k < 3; k++) {
+            o[k] = p->base[k] + p->ex[k] * x[0] * p->unit + p->back[k] * x[1] * p->unit + k_up[k] * 0.3;
+        }
+        rm_add(o, p->ex, p->unit, o1);
+        rm_add(o1, p->back, p->unit, o2);
+        rm_add(o, p->back, p->unit, o3);
+        quad(&p->s, o, o1, o2, o3, 0, p->h - 1, k_up);
+    }
+}
+
 void rm_bottles(const RmBatch *b, unsigned nb, const RmTex *tex, unsigned ntex, const char *opt, RmOut *out)
 {
-    const double up[3] = { 0.0, 1.0, 0.0 };
     char sb[256], lb[64], cb[128];
     const char *stand = rm_opt(opt, "stand", sb, sizeof sb), *lie = rm_opt(opt, "lie", lb, sizeof lb);
-    unsigned own[8], line[8], nown, nline, bi;
+    unsigned bi;
 
-    nown = rm_colours(rm_opt(opt, "own", cb, sizeof cb), own, 8);
-    nline = rm_colours(rm_opt(opt, "line", cb, sizeof cb), line, 8);
     for (bi = 0; bi < nb; bi++) {
-        const RmBatch *bt = &b[bi];
-        const RmTex *pic;
-        double m[3][3], top[3], bot[3], ex[3], back[3], base0[3], unit, rmax = 0.0;
-        int (*cells)[2] = NULL;
-        unsigned ncell = 0, ccell = 0, first = out->ntri, i;
-        int W, H, k, c, r;
-        Bo s;
+        const unsigned first = out->ntri;
+        Standing st;
+        Lying ly;
+        Pic p;
 
-#define AT(cc, rr, o) rm_at(m, (double)(cc) / W, (double)(rr) / H, o)
-#define SOLID(cc, rr) ((cc) >= 0 && (cc) < W && (rr) >= 0 && (rr) < H && px(pic, cc, rr)[3] >= 128)
-#define MINE(cc, rr) (SOLID(cc, rr) && rm_has_colour(own, nown, px(pic, cc, rr)))
-#define CELL(ix, iz) do { \
-            if (ncell == ccell) { \
-                int (*nw)[2] = (int (*)[2])realloc(cells, (ccell = ccell ? ccell * 2u : 256u) * sizeof *cells); \
-                if (nw == NULL) { out->fail = 1; free(cells); return; } \
-                cells = nw; \
-            } \
-            cells[ncell][0] = (ix); cells[ncell][1] = (iz); ncell++; \
-        } while (0)
-
-        if (bt->n != 2 || bt->tex < 0 || (unsigned)bt->tex >= ntex || tex[bt->tex].rgba == NULL || rm_plane(&bt->tri[0], m) != 0) {
+        memset(&p, 0, sizeof p);
+        p.nown = rm_colours(rm_opt(opt, "own", cb, sizeof cb), p.own, 8);
+        p.nline = rm_colours(rm_opt(opt, "line", cb, sizeof cb), p.line, 8);
+        if (!read_card(&p, &b[bi], tex, ntex, out) || (stand != NULL && !read_standing(&p, stand, &st))) {
             continue;
         }
-        pic = &tex[bt->tex];
-        W = pic->w;
-        H = pic->h;
-        if (W > MAXPX || H > MAXPX) {
-            continue;
-        }
-        AT(W / 2.0, 0, top);
-        AT(W / 2.0, H, bot);
-        if (top[1] < bot[1]) {
-            continue;                   /* the picture hangs head down: not handled */
-        }
-        {
-            double a[3], e[3];
-
-            AT(W, H, a);
-            AT(0, H, e);
-            rm_add(a, e, -1.0, ex);
-            unit = sqrt(rm_dot(ex, ex)) / W;        /* a pixel in map units */
-            rm_norm(ex);
-        }
-        rm_add(top, bot, -1.0, back);
-        back[1] = 0.0;
-        if (rm_norm(back) <= 0.0) {     /* level, the way the card leans: away from the field's camera */
-            continue;
-        }
-        AT(0, H, base0);                /* the floor under the picture's lower left corner */
-        s.o = out;
-        s.src = bt->tri[0].id;
-        s.rgb[0] = bt->rgb[0]; s.rgb[1] = bt->rgb[1]; s.rgb[2] = bt->rgb[2];
-        s.pic = pic;
-        s.kind_alpha = 0;
         if (stand != NULL) {
-            int C = atoi(stand), R0, R1, half[MAXPX], nh = 0;
-            const char *p = strchr(stand, ':');
-            double foot[3];
-
-            R0 = p != NULL ? atoi(p + 1) : 0;
-            p = p != NULL ? strchr(p + 1, ':') : NULL;
-            memset(half, 0, sizeof half);
-            while (p != NULL && R0 + nh < H && R0 + nh < MAXPX) {
-                half[R0 + nh++] = atoi(p + 1);
-                p = strchr(p + 1, '+');
-            }
-            if (nh == 0 || C < 0 || C >= W || R0 < 0) {
-                continue;
-            }
-            R1 = R0 + nh - 1;
-            for (r = R0; r <= R1; r++) {
-                rmax = half[r] + 0.5 > rmax ? half[r] + 0.5 : rmax;
-            }
-            rm_add(base0, ex, (C + 0.5) * unit, foot);
-#define ROWP(rr, o) do { \
-                o = (rr); \
-                while (o > R0 && rm_has_colour(line, nline, px(pic, C, o))) { o--; } \
-            } while (0)
-#define RING(rr, kk, o) do { \
-                double an_ = 2.0 * PI * ((kk) - 0.5) / N, rd_ = (half[rr] + 0.5) * unit; \
-                int q_; \
-                for (q_ = 0; q_ < 3; q_++) { \
-                    (o)[q_] = foot[q_] + up[q_] * (R1 + 1 - (rr)) * unit + (ex[q_] * sin(an_) - back[q_] * cos(an_)) * rd_; \
-                } \
-            } while (0)
-            for (r = R0; r <= R1; r++) {
-                int nxt = r > R0 ? half[r - 1] : -1, rp;
-
-                ROWP(r, rp);
-                for (k = 0; k < N; k++) {
-                    double phi = 2.0 * PI * k / N, a0[3], a1[3], d0[3], d1[3], outward[3];
-                    int h0 = half[r] < half[rp] ? half[r] : half[rp], pc, q;
-
-                    pc = C + (int)rint(rm_wave((double)k / N) * h0);
-                    while (pc != C && rm_has_colour(line, nline, px(pic, pc, rp))) {
-                        pc += pc < C ? 1 : -1;
-                    }
-                    RING(r, k, a0);
-                    RING(r, k + 1, a1);
-                    rm_add(a1, up, -unit, d1);
-                    rm_add(a0, up, -unit, d0);
-                    for (q = 0; q < 3; q++) {
-                        outward[q] = ex[q] * sin(phi) - back[q] * cos(phi);
-                    }
-                    quad(&s, a0, a1, d1, d0, pc, rp, outward);
-                }
-                /* the step to the row above (a shoulder, or the underside of a wider row), and the top's lid */
-                if (nxt < 0 || nxt != half[r]) {
-                    int wide = (nxt < 0 || half[r] > nxt) ? r : r - 1, wp;
-                    double dir[3] = { 0.0, wide == r ? 1.0 : -1.0, 0.0 };
-
-                    ROWP(wide, wp);
-                    for (k = 0; k < N; k++) {
-                        double o0[3], o1[3], i0[3], i1[3];
-                        int pc = C;
-
-                        RING(r, k, o0);
-                        RING(r, k + 1, o1);
-                        if (nxt < 0) {
-                            rm_add(foot, up, (R1 + 1 - r) * unit, i0);
-                            rm_add(foot, up, (R1 + 1 - r) * unit, i1);
-                        } else {
-                            int h0 = half[wide] < half[wp] ? half[wide] : half[wp];
-
-                            RING(r - 1, k, i0);
-                            RING(r - 1, k + 1, i1);
-                            i0[1] -= unit;
-                            i1[1] -= unit;
-                            pc = C + (int)rint(rm_wave((double)k / N) * h0);
-                            while (pc != C && rm_has_colour(line, nline, px(pic, pc, wp))) {
-                                pc += pc < C ? 1 : -1;
-                            }
-                        }
-                        quad(&s, o0, o1, i1, i0, pc, wide, dir);
-                    }
-                }
-            }
-            for (r = -12; r < 12; r++) {
-                for (c = -4; c < W + 4; c++) {
-                    double dx = (c + 0.5 - (C + 1.5)) / (rmax + 1.5), dz = (r + 0.5 + 1.0) / (rmax + 0.5);
-
-                    if (dx * dx + dz * dz <= 1.0) {
-                        CELL(c, r);
-                    }
-                }
-            }
-#undef RING
-#undef ROWP
+            make_standing(&p, &st);
         }
-        if (lie != NULL) {
-            int R, C0 = 0, C1 = 0, Wst = 0, halfb[MAXPX + 16], *half = halfb + 16, rbig = 0, idist;
-            double org[3], dn[3], fw[3], dist, mex[3] = { -ex[0], -ex[1], -ex[2] };
-
-            if (sscanf(lie, "%d:%d:%d:%d", &R, &C0, &C1, &Wst) != 4 || C0 < 0 || C1 >= W || C1 < C0 || Wst < 0 || Wst > 16) {
-                free(cells);
-                continue;
-            }
-            for (c = C0; c <= C1; c++) {
-                int h = 0;
-
-                while (MINE(c, R + h) || MINE(c, R - 1 - h)) {
-                    h++;
-                }
-                half[c] = h;
-                rbig = h > rbig ? h : rbig;
-            }
-            for (c = C0 - Wst; c < C0; c++) {
-                half[c] = half[C0];
-            }
-            dist = rmax + rbig;         /* pixels behind the picture's lower edge: the two things touch */
-            for (k = 0; k < 3; k++) {
-                org[k] = base0[k] + back[k] * dist * unit + up[k] * rbig * unit;
-                dn[k] = -up[k] * 0.6 - back[k] * 0.8;   /* the picture's downward, as the field's camera sees it ... */
-                fw[k] = up[k] * 0.8 - back[k] * 0.6;    /* ... and the way to that camera */
-            }
-#define RINGL(cc, hc, kk, o) do { \
-                double an_ = 2.0 * PI * (kk) / N; \
-                int q_; \
-                for (q_ = 0; q_ < 3; q_++) { \
-                    (o)[q_] = org[q_] + ex[q_] * (cc) * unit + (dn[q_] * sin(an_) + fw[q_] * cos(an_)) * (hc) * unit; \
-                } \
-            } while (0)
-            for (c = C0 - Wst; c <= C1; c++) {
-                int src = c > C0 ? c : C0, e;
-
-                for (k = 0; k < N; k++) {
-                    double phi = 2.0 * PI * (k + 0.5) / N, pq = rm_wave((k + 0.5) / N) * half[c];
-                    double a0[3], a1[3], d0[3], d1[3], outward[3];
-                    int q;
-
-                    r = pq >= 0 ? R + (int)floor(pq) : R - 1 - (int)floor(-pq);
-                    r = r > R + half[c] - 1 ? R + half[c] - 1 : r;
-                    r = r < R - half[c] ? R - half[c] : r;
-                    while (!MINE(src, r) && r != R) {
-                        r += r < R ? 1 : -1;
-                    }
-                    RINGL(c, half[c], k, a0);
-                    RINGL(c, half[c], k + 1, a1);
-                    rm_add(a1, ex, unit, d1);
-                    rm_add(a0, ex, unit, d0);
-                    for (q = 0; q < 3; q++) {
-                        outward[q] = dn[q] * sin(phi) + fw[q] * cos(phi);
-                    }
-                    quad(&s, a0, a1, d1, d0, src, r, outward);
-                }
-                /* its ends, and the steps to a thinner column: plain, the column's middle pixel */
-                for (e = 0; e < 2; e++) {
-                    int edge = e == 0 ? c : c + 1, other = e == 0 ? c - 1 : c + 1;
-                    int has = other >= C0 - Wst && other <= C1, oh = has ? half[other] : 0;
-
-                    if (has && oh >= half[c]) {
-                        continue;
-                    }
-                    for (k = 0; k < N; k++) {
-                        double o0[3], o1[3], i0[3], i1[3];
-
-                        RINGL(edge, half[c], k, o0);
-                        RINGL(edge, half[c], k + 1, o1);
-                        if (!has) {
-                            rm_add(org, ex, edge * unit, i0);
-                            rm_add(org, ex, edge * unit, i1);
-                        } else {
-                            RINGL(edge, oh, k, i0);
-                            RINGL(edge, oh, k + 1, i1);
-                        }
-                        quad(&s, o0, o1, i1, i0, src, R, e == 0 ? mex : ex);
-                    }
-                }
-                idist = (int)dist;
-                for (r = idist - rbig - 3; r < idist + rbig + 3; r++) {
-                    if (fabs(r + 0.5 - (dist - 1.0)) <= half[c] + 1.0) {
-                        CELL(c, r);
-                        CELL(c + 1, r);
-                    }
-                }
-            }
-#undef RINGL
+        if (lie != NULL && read_lying(&p, lie, &ly)) {
+            make_lying(&p, &ly);
         }
-        if (out->ntri == first) {
-            free(cells);
-            continue;
+        if (out->ntri != first) {
+            make_shadow(&p);
+            rm_drop_all(out, &b[bi]);
         }
-        /* the shadow: the cells, each once, in their order */
-        qsort(cells, ncell, sizeof *cells, cell_cmp);
-        s.kind_alpha = 15;
-        for (i = 0; i < ncell; i++) {
-            double o[3], o1[3], o2[3], o3[3];
-
-            if (i > 0 && cells[i][0] == cells[i - 1][0] && cells[i][1] == cells[i - 1][1]) {
-                continue;
-            }
-            for (k = 0; k < 3; k++) {
-                o[k] = base0[k] + ex[k] * cells[i][0] * unit + back[k] * cells[i][1] * unit + up[k] * 0.3;
-            }
-            rm_add(o, ex, unit, o1);
-            rm_add(o1, back, unit, o2);
-            rm_add(o, back, unit, o3);
-            quad(&s, o, o1, o2, o3, 0, H - 1, up);
-        }
-        free(cells);
-        rm_drop_all(out, bt);
-#undef AT
-#undef SOLID
-#undef MINE
-#undef CELL
+        free(p.cells);
     }
 }

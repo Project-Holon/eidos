@@ -10,6 +10,18 @@ Other files in the same directory: `trainer_mons.txt` ([trainer-mons.md](trainer
 and `ability_handlers.txt`, `move_handlers.txt`, `item_handlers.txt`,
 `move_kinds.txt` ([battle-handlers.md](battle-handlers.md)).
 
+## Level-up lists and evolutions
+
+Each species and each form with its own stats has a level-up list
+(`a/0/1/8/<stats id>`, pairs of move and level up to `FFFF FFFF`). A form
+without one uses its species' list. A species without one learns nothing.
+For a form that learns nothing, ship a list with only `FFFF FFFF`. The game
+has room for 25 moves, further ones are left out.
+
+A species without evolution data (`a/0/1/9/<species>`) does not evolve.
+
+The log names every list that is missing or cut (`sdk/learnsets.c`).
+
 ## Text lines
 
 A mod adds or changes game text line by line with `a/0/0/2/<bank>.msg`
@@ -37,11 +49,60 @@ mod's name in the game's language (bank 203 or 54, the `.<lang>.msg` line
 first). A move's source is the move it works like in `move_handlers.txt`,
 else Pound. An item's source is TM95 for a TM, the Flame Plate for a plate,
 the Douse Drive for a drive. A move or item a mod adds with no such line at
-all, in any language, gets one made the same way. `eidos/tables/text_from.txt`
-names a source:
+all, in any language, gets one made the same way.
+
+A Pokémon's Pokédex height and weight lines (banks 245 and 268, at its
+Pokédex record: `727 + slot - 715` for an added species or form slot) use
+the game language's units: `2'04"` and `15.2 lbs.` in English, `0,7 m` and
+`6,9 kg` in French, German, Italian and Spanish. In a game of another
+language than the mod's, eidos makes these lines for the mod's slots that
+have no line in the game's language, from the height and weight in the
+slot's stats record. A slot with no line at all gets one the same way.
+Inches and tenths of a pound are rounded to the nearest.
+
+`eidos/tables/text_from.txt` names a move's or an item's source:
 
     move.572 = 469        # Crafty Shield's lines from Quick Guard's
     item.630 = 17         # item 630's lines from the Potion's
+
+## Replaced sounds
+
+A mod changes a sound of the game without shipping the 51 MB archive: it
+has a folder `wb_sound_data.sdat/` with a `sdat.txt` in it and the files the
+text names (the lines that add sounds are in `sdk/vfs_sdat.h`).
+
+    replace wavarc WAVE_ARC_PV025 = pikachu.swar
+    replace bank   #1351 = message.sbnk
+    replace seq    SEQ_BGM_VS_N = battle.sseq
+    replace wave   WAVE_SE_WB_MESSAGE:0 = blip.swav
+
+- The third word is one of the game's own entries: its name in the archive,
+  or `#<id>`. The cries are the wave archives 1 to 650, by species ID (650 is
+  Shaymin's Sky Forme). Use the number for a cry: from species 494 on, the
+  number in a cry's name is another one. `#1351` there is the entry, not a
+  comment. A comment can follow the file name:
+  `replace bank #1351 = message.sbnk   # softer`.
+- Only the file changes. The ID, the name, a sequence's volume, priorities
+  and player, and a bank's wave archives stay. An added bank or sequence
+  that uses the entry plays the new file too.
+- `replace wave <wavarc>:<index>` swaps one wave of a wave archive, counted
+  from 0. The archive is built from the player's own file, so the mod ships
+  only its wave, and two mods can change different waves of one archive.
+- Whole files go in first, in load order, then single waves on top of them,
+  in load order. When two mods replace the same thing, the later one wins and
+  the log names both.
+- When a mod brings a whole `wb_sound_data.sdat`, the entries are those of its
+  archive. The sounds of a mod that loads before it are left out, and the log
+  names both mods: such a mod has to load after it.
+- A line with a fault (no such entry or wave, a missing file, a file that is
+  not a SWAR, SBNK, SSEQ or SWAV) is left out, and the other lines stand. The
+  log names the mod, the line and the reason. A line that does not have the
+  form above is an error of the whole `sdat.txt`, as for the lines that add
+  sounds: none of the mods' sounds are loaded then.
+- An effect or a song may be larger than the game's: the heap it plays from
+  grows with it. A cry may not: its wave archive has 23600 bytes (0x5C30) at
+  most, the size of the game's largest cry. A line that makes a cry larger is
+  left out, and the cry stays the game's (or that of the mod before).
 
 ## item_icons.txt
 
@@ -68,6 +129,152 @@ alternate forms starting at 652 in the game's internal order. When
 omitted, the female palette defaults to the primary palette. The base game
 uses palettes 0 to 2 (values 0 to 15 are accepted). Rows beyond the base
 game's 712 are preserved for icons added by a later species limit.
+
+## overworld.txt
+
+Gives a field object code (a person or Pokémon in the overworld) a sprite
+from a PNG file in the mod, without editing a/0/4/8 or a/0/4/9.
+
+    <code> = <picture.png> [like <code>]
+
+    0x1001 = sprites/youngster.png          # replaces code 0x1001's sprite
+    0x3100 = sprites/guard.png like 0x0D    # a new code: 0x0D's row, this sprite
+
+A game code keeps its row (size, shadow, footprints, walking animation)
+and gets the new sprite. A new code from `0x3000` to `0x3EFF` needs
+`like <code>`: it copies that code's row and starts from its sprite.
+A zone's event data places a new code like any other. `like` also works on
+a game code, which then takes the other code's row. A later mod's line
+for the same code wins. A code no mod adds draws as the game's fallback
+code (row 10).
+
+A mod can also add codes in the same range as rows of its own a/0/4/8
+appended after the game's 799 (each row holds its code in its first two
+bytes), with its sprites in a/0/4/9. eidos finds those rows by that code.
+An `overworld.txt` line for such a code replaces its sprite and keeps its
+row. Codes from `0x3F00` are eidos's own, and codes from `0x4000` are read
+as variables by the game's scripts.
+
+Some zones load their people's sprites ahead from a/0/5/8, which holds a
+copy of each listed code's a/0/4/8 row. eidos rewrites those copies from
+the final table, so a changed row (from a line here or from a mod's own
+a/0/4/8) shows in those zones too. A mod does not need to edit a/0/5/8.
+
+The sprite is built from its template, the code's own or the `like`
+code's: the same number of frames of the same size (32 × 32, or 64 × 64
+for large ones) and 16 colours. The PNG holds those frames left to right,
+then top to bottom, in the order of the template's textures. Any number of
+frames per row works as long as the frame count matches. With palette
+colours, colour 0 is see-through and colours 0 to 15 are used. Without a
+palette, each pixel must be fully see-through or fully opaque, and the
+opaque colours (at most 15) are numbered in the order they appear.
+Colours are stored at the DS's 5 bits per channel.
+
+Only codes the field draws as flat sprites can be changed. Codes drawn as
+3D models or not at all are refused. A line that does not fit is left out
+with a message naming the file and line. `EIDOS_OW_EXPORT=<folder>`
+(docs/test-switches.md) writes every code's sprite as `<code>.png` in this
+layout, so a sheet can start from the game's.
+
+## followers.txt
+
+The first Pokémon of the party walks behind the player on the field. This is
+off in the plain game. A mod turns it on with this file:
+
+    following = on
+
+    501 = sprites/501.png                   # the mod's own picture
+    501 shiny = sprites/501s.png
+    521 female = sprites/521f.png
+    550 form 1 = sprites/550b.png like 0x1003
+    25 = 0x1019                             # an object code
+    151 = none                              # does not follow
+
+`following = on` is all a mod needs. With several mods the last `following`
+line decides, `on` or `off`. A mod for both pairs of games has a second copy of
+the file in `games/bw2/eidos/tables/` ([mods.md](mods.md)).
+
+The other lines give a species a walking picture, or replace the one it has:
+
+    <species> [form <n>] [male|female] [shiny] = <picture.png> [like <code>] [flies|walks]
+    <species> [form <n>] [male|female] [shiny] = <object code> [flies|walks]
+    <species> [form <n>] [male|female] [shiny] = none
+
+- The words after the species stand in any order. A line without `form` is for
+  form 0, a line without `male` or `female` for both, and a line without
+  `shiny` for shiny Pokémon too.
+- A picture gets an object code from eidos, so two mods never clash. An object
+  code is one of the game's or of the mod's `overworld.txt`, up to `0x3EFF`.
+- `flies` is for a picture in the air: the Pokémon makes no splash or ring in
+  water and leaves no footprints. `walks` is for one on its feet. Without either
+  word eidos goes by the species.
+- `none` without a `form` is for every form. A later line for the species
+  brings it back.
+- For the same species, form, sex and `shiny`, the last mod's line wins.
+- A species a mod adds is written with its number, from 715 on ("New species"
+  below).
+
+A picture is looked up in this order: a mod's for the form, the game's for the
+form, a mod's for form 0, the game's for form 0. A shiny Pokémon takes a mod's
+`shiny` picture where there is one, else the normal picture. The games have no
+shiny ones. A Pokémon without a picture does not walk along, and no other takes
+its place.
+
+A line that cannot be used is left out, and the log names the file, the line
+and the reason. `--check-mod` and the Mods tab list these lines too.
+
+### The picture
+
+A picture is made like the one of the object code after `like`, 0x101A
+(Pikachu's) when there is none. It has the same number of frames of the same
+size, by the rules of `overworld.txt` above. The frames are two from behind, two
+from the front and two facing left. The left ones are mirrored for the right,
+or two more frames face right.
+
+| `like` | frames | the PNG | of Black's 566 |
+|---|---|---|---|
+| `0x101A` (Pikachu), or none | 6 of 32 × 32 | 192 × 32 | 394 |
+| `0x1000` (Bulbasaur) | 8 of 32 × 32, the last two face right | 256 × 32 | 141 |
+| `0x10EF` (Steelix) | 6 of 64 × 64 | 384 × 64 | 31 |
+
+### The games' own pictures
+
+Black and White have pictures for species 1 to 493. Black 2 and White 2 also
+have 53 species of Unova. The list is member 0 of `a/2/1/1` in Black and White
+and of `a/2/0/8` in Black 2 and White 2. It is an array of records of 8 bytes
+with no header, four little-endian u16 each:
+
+| offset | value |
+|---|---|
+| 0 | species |
+| 2 | sex: 0 male, 1 female, 2 either |
+| 4 | form |
+| 6 | object code, from `0x1000` |
+
+Black and White have 566 records, Black 2 and White 2 have 620. The object
+code's row is in the parameter table, member 0 of `a/0/4/8` (`a/0/4/7` in Black
+2 and White 2): a u32 with the number of rows, then rows of 0x1C bytes. The u16
+at 0x00 is the code, the u16 at 0x10 the sprite's member in `a/0/4/9` (`a/0/4/8`
+in Black 2 and White 2).
+
+Each game uses its own list only. A Pokémon of Unova that the running game has no
+picture of follows when a mod brings one.
+
+### How it moves
+
+This is the same for every mod (`sdk/follow.c`):
+
+- It is the first Pokémon that is not an Egg and has not fainted.
+- It takes the player's own steps, one behind, at the player's speed. It jumps
+  the same ledges and catches up afterwards.
+- When the player turns back onto its cell, it lets the player pass and is
+  behind the player again with the next step.
+- After a door, a warp or a loaded save, it steps out from behind the player
+  at the player's first step.
+- It stands still while a menu, a talk or a scene is open. When a scene moves
+  the player, it fades out and comes back at the player's next own step.
+- It is away while the player cycles, surfs or dives, and in the Union Room.
+- It blocks nobody, cannot be talked to and is never written into the save.
 
 ## machine_moves.txt
 
@@ -231,6 +438,8 @@ A few game moves get special handling while their animation plays: Transform, Mi
 
 A move's script plays the variant its turn picks: 0, or 1 on a two-turn move's strike turn, or the value the base's handler sets (Weather Ball 0 to 4 by weather, Techno Blast 0 to 4 by the game's drives and the type number for an added type's drive: 17 on, Judgment the type number of its plate: 0 to 16, and 17 on for added types). A script with fewer variants plays variant 0, so the game's Judgment script (449, one variant) plays the same look for every type, and a mod's 449 with a variant per type gives each type its own (variant 17 is type 17).
 
+A script that scrolls its effect background sideways needs a picture that fills the layer. The layer is 512 pixels wide and wraps round. A picture made for one screen (files 0, 3, 60 and 75 of `a/0/9/5`, for example) fills half of it and leaves the other half empty, so black comes in from the side, on the DS too. These base-game pictures fill all 512: 12, 15, 18, 21, 24, 27, 33, 63, 66, 84, 87, 90, 96 and 102.
+
 Mods add members past the game's counts to every archive an animation reads: move scripts (`a/0/6/6`, 601), shared effects (`a/0/6/7`, 98), particle files (`a/0/0/6`, 733; `.spa`), effect backgrounds and cell actors (`a/0/9/5`, 165), and sounds (`wb_sound_data.sdat/sdat.txt`). A particle file gets a work area of its own size (the game's files use 0x4800 bytes) and may hold any number of textures (the game's hold up to 64). A script may hold up to 64 particle files at once (the game's 16) and cell actors in slots 0 to 5 (the game's 0 to 3; the battle's OBJ palette has room for six). Texture memory stays the DS's (128 KB of textures, 16 KB of palettes for the battle), shared by every loaded file. A sound effect may be larger than its player's heap (10200 bytes for players 1, 2, 3 and 5, 2000 for player 4): the player's heap grows to fit the largest mod sound on it, and the sound heap grows with it, so the game's own sounds and music keep their room.
 
 ### Effect script commands of eidos
@@ -241,6 +450,7 @@ Scripts can use these commands past the game's 78 (0 to 77):
 |---|---|---|---|
 | 78 | PlaySoundByName | name, slot, pan, delay, pitch, volume, modDepth, modSpeed | Plays the sound sequence named `<mod>:<seq>` (a `seq` of a mod's `sdat.txt`). `<mod>` is the mod's `name` (else its folder's name) with every character other than a letter, a digit, `_`, `-` and `.` changed to `_`: a mod named `Fairy Type` has `Fairy_Type:zap`, and `Fairy Type:zap` finds it too. When two mods give the same key, the later one in load order uses `<key>_2`. `name` is the byte offset of the NUL-terminated name from the end of the command, like a jump offset. The other arguments are PlaySoundEffect's (52), without its last unused word. An unknown name plays nothing. |
 | 79 | ParticleColor | file, source, value | Colors every emitter of the loaded particle file `file` (a key, as LoadParticles takes it), including emitters it starts later, until the file is unloaded or the script ends. The color multiplies each particle's own colors (header color, color animation, children), as the emitter color does in the game, where it is always white: white and grey particles take the color, and colored ones darken toward it. `source` 0: `value` is the color (BGR555, `7FFF` white removes the tint). 1: the color of the type numbered by the script's variant (Judgment's variant is its type, and so is Techno Blast's from 17 on; its variants 1 to 4 are the game's drives, so give those source 2 with the drive's type). 2: the color of type `value`. 3: the color of the type of the move whose animation plays (its move data type). |
+| 80 | ShowNewForm | none | In a gimmick's animation (`anim`, `docs/battle-gimmicks.md`), the Pokemon takes its new look here: the sprite of its new form and its HP box. The Pokemon is not drawn for the two frames its files load in, as in the game's own form changes, so use it while an effect covers the Pokemon. The new sprite has the tint and the size the script has put on it. A script without it shows the new look at its end. In any other animation the command does nothing. |
 
 A type's color is its `types.txt` `color`. Without one, a base-game type's color is the base shade of its battle move button (color 8 of palette row 0 of its `a/0/1/1` member, read at run time, so a mod's button palette changes it too): Normal `6B5A`, Fighting `0978`, Flying `7E2F`, Poison `6113`, Ground `0E37`, Rock `29F2`, Bug `0E93`, Ghost `494B`, Steel `6AFA`, Fire `14DF`, Water `7DE4`, Grass `12C5`, Electric `171F`, Psychic `351F`, Ice `7F09`, Dragon `7D2B`, Dark `252E` (BGR555). An added type without `color` uses its first `colors` entry.
 
@@ -342,6 +552,14 @@ the table's. A form the species does not have gives form 0, as in the base
 game. Magnet Pull and Static read the types of the line's form. A later
 mod's line for the same slot and season wins.
 
+A wild battle a script starts (`WildBattle`, command 376) takes the form from
+its third number, the flags: add `form * 512`, for forms 0 to 31. The base
+game leaves those bits at 0.
+
+A wild Pokémon, or one a script gives, in a form whose stats slot a mod adds
+has the ability of that form. The base game's own forms are unchanged: a wild
+blue-striped Basculin has the red-striped form's ability, as on the DS.
+
 ## regional_dex.txt
 
 Sets a species' Unova Pokedex membership and number.
@@ -375,8 +593,14 @@ Sets the cry for a species or form.
 
     715 = 25         # Pikachu's cry
     716.1 = 134      # form 1 plays Vaporeon's cry
+    717 = My Mod:yveltal            # a wave archive the mod adds
+    718 = WAVE_ARC_PV133            # Eevee's cry, by name
 
-The value is a wave archive ID in the sound archive: a base-game species' cry (its species ID) or one added by a mod. Omitted forms inherit their species' cry. Omitted base-game species keep their own cries. Omitted added species play no cry.
+The value is a wave archive in the sound archive: its ID (a base-game species' cry has its species ID) or its name. `<mod>:<name>` is a `wavarc` line of a mod's `sdat.txt` (`sdk/vfs_sdat.h`), with the mod's `name` or its folder's. A name without a colon is the archive's own. Use names for added cries: their IDs change with the mods that are loaded. A line with a name that is not there is left out, with a line in the log.
+
+A cry is a wave archive with one 8-bit PCM wave and no loop, 23600 bytes (0x5C30) at most, the size of the game's largest cry (Jynx's) and of the buffer it plays from. The limit is the whole file: 64 bytes are the archive's head and 12 the wave's, so one wave has 23524 samples at most. The format is not checked: another one plays as noise. A larger one, or one without a whole wave, is not played: the species keeps the base game's cry, or has none when it is an added one, with a line in the log.
+
+Omitted forms inherit their species' cry. Omitted base-game species keep their own cries. Omitted added species play no cry.
 
 ## type_chart.txt
 
@@ -410,3 +634,25 @@ Defines each added type's graphics and colors.
 Arceus and Genesect show an added form only when the mod adds it. Without one they keep their base form's look and stats, and their type still follows the plate. The base game stores every species' alternate forms in one block, so a mod adds a form to Arceus or Genesect by moving the species' forms to its own stats slots: set `formStatsIndex` and `formSpriteIndex` in the species' stats record to a slot from 715, raise its form count, and provide every form's stats record and pictures at those slots (see New species below).
 
 A type without an entry or a valid icon falls back to Normal's icon. A later mod's entry for a type overrides an earlier one. Each screen allocates colors for the added types it displays, so up to six added types can appear on one screen at a time.
+
+## In Black 2 and White 2
+
+The tables have the same names and the same lines there and lie in the mod's `games/bw2/eidos/tables/` ([mods.md](mods.md), "Black 2 and White 2"). The numbers in them are that pair's own: where this page names a number of Black and White, it is this one in both Black 2 and White 2.
+
+| | Black, White | Black 2, White 2 |
+|---|---|---|
+| first number of an added species or form, item, move | 715, 627, 560 | 754, 639, 560 |
+| text banks: species, items, moves, types | 70, 54, 203, 199 | 90, 64, 403, 398 |
+| text banks: a move's "used" lines, its name in capitals | 13, 286 | 16, 488 |
+| text banks: an item's article and plural | 279, 280 | 481, 482 |
+| text banks: Pokedex heights, weights | 245, 268 | 451, 471 |
+| the Pokedex record of an added species or form `n` | `727 + n - 715` | `733 + n - 754` |
+| `shops.txt`: `mart` and `bp` lists | 26, 3 | 32, 2 |
+| move scripts, shared effects, effect pictures | a/0/6/6, a/0/6/7, a/0/9/5 | a/0/6/5, a/0/6/6, a/0/9/4 |
+| members of those three, and of the particles (a/0/0/6) | 601, 98, 165, 733 | 601, 115, 267, 739 |
+| the overworld sprites' table and pictures | a/0/4/8, a/0/4/9 | a/0/4/7, a/0/4/8 |
+| the sound archive | `wb_sound_data.sdat` | `swan_sound_data.sdat` |
+
+All tables of this page are read there, and those of the [battle gimmicks](battle-gimmicks.md) and the [trainers' Pokemon](trainer-mons.md).
+
+Added TMs share the 8 free places of that game's TM pocket, and an added item cannot be put into the Free Space ([bw2.md](bw2.md), "What mods add").

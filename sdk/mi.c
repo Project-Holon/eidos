@@ -24,6 +24,7 @@
 #include <stdint.h>
 
 void *bw_ds_try_ptr(u32 addr);       /* sdk/dsmem.c */
+extern int bw_vita_mem;              /* sdk/mem_fast.c */
 #endif
 
 void MI_CpuCopy16(const void *src, void *dst, u32 size)
@@ -50,7 +51,7 @@ void MI_CpuFill32(void *dst, u32 value, u32 size)
     /* The DS's video memory by its number (a scene's start clears all of it):
      * each word was an exception (sdk/plat_crash.c), half a second in all.
      * Its place is asked once every 4 KB, as in sdk/asm/MIi_CpuCopy32.c. */
-    while (i + 4 <= size && ((u32)(uintptr_t)p + i) >> 24 == 6u) {
+    while (bw_vita_mem && i + 4 <= size && ((u32)(uintptr_t)p + i) >> 24 == 6u) {
         const u32 at = (u32)(uintptr_t)p + i;
         u32 n = 0x1000u - (at & 0xFFFu);
         u8 *h = (at & 3u) == 0u ? (u8 *)bw_ds_try_ptr(at) : (u8 *)0;

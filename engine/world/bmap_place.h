@@ -1,5 +1,5 @@
 /*
- * engine/world/bmap_place.h -- the map in battle space (bmap_place.c).
+ * engine/world/bmap_place.h -- the map in battle space (place/).
  */
 
 #ifndef EIDOS_ENGINE_WORLD_BMAP_PLACE_H
@@ -14,6 +14,8 @@ extern "C" {
 /* Battle units per map unit: one tile (16 map units) is 2.88 battle units,
  * so the world is at about the size of the Pokemon (chosen by eye). */
 #define BMAP_PLACE_K 0.18f
+/* The own slot, where the player's place on the map lands, stands this far along z (and at x 0). */
+#define BMAP_SLOT_Z 7.0f
 
 /* Turn a built scene into battle space, in place.  (px, pz) is the player's
  * position (map units) and `facing` the game's 16-bit angle (0 north, 0x4000
@@ -89,12 +91,18 @@ typedef struct BmapPlaceSpec {
                                spot that near allows it.  0: any spot of the
                                area, wherever the player stands (a row on Auto
                                checked before this search keeps that one)     */
+    int sight;              /* the second look: what the search takes is measured as a battle there would show it (each
+                               Pokemon on its own ground, the cameras the battle waits at, only what is drawn;
+                               place/sight.c).  Where nothing hides a Pokemon it stays.  Else the place that costs
+                               least with that in place of the search's own sight lines, if more shows there.  For a
+                               row on Auto nobody checked, one checked with it (BmapSpot.auto_near 2) and a place
+                               without a row; never for a place set by hand or checked before. */
 } BmapPlaceSpec;
 /* The search of bmap_place_spec alone: where it would place the battle of `sp` on the prepared scene `s`, which stays
- * unplaced: out = the own Pokemon's place x, z (map units), the angle (radians), the scale.  And the cameras' and
+ * unplaced: out = the own Pokemon's place x, z (map units), the angle (radians), the scale, the foe's distance (foe_dz).  And the cameras' and
  * the trainers' sprites' settings of `sp` put on a scene that is placed already: with the same place and the same
  * ground rules these are all a new placement would change (the spot editor: a camera slider moves no ground). */
-void bmap_place_where(BmapScene *s, const BmapPlaceSpec *sp, float out[4]);
+void bmap_place_where(BmapScene *s, const BmapPlaceSpec *sp, float out[5]);
 void bmap_place_views(BmapScene *s, const BmapPlaceSpec *sp);
 void bmap_place_spec(BmapScene *s, const BmapPlaceSpec *sp);
 /* The part of bmap_place_spec that does not depend on where the battle
@@ -193,7 +201,7 @@ void bmap_place_view_live(BmapScene *s, const BmapIntro *cam, const float traine
 int bmap_place_view_set(const BmapScene *s);
 
 /* (tests: eidos_spots --check-auto) What the search of a wild area nobody placed (BmapPlaceSpec.by_player) measured at
- * the place it last took: place_score's 15 measurements (bmap_place.c, g_feat), then the distance from the player
+ * the place it last took: place_score's 15 measurements (place/search.c, g_feat), then the distance from the player
  * (tiles), the turn from the player's facing (45-degree steps), your Pokemon and the foe off the area's own tiles
  * (0 or 1), the open tiles ahead of your Pokemon and behind it, and the ground under your Pokemon and under the
  * foe away from its tile's own height (battle units).  Writes up to n of them; returns how many there are (0: the

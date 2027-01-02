@@ -23,10 +23,14 @@
  * species that decode perfectly well from their real members.
  */
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "g2d.h"
+#include "sheet_pages.h"
+
+#define RIG_NCEC 8u         /* the cell file: POKEGRA_GetNcecArcIndex, member 8 of a sprite's nine */
 
 #define FOURCC(a, b, c, d) \
     ((u32)(a) | ((u32)(b) << 8) | ((u32)(c) << 16) | ((u32)(d) << 24))
@@ -89,6 +93,49 @@ static const u8 *rig_member(G2dRig *rig, BwArcFile *arc, u32 index, u32 *size)
     return raw;
 }
 
+/* A sheet of more than one page (sheet_pages.h) has its pictures by the cell file's rectangles.  Returns -1, with a line
+ * in the log, for one that cannot be used. */
+static int rig_pages(G2dRig *rig, const u8 *sheet, u32 size)
+{
+    const char *why = "";
+    G2dPages p;
+    G2dPageRect *r;
+    u32 i, n;
+    int pages = g2d_pages_open(&p, sheet, size, &why);
+
+    free(rig->ncer.rects);
+    rig->ncer.rects = NULL;
+    if (pages == 0) {
+        return 0;
+    }
+    n = rig->ncec != NULL && rig->ncec_size >= G2D_NCEC_HEAD ? bw_rd32(rig->ncec) : 0;
+    if (pages > 0 && (n < rig->ncer.num_cells || n > (rig->ncec_size - G2D_NCEC_HEAD) / G2D_NCEC_CELL)) {
+        why = "the cell file does not have the cell bank's cells";
+        pages = -1;
+    }
+    for (i = 0; pages > 0 && i < rig->nmcr.num_multi_cell; i++) {
+        if (rig->nmcr.groups[i].num_nodes != 1) {
+            why = "a picture is made of more than one part";
+            pages = -1;
+        }
+    }
+    r = pages > 0 ? (G2dPageRect *)calloc(n != 0 ? n : 1u, sizeof *r) : NULL;
+    for (i = 0; r != NULL && i < n; i++) {
+        if (g2d_pages_cell(rig->ncec + G2D_NCEC_HEAD + i * G2D_NCEC_CELL, p.count, &r[i], &why) != 0) {
+            free(r);
+            r = NULL;
+        }
+    }
+    if (r == NULL) {
+        fprintf(stderr, "eidos: battle sprite sheet on a menu: not used, %s\n", why);
+        return -1;
+    }
+    rig->ncer.rects = r;
+    free(rig->ncgr.pixels);             /* (8 MB for the longest: the pages are read as they are) */
+    rig->ncgr.pixels = NULL;
+    return 0;
+}
+
 int g2d_rig_load(G2dRig *rig, BwArcFile *arc, u32 block_start, u32 block_size)
 {
     const u8 *ncgr = NULL, *ncer = NULL, *nmcr = NULL, *nanr = NULL, *nmar = NULL;
@@ -107,6 +154,10 @@ int g2d_rig_load(G2dRig *rig, BwArcFile *arc, u32 block_start, u32 block_size)
             break;
         }
         data = rig_member(rig, arc, index, &size);
+        if (local == RIG_NCEC) {
+            rig->ncec = data;
+            rig->ncec_size = size;
+        }
         if (data == NULL || size < 4) {
             continue;
         }
@@ -135,7 +186,8 @@ int g2d_rig_load(G2dRig *rig, BwArcFile *arc, u32 block_start, u32 block_size)
     }
     if (g2d_ncgr_parse(&rig->ncgr, ncgr, ncgr_size) != 0
         || g2d_ncer_parse(&rig->ncer, ncer, ncer_size) != 0
-        || g2d_nmcr_parse(&rig->nmcr, nmcr, nmcr_size) != 0) {
+        || g2d_nmcr_parse(&rig->nmcr, nmcr, nmcr_size) != 0
+        || rig_pages(rig, ncgr, ncgr_size) != 0) {
         g2d_rig_free(rig);
         return -1;
     }
@@ -163,6 +215,20 @@ int g2d_rig_load_palette(G2dRig *rig, BwArcFile *arc, u32 index)
     return g2d_palette_append_nclr(&rig->palette, data, size);
 }
 
+int g2d_rig_load_sheet(G2dRig *rig, BwArcFile *arc, u32 index)
+{
+    u32 size = 0;
+    const u8 *data = index < arc->count ? rig_member(rig, arc, index, &size) : NULL;
+    G2dNcgr sheet;
+
+    if (data == NULL || size < 4 || g2d_ncgr_parse(&sheet, data, size) != 0) {
+        return -1;
+    }
+    g2d_ncgr_free(&rig->ncgr);
+    rig->ncgr = sheet;
+    return rig_pages(rig, data, size);
+}
+
 void g2d_rig_free(G2dRig *rig)
 {
     u32 i;
@@ -181,6 +247,8 @@ void g2d_rig_free(G2dRig *rig)
     rig->owned_count = 0;
     rig->has_nanr = 0;
     rig->has_nmar = 0;
+    rig->ncec = NULL;
+    rig->ncec_size = 0;
 }
 
 /* ------------------------------------------------------------------ */

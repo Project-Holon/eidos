@@ -74,7 +74,7 @@ int host_pick_rom(const char *title, char *out, size_t n)
     while (!SDL_WaitSemaphoreTimeout(g_done, 10)) {
         SDL_PumpEvents();
     }
-    fprintf(stderr, "eidos: ROM dialog: %s\n",
+    host_say("eidos: ROM dialog: %s\n",
             g_rc == BW_PICK_OK ? g_uri : g_rc == BW_PICK_CANCELLED ? "cancelled" : g_uri);
     if (g_rc != BW_PICK_OK) {
         put(out, n, g_rc == BW_PICK_UNAVAILABLE ? g_uri : "");
@@ -89,7 +89,7 @@ int host_pick_rom(const char *title, char *out, size_t n)
         SDL_CloseIO(io);
     }
     if (fd < 0) {
-        fprintf(stderr, "eidos: ROM dialog: cannot open it (%s)\n", SDL_GetError());
+        host_say("eidos: ROM dialog: cannot open it (%s)\n", SDL_GetError());
         put(out, n, "That file could not be opened.");
         return BW_PICK_UNAVAILABLE;
     }
@@ -134,7 +134,7 @@ int host_pick_save(int what, const char *title, const char *src, const char *nam
     while (!SDL_WaitSemaphoreTimeout(g_done, 10)) {
         SDL_PumpEvents();
     }
-    fprintf(stderr, "eidos: save dialog: %s\n",
+    host_say("eidos: save dialog: %s\n",
             g_rc == BW_PICK_OK ? g_uri : g_rc == BW_PICK_CANCELLED ? "cancelled" : g_uri);
     if (g_rc != BW_PICK_OK) {
         put(out, n, g_rc == BW_PICK_UNAVAILABLE ? g_uri : "");
@@ -158,7 +158,7 @@ int host_pick_save(int what, const char *title, const char *src, const char *nam
             ok = SDL_CloseIO(io) && ok;
         }
         if (!ok) {
-            fprintf(stderr, "eidos: save dialog: the export could not be written (%s)\n", SDL_GetError());
+            host_say("eidos: save dialog: the export could not be written (%s)\n", SDL_GetError());
             put(out, n, "The file could not be written.");
             return BW_PICK_UNAVAILABLE;
         }

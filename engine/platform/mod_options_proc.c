@@ -12,20 +12,21 @@
  * of the game's art is in this file: it is loaded from the player's own data
  * at run time.
  *
- * The title menu starts it (stubs/ov/reimpl_ov088_func_021BA014.c) and it hands
+ * The title menu starts it (stubs/ov/patch_ov088_STARTMENU_MenuExit.c) and it hands
  * back to the title menu when the player leaves.  What the screen shows and how
- * its buttons behave is engine/platform/settings_ui.c; this file only draws.
+ * its buttons behave is engine/platform/settings_ui/; this file only draws.
  *
  * The file holds one more thing of the port's own: the confirmation the save
  * handoff asks the player with, the one question the port asks outside its
  * own menu (the end of the file).
  *
- * Layout (docs/settings-design.md): the main screen is a list of six bars, the
+ * Layout (docs/archive/settings-design.md): the main screen is a list of six bars, the
  * sixth the grey one; the other screen is the dark grid with the help text of
  * the highlighted row.
  */
 
 #include <stdint.h>
+#include "game_addr.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -432,7 +433,7 @@ typedef struct KbArgs {
 } KbArgs;
 
 #define NAMEIN_OVERLAY   0xC2u          /* ov194 */
-#define NAMEIN_PROC_DATA 0x021F5580u    /* gNameInProcData */
+#define NAMEIN_PROC_DATA GA_OV194_PROC_NAME    /* gNameInProcData */
 
 /* Text colours, bank 15 of both screens. */
 #define TC_TEXT   0xfu      /* white */
@@ -682,10 +683,12 @@ static void draw_rows(void)
     upper(label);
     win_clear_and_commit_begin(g_w->win_head);
     {
-        int head_w = put_text(g_w->win_head, label, BAR_L * 8 + 4, -1, 16 * 8 - 8, 0, TC_HEAD, TC_SHADOW);
         /* the tabs, as the bag shows its pockets: one box each, the one
          * shown lit, with L and R on either side */
         int tabs = eidos_sui_tab_count(), cur = eidos_sui_tab(), t;
+        /* (the title has the whole line when there are no tabs) */
+        int head_w = put_text(g_w->win_head, label, BAR_L * 8 + 4, -1,
+                              tabs == 0 ? (BAR_R + 1 - BAR_L) * 8 - 8 : 16 * 8 - 8, 0, TC_HEAD, TC_SHADOW);
         int x = (BAR_R + 1) * 8 - 12 - tabs * 14 - 12;
         void *bmp = func_02045770(g_w->win_head);
 

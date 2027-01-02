@@ -3,7 +3,7 @@
  * Multiplayer screen the title menu's MULTIPLAYER row opens.
  *
  * The screen's model is the port's settings screen (its Multiplayer tab,
- * engine/platform/settings_ui.c) and the multiplayer layer (sdk/mp.h): this
+ * engine/platform/settings_ui/) and the multiplayer layer (sdk/mp.h): this
  * recipe only draws them its own way and asks the model for an action by
  * name (eidos_sui_mp_act), which the model does as a touch on that row, so
  * hosting, joining, the keyboards, the questions and the sounds are the
@@ -27,11 +27,15 @@
 #include "ui.h"
 #include "kit.h"
 #include "input.h"
+#include "key_move.h"
 #include "settings_ui.h"
 #include "mp.h"
 #include "theme.h"
 #include "avatar.h"
 #include "ui_lang.h"
+#include "multiplayer_pages.h"
+#include "menus/menus.h"
+#include "core/core.h"
 
 /* engine/ui/recipe_input.c */
 extern int eidos_ui_name_entry_up(void);
@@ -40,6 +44,7 @@ extern int bw_mod_title_in_settings(void);
 extern int eidos_ui_options_proc_up;
 /* engine/platform/settings.h */
 extern const char *eidos_settings_net_name(void);
+extern const char *bw_mod_net_shown_name(const char *typed);
 extern const char *eidos_settings_session_code(void);
 extern const char *eidos_settings_session_join_code(void);
 extern int eidos_settings_has_clipboard(void);
@@ -62,6 +67,7 @@ typedef struct Target {
 
 static Target g_t[64];
 static int g_nt;
+static int g_ask;                       /* a question stands over the screen: only its answers can be chosen */
 static int g_focus;                     /* index into g_t                     */
 static int g_last_view = -9;
 /* The target the focus goes to as it is drawn (a list's next row, which
@@ -76,18 +82,9 @@ static int g_games_top, g_games_vis = 1, g_games_n;
 /* The Mode and World views' lists: how far they are scrolled (pixels). */
 static int g_list_px;
 
-/* A target that is a row of the model's list (the Mode view's options and
- * Start): act MP_ROW + the row, arg the row's kind (EIDOS_SUI_MP_ROW_*). */
-#define MP_ROW 1000
-
-/* The trainer panel (the name card opens it): the player's name and look.
- * Its targets' acts: TR_OPEN the card, TR_NAME the name's keyboard,
- * TR_BODY + part 0 (body), 1..4 (hair, outfit, trousers, skin). */
-#define TR_OPEN 900
-#define TR_NAME 901
-#define TR_BODY 902
-#define TR_DONE 907
-static int g_trainer;                   /* the panel is open */
+static int g_b_held;                    /* B was answered here: what comes next sees it only after it was let go */
+static int g_trainer;                   /* the trainer panel is open: the player's name and look */
+static int g_paged;                     /* a theme's page is drawn: its lists stand where the theme put them */
 
 /* A row of the look one step on (dir -1 or 1), wrapping round. */
 static void trainer_change(int row, int dir)
@@ -99,7 +96,7 @@ static void trainer_change(int row, int dir)
     if (row == 0) {
         l.body = (u8)(l.body ? 0 : 1);
     } else {
-        u8 *p = row == 1 ? &l.hair : row == 2 ? &l.accent : row == 3 ? &l.pants : &l.skin;
+        u8 *p = mp_look_choice(&l, row);
 
         n = avatar_choice_count(row - 1);
         v = ((int)*p + dir + n) % n;
@@ -127,10 +124,13 @@ static void do_act(int act, int arg)
         eidos_ui_sound(0x54C);
     } else if (act == TR_DONE) {
         g_trainer = 0;
+        g_b_held = 1;
         eidos_ui_sound(0x551);
+    } else if (act == TR_LEAVE) {
+        eidos_ui_press(BW_KEY_B, 2);
     } else if (act == TR_NAME) {
         (void)eidos_sui_mp_act(EIDOS_SUI_MP_ACT_NAME, 0);
-    } else if (act >= TR_BODY && act <= TR_BODY + 4) {
+    } else if (TR_IS_PART(act)) {
         trainer_change(act - TR_BODY, 1);
     } else if (act >= 0) {
         (void)eidos_sui_mp_act(act, arg);
@@ -143,7 +143,7 @@ static int target(EidosUiCtx *c, int x, int y, int w, int h, int act, int arg, i
     int st, i = g_nt;
 
     r.x = x; r.y = y; r.w = w; r.h = h;
-    st = eidos_ui_hit(r);
+    st = g_ask ? 0 : eidos_ui_hit(r);
     (void)c;
     if (g_nt < (int)(sizeof g_t / sizeof g_t[0])) {
         g_t[g_nt].r = r;
@@ -174,40 +174,118 @@ static int lit(int focused)
     return focused && eidos_ui_keys_lit();
 }
 
-/* The next target from the focus in a direction (dx, dy): the nearest one
- * whose middle lies that way, the distance across the direction counting
- * twice. */
+/* ---- a theme's page (multiplayer_pages.h) ---- */
+
+/* clicks 0: the page has read the click itself (a value's arrows, a colour) */
+static void spot_target(const UiSpot *s, int act, int arg, int on, int clicks)
+{
+    const EidosUiRect r = ui_spot_box(s);
+    const int st = ui_spot_hit(s);
+
+    if (r.w <= 0 || r.h <= 0 || g_nt >= (int)(sizeof g_t / sizeof g_t[0])) {
+        return;
+    }
+    if (on && act == g_want_act && (g_want_arg < 0 || arg == g_want_arg)) {
+        g_focus = g_nt;
+        g_want_act = MP_NONE;
+    }
+    if (on && (st & EIDOS_UI_HOVER)) {
+        g_focus = g_nt;
+    }
+    g_t[g_nt].r = r;
+    g_t[g_nt].act = act;
+    g_t[g_nt].arg = arg;
+    g_t[g_nt++].on = on;
+    if (clicks && on && (st & EIDOS_UI_CLICK)) {
+        do_act(act, arg);
+    }
+}
+
+void mp_spot(const UiSpot *s, int act, int arg, int on)
+{
+    spot_target(s, act, arg, on, 1);
+}
+
+void mp_spot_still(const UiSpot *s, int act, int arg)
+{
+    spot_target(s, act, arg, 1, 0);
+}
+
+int mp_at(int act, int arg)
+{
+    return g_focus_act == act && (arg < 0 || g_focus_arg == arg);
+}
+
+int mp_goes_to(int act)
+{
+    return g_want_act == act ? g_want_arg : g_focus_act == act ? g_focus_arg : -1;
+}
+
+int mp_goes_to_row(void)
+{
+    return g_want_act >= MP_ROW ? g_want_act - MP_ROW : g_focus_act >= MP_ROW ? g_focus_act - MP_ROW : -1;
+}
+
+void mp_act(int act, int arg)
+{
+    do_act(act, arg);
+}
+
+void mp_games_are(int n)
+{
+    g_games_n = n;
+}
+
+/* On a page whose rows lean, the parts of two rows stand over each other only in part.  The next one is the nearest
+ * whose side faces the chosen one; without one, only a part that lies wholly further on counts.  -1: there is none. */
+static int next_facing(int dx, int dy)
+{
+    const EidosUiRect f = g_t[g_focus].r;
+    int i, best = -1, best_away = 0, best_side = 0;
+
+    for (i = 0; i < g_nt; i++) {
+        const EidosUiRect r = g_t[i].r;
+        const int side = dy != 0 ? ui_min(f.x + f.w, r.x + r.w) - ui_max(f.x, r.x) : ui_min(f.y + f.h, r.y + r.h) - ui_max(f.y, r.y);
+        const int away = dy > 0 ? r.y - f.y : dy < 0 ? f.y - r.y : dx > 0 ? r.x - f.x : f.x - r.x;
+        const int least = dy != 0 ? f.h / 2 : f.w / 2;
+
+        if (i == g_focus || !g_t[i].on || away < least || side <= 2) {
+            continue;
+        }
+        if (best < 0 || away < best_away - 2 || (away <= best_away + 2 && side > best_side)) {
+            best = i;
+            best_away = away;
+            best_side = side;
+        }
+    }
+    return best;
+}
+
+static int lies_beyond(const EidosUiRect *r, int dx, int dy)
+{
+    const EidosUiRect f = g_t[g_focus].r;
+
+    return dx > 0 ? r->x >= f.x + f.w : dx < 0 ? r->x + r->w <= f.x : dy > 0 ? r->y >= f.y + f.h : r->y + r->h <= f.y;
+}
+
+/* The focus goes to the next target in a direction. */
 static void move_focus(int dx, int dy)
 {
-    const EidosUiRect *f;
-    int i, best = -1, best_d = 0x7FFFFFFF, fx, fy;
+    EidosUiRect at[sizeof g_t / sizeof g_t[0]];
+    int on[sizeof g_t / sizeof g_t[0]], i, to;
 
     if (g_focus < 0 || g_focus >= g_nt) {
         g_focus = 0;
         return;
     }
-    f = &g_t[g_focus].r;
-    fx = f->x + f->w / 2;
-    fy = f->y + f->h / 2;
     for (i = 0; i < g_nt; i++) {
-        int tx = g_t[i].r.x + g_t[i].r.w / 2, ty = g_t[i].r.y + g_t[i].r.h / 2;
-        int along = (tx - fx) * dx + (ty - fy) * dy;
-        int across = dx != 0 ? ty - fy : tx - fx, d;
-
-        if (i == g_focus || !g_t[i].on || along <= 0) {
-            continue;
-        }
-        if (across < 0) {
-            across = -across;
-        }
-        d = along + 2 * across;
-        if (d < best_d) {
-            best_d = d;
-            best = i;
-        }
+        at[i] = g_t[i].r;
+        on[i] = g_t[i].on && (!g_paged || lies_beyond(&g_t[i].r, dx, dy));
     }
-    if (best >= 0) {
-        g_focus = best;
+    to = g_paged ? next_facing(dx, dy) : -1;
+    to = to >= 0 ? to : ui_key_nearest(at, on, g_nt, g_focus, dx, dy, 2, 0);
+    if (to >= 0) {
+        g_focus = to;
     }
 }
 
@@ -238,7 +316,9 @@ static void keys_step(void)
             int d = (k & BW_KEY_UP) ? -1 : 1;
 
             listed = 1;
-            if (k & BW_KEY_LEFT) {
+            if (g_paged && (k & BW_KEY_LEFT)) {
+                move_focus(-1, 0);
+            } else if (k & BW_KEY_LEFT) {
                 g_want_act = g_card_act != -9 ? g_card_act : TR_OPEN;
                 g_want_arg = g_card_act != -9 ? g_card_arg : -1;
                 eidos_ui_sound(0x548);
@@ -248,7 +328,13 @@ static void keys_step(void)
                 eidos_ui_sound(0x548);
             } else if (d < 0) {
                 move_focus(0, -1);      /* up past the first: the Join box */
+            } else if (g_paged) {
+                move_focus(0, 1);       /* down past the last: what the page has under the list */
             }
+        } else if (t != NULL && g_paged && (k & (BW_KEY_UP | BW_KEY_DOWN)) &&
+                   mp_list_next(t->act, t->arg, (k & BW_KEY_UP) ? -1 : 1, &g_want_act, &g_want_arg)) {
+            listed = 1;                 /* the lists before a game: the same */
+            eidos_ui_sound(0x548);
         } else if (t != NULL && t->act >= MP_ROW && (k & (BW_KEY_UP | BW_KEY_DOWN))) {
             /* the Mode and World views' rows: the next one that can be
              * chosen, by its place in the list (it scrolls to it) */
@@ -280,7 +366,7 @@ static void keys_step(void)
             if (k & (BW_KEY_LEFT | BW_KEY_RIGHT)) {
                 act_row(t->act - MP_ROW, t->arg, (k & BW_KEY_LEFT) ? -1 : 1);
             }
-        } else if (t != NULL && t->act >= TR_BODY && t->act <= TR_BODY + 4) {
+        } else if (t != NULL && TR_IS_PART(t->act)) {
             /* the look's rows: left and right step through the choices */
             if (k & (BW_KEY_LEFT | BW_KEY_RIGHT)) {
                 trainer_change(t->act - TR_BODY, (k & BW_KEY_LEFT) ? -1 : 1);
@@ -296,6 +382,27 @@ static void keys_step(void)
     if ((k & BW_KEY_A) && g_focus < g_nt && g_t[g_focus].on && g_t[g_focus].act >= 0) {
         do_act(g_t[g_focus].act, g_t[g_focus].arg);
     }
+}
+
+/* For engine/access: what the focus is on (EIDOS_SUI_MP_ACT_*, or this
+ * file's own TR_* and MP_ROW + a row), its place among what the frame drew
+ * and how many of those can be chosen.  0: nothing. */
+int eidos_ui_mp_focus(int *act, int *arg, int *pos, int *count, int *trainer)
+{
+    int i;
+
+    *trainer = g_trainer;
+    *pos = *count = 0;
+    if (g_focus < 0 || g_focus >= g_nt || !g_t[g_focus].on) {
+        return 0;
+    }
+    *act = g_t[g_focus].act;
+    *arg = g_t[g_focus].arg;
+    for (i = 0; i < g_nt; i++) {
+        *count += g_t[i].on != 0;
+        *pos += i <= g_focus && g_t[i].on;
+    }
+    return 1;
 }
 
 /* ------------------------------------------------------------------ */
@@ -339,27 +446,6 @@ static void check_box(EidosUiCtx *c, int x, int y, int ok)
 static void label(EidosUiCtx *c, int x, int y, const char *s)
 {
     ui_text(c, x, y, s, UI_CYAN, -1, UI_FONT_SMALL, 1);
-}
-
-/* `s` cut to `maxw` pixels with "..." */
-static const char *fit(char *buf, size_t n, const char *s, int maxw, int font)
-{
-    size_t k;
-
-    if (ui_text_w(s, font) <= maxw || n < 5) {
-        return s;
-    }
-    for (k = strlen(s) < n - 4 ? strlen(s) : n - 4; k > 0; k--) {
-        if (((unsigned char)s[k] & 0xC0u) == 0x80u) {
-            continue;
-        }
-        memcpy(buf, s, k);
-        memcpy(buf + k, "...", 4);
-        if (ui_text_w(buf, font) <= maxw) {
-            return buf;
-        }
-    }
-    return "...";
 }
 
 /* A line of text that wraps at word boundaries in `w`, at most `lines`
@@ -415,8 +501,8 @@ static void hub(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
      * from Your games. */
     struct { const char *title, *line, *foot; int act, arg, on; } cards[5];
     int nmodes = eidos_sui_mp_modes(), ncards = 0;
-    const char *name = eidos_settings_net_name();
-    int named = name != NULL && name[0] != '\0' && strcmp(name, "Player") != 0;
+    const char *name = bw_mod_net_shown_name(eidos_settings_net_name());
+    int named = name != NULL;
     int lw = w * 3 / 5, rw = w - lw - 8, rx = x + lw + 8, i, hov, f;
     int cardh = 46, gy = y + cardh + 8;
     char buf[96], tmp[96];
@@ -566,7 +652,7 @@ static void hub(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
                 ui_fill(c, rx + 9, ry + 3, 2, rowh - 6, UI_RAW(kc), 255);
             }
             ui_text(c, rx + 8 + pad, ry + 3,
-                    fit(tmp, sizeof tmp, gm.title, rw - 36 - pad - ui_text_w(badge, UI_FONT_SMALL), UI_FONT_MEDIUM),
+                    ui_text_fit(tmp, sizeof tmp, gm.title, rw - 36 - pad - ui_text_w(badge, UI_FONT_SMALL), UI_FONT_MEDIUM),
                     gm.ok ? UI_WHITE : UI_GREY, UI_EDGE, UI_FONT_MEDIUM, 1);
             {
                 /* the badge: a filled tag in the kind's colour, readable on
@@ -586,7 +672,7 @@ static void hub(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
             } else {
                 snprintf(buf, sizeof buf, "%s", gm.kind == EIDOS_SUI_GAME_SOLO ? ui_tr("Solo: on this device") : ui_tr(kind));
             }
-            ui_text(c, rx + 8 + pad, ry + 17, fit(tmp, sizeof tmp, buf, rw - 32 - pad, UI_FONT_SMALL),
+            ui_text(c, rx + 8 + pad, ry + 17, ui_text_fit(tmp, sizeof tmp, buf, rw - 32 - pad, UI_FONT_SMALL),
                     gm.ok ? UI_GREY : 0x707070u, -1, UI_FONT_SMALL, 1);
         }
         /* where the list is, when it holds more than it shows */
@@ -601,12 +687,61 @@ static void hub(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
 /* The trainer panel: your name and your look                          */
 /* ------------------------------------------------------------------ */
 
+/* The box of an image's drawn dots; 0: none. */
+static int drawn(const UiImage *im, EidosUiRect *r)
+{
+    int i, j, x0 = im->w, x1 = -1, y0 = im->h, y1 = -1;
+
+    for (j = 0; j < im->h; j++) {
+        for (i = 0; i < im->w; i++) {
+            if (im->rgba[(j * im->w + i) * 4 + 3] != 0) {
+                x0 = ui_min(x0, i);
+                x1 = ui_max(x1, i);
+                y0 = ui_min(y0, j);
+                y1 = ui_max(y1, j);
+            }
+        }
+    }
+    r->x = x0;
+    r->y = y0;
+    r->w = x1 - x0 + 1;
+    r->h = y1 - y0 + 1;
+    return x1 >= 0;
+}
+
+/* The trainer card's picture in the chosen look, twice its size, with the walking figure beside it on the same ground;
+ * 0: there is no room or no picture. */
+static int trainer_figures(EidosUiCtx *c, const AvatarLook *look, const UiImage *walk, int x, int y, int w, int h)
+{
+    const char *e = ui_getenv("EIDOS_UI_PAGES");        /* for comparisons: 0 the walking figure alone */
+    EidosUiRect r;
+    u8 bytes[AVATAR_LOOK_BYTES];
+
+    if ((e != NULL && e[0] == '0') || w < 200 || h < 220) {
+        return 0;
+    }
+    avatar_look_bytes(bytes);
+    avatar_card_owner(0, bytes);
+    if (PIC_STALE(look->body)) {
+        menu_pic_load(look->body);
+    }
+    if (g_menu_pic_ok != 1 || !drawn(&g_menu_pic_im, &r)) {
+        return 0;
+    }
+    ui_image(c, x + w * 80 / 232 - r.w - 2 * r.x, y + h - 40 - 2 * (r.y + r.h), &g_menu_pic_im, 2);
+    if (walk != NULL) {
+        ui_image(c, x + w * 157 / 232 - walk->w, y + h - 38 - 2 * walk->h, walk, 2);
+    }
+    return 1;
+}
+
 static void trainer_view(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
 {
-    static const char *const part_label[AVATAR_PARTS] = { "Hair", "Outfit", "Trousers", "Skin" };
     AvatarLook look;
-    const char *name = eidos_settings_net_name();
-    int named = name != NULL && name[0] != '\0' && strcmp(name, "Player") != 0;
+    int part[AVATAR_PARTS];
+    const int parts = mp_look_parts(part);
+    const char *name = bw_mod_net_shown_name(eidos_settings_net_name());
+    int named = name != NULL;
     int pw = w * 2 / 5, rx = x + pw + 8, rw = w - pw - 8, ry = y + 12, f, hov, row, pad = card_pad();
     char buf[96];
 
@@ -621,7 +756,7 @@ static void trainer_view(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
         int scale = (h - 60) / 40 > 4 ? 4 : (h - 60) / 40;
 
         scale = scale < 1 ? 1 : scale;
-        if (fig != NULL) {
+        if (!trainer_figures(c, &look, fig, x, y, pw, h) && fig != NULL) {
             ui_image(c, x + (pw - fig->w * scale) / 2, y + 24 + (h - 64 - fig->h * scale) / 2, fig, scale);
         }
         snprintf(buf, sizeof buf, "%s", named ? name : ui_tr("No name yet"));
@@ -641,28 +776,28 @@ static void trainer_view(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
     f = target(c, rx, ry, rw, 22, TR_BODY, 0, 1, &hov);
     card(c, rx, ry, rw, 22, 1, lit(f), hov);
     ui_text(c, rx + pad, ry + ui_text_y(22, UI_FONT_MEDIUM), ui_tr("Trainer"), UI_WHITE, UI_EDGE, UI_FONT_MEDIUM, 1);
-    snprintf(buf, sizeof buf, lit(f) || hov ? "< %s >" : "%s", ui_tr(look.body ? "Hilda" : "Hilbert"));
+    snprintf(buf, sizeof buf, lit(f) || hov ? "< %s >" : "%s", mp_hero_name(look.body));
     ui_text(c, rx + rw - 8 - ui_text_w(buf, UI_FONT_MEDIUM), ry + ui_text_y(22, UI_FONT_MEDIUM), buf, UI_CYAN, -1,
             UI_FONT_MEDIUM, 1);
     ry += 26;
-    /* the four parts: the choice's name and every choice as a swatch */
-    for (row = 0; row < AVATAR_PARTS; row++) {
-        int id = row == 0 ? look.hair : row == 1 ? look.accent : row == 2 ? look.pants : look.skin;
-        int n = avatar_choice_count(row), rh = 34, sw, i, sx;
+    /* the parts: the choice's name and every choice as a swatch */
+    for (row = 0; row < parts; row++) {
+        int id = *mp_look_choice(&look, part[row]);
+        int n = avatar_choice_count(part[row] - 1), rh = 34, sw, i, sx;
 
         if (ry + rh > y + h) {
             break;
         }
-        f = target(c, rx, ry, rw, rh, TR_BODY + 1 + row, 0, 1, &hov);
+        f = target(c, rx, ry, rw, rh, TR_BODY + part[row], 0, 1, &hov);
         card(c, rx, ry, rw, rh, 1, lit(f), hov);
-        ui_text(c, rx + pad, ry + 4, ui_tr(part_label[row]), UI_WHITE, UI_EDGE, UI_FONT_MEDIUM, 1);
-        snprintf(buf, sizeof buf, lit(f) || hov ? "< %s >" : "%s", ui_tr(avatar_choice_name(row, id)));
+        ui_text(c, rx + pad, ry + 4, mp_look_label(part[row]), UI_WHITE, UI_EDGE, UI_FONT_MEDIUM, 1);
+        snprintf(buf, sizeof buf, lit(f) || hov ? "< %s >" : "%s", ui_tr(avatar_choice_name(part[row] - 1, id)));
         ui_text(c, rx + rw - 8 - ui_text_w(buf, UI_FONT_MEDIUM), ry + 4, buf, UI_CYAN, -1, UI_FONT_MEDIUM, 1);
         sw = (rw - pad - 8) / n;
         sw = sw > 14 ? 14 : sw;
         sx = rx + pad;
         for (i = 0; i < n; i++) {
-            u32 col = avatar_choice_rgb(look.body, row, i);
+            u32 col = avatar_choice_rgb(look.body, part[row] - 1, i);
 
             if (i == id) {
                 ui_fill(c, sx + i * sw - 1, ry + 18, sw + 1, 12, UI_RAW(0xFFFFFFu), 255);
@@ -703,7 +838,7 @@ static void host_list(EidosUiCtx *c, int x, int y, int w, int h)
 
         f = target(c, x, ry, lw, rowh, EIDOS_SUI_MP_ACT_GAME, i, 1, &hov);
         card(c, x, ry, lw, rowh, 1, lit(f), hov);
-        ui_text(c, x + card_pad(), ry + 4, fit(tmp, sizeof tmp, games[i], lw - 24, UI_FONT_LARGE), UI_WHITE,
+        ui_text(c, x + card_pad(), ry + 4, ui_text_fit(tmp, sizeof tmp, games[i], lw - 24, UI_FONT_LARGE), UI_WHITE,
                 UI_EDGE, UI_FONT_LARGE, 1);
         ui_text(c, x + card_pad(), ry + 20, ui_tr("Re-host with a new code"), UI_GREY, -1, UI_FONT_SMALL, 1);
     }
@@ -741,7 +876,7 @@ static void restore_list(EidosUiCtx *c, int x, int y, int w, int h)
 
         f = target(c, x, ry, lw, rowh, EIDOS_SUI_MP_ACT_RESTORE_GAME, i, 1, &hov);
         card(c, x, ry, lw, rowh, 1, lit(f), hov);
-        ui_text(c, x + card_pad(), ry + 4, fit(tmp, sizeof tmp, games[i], lw - 24, UI_FONT_LARGE), UI_WHITE,
+        ui_text(c, x + card_pad(), ry + 4, ui_text_fit(tmp, sizeof tmp, games[i], lw - 24, UI_FONT_LARGE), UI_WHITE,
                 UI_EDGE, UI_FONT_LARGE, 1);
         ui_text(c, x + card_pad(), ry + 20, ui_tr("Copy your save and host"), UI_GREY, -1, UI_FONT_SMALL, 1);
     }
@@ -881,7 +1016,7 @@ static int row_list(EidosUiCtx *c, int x, int y, int w, int h, int rowh, int bh,
             foot_button(c, x, sy, w, bh, label_, ok, lit(f), hov);
             if (f) focus_row = i;
             if (value[0] != '\0') {
-                ui_text(c, x, sy + bh + 2, fit(tmp, sizeof tmp, value, w, UI_FONT_SMALL), 0xF2B33Du, -1,
+                ui_text(c, x, sy + bh + 2, ui_text_fit(tmp, sizeof tmp, value, w, UI_FONT_SMALL), 0xF2B33Du, -1,
                         UI_FONT_SMALL, 1);
             }
             continue;
@@ -907,9 +1042,9 @@ static int row_list(EidosUiCtx *c, int x, int y, int w, int h, int rowh, int bh,
         if (cy >= top && cy + rh <= bottom) {
             if (kind == EIDOS_SUI_MP_ROW_INFO) {
                 ui_text(c, x + 4, cy + ui_text_y(rh, UI_FONT_MEDIUM),
-                        fit(tmp, sizeof tmp, label_, w / 2 - 8, UI_FONT_MEDIUM), UI_GREY, -1, UI_FONT_MEDIUM, 1);
+                        ui_text_fit(tmp, sizeof tmp, label_, w / 2 - 8, UI_FONT_MEDIUM), UI_GREY, -1, UI_FONT_MEDIUM, 1);
                 {
-                    const char *v = fit(tmp, sizeof tmp, value, w / 2, UI_FONT_MEDIUM);
+                    const char *v = ui_text_fit(tmp, sizeof tmp, value, w / 2, UI_FONT_MEDIUM);
 
                     ui_text(c, x + w - 4 - ui_text_w(v, UI_FONT_MEDIUM), cy + ui_text_y(rh, UI_FONT_MEDIUM), v,
                             UI_WHITE, -1, UI_FONT_MEDIUM, 1);
@@ -920,7 +1055,7 @@ static int row_list(EidosUiCtx *c, int x, int y, int w, int h, int rowh, int bh,
                 if (f) focus_row = i;
                 card(c, x, cy, w - 6, rh, 1, lit(f), hov);
                 ui_text(c, x + pad, cy + ui_text_y(rh, UI_FONT_MEDIUM),
-                        fit(tmp, sizeof tmp, label_, w / 2 - pad, UI_FONT_MEDIUM), UI_WHITE, UI_EDGE,
+                        ui_text_fit(tmp, sizeof tmp, label_, w / 2 - pad, UI_FONT_MEDIUM), UI_WHITE, UI_EDGE,
                         UI_FONT_MEDIUM, 1);
                 row_value(c, x, cy, w - 6, rh, kind, value, lit(f) || hov);
             }
@@ -1045,7 +1180,7 @@ static void lobby(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
             ui_image(c, px + (slot - fig->w) / 2, y, fig, 1);
         }
         snprintf(buf, sizeof buf, "%s%s", p[i].name, p[i].peer == 1u ? ui_tr(" (host)") : "");
-        shown = fit(tmp, sizeof tmp, buf, slot - 4, UI_FONT_MEDIUM);
+        shown = ui_text_fit(tmp, sizeof tmp, buf, slot - 4, UI_FONT_MEDIUM);
         tw = ui_text_w(shown, UI_FONT_MEDIUM);
         ui_text(c, px + (slot - tw) / 2, y + 34, shown, UI_WHITE, UI_EDGE, UI_FONT_MEDIUM, 1);
         tw = ui_text_w(ui_tr(tag), UI_FONT_SMALL);
@@ -1070,7 +1205,7 @@ static void lobby(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
         checks[0].what = "Everyone is here";          checks[0].ok = here == n;
         checks[1].what = "Same eidos version";        checks[1].ok = same_ver == n;
         checks[2].what = "Multiplayer mods match";    checks[2].ok = mods_ok == n;
-        checks[3].what = "Same game per save";          checks[3].ok = !host || bw_mp_start_blocker_kind() != BW_MP_BLOCK_SAVE_GAME;
+        checks[3].what = "Same game per save";          checks[3].ok = !host || (bw_mp_start_blocker_kind() != BW_MP_BLOCK_SAVE_GAME && bw_mp_start_blocker_kind() != BW_MP_BLOCK_OTHER_PAIR);
 
         ui_panel(c, ax, py, cw3, ph, UI_CUT_TL | UI_CUT_BR, 6, UI_BODY2, UI_EDGE, 240);
         label(c, ax + 8, py + 6, ui_tr("START CHECKLIST"));
@@ -1102,7 +1237,7 @@ static void lobby(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
                 if (lit(f) || (hov && host)) {
                     ui_panel(c, bx + 4, ly, cw3 - 8, 15, UI_CUT_TL | UI_CUT_BR, 3, 0x0A283Cu, UI_CYAN, 255);
                 }
-                ui_text(c, bx + 8, ly + ui_text_y(15, UI_FONT_MEDIUM), fit(tmp, sizeof tmp, rl, cw3 / 2, UI_FONT_MEDIUM),
+                ui_text(c, bx + 8, ly + ui_text_y(15, UI_FONT_MEDIUM), ui_text_fit(tmp, sizeof tmp, rl, cw3 / 2, UI_FONT_MEDIUM),
                         UI_LIGHT, -1, UI_FONT_MEDIUM, 1);
                 if (rv[0] >= 'a' && rv[0] <= 'z') {
                     rv[0] = (char)(rv[0] - 'a' + 'A');     /* "on" as "On", beside "Off" */
@@ -1158,6 +1293,15 @@ static void lobby(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
                 ui_text(c, cx + 8 + (46 - ui_text_w(ui_tr("Copy"), UI_FONT_SMALL)) / 2,
                         cy + 30 + ui_text_y(16, UI_FONT_SMALL), ui_tr("Copy"), UI_WHITE, -1, UI_FONT_SMALL, 1);
             }
+            {
+                /* Leave, at the row's right end: the model asks first */
+                int bw = ui_text_w(ui_tr("Leave"), UI_FONT_SMALL) + 16, lx = cx + cwl - 8 - bw;
+
+                f = target(c, lx, cy + 30, bw, 16, EIDOS_SUI_MP_ACT_LEAVE, 0, 1, &hov);
+                ui_panel(c, lx, cy + 30, bw, 16, UI_CUT_TL | UI_CUT_BR, 3, lit(f) || hov ? UI_CYAN2 : UI_BODY,
+                         lit(f) || hov ? UI_CYAN : UI_EDGE, 255);
+                ui_text(c, lx + 8, cy + 30 + ui_text_y(16, UI_FONT_SMALL), ui_tr("Leave"), UI_WHITE, -1, UI_FONT_SMALL, 1);
+            }
             if (host) {
                 /* (the model's reason is a text, "" when the lobby is ready: never NULL) */
                 int ok = block == NULL || block[0] == '\0';
@@ -1189,6 +1333,53 @@ static void lobby(EidosUiCtx *c, int x, int y, int w, int h, u32 frame)
 /* The recipe                                                          */
 /* ------------------------------------------------------------------ */
 
+/* The screen's question over the window, in the style's own box.  The keys
+ * are the model's; the pointer and a finger choose an answer. */
+static void question(EidosUiCtx *c, int mx, int my, int mw, int mh)
+{
+    const char *ask, *help, *answer[2];
+    char text[200];
+    static const char *const hint[6] = { "A", "Choose", "\xE2\x86\x90\xE2\x86\x92", "Move", "B", "Back" };
+    int cur = eidos_sui_lobby_question(&ask, &help, answer), w = mw - 80 < 300 ? mw - 80 : 300, h, x, y, i, styled, press = -1;
+    UiAskIn own = { 0 };
+
+    if (cur < 0) {
+        return;
+    }
+    snprintf(text, sizeof text, "%s\n%s", ask, help);
+    h = 14 + 15 * ui_wrap(text, w - 24, UI_FONT_LARGE, NULL, NULL) + 26;
+    x = mx + (mw - w) / 2;
+    y = my + (mh - h) / 2;
+    ui_fill(c, mx, my, mw, mh, UI_INK, 120);
+    own.words = text;
+    own.choice = answer;
+    own.n = 2;
+    own.cur = cur;
+    own.hint = hint;
+    own.n_hint = 3;
+    styled = ui_ask(c, &own, &press);
+    if (press >= 0) {
+        eidos_sui_request_touch(1, press);
+    }
+    if (!styled) {
+        ui_dialog(c, x, y, w, text, answer, 2, cur, UI_CYAN);
+    }
+    for (i = 0; i < 2 && !styled; i++) {
+        const EidosUiRect r = ui_dialog_button(i);
+        const int st = eidos_ui_hit(r);
+
+        if (st & EIDOS_UI_HOVER) {
+            ui_fill(c, r.x, r.y, r.w, r.h, UI_CYAN2, 90);
+        }
+        if (st & EIDOS_UI_CLICK) {
+            eidos_sui_request_touch(1, i);
+        }
+    }
+    if (eidos_ui_right_click()) {
+        eidos_sui_request_touch(1, 1);
+    }
+}
+
 static int mp_match(void)
 {
     if (eidos_ui_name_entry_up()) {
@@ -1210,9 +1401,12 @@ static void mp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     static const char *const hints_hub[] = { "A", "Choose", "B", "Back" };
     static const u32 keys_hub[] = { BW_KEY_A, BW_KEY_B };
-    static const char *const hints_lobby[] = { "A", "Choose", "B", "Close" };
+    static const char *const hints_lobby[] = { "A", "Choose", "B", "Leave" };
+    static const char *const hints_game[] = { "A", "Choose", "B", "Close" };
     int cw = c->canvas->w, ch = c->canvas->h, v = eidos_sui_mp_view();
     int in_game = bw_mp_state() != BW_MP_OFF && bw_mp_state() != BW_MP_ENDED;
+    const int waits = bw_mp_state() == BW_MP_LOBBY;     /* the game has not begun: B leads back to the hub */
+    const char *ask, *help, *answer[2];
     int mw, mh, mx, my, key = in_game ? 100 : g_trainer ? 200 : v;
     char status[96], sub[96];
 
@@ -1220,7 +1414,13 @@ static void mp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     view->zoom = 1.0f;
     view->blur = 1;
     view->hide_2d = 1;
+    if (g_b_held) {
+        g_b_held = (bw_input_raw_buttons() & BW_KEY_B) != 0u;
+        eidos_ui_take_keys(BW_KEY_B);
+    }
+    g_ask = eidos_sui_lobby_question(&ask, &help, answer) >= 0;
     if (key != g_last_view) {
+        g_nt = 0;
         g_focus = 0;                    /* a new view: the focus on its first part */
         g_last_view = key;
         g_list_px = 0;
@@ -1231,6 +1431,28 @@ static void mp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     g_focus_act = g_focus >= 0 && g_focus < g_nt ? g_t[g_focus].act : -9;
     g_focus_arg = g_focus >= 0 && g_focus < g_nt ? g_t[g_focus].arg : 0;
     g_nt = 0;
+    g_paged = mp_page(c, view, in, in_game, v, g_trainer);
+    if (g_paged) {
+        if (!in_game && g_trainer) {
+            eidos_ui_take_keys(BW_KEY_B);
+            if (eidos_ui_keys_pressed() & BW_KEY_B) {
+                do_act(TR_DONE, 0);
+            }
+        }
+        if (g_ask) {
+            return;                     /* the keys are the model's */
+        }
+        if (waits) {
+            /* B asks to leave, as the Leave button does */
+            eidos_ui_take_keys(BW_KEY_B);
+            if (eidos_ui_keys_pressed() & BW_KEY_B) {
+                do_act(EIDOS_SUI_MP_ACT_LEAVE, 0);
+                g_b_held = 1;           /* the question must not take this press for its answer */
+            }
+        }
+        keys_step();
+        return;
+    }
 
     mw = cw - 24;
     if (mw > 600) mw = 600;
@@ -1238,15 +1460,21 @@ static void mp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (mh > 330) mh = 330;
     mx = (cw - mw) / 2;
     my = (ch - ui_bar_h(c) - mh) / 2;
-    if (!ui_app_window(c, "multiplayer", &mx, &my, &mw, &mh)) {
-        ui_panel(c, mx, my, mw, mh, UI_CUT_TL | UI_CUT_BR, 10, 0x060E1Au, 0x103C5Au, 245);
-    }
+    (void)ui_window(c, "multiplayer", &mx, &my, &mw, &mh, NULL);
     if (in_game) {
         const char *game = bw_mp_game();
 
         snprintf(sub, sizeof sub, "%s", bw_mp_is_host() ? ui_tr("Hosting") : ui_tr("Co-op Adventure"));
         ui_header(c, mx + 4, my + 4, mw - 8, game != NULL && game[0] != '\0' ? game : ui_tr("CO-OP ADVENTURE"), sub,
                   NULL, UI_CYAN);
+        if (waits && !g_ask) {
+            /* B asks to leave, as the Leave button does.  The screen's own B closed it and left the player in the lobby. */
+            eidos_ui_take_keys(BW_KEY_B);
+            if (eidos_ui_keys_pressed() & BW_KEY_B) {
+                do_act(EIDOS_SUI_MP_ACT_LEAVE, 0);
+                g_b_held = 1;           /* the question must not take this press for its answer */
+            }
+        }
         lobby(c, mx + 10, my + 32, mw - 20, mh - 40, in->frame);
     } else if (v == EIDOS_SUI_MP_HOST) {
         ui_header(c, mx + 4, my + 4, mw - 8, ui_tr("CO-OP ADVENTURE"), ui_tr("Host a game"), NULL, UI_CYAN);
@@ -1310,10 +1538,14 @@ static void mp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         /* in the trainer panel B is the panel's (Done); its hint only shows the key */
         static const u32 keys_trainer[] = { BW_KEY_A, 0 };
 
-        ui_hints(c, ch - ui_bar_h(c), cw, in_game ? hints_lobby : hints_hub, 2,
+        ui_hints(c, ch - ui_bar_h(c), cw, waits ? hints_lobby : in_game ? hints_game : hints_hub, 2,
                  !in_game && g_trainer ? keys_trainer : keys_hub);
     }
-    keys_step();
+    if (g_ask) {
+        question(c, mx, my, mw, mh);        /* the keys are the model's */
+    } else {
+        keys_step();
+    }
 }
 
 static const EidosUiRecipe recipe_multiplayer = {

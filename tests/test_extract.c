@@ -27,6 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "family.h"
 #include "install.h"
 #include "port_test.h"
 
@@ -648,6 +649,17 @@ static int test_identify(const char *dir)
      * dump is a modified one, as for Black */
     BW_CHECK_EQ("White", verdict_of(dir, img, g_rom_len, &info), BW_VERDICT_MODIFIED);
     BW_CHECK_EQ("... recognised as White", info.game, BW_GAME_WHITE);
+    memcpy(img + 0x0C, "IREO", 4);
+    fix_crc(img);
+    /* (a program with the four games plays it, EIDOS_ALL_GAMES) */
+    BW_CHECK_EQ("Black 2", verdict_of(dir, img, g_rom_len, &info),
+                bw_game_played(BW_GAME_BLACK2) ? BW_VERDICT_MODIFIED : BW_VERDICT_OTHER_GAME);
+    if (!bw_game_played(BW_GAME_BLACK2)) {
+        char msg[400];
+
+        (void)bw_rom_verdict(&info, msg, sizeof(msg));
+        BW_CHECK_EQ("... by its name", strstr(msg, "This is Pokemon Black 2 ") != NULL, 1);
+    }
     memcpy(img + 0x0C, "ABCE", 4);
     fix_crc(img);
     BW_CHECK_EQ("another DS game", verdict_of(dir, img, g_rom_len, &info), BW_VERDICT_OTHER_GAME);

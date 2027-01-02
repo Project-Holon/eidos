@@ -655,7 +655,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 3.0.9",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -940,13 +940,15 @@ dependencies = [
  "tauri-plugin-updater",
  "tempfile",
  "ureq",
+ "windows",
+ "zbus",
  "zip 2.6.1",
 ]
 
 [[package]]
 name = "eidos-mod"
-version = "0.13.5"
-source = "git+https://github.com/Project-Holon/morphe?tag=v0.13.5#9ac694ce4e8747cb442e718f99e95b886710f065"
+version = "0.14.1"
+source = "git+https://github.com/Project-Holon/morphe?tag=v0.14.1#794dd46f0ca7448bfe21a92e41845fda92b02fa5"
 dependencies = [
  "serde",
  "serde_json",
@@ -2101,8 +2103,8 @@ dependencies = [
 
 [[package]]
 name = "katalogos"
-version = "0.13.5"
-source = "git+https://github.com/Project-Holon/morphe?tag=v0.13.5#9ac694ce4e8747cb442e718f99e95b886710f065"
+version = "0.14.1"
+source = "git+https://github.com/Project-Holon/morphe?tag=v0.14.1#794dd46f0ca7448bfe21a92e41845fda92b02fa5"
 dependencies = [
  "eidos-mod",
  "serde",
@@ -2337,8 +2339,8 @@ dependencies = [
 
 [[package]]
 name = "nds"
-version = "0.13.5"
-source = "git+https://github.com/Project-Holon/morphe?tag=v0.13.5#9ac694ce4e8747cb442e718f99e95b886710f065"
+version = "0.14.1"
+source = "git+https://github.com/Project-Holon/morphe?tag=v0.14.1#794dd46f0ca7448bfe21a92e41845fda92b02fa5"
 dependencies = [
  "png",
  "serde",
@@ -3052,8 +3054,8 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "releases"
-version = "0.13.5"
-source = "git+https://github.com/Project-Holon/morphe?tag=v0.13.5#9ac694ce4e8747cb442e718f99e95b886710f065"
+version = "0.14.1"
+source = "git+https://github.com/Project-Holon/morphe?tag=v0.14.1#794dd46f0ca7448bfe21a92e41845fda92b02fa5"
 dependencies = [
  "serde",
  "serde_json",

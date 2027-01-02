@@ -15,7 +15,7 @@
  *
  * The shape is the one the port already uses twice, in
  * engine/platform/mod_options_proc.c and in
- * stubs/ov/reimpl_ov088_func_021BAD08.c: the game's string object is
+ * stubs/ov/patch_ov088_STARTMENU_CreateRowWindows.c: the game's string object is
  * built out of the code units and the end code (0xFFFF), and it is
  * printed with the game's own print queue and the game's own font.
  *

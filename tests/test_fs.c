@@ -35,6 +35,7 @@
 
 #include "port.h"
 #include "fs.h"
+#include "plat_thread.h"
 #include "port_test.h"
 
 #ifdef _WIN32
@@ -484,6 +485,133 @@ static int real_data(const char *root)
     return 0;
 }
 
+/*
+ * The game's files read by kept pages (page_read): five files, more pages than
+ * are kept, read by several open records at once, at random places and lengths
+ * (across pages, past the end, longer than a kept read), against their bytes.
+ * Two threads do it at the same time.  Then another data folder with other
+ * bytes under the same names.
+ */
+#define PF_FILES 5u
+
+static u8 *g_pf[PF_FILES];
+static u32 g_pf_len[PF_FILES];
+
+static void pf_make(const char *dir, u32 salt)
+{
+    u32 f, i;
+
+    for (f = 0; f < PF_FILES; f++) {
+        char path[64];
+
+        g_pf_len[f] = 70000u + f * 516416u + (f == 2u ? 16384u - (70000u + 2u * 516416u) % 16384u : 0u);
+        g_pf[f] = (u8 *)realloc(g_pf[f], g_pf_len[f]);
+        for (i = 0; i < g_pf_len[f]; i++) {
+            g_pf[f][i] = (u8)((i * 2654435761u + f * 77u + salt) >> 23);
+        }
+        snprintf(path, sizeof path, "%s/p%u.bin", dir, (unsigned)f);
+        BW_CHECK_EQ("a paged file is written", write_bytes(path, g_pf[f], g_pf_len[f]) == 0, 1);
+    }
+}
+
+static void pf_reads(void *arg)
+{
+    u32 *bad = (u32 *)arg;
+    u32 rec[7][BW_FSFILE_SIZE / 4], of[7], at[7], i, k, rs = *bad;
+    u8 *buf = (u8 *)malloc(300000u);
+
+    *bad = 0;
+    memset(rec, 0, sizeof rec);
+    memset(at, 0, sizeof at);
+    for (k = 0; k < 7u; k++) {
+        of[k] = k % PF_FILES;
+    }
+    for (i = 0; i < 12000u; i++) {
+        u32 len, want;
+        s32 got;
+
+        rs = rs * 1664525u + 1013904223u;
+        k = (rs >> 8) % 7u;
+        if (rec[k][0] == 0u || (rs >> 12) % 64u == 0u) {
+            char name[32];
+
+            if (rec[k][0] != 0u) {
+                FS_CloseFile(rec[k]);
+            }
+            of[k] = (rs >> 20) % PF_FILES;
+            at[k] = 0;
+            snprintf(name, sizeof name, "p%u.bin", (unsigned)of[k]);
+            if (!FS_OpenFile(rec[k], name)) {
+                (*bad)++;
+                memset(rec[k], 0, sizeof rec[k]);
+                continue;
+            }
+        }
+        rs = rs * 1664525u + 1013904223u;
+        if ((rs >> 9) % 3u != 0u) {
+            at[k] = (rs >> 7) % (g_pf_len[of[k]] + 1u);
+            *bad += !FS_SeekFile(rec[k], (s32)at[k], 0);
+        }
+        rs = rs * 1664525u + 1013904223u;
+        len = (rs >> 8) % ((rs >> 28) == 0u ? 300000u : (rs >> 28) < 4u ? 40000u : 200u);
+        want = len < g_pf_len[of[k]] - at[k] ? len : g_pf_len[of[k]] - at[k];
+        got = FS_ReadFile(rec[k], buf, (s32)len);
+        *bad += got != (s32)want || memcmp(buf, g_pf[of[k]] + at[k], want) != 0;
+        at[k] += want;
+    }
+    for (k = 0; k < 7u; k++) {
+        if (rec[k][0] != 0u) {
+            FS_CloseFile(rec[k]);
+        }
+    }
+    free(buf);
+}
+
+static void paged_reads(void)
+{
+    static const char *const k_dir[2] = { "fs_test_pages/a", "fs_test_pages/b" };
+    u32 r, f, rec[BW_FSFILE_SIZE / 4];
+
+    (void)BW_MKDIR("fs_test_pages");
+    (void)BW_MKDIR(k_dir[0]);
+    (void)BW_MKDIR(k_dir[1]);
+    for (r = 0; r < 2u; r++) {
+        u32 one = 11u + r, two = 23u + r;
+        BwThread *t;
+
+        pf_make(k_dir[r], r * 0x1000193u);
+        bw_set_data_root(k_dir[r]);
+        t = bw_thread_start_beside(pf_reads, &one);
+        pf_reads(&two);
+        bw_thread_join(t);
+        BW_CHECK_EQ("paged reads that differ, first thread", one, 0);
+        BW_CHECK_EQ("paged reads that differ, second thread", two, 0);
+    }
+    /* another folder, and an open in it: the files waiting open are closed */
+    (void)BW_MKDIR("fs_test_pages/c");
+    BW_CHECK_EQ("a file of a third folder", write_bytes("fs_test_pages/c/z.bin", "z", 1u) == 0, 1);
+    bw_set_data_root("fs_test_pages/c");
+    if (FS_OpenFile(rec, "z.bin")) {
+        FS_CloseFile(rec);
+    }
+    (void)remove("fs_test_pages/c/z.bin");
+    (void)BW_RMDIR("fs_test_pages/c");
+    for (r = 0; r < 2u; r++) {
+        for (f = 0; f < PF_FILES; f++) {
+            char path[64];
+
+            snprintf(path, sizeof path, "%s/p%u.bin", k_dir[r], (unsigned)f);
+            BW_CHECK_EQ("no file of a folder left is held open", remove(path), 0);
+        }
+        (void)BW_RMDIR(k_dir[r]);
+    }
+    (void)BW_RMDIR("fs_test_pages");
+    for (f = 0; f < PF_FILES; f++) {
+        free(g_pf[f]);
+        g_pf[f] = NULL;
+    }
+}
+
 int main(int argc, char **argv)
 {
     clean_tree();
@@ -492,6 +620,7 @@ int main(int argc, char **argv)
         BW_REPORT("test_fs");
     }
     clean_tree();
+    paged_reads();
     if (argc > 1 && argv[1] != NULL && argv[1][0] != '\0') {
         (void)real_data(argv[1]);
     } else {

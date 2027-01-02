@@ -1,7 +1,7 @@
 /*
  * sdk/ui_catch.c -- what the Pokedex registration after a catch (overlay
  * 207, src/game/ov207/zukan_toroku_graphic.c) needs to know of the
- * one-screen interface (engine/ui/recipe_menus.c, the scene "catch"), for
+ * one-screen interface (engine/ui/menus/, the scene "catch"), for
  * stubs/ov/patch_ov207_zukan_toroku_graphic.c.
  *
  * The one-screen card is the registration's two DS screens at once.  While

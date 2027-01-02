@@ -272,6 +272,15 @@ void rx_dex_stats(int seen, int own, int part, int whole)
     g_dex_whole = whole;
 }
 
+int rx_dex_screen(EidosUiCtx *c, int screen, EidosUiRect *r)
+{
+    RxDex g;
+
+    rx_dex_geom(c, 256, &g);
+    *r = screen == 1 ? g.s1 : g.s2;
+    return 1;
+}
+
 void rx_dex_geom(const EidosUiCtx *c, int open, RxDex *g)
 {
     int W = c->canvas->w, H = c->canvas->h - ui_bar_h(c);
@@ -745,7 +754,12 @@ void rx_plate(EidosUiCtx *c, int x, int y, int w, const char *name, int gender, 
 
     /* the name line */
     nx = rx_otext(c, c0 + 2, y + 1, name, RX_TEXT, RX_PLATE_OL, UI_FONT_LARGE);
-    ui_gender(c, nx + 3, y + 1, gender, UI_FONT_LARGE);
+    /* (the sign stands on the battle's picture, so its colour is not picked by what is under it: a grain of a
+     * sandstorm passing there turned it white for a moment) */
+    if (gender == 0 || gender == 1) {
+        ui_text(c, nx + 3, y + 1, gender == 0 ? "\xE2\x99\x82" : "\xE2\x99\x80", R(gender == 0 ? UI_MALE : UI_FEMALE),
+                (s32)R(0x313131u), UI_FONT_LARGE, 1);
+    }
     if (ui_plate_caught()) {
         /* already caught: the party's ball, after the gender sign */
         rx_ball(c, nx + 3 + (gender == 0 || gender == 1 ? 10 : 0) + 7, y + 7, 1);
@@ -850,9 +864,10 @@ void rx_battle_balls(EidosUiCtx *c, int side, int x, int y, int right, const int
  * An Ability's plate: a bar that slides in from its Pokemon's edge of the
  * screen and ends in the lean (the white strip along its top, a gold cap at
  * its end), under the foe's plates or above yours.
+ * flash: 0 the bar, else only the flash over it, that opaque.
  */
-void rx_battle_ability(EidosUiCtx *c, const UiBattleLayout *l, int side, int tw, int th, u32 t,
-                                 int leaving, int *tx, int *ty)
+static void ability_bar(EidosUiCtx *c, const UiBattleLayout *l, int side, int tw, int th, u32 t,
+                        int leaving, int *tx, int *ty, int flash)
 {
     int own = side == 0, n = l->n_own > 0 ? l->n_own : 1;
     int right = own ? l->own[0].x + l->own[0].w / 2 > l->w / 2 : l->foe_x + l->foe_w / 2 > l->w / 2;
@@ -878,6 +893,13 @@ void rx_battle_ability(EidosUiCtx *c, const UiBattleLayout *l, int side, int tw,
         *tx = pw - off - lean - 18 - tw;
     }
     *ty = y + 4 + (ph - 5 - th) / 2;
+    if (flash > 0) {
+        /* the whole bar goes white inside its outline, its gold cap paler than the rest */
+        rx_slab(c, y, ph, xl0, xl1, xr0, xr1, 1, ph - 1, right ? INSET : 0, right ? 0 : INSET, RX_WHITE, RX_WHITE_LO, flash);
+        rx_slab(c, y, ph, cl0, cl1, cl0 + 8 * FP, cl1 + 8 * FP, 1, ph - 1, right ? INSET : 0, right ? 0 : INSET,
+             rx_mix(RX_ACCENT, 0xFFFFFFu, 70, 100), rx_mix(RX_ACCENT, 0xFFFFFFu, 40, 100), flash);
+        return;
+    }
     rx_slab(c, y + 2, ph, xl0, xl1, xr0, xr1, 0, ph, 0, 0, 0x000000u, 0x000000u, 70);
     rx_slab(c, y, ph, xl0, xl1, xr0, xr1, 0, ph, 0, 0, RX_PLATE_OL, RX_PLATE_OL, 255);
     rx_slab(c, y, ph, xl0, xl1, xr0, xr1, 1, 3, right ? INSET : 0, right ? 0 : INSET, RX_WHITE, RX_WHITE, 255);
@@ -885,6 +907,19 @@ void rx_battle_ability(EidosUiCtx *c, const UiBattleLayout *l, int side, int tw,
     /* the cap at its end */
     rx_slab(c, y, ph, cl0, cl1, cl0 + 8 * FP, cl1 + 8 * FP, 4, ph - 1, right ? INSET : 0, right ? 0 : INSET,
          rx_mix(RX_ACCENT, 0xFFFFFFu, 40, 100), RX_ACCENT, 255);
+}
+
+void rx_battle_ability(EidosUiCtx *c, const UiBattleLayout *l, int side, int tw, int th, u32 t,
+                                 int leaving, int *tx, int *ty)
+{
+    ability_bar(c, l, side, tw, th, t, leaving, tx, ty, 0);
+}
+
+void rx_battle_ability_flash(EidosUiCtx *c, const UiBattleLayout *l, int side, int tw, int th, u32 t, int a)
+{
+    int tx, ty;
+
+    ability_bar(c, l, side, tw, th, t, 0, &tx, &ty, a);
 }
 
 void rx_place_balls(UiBattleLayout *l, int own_x, int own_y, int foe_x)

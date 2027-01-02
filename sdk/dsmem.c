@@ -797,9 +797,7 @@ static int window_holds(u32 base, u32 size)
 /* Counters for the slow-frame report (EIDOS_HITCH_MS): the remaps since
  * the last report, the bytes they moved, the time they took. */
 unsigned bw_vram_stat_remaps, bw_vram_stat_moves;
-#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
-unsigned bw_vram_gen;           /* every remap since the start (engine/g3d/hw3d.c) */
-#endif
+unsigned bw_vram_gen;           /* every remap since the start (dsmem.h) */
 unsigned long long bw_vram_stat_bytes, bw_vram_stat_ns;
 extern unsigned long long bw_clock_ns(void);
 
@@ -867,9 +865,7 @@ void bw_vram_remap(void)
 
     vram_remap_do();
     bw_vram_stat_remaps++;
-#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
     bw_vram_gen++;
-#endif
     bw_vram_stat_ns += bw_clock_ns() - t0;
 }
 
@@ -911,12 +907,10 @@ int bw_ds_vram_window(u32 addr)
     return 0;
 }
 
-#if defined(__vita__)
 void *bw_ds_lcdc_ptr(u32 addr)
 {
     return !g_vram_window && g_vram != NULL && addr - VRAM_LCDC_BASE < VRAM_TOTAL ? &g_vram[addr - VRAM_LCDC_BASE] : NULL;
 }
-#endif
 
 /* Rebuild the tables if a VRAMCNT byte moved since they were built. */
 static void vram_current(void)
@@ -1058,19 +1052,15 @@ void *bw_ds_ptr(unsigned int addr);
 typedef char bw_u32_is_unsigned_int[(sizeof(u32) == sizeof(unsigned int)
                                      && (u32)-1 == (unsigned int)-1) ? 1 : -1];
 
-#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
-void *(*bw_ds_gx_port)(u32 addr);       /* the 3D's write ports (engine/g3d/hw3d.c), thousands a step in a battle */
-#endif
+void *(*bw_ds_gx_port)(u32 addr);       /* (dsmem.h) */
 
 void *bw_ds_ptr(u32 addr)
 {
     void *p;
 
-#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
     if (addr - 0x04000400u < 0x200u && bw_ds_gx_port != NULL) {
         return bw_ds_gx_port(addr);
     }
-#endif
     if (!g_ready) {
         bw_panic("bw_ds_ptr", addr, "bw_ds_reset has not been called");
     }
@@ -1096,7 +1086,20 @@ void *bw_ds_ptr(u32 addr)
                         "accesses there go nowhere, as on the DS\n",
                         (unsigned long)addr);
             }
+#ifdef EIDOS_PS4
+            {
+                /* (a DMA copy asks for each of its words in turn, and the block was cleared for each: a pause at
+                 * every such copy of the story's 3D scenes.  The next word of the same copy finds it clear.) */
+                static u32 last;
+
+                if (addr != last + 4u && addr != last + 2u) {
+                    memset(sink, 0, 2u * SINK);
+                }
+                last = addr;
+            }
+#else
             memset(sink, 0, 2u * SINK);
+#endif
             return sink + (addr & (SINK - 1u));
         }
     }
@@ -1376,6 +1379,7 @@ void bw_ds_reset(void)
 
     g_hook_count = 0;
     g_access_count = 0;
+    bw_ds_gx_port = NULL;
     g_reg_count = 0;
     g_ready = 1;
 

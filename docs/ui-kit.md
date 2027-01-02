@@ -7,7 +7,9 @@ Pokedex, battle controls, Options, the trainer card, the PC, Save, the
 C-Gear). Everything else (trainers, Pokemon, maps, effects) stays the
 game's own.
 
-The plan this belongs to is [`unified-view-plan.md`](unified-view-plan.md).
+How the interface works as a whole is in [one-screen-ui.md](one-screen-ui.md).
+The sizes and colours below are Kosmos's; Plasma and Harmonia change them
+([ui-themes.md](ui-themes.md)).
 
 ## Rules
 
@@ -20,7 +22,7 @@ The plan this belongs to is [`unified-view-plan.md`](unified-view-plan.md).
    The font, the icons and the sprites come from the player's own data,
    read when the game starts.
 3. **One pixel is one DS pixel.** Pieces are drawn at the DS pixel size
-   and scaled by a whole number only (3x at 720p, 4x at 1080p). The
+   and scaled by a whole number only (2x at 720p, 3x at 1080p). The
    gameplay behind them renders at the window's full resolution.
 4. **Relational layout.** A screen is laid out from the logical canvas
    (window size divided by the scale): anchors to edges, fractions of the
@@ -29,11 +31,7 @@ The plan this belongs to is [`unified-view-plan.md`](unified-view-plan.md).
    slots); a screen that has less drops them in a fixed order.
 5. **One colour per app.** Each app keeps the colour the game gives it,
    as an accent on a black and grey base.
-6. **Editable later.** Colours, sizes and screen layouts are data (see
-   "Data format"), so the modding suite can edit them once the framework is
-   fixed.
-
-7. **Everything takes the mouse.** In the one-screen layout the whole
+6. **Everything takes the mouse.** In the one-screen layout the whole
    window is the touch screen. Every piece that can be chosen has a hit
    region the size of the piece (at least 40x40 window pixels on touch
    screens), a hover state (the selected look without the outline), and
@@ -45,7 +43,7 @@ The plan this belongs to is [`unified-view-plan.md`](unified-view-plan.md).
 
 | Value | Rule |
 |---|---|
-| UI scale `k` | `max(2, floor(window_height / 240))` |
+| UI scale `k` | the whole number nearest to `window_height / 360`, with at least 270 rows and 360 columns left (`eidos_ui_scale`) |
 | Logical canvas | `window_width / k` by `window_height / k` |
 | Footer | 17 px high, along the bottom, on every modal |
 | Modal | centred above the footer; width and height are fractions of the canvas with clamps (per screen, below) |
@@ -154,39 +152,7 @@ Each piece has a fixed height and a width chosen by the screen.
 | Multiplayer session | code, player slots, notices, waiting state | 74% (300 to 400) | 80% (190 to 240) | - |
 | Title menu | CONTINUE card with player, time, badges; the other entries | 60% (260 to 320) | 80% (180 to 230) | - |
 
-## Data format
-
-The framework is not fixed yet. The intent: the kit reads one file of
-tokens and one file per screen, and the modding suite edits both.
-
-```json
-{
-  "tokens": { "body": [16, 16, 16], "cyan": [0, 213, 197] },
-  "pieces": { "menu_row": { "height": 26, "cut": 6, "selected": { "fill": "cyan", "split": "cyan2", "edge": "cyan_edge" } } },
-  "screens": {
-    "bag": {
-      "modal": { "width": ["90%", 330, 520], "height": ["86%", 190, 300], "accent": "pink" },
-      "columns": ["pockets", "items", "details"],
-      "drop": ["bag_art"],
-      "hints": [["A", "Use"], ["B", "Back"], ["LEFT RIGHT", "Pocket"]]
-    }
-  }
-}
-```
-
-## Status
-
-In the port. The code:
-
-| File | What |
-|---|---|
-| engine/ui/ui.h, ui.c | The frame: scene detection by recipe, the view, hit regions, the mouse, taps and presses into the game, typing |
-| engine/ui/kit.h, kit.c | The pieces above, drawn into the canvas |
-| engine/ui/assets*.c | The game's font (a/0/2/3), item icons (a/0/2/5), Pokemon icons (a/0/0/7), walking figures (a/0/3/1, a/0/3/2; 0 the hero, 33 the heroine) |
-| engine/ui/recipes.c | The recipe groups in priority order |
-| engine/ui/recipe_*.c | One group of screens each: title, battle, bag, dex, party, menus (Options, Save, trainer card), pc, input (name entry, Xtransceiver), field (the world, the C-Gear bar, the start menu) |
-
-Notes for the code:
+## Notes for the code
 
 - Types are the game's own numbers (NORMAL 0 .. STEEL 8, FIRE 9 ..
   DARK 16); UI_TYPE_UNKNOWN is the unknown mark.
@@ -203,7 +169,3 @@ For checks: EIDOS_UI_MOUSE scripts the mouse ("frame:x:y" click,
 window pixels) and EIDOS_UI_TEXT types text ("frame:text"); `--window`
 writes the window picture with each screenshot. On a Windows desktop scaled
 150%, EIDOS_WINDOW_SIZE is in logical pixels (854x480 gives 1281x720).
-
-The Python prototype that came first (every piece and screen at five window
-sizes) stays local: it reads the extracted game data and captures of the
-running game.

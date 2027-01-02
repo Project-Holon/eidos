@@ -112,6 +112,8 @@ typedef struct G2dNcgr {
 } G2dNcgr;
 
 int  g2d_ncgr_parse(G2dNcgr *out, const u8 *data, u32 size);
+/* The same without the pixels unpacked (`pixels` NULL). */
+int  g2d_ncgr_parse_head(G2dNcgr *out, const u8 *data, u32 size);
 void g2d_ncgr_free(G2dNcgr *ncgr);
 
 /*
@@ -147,6 +149,8 @@ typedef struct G2dNcer {
     u16      cell_info_type;  /* 0 = 8-byte cell record, 1 = 16-byte + bbox */
     u32      mapping_type;
     G2dCell *cells;           /* owned */
+    struct G2dPageRect *rects;  /* owned, one a cell: a sheet of more than a page has
+                                   its pictures here, not in the OBJs (sheet_pages.h) */
 } G2dNcer;
 
 int  g2d_ncer_parse(G2dNcer *out, const u8 *data, u32 size);
@@ -602,6 +606,10 @@ int g2d_bg_row(const G2dBgLayer *layer, s32 y, u32 width, u16 *out);
  * sample every layer pixel by pixel and keep every layer in every row's
  * walk.  The picture is the same either way. */
 extern int g2d_compose_plain;
+/* 0 with EIDOS_G2D_FAST=0 (a test switch): no row painted at once, no raster
+ * made by tiles or on the worker pool, and the screen with its 3D layer off is
+ * a compose of its own.  The pictures are the same either way. */
+int g2d_fast_paths(void);
 
 /*
  * Render one layer on its own into a width*height RGBA buffer
@@ -886,18 +894,17 @@ typedef struct G2dFrameDesc {
      * Optional: set non-zero when a 2D pixel is alpha blended over a 3D
      * pixel (the 3D layer is the second target beneath it).  A caller that
      * would compose the screen again to find such pixels skips that when
-     * none was (demo/eidos_boot.c, boot_gpu3d).
+     * none was (engine/boot/, boot_gpu3d).
      */
     int                    *blend_over_3d;
     /*
      * Optional, like out6 (scale 1 only): the 6-bit stage the same frame
      * has with its 3D layer's colours black, its alpha kept.  What a
      * second compose over an opaque black 3D layer gives, made in the same
-     * pass (demo/eidos_boot.c, boot_gpu3d: the 2D a GPU-drawn 3D shows
+     * pass (engine/boot/, boot_gpu3d: the 2D a GPU-drawn 3D shows
      * through).
      */
     u8                     *zero6;
-#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
     /*
      * Optional (scale 1 only): width*height*4, the same frame with its 3D
      * layer off, made in the same pass.  *behind_fail is set non-zero when it
@@ -905,7 +912,6 @@ typedef struct G2dFrameDesc {
      */
     u8                     *behind;
     int                    *behind_fail;
-#endif
 } G2dFrameDesc;
 
 void g2d_frame_compose_desc(const G2dFrameDesc *desc, u32 width, u32 height,
@@ -1092,7 +1098,7 @@ void g2d_hw_state_from_dsmem(G2dHwState *hw);
 /*
  * A region of the main engine's screen past its own 256 x 192, for a scene
  * the one-screen interface lays out on a wider stage (the Hall of Fame's
- * champion, engine/ui/recipe_menus.c):
+ * champion, engine/ui/menus/):
  *   g2d_hw_main_bgs_dsmem  the BG layers alone (no OBJ, no 3D), as the
  *     screen would show them `sx` pixels further right and `sy` further
  *     down: text BGs scrolled, affine and bitmap BGs through their
@@ -1103,6 +1109,8 @@ void g2d_hw_state_from_dsmem(G2dHwState *hw);
  *     surface is wider than the screen keeps the sprites past column 255.
  */
 int g2d_hw_main_bgs_dsmem(int sx, int sy, u8 *out);
+/* The sub engine's screen as it stands now, before its MASTER_BRIGHT. */
+int g2d_hw_sub_graphics_dsmem(u8 *out);
 int g2d_hw_objs_at_dsmem(int screen, int dx, int dy, u8 *out);
 
 int g2d_hw_render_dsmem(const u8 *rgba3d, u8 *top, u8 *bottom,
@@ -1138,40 +1146,6 @@ void g2d_tables_init(void);
 void g2d_par_run(unsigned n, void (*fn)(void *ctx, unsigned index), void *ctx);
 unsigned g2d_par_workers(void);
 
-#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
-/* The same without waiting: the workers run fn(ctx, 0..n-1) and count *pending
- * down to 0 (0: there are no workers, nothing was started).  g2d_par_wait helps
- * until it is there. */
-int g2d_par_start(unsigned n, void (*fn)(void *ctx, unsigned index), void *ctx, unsigned *pending);
-int g2d_par_done(unsigned *pending);
-void g2d_par_wait(unsigned *pending);
-
-/* The main screen over the 3D layer rgba3d into `out`, and with the 3D layer
- * off into `behind`, composed on the workers from a copy of what they read,
- * while the caller goes on (one at a time; g2d_hw_main_zero_request's screen
- * too).  0: not a frame for this, nothing was started.  g2d_hw_async_collect
- * waits for it: non-zero when both screens were made. */
-int g2d_hw_async_start(const u8 *rgba3d, u8 *out, u8 *behind);
-int g2d_hw_async_done(void);
-
-/*
- * Vita: a main screen whose 2D is BG3 alone, a text BG behind the 3D (an
- * attack's own background in a battle, the rest hidden by the interface): its
- * whole map as a picture (w x h of RGBA, opaque, the blend and brightness on
- * it) and its scroll, so the GPU can scroll it.  `serial` changes with the
- * picture.  1: so; 2: no BG at all, the backdrop colour alone; 0: some other
- * screen (*why says what).
- */
-typedef struct G2dBg3Picture {
-    const u32 *px;
-    int w, h, hofs, vofs;
-    unsigned serial;
-    const char *why;
-} G2dBg3Picture;
-int g2d_hw_bg3_alone(G2dBg3Picture *out);
-int g2d_hw_async_collect(void);
-#endif
-
 /* The engines (bit 0 main, bit 1 sub) the next g2d_hw_render_dsmem_adaptive_ex
  * leaves out: their screens' pixels stay as they were, and their GPU frames
  * (g2d_gpu_frame) are not valid.  In a frame with a display capture, which
@@ -1202,6 +1176,38 @@ int g2d_hw_main_blended_over_3d(void);
  * (the one-screen text boxes, engine/ui/textbox.c; the place-name banner's
  * letters). 0 shows all. */
 void g2d_hw_hide_main_bgs(u32 mask);
+/* Main-engine BGs (bit n: BGn, 1 to 3) the 3D layer stands in for: the port shows a picture of its own as the 3D, in
+ * place of the BG's.  They are left out as above, and what the game blends over them blends over the 3D. */
+void g2d_hw_stand_in_main_bgs(u32 mask);
+/*
+ * A picture held behind the main engine's 3D layer (a battle terrain's
+ * background, sdk/battle_held_bg.h): 16-colour tiles, a map of 64 x 64
+ * entries in the hardware's order (four blocks of 32 x 32) and the colours of
+ * palettes 8 to 15.  It has the 3D layer's priority, windows and place in the
+ * colour effects, directly under it, and it covers every BG the 3D covers.
+ * The composer keeps no pointer to it.  None of the hardware's BGs is taken:
+ * all of them show in front of the 3D as before.
+ */
+#define G2D_HELD_TILES_SIZE 0x8000u     /* a map entry names 1024 tiles     */
+#define G2D_HELD_MAP_SIZE   0x2000u
+typedef struct G2dHeldBg {
+    const u8  *tiles;                   /* G2D_HELD_TILES_SIZE bytes        */
+    const u16 *map;                     /* 4096 entries                     */
+    const u16 *colors;                  /* 128, BGR555                      */
+    s32        hofs, vofs;
+    u32        fade;                    /* 0..16: blended towards ...       */
+    u16        fade_color;              /* ... this colour                  */
+} G2dHeldBg;
+/* `fn` fills the picture in and returns non-zero while one is held.  It is
+ * asked once for each main-engine compose, on whatever thread composes. */
+void g2d_hw_set_held_bg_hook(int (*fn)(G2dHeldBg *out));
+
+/* The main engine's text BG `bg` (0..3) has a map 512 pixels wide whose right
+ * half holds a column of the screen's height with nothing drawn: its picture
+ * is one DS screen wide (some with a few pixels more for a shake), and past
+ * the screen's sides there is none.  From the registers and VRAM as they are
+ * now. */
+int g2d_hw_main_bg_one_screen(u32 bg);
 /* The next main-engine compose at DS size over a 3D layer also writes
  * `out` (256 x 192 RGBA8): the screen as g2d_hw_main_graphics_dsmem gives
  * it over an opaque black 3D layer, from the same pass.  NULL cancels.
@@ -1231,6 +1237,8 @@ typedef struct G2dRig {
     u32        owned_count;
     G2dNanr    nmar;      /* the multi-cell animation (the first RAMN) */
     int        has_nmar;
+    const u8  *ncec;      /* the cell file (member 8), in one of the buffers; NULL none */
+    u32        ncec_size;
 } G2dRig;
 
 /*
@@ -1247,6 +1255,10 @@ int  g2d_rig_load(G2dRig *rig, BwArcFile *arc, u32 block_start, u32 block_size);
  * loaded by parts (one of a species' two sprite sets) and its palette
  * apart.  Returns 0 on success. */
 int  g2d_rig_load_palette(G2dRig *rig, BwArcFile *arc, u32 index);
+/* The tile sheet member `index` in place of the one a loaded rig has (a
+ * female's own pictures on the cells she shares).  Returns 0 on success; the
+ * rig keeps its sheet when there is none there. */
+int  g2d_rig_load_sheet(G2dRig *rig, BwArcFile *arc, u32 index);
 void g2d_rig_free(G2dRig *rig);
 
 /*

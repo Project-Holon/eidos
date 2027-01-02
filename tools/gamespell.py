@@ -20,7 +20,7 @@ A spelling gets a line when:
     for the tree's own callers to reach it.  A port source that defines the
     tree's name as well (the port has a function of its own by that name),
     that only forwards to it (sdk/aliases.c), or that stands in for another
-    function (stubs/unit_members.c) keeps its own spelling, and of the
+    function keeps its own spelling, and of the
     port's spellings of one address only one takes the tree's name;
   - src/game does not define it under that name;
   - its address is known (the spelling itself, a src/matched file's
@@ -48,6 +48,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import alcache  # noqa: E402
+import cartridge  # noqa: E402
 import gametree  # noqa: E402
 
 PORT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -57,7 +58,6 @@ EXTRA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
 ADDR = re.compile(r"^(?:func|sub)_([0-9A-Fa-f]{8})$")
 IDENT_CALL = re.compile(r"\b([A-Za-z_]\w*)\s*\(")
 DEFINITION = re.compile(r"(?m)^[A-Za-z_][\w \t\*]*?\b([A-Za-z_]\w*)[ \t]*\([^;{}]*\)\s*\{")
-SYMROW = re.compile(r"^\s*\*\s+([A-Za-z_]\w*)\s+0x([0-9A-Fa-f]{8})\s+(arm|thumb)\b")
 # A tree file the port's build lists name (CMakeLists.txt, cmake/boot.cmake).
 TREE_FILE = re.compile(r"(?:\$\{ALETHEIA_ROOT\}/)?(src/matched/[A-Za-z0-9_/\.]+\.c)")
 # A port file the port's build lists name.
@@ -103,18 +103,22 @@ def matched_addresses(root):
                 continue
             with open(os.path.join(dirpath, f), encoding="utf-8", errors="replace") as fh:
                 head = fh.read(16384)
+            if cartridge.other_cartridge(head):
+                continue
+            # A row the read cut in two is not a row.
+            head = head[:head.rfind("\n") + 1]
             m = re.search(r"^ \* function:\s*(\w+)\s*$", head, re.M)
             a = re.search(r"^ \* address:\s*0x([0-9A-Fa-f]{8})", head, re.M)
             r = re.search(r"^ \* region:\s*(\S+)", head, re.M)
             if m and a and (r is None or not r.group(1).startswith("ov")):
                 out.setdefault(m.group(1), int(a.group(1), 16))
             for line in head.split("\n"):
-                s = SYMROW.match(line)
+                row = cartridge.symbol_row(line)
                 # A symbols row may name a callee by a local's word (alloc,
                 # close, value): only a name with a capital letter or a
                 # leading underscore is taken from one.
-                if s and re.search(r"[A-Z]|^_", s.group(1)):
-                    out.setdefault(s.group(1), int(s.group(2), 16))
+                if row and row[2] != "data" and re.search(r"[A-Z]|^_", row[0]):
+                    out.setdefault(row[0], row[1])
     return out
 
 
@@ -218,7 +222,7 @@ def port_copies(sources, definer, pairs, game_at, game_names, compiled,
     its own by the tree's name, when the tree's own file for the address is
     compiled as well (it provides the name), when the port's source only
     forwards to the tree's name (sdk/aliases.c's aliases), or when it
-    stands in for another function (stubs/unit_members.c).  Of the port's
+    stands in for another function.  Of the port's
     spellings of one address only one takes the tree's name.
     """
     rows = {}

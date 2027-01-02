@@ -56,6 +56,7 @@ lines.
 |---|---|---|
 | `name` | a display name | the directory name |
 | `order` | a signed integer, the load order key | `0` |
+| `uses` | the other games it takes files from ("Files of another game") | none |
 
 These are the keys the data layer reads. A mod with code or rules adds more
 keys (`api`, `port`, `code`, `state`, `override`, `rule`, `settings`), which
@@ -138,6 +139,90 @@ Two points the code makes:
   does not fail on a missing file. `bw_data_exists` is the reader that tells
   the two apart (`sdk/port.h`).
 
+## Black 2 and White 2
+
+One mod can hold files for both pairs of games (`games` in its manifest,
+`docs/mod-interface.md`, section 3). Black's and White's files lie at the
+mod's root. Black 2's and White 2's lie in its folder `games/bw2/`, laid out
+like a root:
+
+```
+eidos_mod.txt                  the manifest, for every game
+settings.txt  strings.txt      for every game
+a/0/1/6/25.bin                 Black and White
+games/bw2/a/0/1/6/25.bin       Black 2 and White 2
+```
+
+In Black and White `games/bw2/` is not looked at. In Black 2 and White 2, for
+a mod that has the folder, or that is for Black or White too
+(`sdk/vfs.c`, `bw_mod_reads_own`):
+
+- **The game's data** comes from `games/bw2/` only (`bw_mod_game_path`):
+  whatever has a path in the game's own files (archives and their members,
+  text banks, the sound archive), and the tables of `eidos/tables/`
+  (`bw_mod_table_path`), which name members, banks and ids of the game. A
+  member at the root was made from Black's, and the two games' members
+  differ: laid over Black 2's it would take away what Black 2 changed, or
+  bring a map of Black's. The log says what is at the root only.
+- **The mod's own files** (the settings, `strings*.txt`, the rules and the
+  tables they read, the code, the interface's words) come from `games/bw2/`
+  where the file is there, and from the root where it is not, file by file
+  (`bw_mod_own_path`). A rule that names an item or a map by a number the
+  games do not share needs its own file there.
+- **The manifest** is the root's for every game.
+
+A mod without the folder that names `black2` or `white2` and neither `black`
+nor `white` is read from its root as it is. So a mod for Black 2 or White 2
+alone needs no `games/bw2/`.
+
+The games number some things apart (`sdk/game_numbers.h`,
+`games/bw2/game_numbers.h`). What a mod adds starts at the first free number:
+
+| | Black, White | Black 2, White 2 |
+|---|---|---|
+| species and forms | 715 | 754 |
+| items | 627 | 639 |
+| moves | 560 | 560 |
+| the icons of species `n` in a/0/0/7 | `n * 2 + 7` | `n * 2 + 8` |
+| the names of species, items, moves in a/0/0/2 | 70, 54, 203 | 90, 64, 403 |
+| bytes of a stats record in a/0/1/6 | 60 | 76 |
+
+A mod for all four games can use the higher numbers in both parts. One that
+is out for Black keeps its numbers there, because saves hold them, and may
+use others in `games/bw2/`.
+
+Most archives have another number in Black 2 and White 2. As one number
+(`a/1/2/3` is 123), Black's and White's archive `n` is there `n` plus:
+
+| `n` | |
+|---|---|
+| 0 to 29, 136 to 148 | 0 |
+| 31 to 99, 151 to 153 | -1 |
+| 102 to 133 | +1 |
+| 155 to 179 | -2 |
+| 181 to 208, 212 to 216 | -3 |
+| 218, 228, 233, 234 | -4 |
+| 221 to 225 | -5 |
+
+The others have no counterpart that is known. The table comes from comparing
+the members of the two games' archives (`sdk/mod_check.c`, `k_shifts`); that
+two archives stand for each other does not say their members have the same
+numbers.
+
+Black 2 and White 2 load a mod only when all of it works there. One with a
+rule, a table, code, a text or a file of the game that does not is not loaded
+at all: the log says so in one line, the Mods tab lists it without a switch,
+and nothing of the mod or its saved data is changed. The files for the other
+pair of games do not count: a mod that names both pairs and has a `games/bw2/`
+is whole when what is there and what the games share works. One that names
+them, has files or tables for Black and White and no `games/bw2/` is not.
+Black and White load a mod without the part that does not work, and the log
+names it. A mod that names them and holds nothing beside its manifest but
+`games/bw2/` is not loaded there: it is one for Black 2 and White 2.
+
+`eidos --check-mod` compares a mod with all four games
+(`docs/mod-interface.md`, "Checking a mod").
+
 ## Member overrides
 
 A mod changes one member of a NARC by holding a **directory** at the
@@ -173,6 +258,19 @@ How the pieces combine (`sdk/vfs.c`, `bw_vfs_build_merged` and `collect`):
 - The base file must be a NARC. Members over a file that is not a NARC are
   an error, reported on stderr (`parse_narc`).
 
+The sprite files a mod brings are checked at the merge, because the game
+follows their offsets without a check (`sdk/vfs_pokegra.c`):
+
+- A cell bank (NCER) whose cells begin at 16 has no string and extended data
+  offsets in its head. It gets the whole 24-byte head, both offsets 0, and
+  one line on stderr. Kenon 0.2.6 to 0.2.8 wrote such files.
+- In `a/0/0/4` the NCER, NANR, NMCR, NMAR and NCEC of each Pokemon a mod
+  touches are checked: every offset inside its file, every index inside the
+  file it points into. When one is wrong, stderr names the member and the
+  fault, and the Pokemon keeps the game's own 20 members. A Pokemon a mod
+  adds gets those of slot 0. The same goes for a sheet of more than one page
+  that breaks the rules of [battle-sheets.md](battle-sheets.md).
+
 Every reader sees the same archive. The port synthesises the merged archive
 as a whole NARC in memory, laid out the way the cartridge's are (header,
 BTAF, BTNF, GMIF, 4-byte member alignment padded with `0xFF`), and the FS
@@ -196,6 +294,67 @@ A merged image is cached per path with a reference count held by the open
 files reading it. An open file keeps its image across a change to the mod
 list; an image nobody holds is rebuilt after a change (`sdk/vfs_narc.c`, the
 cache; confirmed in `tests/test_vfs_members.c`).
+
+## Files of another game
+
+A mod can use files of another of the player's games, for example a Black mod
+with Black 2's sprites. The package holds no copy of them: eidos reads them
+from the data made of the player's own ROM (`sdk/vfs_borrow.c`, eidos 0.3.2 or
+later). The mod needs two things.
+
+**1. A `uses` line in `eidos_mod.txt`**, next to an `eidos` line so that an
+older version refuses the mod:
+
+```
+name  = Sequel sprites
+games = black white
+eidos = 0.3.2
+uses  = bw2
+```
+
+| Value | The player needs |
+|---|---|
+| `bw` | Black or White |
+| `bw2` | Black 2 or White 2 |
+| `black`, `white`, `black2`, `white2` | that game |
+
+Several values, with blanks or commas between, are all needed. The game that is
+played counts, so a mod for all four games may say `uses = bw bw2`.
+
+**2. A file `borrowed.txt`** beside the mod's own game files: at the root for
+Black and White, in `games/bw2/` for Black 2 and White 2. Each line says what
+the game gets, and from where:
+
+```
+# the game's file   = the other game's
+a/0/0/4/20          = bw2:a/0/0/4/20     # one member of an archive
+a/0/0/4/100-119     = bw2:a/0/0/4/100    # 20 members, from 100 on
+a/0/1/4             = bw2:a/0/1/4        # a whole file
+```
+
+- The game before the colon is one the `uses` line names. It may be left out
+  when `uses` has a single value.
+- A path is a member when its last part is a number and the rest is a file of
+  the game. A member stands for a member, a whole file for a whole file.
+- A member number past the archive's end adds the member, as a file would.
+- The mod's own file wins over a borrowed one for the same member. Later mods
+  win over both.
+- The two pairs of games number many archives differently. A file's format is
+  the same, but a file may name others by number (a map its textures), and those
+  numbers are the other game's.
+- The bytes come from the language the player has. Borrowed text may be in
+  another language than the game.
+- Single sounds cannot be borrowed, only a whole sound archive.
+
+A wrong line is left out and the log names it. `--check-mod` lists it as
+`borrow-line`.
+
+**Without the other game** the mod is not loaded. The mod list in the game shows
+it as `Unavailable` with the game it needs, and so does the launcher. With the
+ROM in the launcher's library nothing else is needed: the launcher has eidos
+make that game's data before the first start.
+
+`tests/test_vfs_borrow.c` checks these rules.
 
 ## Members in memory
 
@@ -298,6 +457,10 @@ checks:
 - `bw_data_exists` agrees, absent file included;
 - clearing the mod root restores base-only resolution;
 - a trailing separator on a root is stripped, so no doubled slash appears.
+
+`tests/test_vfs_pokegra.c` (the sprite checks): made files with one offset
+or index wrong, every set of the game accepted, and a mod folder with a
+short head and broken sets.
 
 `tests/test_vfs_members.c` (member overrides and the mod list; the
 synthetic half needs no game data, the data half runs when a data root is

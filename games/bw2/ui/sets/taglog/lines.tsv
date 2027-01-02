@@ -1,0 +1,20 @@
+# Lines of the Tag Log that differ in this game.
+engine/ui/menus/taglog.c	#define TL_DETAIL_BANK 7	#define TL_DETAIL_BANK (10 | 0x4000)     /* OWN_BANK */	BEACON_DETAIL_MSG_ARCHIVE; the play time is worded in another way
+engine/ui/menus/taglog.c	        (void)ui_bank_text(2, 0xBF, TPOKE_DATA_GetRecordField(t, 1) & 0xFFu, a, (int)sizeof a, UI_TEXT_LINES, NULL);	        (void)ui_bank_text(2, 0x17F | 0x4000, TPOKE_DATA_GetRecordField(t, 1) & 0xFFu, a, (int)sizeof a, UI_TEXT_LINES, NULL);	OWN_BANK: the number is this game's
+engine/ui/menus/taglog.c	        (void)ui_bank_text(2, 0xBE, t, b, (int)sizeof b, UI_TEXT_LINES, NULL);	        (void)ui_bank_text(2, 0x17E | 0x4000, t, b, (int)sizeof b, UI_TEXT_LINES, NULL);	the same
+engine/ui/menus/taglog.c	            (void)ui_bank_text(2, 0x59, ZONEDATA_GetPlaceNameId(zone), a, (int)sizeof a, UI_TEXT_LINES, NULL);	            (void)ui_bank_text(2, 0x6D | 0x4000, ZONEDATA_GetPlaceNameIdForVersion(zone, tl_w(r, 0x0C) & 0x3Fu), a, (int)sizeof a, UI_TEXT_LINES, NULL);	the same, and the passer-by's own game names the place
+engine/ui/menus/taglog.c	extern u32    ZONEDATA_GetPlaceNameId(u32 zone) MN_WEAK;	extern u32    ZONEDATA_GetPlaceNameId(u32 zone) MN_WEAK, ZONEDATA_GetPlaceNameIdForVersion(u32 zone, u32 version);	the same
+engine/ui/menus/taglog.c	            (void)ui_bank_text(2, (int)bank, area, b, (int)sizeof b, UI_TEXT_LINES, NULL);	            (void)ui_bank_text(2, (int)bank | 0x4000, area, b, (int)sizeof b, UI_TEXT_LINES, NULL);	the same: NATION_AREA_GetAreaMsgBank gives this game's
+engine/ui/menus/taglog.c	#define TL_INFO_SIZE 0x5C	#define TL_INFO_SIZE 0x60	sizeof(GameBeaconInfo)
+engine/ui/menus/taglog.c	    if (log == NULL || ov010_GAME_BEACON_ACCESSOR_TableRingGet == NULL || !bw_overlay_is_loaded(10)) {	    if (log == NULL || GAME_BEACON_ACCESSOR_TableRingGet == NULL) {	in the ARM9 program
+engine/ui/menus/taglog.c	    v = (const s32 *)bw_dsref_ov032_d_021F356C + j * 10;	    (void)(v = NULL);	gBeaconViewArrowRects: boxes
+engine/ui/menus/taglog.c	    t = (const u8 *)bw_dsref_ov032_d_021F3538;	    t = (const u8 *)bw_dsref_ov032_d_021F356C + j * 4;     /* top, bottom, left, right */	the same
+engine/ui/menus/taglog.c	    if (t[0] > 4 || t[1] > 4 || t[2] > 4) {	    if (t[0] >= t[1] || t[2] >= t[3]) {	the same
+engine/ui/menus/taglog.c	    *x = (v[t[0] * 2] + v[t[1] * 2] + v[t[2] * 2]) / 3;	    *x = (t[2] + t[3]) / 2;	the same
+engine/ui/menus/taglog.c	    *y = (v[t[0] * 2 + 1] + v[t[1] * 2 + 1] + v[t[2] * 2 + 1]) / 3;	    *y = (t[0] + t[1]) / 2;	the same
+engine/ui/menus/taglog.c	        if (zone >= 427u) {	        if (zone >= 615u) {	BEACON_DETAIL_GRA_SetNameSlots
+engine/ui/menus/taglog.c	    spot = zone < 427u && ui_town_map_spot(root, &sx, &sy);	    spot = zone < 615u && !(((tl_w(r, 0x0C) & 0x3Fu) == 20u || (tl_w(r, 0x0C) & 0x3Fu) == 21u) && (root == 191u || root == 264u)) && ui_town_map_spot(root, &sx, &sy);	BEACON_DETAIL_GRA_UpdateSlotInfo, and _IsOffMap: two places of Black and White
+engine/ui/menus/taglog.c	    const u32 zone = r != NULL ? (tl_w(r, 0x04) >> 17) & 0x3FFu : 427u;	    const u32 zone = r != NULL ? (tl_w(r, 0x04) >> 17) & 0x3FFu : 615u;	the same
+engine/ui/menus/taglog.c	    if (zone >= 427u || !ui_town_map_spot(tl_w(r, 0x08) >> 22, x, y)) {	    if (zone >= 615u || (((tl_w(r, 0x0C) & 0x3Fu) == 20u || (tl_w(r, 0x0C) & 0x3Fu) == 21u) && (tl_w(r, 0x08) >> 22 == 191u || tl_w(r, 0x08) >> 22 == 264u)) || !ui_town_map_spot(tl_w(r, 0x08) >> 22, x, y)) {	the same
+engine/ui/menus/taglog.c	    u32 wc = tl_w(r, 0x0C), q, hour = r->time >> 8;	    u32 wc = tl_w(r, 0x0C), q, hour = (r->time >> 8) & 0x7Fu;     /* (bit 7: answersCounted) */	GameBeaconTime.part.hour
+engine/ui/menus/taglog.c	        if (rdp(w, 0xC0u + (u32)i * 0x10u) != NULL) {	        if (rdp(w, 0x10C) != NULL && rd8(rdp(w, 0x10C), 0x0D) != 0) {	BeaconViewWork.taskMenu, BeaconViewMenu.buttonCount: 0 while no buttons are up

@@ -166,9 +166,8 @@ static int decode_comp(u8 *out, u32 width, u32 height,
 
 /* engine/avatar/avatar.h: the player's look.  Weak: the 3D module's own
  * tests link without it, and a picture is then the game's own. */
-struct AvatarLook;
-extern int avatar_recolor(const u8 *idx, int w, int h, const u16 *pal, int c0_clear,
-                          const struct AvatarLook *look, u8 *rgba) __attribute__((weak));
+extern int avatar_recolor_scene(const u8 *idx, int w, int h, const u16 *pal, int c0_clear,
+                                u8 *rgba) __attribute__((weak));
 
 /* A 16-colour texture in one of the player's palettes is a picture of the
  * player (a field form): drawn in the player's look.  Every path that
@@ -180,7 +179,7 @@ static void avatar_hook(u8 *rgba, u32 w, u32 h, const u8 *texel, const u8 *pal, 
     u16 p16[16];
     u32 i;
 
-    if (avatar_recolor == NULL || pal == NULL || pal_bytes < 32) {
+    if (avatar_recolor_scene == NULL || pal == NULL || pal_bytes < 32) {
         return;
     }
     for (i = 0; i < 16; i++) {
@@ -196,13 +195,12 @@ static void avatar_hook(u8 *rgba, u32 w, u32 h, const u8 *texel, const u8 *pal, 
     for (i = 0; i < w * h; i++) {
         idx[i] = (u8)((texel[i / 2] >> ((i % 2) * 4)) & 15u);
     }
-    (void)avatar_recolor(idx, (int)w, (int)h, p16, c0_clear, NULL, rgba);
+    (void)avatar_recolor_scene(idx, (int)w, (int)h, p16, c0_clear, rgba);
     free(idx);
 }
 
-#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
-/* The formats of one palette, what the loops below make: each value a texel
- * can have is worked out once, not once a texel. */
+/* The formats of one palette: the colour of each value a texel can have is
+ * worked out once, not once a texel.  0: another format. */
 static int decode_table(u8 *rgba, u32 format, u32 n, const u8 *texel, const u8 *pal, u32 pal_bytes, int clear0)
 {
     u32 t[256], *o = (u32 *)(void *)rgba, i, k, count;
@@ -230,9 +228,10 @@ static int decode_table(u8 *rgba, u32 format, u32 n, const u8 *texel, const u8 *
         c[3] = (u8)a;
         memcpy(&t[i], c, 4);
     }
+    /* (the last, partial byte of a size that is not whole bytes: after the loops) */
     if (count == 256u) {
         for (i = 0; i < n; i++) {
-            o[i] = t[texel[i]];
+            *o++ = t[texel[i]];
         }
     } else if (count == 16u) {
         for (i = 0; i + 2u <= n; i += 2u, o += 2) {
@@ -240,6 +239,9 @@ static int decode_table(u8 *rgba, u32 format, u32 n, const u8 *texel, const u8 *
 
             o[0] = t[b & 15u];
             o[1] = t[b >> 4];
+        }
+        if (i < n) {
+            *o = t[*texel & 15u];
         }
     } else {
         for (i = 0; i + 4u <= n; i += 4u, o += 4) {
@@ -249,10 +251,12 @@ static int decode_table(u8 *rgba, u32 format, u32 n, const u8 *texel, const u8 *
                 o[k] = t[(b >> (k * 2u)) & 3u];
             }
         }
+        for (k = 0; i + k < n; k++) {
+            o[k] = t[(*texel >> (k * 2u)) & 3u];
+        }
     }
-    return 1;       /* (a width is a multiple of 8) */
+    return 1;
 }
-#endif
 
 int g3d_texture_decode(G3dTexture *out, u32 format, u32 width, u32 height,
                        const u8 *texel, u32 texel_bytes,
@@ -275,18 +279,6 @@ int g3d_texture_decode(G3dTexture *out, u32 format, u32 width, u32 height,
         return -1;
     }
 
-#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
-    if (decode_table(rgba, format, n, texel, palette, pal_bytes, color0_transparent)) {
-        if (format == G3D_TEXFMT_PAL16) {
-            avatar_hook(rgba, width, height, texel, palette, pal_bytes, color0_transparent);
-        }
-        out->width = width;
-        out->height = height;
-        out->format = format;
-        out->rgba = rgba;
-        return 0;
-    }
-#endif
     switch (format) {
     case G3D_TEXFMT_DIRECT:
         for (i = 0; i < n; i++) {
@@ -299,45 +291,14 @@ int g3d_texture_decode(G3dTexture *out, u32 format, u32 width, u32 height,
 
     case G3D_TEXFMT_A3I5:
     case G3D_TEXFMT_A5I3:
-        for (i = 0; i < n; i++) {
-            u32 byte = texel[i];
-            u32 idx, a;
-            if (format == G3D_TEXFMT_A3I5) {
-                idx = byte & 0x1Fu;
-                a = ((byte >> 5) & 7u) * 255u / 7u;
-            } else {
-                idx = byte & 7u;
-                a = ((byte >> 3) & 0x1Fu) * 255u / 31u;
-            }
-            pal_color(palette, pal_bytes, idx, &rgba[i * 4]);
-            rgba[i * 4 + 3] = (u8)a;
-        }
-        break;
-
     case G3D_TEXFMT_PAL256:
-        for (i = 0; i < n; i++) {
-            u32 idx = texel[i];
-            pal_color(palette, pal_bytes, idx, &rgba[i * 4]);
-            rgba[i * 4 + 3] = (color0_transparent && idx == 0) ? 0 : 255;
-        }
-        break;
-
     case G3D_TEXFMT_PAL4:
-    case G3D_TEXFMT_PAL16: {
-        u32 bits = (format == G3D_TEXFMT_PAL4) ? 2u : 4u;
-        u32 per_byte = 8u / bits;
-        u32 mask = (1u << bits) - 1u;
-        for (i = 0; i < n; i++) {
-            u32 byte = texel[i / per_byte];
-            u32 idx = (byte >> ((i % per_byte) * bits)) & mask;
-            pal_color(palette, pal_bytes, idx, &rgba[i * 4]);
-            rgba[i * 4 + 3] = (color0_transparent && idx == 0) ? 0 : 255;
-        }
+    case G3D_TEXFMT_PAL16:
+        (void)decode_table(rgba, format, n, texel, palette, pal_bytes, color0_transparent);
         if (format == G3D_TEXFMT_PAL16) {
             avatar_hook(rgba, width, height, texel, palette, pal_bytes, color0_transparent);
         }
         break;
-    }
 
     case G3D_TEXFMT_COMP:
         if (decode_comp(rgba, width, height, texel, texel_bytes,

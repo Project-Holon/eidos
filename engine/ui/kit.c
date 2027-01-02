@@ -82,32 +82,14 @@ const UiTheme UI_THEME_OPTIONS = { UI_CYAN,   UI_CYAN2, UI_BODY2, UI_EDGE };
 /* The context and the primitives                                      */
 /* ------------------------------------------------------------------ */
 
-#if defined(__vita__)
-int eidos_ui_nodraw;
-u8 ui_rows[UI_ROWS];
-
-void ui_rows_all(void)
-{
-    memset(ui_rows, 1, sizeof ui_rows);
-}
-
-#define ROWS(y0, y1) rows_note(y0, y1)
-static inline void rows_note(int y0, int y1)
-{
-    for (; y0 < y1 && y0 < UI_ROWS; y0++) {
-        ui_rows[y0] = 1;
-    }
-}
-#else
-#define ROWS(y0, y1) ((void)0)
-#endif
-
-#if defined(__vita__)
 static int list_begin(EidosUiCanvas *canvas);
-#define ui_list_begin list_begin
-#endif
 
 void ui_begin(EidosUiCtx *c, EidosUiCanvas *canvas, int w, int h, int k)
+{
+    ui_begin_fine(c, canvas, w, h, k, 1);
+}
+
+void ui_begin_fine(EidosUiCtx *c, EidosUiCanvas *canvas, int w, int h, int k, int sub)
 {
     size_t need;
 
@@ -121,8 +103,12 @@ void ui_begin(EidosUiCtx *c, EidosUiCanvas *canvas, int w, int h, int k)
     if (h < 1) {
         h = 1;
     }
-    need = (size_t)w * (size_t)h * 4;
-    if (canvas->rgba == NULL || canvas->w != w || canvas->h != h) {
+    if (sub < 1) {
+        sub = 1;
+    }
+    c->side = 0;
+    need = (size_t)w * (size_t)h * 4 * (size_t)sub * (size_t)sub;
+    if (canvas->rgba == NULL || canvas->w != w || canvas->h != h || ui_canvas_sub(canvas) != sub) {
         u8 *p = (u8 *)realloc(canvas->rgba, need);
         if (p == NULL) {
             /* Out of memory: keep the old picture's size and draw nothing. */
@@ -134,46 +120,12 @@ void ui_begin(EidosUiCtx *c, EidosUiCanvas *canvas, int w, int h, int k)
         canvas->rgba = p;
         canvas->w = w;
         canvas->h = h;
+        canvas->sub = sub;
     }
     canvas->k = k;
-#if defined(__vita__)
-    if (eidos_ui_nodraw) {
-        c->canvas = canvas;
-        c->ox = c->oy = 0;
-        c->clip.x = c->clip.y = c->clip.w = c->clip.h = 0;
-        return;
+    if (!list_begin(canvas)) {          /* (else ui_paint empties what it draws again) */
+        memset(canvas->rgba, 0, need);
     }
-#endif
-#if defined(__vita__)
-    {
-        static const u8 *of;        /* the canvas ui_rows is about */
-        static int of_w, of_h;
-
-        if (ui_list_begin(canvas)) {
-            of = NULL;              /* (ui_paint empties what it draws again) */
-            memset(ui_rows, 1, sizeof ui_rows);
-            goto begun;
-        }
-        if (of == canvas->rgba && of_w == w && of_h == h && h <= UI_ROWS) {
-            int y;
-
-            for (y = 0; y < h; y++) {
-                if (ui_rows[y]) {
-                    memset(canvas->rgba + (size_t)y * (size_t)w * 4u, 0, (size_t)w * 4u);
-                }
-            }
-        } else {
-            memset(canvas->rgba, 0, need);
-        }
-        of = canvas->rgba;
-        of_w = w;
-        of_h = h;
-        memset(ui_rows, 0, sizeof ui_rows);
-begun:  ;
-    }
-#else
-    memset(canvas->rgba, 0, need);
-#endif
     canvas->generation++;
     c->canvas = canvas;
     c->ox = 0;
@@ -327,55 +279,79 @@ static void blend_run(u8 *d, int n, u32 rgb, int a)
     }
 }
 
-#if defined(__vita__)
 /* ------------------------------------------------------------------ */
-/* The picture as a list (the Vita)                                    */
+/* The picture as a list                                               */
 /* ------------------------------------------------------------------ */
 
 /*
  * The interface draws its whole picture again for every frame, and most of
- * it is what it was.  Here the primitives note what they would draw; at the
- * frame's end (ui_paint) each square of 16 x 16 dots has a number made from
- * everything noted that touches it, and only the squares whose number
- * changed are emptied and drawn again.  EIDOS_VITA_UILIST=0: drawn at once,
- * as everywhere else.
+ * it is what it was.  With the list on, the primitives note what they would
+ * draw; at the frame's end (ui_paint) each square of 16 x 16 dots has a
+ * 64-bit number made from everything noted that touches it, and only the
+ * squares whose number changed are emptied and drawn again.
+ *
+ * EIDOS_UI_LIST=1 on, 0 off (drawn at once), "check": drawn at once and from
+ * the list too, in a canvas of its own, and the two compared.  On for the
+ * Vita, where the drawing is what a frame waits for.
  */
-enum { OP_FILL, OP_PANEL, OP_IMAGE, OP_TEXT, OP_DOTS, OP_FLOOR };
+enum { OP_FILL, OP_PANEL, OP_IMAGE, OP_TEXT, OP_DOTS };
 enum { SQ = 16, SQ_COLS = 64, SQ_ROWS = 40 };
 
 typedef struct UiCmd {
     short cx0, cy0, cx1, cy1;       /* the clip, inside the canvas          */
     short bx0, by0, bx1, by1;       /* what it touches of it                */
     int op, x, y;                   /* its place, the origin added          */
-    int w, h, p[6];
-    u32 data, size;                 /* its bytes in l_data                  */
+    int w, h, p[8];
+    u32 size, data;                 /* its bytes in l_data (`data` last: a place, not content) */
 } UiCmd;
+
+typedef struct SqNum { u32 a, b; } SqNum;
 
 static UiCmd *l_cmd;
 static u32 l_n, l_cap;
 static u8 *l_data;
 static u32 l_size, l_dcap;
-static int l_on;                    /* what is drawn now is noted            */
-static int l_solid;                 /* a floor is under all of it            */
-static int l_bad;                   /* out of memory: this one is not whole  */
-static int l_want = -1;             /* EIDOS_VITA_UILIST                     */
-static int l_foreign = 1;           /* the canvas holds something else       */
-static EidosUiCanvas *l_cv;
-static const u8 *l_px;              /* the canvas l_old is about             */
+static EidosUiCanvas *l_cv;         /* the canvas that is kept as a list (ui_list_canvas) */
+static int l_on;                    /* what is drawn on it now is noted     */
+static int l_bad;                   /* out of memory: this one is not whole */
+int ui_list_mode = -1;              /* 0 off, 1 on, 2 check (-1: by the switch) */
+static int l_foreign = 1;           /* the canvas holds something else than the list painted */
+static const u8 *l_px;              /* the canvas l_sq's `old` is about     */
 static int l_w, l_h;
-static u32 l_new[SQ_ROWS][SQ_COLS], l_old[SQ_ROWS][SQ_COLS];
+/* A number for each square, of this frame's list and of the one painted, and the squares to paint (taken once, list_begin). */
+typedef struct SqTables {
+    SqNum now[SQ_ROWS][SQ_COLS], old[SQ_ROWS][SQ_COLS];
+    u8 dirty[SQ_ROWS][SQ_COLS];
+} SqTables;
+static SqTables *l_sq;
+static EidosUiCanvas l_own;         /* check: what the list paints,         */
+static int l_own_whole = 1;         /* ... all of it next time              */
 
-static void text_now(EidosUiCtx *c, int x, int y, const char *s, u32 color, s32 shadow, int font, int k);
-static void image_now(EidosUiCtx *c, int x, int y, const UiImage *im, int k);
 static void fill_now(EidosUiCtx *c, int x, int y, int w, int h, u32 rgb, int a);
-static void panel_now(EidosUiCtx *c, int x, int y, int w, int h, int cut, int corner, u32 fill, u32 edge, int a, u32 split_rgb,
-                      int split_x, u32 ink);
+static void image_now(EidosUiCtx *c, int x, int y, const UiImage *im, int k);
+static void text_now(EidosUiCtx *c, int x, int y, const char *s, u32 color, s32 shadow, int font, int k);
+static void panel_now(EidosUiCtx *c, int x, int y, int w, int h, int cut, int corner, u32 fill, u32 edge, int a,
+                      u32 split_rgb, int split_x, u32 ink);
 
-#define LIST_ON(c) (l_on && (c)->canvas == l_cv)
+/* Whether what is drawn on c's canvas is noted.  Drawn on it at any other
+ * time, it is no longer what the list painted. */
+static int noted(const EidosUiCtx *c)
+{
+    if (c->canvas != l_cv || l_cv == NULL) {
+        return 0;
+    }
+    if (!l_on) {
+        l_foreign = 1;
+    }
+    return l_on;
+}
+
+/* ... and drawn at once all the same (check). */
+#define ALSO_DRAWN (ui_list_mode == 2)
 
 /*
  * The small fills that follow one another, one note for all of them: an icon
- * or a button drawn dot by dot was a hundred.  Two words each: its place and
+ * or a button drawn dot by dot is a hundred.  Two words each: its place and
  * size, clipped already; its colour and alpha.
  */
 enum { DOT_MAX = 256, DOT_SIDE = 32, DOTS_SIDE = 40 };
@@ -400,8 +376,62 @@ static UiCmd *list_cmd(void)
     return &l_cmd[l_n++];
 }
 
-static u8 *list_room(UiCmd *m, u32 n);
-static void list_end(const UiCmd *m);
+/* Room for a note's bytes; NULL (and the note taken back) when there is none. */
+static u8 *list_room(UiCmd *m, u32 n)
+{
+    u32 at = (l_size + 7u) & ~7u;
+
+    if (at + n + 8u > l_dcap) {
+        u32 cap = (at + n + 8u) * 2u + 65536u;
+        u8 *g = (u8 *)realloc(l_data, cap);
+
+        if (g == NULL) {
+            l_bad = 1;
+            l_n--;
+            return NULL;
+        }
+        l_data = g;
+        l_dcap = cap;
+    }
+    m->data = at;
+    m->size = n;
+    l_size = at + n;
+    memset(l_data + at + (n & ~3u), 0, 4);      /* (the last word's spare bytes) */
+    return l_data + at;
+}
+
+static void num_words(SqNum *h, const void *words, size_t n)
+{
+    const u8 *w = (const u8 *)words;
+    u32 a = h->a, b = h->b, v;
+
+    for (; n != 0; n--, w += 4) {
+        memcpy(&v, w, 4);
+        a = (a ^ v) * 0x9E3779B1u;
+        a ^= a >> 15;
+        b = (b + v) * 0x85EBCA77u;
+        b ^= b >> 13;
+    }
+    h->a = a;
+    h->b = b;
+}
+
+/* The note is whole: the squares it touches take its number. */
+static void list_end(const UiCmd *m)
+{
+    SqNum h = { 0x811C9DC5u, 0x2545F491u };
+    SqTables *t = l_sq;
+    int r, q, c0 = m->bx0 / SQ, c1 = (m->bx1 - 1) / SQ, r0 = m->by0 / SQ, r1 = (m->by1 - 1) / SQ;
+
+    num_words(&h, m, offsetof(UiCmd, data) / 4u);
+    num_words(&h, l_data + m->data, (m->size + 3u) / 4u);
+    for (r = r0; r <= r1; r++) {
+        for (q = c0; q <= c1; q++) {
+            num_words(&t->now[r][q], &h.a, 1);
+            num_words(&t->now[r][q], &h.b, 1);
+        }
+    }
+}
 
 static void dots_flush(void)
 {
@@ -423,8 +453,8 @@ static void dots_flush(void)
     list_end(m);
 }
 
-/* A new note of what touches (x0, y0) to (x1, y1), the origin not added;
- * NULL when that is all clipped away. */
+/* A new note at (x, y) of what touches (x0, y0) to (x1, y1), the origin not
+ * added; NULL when that is all clipped away. */
 static UiCmd *list_new(const EidosUiCtx *c, int op, int x, int y, int x0, int y0, int x1, int y1)
 {
     int cx0 = c->clip.x > 0 ? c->clip.x : 0, cy0 = c->clip.y > 0 ? c->clip.y : 0;
@@ -462,57 +492,6 @@ static UiCmd *list_new(const EidosUiCtx *c, int op, int x, int y, int x0, int y0
     return m;
 }
 
-/* Room for a note's bytes; NULL (and the note taken back) when there is none. */
-static u8 *list_room(UiCmd *m, u32 n)
-{
-    u32 at = (l_size + 3u) & ~3u;
-
-    if (at + n + 4u > l_dcap) {
-        u32 cap = (at + n + 4u) * 2u + 65536u;
-        u8 *g = (u8 *)realloc(l_data, cap);
-
-        if (g == NULL) {
-            l_bad = 1;
-            l_n--;
-            return NULL;
-        }
-        l_data = g;
-        l_dcap = cap;
-    }
-    m->data = at;
-    m->size = n;
-    l_size = at + n;
-    memset(l_data + at + (n & ~3u), 0, 4);      /* (the last word's spare bytes) */
-    return l_data + at;
-}
-
-/* The note is whole: the squares it touches take its number. */
-static void list_end(const UiCmd *m)
-{
-    const u32 *w = (const u32 *)(const void *)m, *e = w + offsetof(UiCmd, data) / 4u;
-    u32 h = 0x811C9DC5u;
-    int r, q, c0 = m->bx0 / SQ, c1 = (m->bx1 - 1) / SQ, r0 = m->by0 / SQ, r1 = (m->by1 - 1) / SQ;
-
-    for (; w < e; w++) {
-        h = (h ^ *w) * 0x9E3779B1u;
-        h ^= h >> 15;
-    }
-    if (m->size != 0u) {
-        w = (const u32 *)(const void *)(l_data + m->data);
-        for (e = w + (m->size + 3u) / 4u; w < e; w++) {
-            h = (h ^ *w) * 0x9E3779B1u;
-            h ^= h >> 15;
-        }
-    }
-    for (r = r0; r <= r1; r++) {
-        for (q = c0; q <= c1; q++) {
-            u32 t = l_new[r][q];
-
-            l_new[r][q] = (((t << 7) | (t >> 25)) ^ h) * 0x9E3779B1u + 1u;
-        }
-    }
-}
-
 static void list_fill(const EidosUiCtx *c, int x, int y, int w, int h, u32 rgb, int a)
 {
     UiCmd *m;
@@ -520,6 +499,8 @@ static void list_fill(const EidosUiCtx *c, int x, int y, int w, int h, u32 rgb, 
     if (a <= 0 || w <= 0 || h <= 0) {
         return;
     }
+    rgb &= 0xFFFFFFu;
+    a = a > 255 ? 255 : a;
     if (w <= DOT_SIDE && h <= DOT_SIDE) {
         int x0 = c->ox + x, y0 = c->oy + y, x1 = x0 + w, y1 = y0 + h, ux0, uy0, ux1, uy1;
 
@@ -534,26 +515,25 @@ static void list_fill(const EidosUiCtx *c, int x, int y, int w, int h, u32 rgb, 
         if (x0 >= x1 || y0 >= y1) {
             return;
         }
-        rgb = (rgb & 0xFFFFFFu) | (u32)(a > 255 ? 255 : a) << 24;
+        rgb |= (u32)a << 24;
         if (d_n != 0u) {
             u32 *last = &d_buf[d_n * 2u - 2u];
 
             /* (the dot after the last one, the same colour: the last one longer) */
-            if (last[1] == rgb && x0 == (int)(last[0] & 1023u) + (int)(last[0] >> 20 & 63u) && y0 == (int)(last[0] >> 10 & 1023u)
-                && y1 - y0 == (int)(last[0] >> 26) && x1 - d_x0 <= DOTS_SIDE && (last[0] >> 20 & 63u) + (u32)(x1 - x0) < 64u) {
+            if (last[1] == rgb && x0 == (int)(last[0] & 1023u) + (int)(last[0] >> 20 & 63u)
+                && y0 == (int)(last[0] >> 10 & 1023u) && y1 - y0 == (int)(last[0] >> 26) && x1 - d_x0 <= DOTS_SIDE
+                && (last[0] >> 20 & 63u) + (u32)(x1 - x0) < 64u) {
                 last[0] += (u32)(x1 - x0) << 20;
-                if (x1 > d_x1) d_x1 = x1;
+                d_x1 = x1 > d_x1 ? x1 : d_x1;
                 return;
             }
-            ux0 = x0 < d_x0 ? x0 : d_x0;
-            uy0 = y0 < d_y0 ? y0 : d_y0;
-            ux1 = x1 > d_x1 ? x1 : d_x1;
-            uy1 = y1 > d_y1 ? y1 : d_y1;
-            if (d_n == DOT_MAX || ux1 - ux0 > DOTS_SIDE || uy1 - uy0 > DOTS_SIDE) {
-                dots_flush();
-            }
         }
-        if (d_n == 0u) {
+        ux0 = d_n != 0u && d_x0 < x0 ? d_x0 : x0;
+        uy0 = d_n != 0u && d_y0 < y0 ? d_y0 : y0;
+        ux1 = d_n != 0u && d_x1 > x1 ? d_x1 : x1;
+        uy1 = d_n != 0u && d_y1 > y1 ? d_y1 : y1;
+        if (d_n == DOT_MAX || ux1 - ux0 > DOTS_SIDE || uy1 - uy0 > DOTS_SIDE) {
+            dots_flush();
             ux0 = x0;
             uy0 = y0;
             ux1 = x1;
@@ -592,23 +572,14 @@ static UiCmd *list_image(const EidosUiCtx *c, int x, int y, int w, int h, int k,
     return m;
 }
 
-/* A floor's dots (x0, y0) to (x1, y1), `row` about the rows from `top` on. */
-static void floor_now(EidosUiCanvas *cv, const u32 *a, const u32 *b, int w, const u8 *row, int top, int x0, int y0, int x1, int y1)
-{
-    for (; y0 < y1 && x0 < x1; y0++) {
-        memcpy(cv->rgba + ((size_t)y0 * (size_t)cv->w + (size_t)x0) * 4u,
-               (row[(y0 - top) / 2] ? b : a) + (size_t)y0 * (size_t)w + (size_t)x0, (size_t)(x1 - x0) * 4u);
-    }
-}
-
-/* What of the list touches (x0, y0) to (x1, y1), drawn there, from note `from` on. */
-static void list_draw(u32 from, int x0, int y0, int x1, int y1)
+/* What of the list touches (x0, y0) to (x1, y1), drawn there on `cv`, from note `from` on. */
+static void list_draw(EidosUiCanvas *cv, u32 from, int x0, int y0, int x1, int y1)
 {
     EidosUiCtx c;
     u32 i;
 
     memset(&c, 0, sizeof c);
-    c.canvas = l_cv;
+    c.canvas = cv;
     for (i = from; i < l_n; i++) {
         const UiCmd *m = &l_cmd[i];
         int cx0, cy0, cx1, cy1;
@@ -628,13 +599,10 @@ static void list_draw(u32 from, int x0, int y0, int x1, int y1)
         case OP_FILL:
             fill_now(&c, m->x, m->y, m->w, m->h, (u32)m->p[0], m->p[1]);
             break;
-        case OP_PANEL: {
-            const int *d = (const int *)(const void *)(l_data + m->data);
-
-            panel_now(&c, m->x, m->y, m->w, m->h, m->p[0], m->p[1], (u32)m->p[2], (u32)m->p[3], m->p[4], (u32)d[0], d[1],
-                      (u32)m->p[5]);
+        case OP_PANEL:
+            panel_now(&c, m->x, m->y, m->w, m->h, m->p[0], m->p[1], (u32)m->p[2], (u32)m->p[3], m->p[4], (u32)m->p[5],
+                      m->p[6], (u32)m->p[7]);
             break;
-        }
         case OP_DOTS: {
             const u32 *d = (const u32 *)(const void *)(l_data + m->data), *e = d + (size_t)m->w * 2u;
 
@@ -644,15 +612,16 @@ static void list_draw(u32 from, int x0, int y0, int x1, int y1)
             }
             break;
         }
-        case OP_FLOOR:
-            floor_now(l_cv, (const u32 *)m->p[0], (const u32 *)m->p[1], m->w, l_data + m->data, m->by0, cx0, cy0, cx1, cy1);
-            break;
         case OP_IMAGE: {
             UiImage im;
 
+            memset(&im, 0, sizeof im);
             im.w = m->w;
             im.h = m->h;
             im.rgba = l_data + m->data;
+            if (m->p[1] != 0) {
+                memcpy(&im.rgba, &m->p[2], sizeof im.rgba);
+            }
             image_now(&c, m->x, m->y, &im, m->p[0]);
             break;
         }
@@ -666,7 +635,8 @@ static void list_draw(u32 from, int x0, int y0, int x1, int y1)
 /* What is drawn so far at a dot of the canvas: noted, not there yet. */
 static void list_dot(int x, int y, u8 px[4])
 {
-    u8 *d = l_cv->rgba + ((size_t)y * (size_t)l_w + (size_t)x) * 4u, kept[4];
+    EidosUiCanvas *to = ALSO_DRAWN ? &l_own : l_cv;
+    u8 *d = to->rgba + ((size_t)y * (size_t)l_w + (size_t)x) * 4u, kept[4];
     u32 i;
 
     dots_flush();
@@ -680,37 +650,102 @@ static void list_dot(int x, int y, u8 px[4])
     }
     memcpy(kept, d, 4);
     memset(d, 0, 4);
-    l_on = 0;                       /* (what it draws is not noted) */
-    list_draw(i, x, y, x + 1, y + 1);
-    l_on = 1;
+    list_draw(to, i, x, y, x + 1, y + 1);
     memcpy(px, d, 4);
     memcpy(d, kept, 4);
 }
 
+int ui_listed(const EidosUiCtx *c)
+{
+    return l_on && c->canvas == l_cv;
+}
+
+void ui_list_canvas(EidosUiCanvas *canvas)
+{
+    l_cv = canvas;
+}
+
+/* A frame's start on its canvas: 1 when it is noted (the canvas keeps the last picture until ui_paint). */
 static int list_begin(EidosUiCanvas *canvas)
 {
-    if (l_want < 0) {
-        const char *e = getenv("EIDOS_VITA_UILIST");
-
-        l_want = !(e != NULL && e[0] == '0');
+    if (canvas != l_cv || l_cv == NULL) {
+        return 0;
     }
-    l_on = l_want && canvas->w <= SQ * SQ_COLS && canvas->h <= SQ * SQ_ROWS;
-    l_bad = l_solid = 0;
+    if (ui_list_mode < 0) {
+        const char *e = getenv("EIDOS_UI_LIST");
+
+#if defined(__vita__)
+        ui_list_mode = 1;
+#else
+        ui_list_mode = 0;
+#endif
+        if (e != NULL && e[0] != '\0') {
+            ui_list_mode = strcmp(e, "check") == 0 ? 2 : e[0] != '0';
+        }
+    }
+    if (ui_list_mode != 0 && l_sq == NULL && (l_sq = (SqTables *)calloc(1, sizeof *l_sq)) == NULL) {
+        ui_list_mode = 0;           /* no memory for it: the whole canvas is painted, as elsewhere */
+    }
+    l_on = ui_list_mode != 0 && ui_canvas_sub(canvas) == 1 && canvas->w <= SQ * SQ_COLS && canvas->h <= SQ * SQ_ROWS;
+    l_bad = 0;
     l_n = l_size = d_n = 0;
-    memset(l_new, 0, sizeof l_new);
-    l_cv = canvas;
+    if (l_on) {
+        memset(l_sq->now, 0, sizeof l_sq->now);
+    }
     if (l_px != canvas->rgba || l_w != canvas->w || l_h != canvas->h) {
         l_px = canvas->rgba;
         l_w = canvas->w;
         l_h = canvas->h;
         l_foreign = 1;
+        if (ALSO_DRAWN) {
+            free(l_own.rgba);
+            l_own = *canvas;
+            l_own.rgba = (u8 *)calloc((size_t)l_w * (size_t)l_h, 4);
+            l_own_whole = 1;
+        }
     }
-    return l_on;
+    if (l_on && ALSO_DRAWN && l_own.rgba == NULL) {
+        l_on = 0;
+    }
+    if (!l_on) {
+        l_foreign = l_own_whole = 1;
+    }
+    return l_on && !ALSO_DRAWN;
+}
+
+static void list_check(void)
+{
+    static unsigned long frames, bad;
+    int x, y;
+
+    frames++;
+    if (memcmp(l_own.rgba, l_cv->rgba, (size_t)l_w * (size_t)l_h * 4u) != 0) {
+        for (y = 0; y < l_h; y++) {
+            for (x = 0; x < l_w; x++) {
+                const u8 *p = l_own.rgba + ((size_t)y * (size_t)l_w + (size_t)x) * 4u;
+                const u8 *q = l_cv->rgba + ((size_t)y * (size_t)l_w + (size_t)x) * 4u;
+
+                if (memcmp(p, q, 4) != 0) {
+                    if (bad++ < 40u) {
+                        fprintf(stderr, "eidos: ui list: picture %lu differs, first at %d %d: %02x%02x%02x%02x, want %02x%02x%02x%02x\n",
+                                frames, x, y, p[0], p[1], p[2], p[3], q[0], q[1], q[2], q[3]);
+                    }
+                    memcpy(l_own.rgba, l_cv->rgba, (size_t)l_w * (size_t)l_h * 4u);
+                    return;
+                }
+            }
+        }
+    }
+    if (frames % 600u == 0u) {
+        fprintf(stderr, "eidos: ui list: %lu pictures compared, %lu differ\n", frames, bad);
+    }
 }
 
 int ui_paint(int *y0, int *y1)
 {
-    static u8 dirty[SQ_ROWS][SQ_COLS];
+    SqTables *t = l_sq;
+    u8 (*dirty)[SQ_COLS];
+    EidosUiCanvas *to = ALSO_DRAWN ? &l_own : l_cv;
     int cols, rows, r, q, whole;
 
     *y0 = *y1 = 0;
@@ -720,13 +755,16 @@ int ui_paint(int *y0, int *y1)
     }
     dots_flush();
     l_on = 0;
-    cols = (l_w + SQ - 1) / SQ;
-    rows = (l_h + SQ - 1) / SQ;
-    whole = l_foreign;
+    dirty = t->dirty;
+    cols = 1 + (l_w - 1) / SQ;
+    rows = 1 + (l_h - 1) / SQ;
+    /* (check: its canvas holds what the list painted, whatever went on in the other) */
+    whole = ALSO_DRAWN ? l_own_whole : l_foreign;
+    l_own_whole = 0;
     *y0 = l_h;
     for (r = 0; r < rows; r++) {
         for (q = 0; q < cols; q++) {
-            dirty[r][q] = whole || l_new[r][q] != l_old[r][q];
+            dirty[r][q] = whole || t->now[r][q].a != t->old[r][q].a || t->now[r][q].b != t->old[r][q].b;
         }
     }
     for (r = 0; r < rows; r++) {
@@ -753,114 +791,78 @@ int ui_paint(int *y0, int *y1)
             yy0 = r * SQ;
             yy1 = r1 * SQ < l_h ? r1 * SQ : l_h;
             for (j = yy0; j < yy1; j++) {
-                memset(l_cv->rgba + ((size_t)j * (size_t)l_w + (size_t)x0) * 4u, 0, (size_t)(x1 - x0) * 4u);
+                memset(to->rgba + ((size_t)j * (size_t)l_w + (size_t)x0) * 4u, 0, (size_t)(x1 - x0) * 4u);
             }
-            list_draw(0u, x0, yy0, x1, yy1);
+            list_draw(to, 0u, x0, yy0, x1, yy1);
             *y0 = yy0 < *y0 ? yy0 : *y0;
             *y1 = yy1 > *y1 ? yy1 : *y1;
         }
     }
-    memcpy(l_old, l_new, sizeof l_old);
+    memcpy(t->old, t->now, sizeof t->old);
     l_foreign = l_bad;
+    if (ALSO_DRAWN) {
+        l_own_whole = l_bad;
+        if (!l_bad) {
+            list_check();
+        }
+        l_foreign = 1;
+        return 0;                   /* (the canvas was drawn as without the list) */
+    }
     return !whole && !l_bad;
 }
 
-void ui_paint_touch(void)
+void ui_paint_touch(const EidosUiCanvas *canvas)
 {
     int a, b;
 
+    if (canvas != l_cv || l_cv == NULL) {
+        return;
+    }
     if (l_on) {
         (void)ui_paint(&a, &b);
     }
     l_foreign = 1;
-    ui_rows_all();
 }
-
-int ui_paint_solid(void)
-{
-    return l_on && l_solid && !l_bad;
-}
-
-/* (a note for each row of squares: only those where a row changed are drawn again) */
-void ui_floor(EidosUiCtx *c, const u32 *a, const u32 *b, int w, int h, const u8 *row, int gen)
-{
-    EidosUiCanvas *cv = c->canvas;
-    int y;
-
-    if (eidos_ui_nodraw || w != cv->w || h != cv->h) {
-        return;
-    }
-    if (!LIST_ON(c)) {
-        ui_rows_all();
-        floor_now(cv, a, b, w, row, 0, 0, 0, w, h);
-        return;
-    }
-    for (y = 0; y < h; y += SQ) {
-        UiCmd *m = list_new(c, OP_FLOOR, -c->ox, -c->oy, -c->ox, y - c->oy, w - c->ox, y + SQ - c->oy);
-        u8 *to = m != NULL ? list_room(m, SQ / 2) : NULL;
-        int i;
-
-        if (to == NULL || m->by0 != y || m->bx0 != 0 || m->bx1 != w) {
-            l_bad = 1;              /* (clipped: no caller does) */
-            return;
-        }
-        for (i = 0; i < SQ / 2; i++) {
-            to[i] = y + i * 2 < h ? row[y / 2 + i] : 0;
-        }
-        m->w = w;
-        m->p[0] = (int)(uintptr_t)a;
-        m->p[1] = (int)(uintptr_t)b;
-        m->p[2] = gen;
-        list_end(m);
-    }
-    l_solid = 1;
-}
-
-int ui_paint_drop(void)
-{
-    const int was = l_on;
-
-    l_on = 0;
-    l_foreign = 1;
-    ui_rows_all();
-    return was;
-}
-#else
-#define LIST_ON(c) 0
-#endif
 
 void ui_dot(const EidosUiCtx *c, int x, int y, u8 px[4])
 {
-#if defined(__vita__)
-    if (LIST_ON(c)) {
+    if (l_on && c->canvas == l_cv && !ALSO_DRAWN) {
         list_dot(x, y, px);
         return;
     }
-#endif
-    memcpy(px, c->canvas->rgba + ((size_t)y * (size_t)c->canvas->w + (size_t)x) * 4u, 4);
+    memcpy(px, ui_canvas_at(c->canvas, x, y), 4);
+    if (l_on && c->canvas == l_cv) {
+        u8 own[4];
+
+        list_dot(x, y, own);
+        if (memcmp(own, px, 4) != 0) {
+            fprintf(stderr, "eidos: ui list: the dot at %d %d differs\n", x, y);
+        }
+    }
 }
 
-#if defined(__vita__)
-#define NODRAW eidos_ui_nodraw
-#else
-#define NODRAW 0
-#endif
-
-/* Blend one colour over a canvas pixel. */
-static void blend_at(EidosUiCanvas *cv, int px, int py, u32 rgb, int a)
+void ui_blend_run(u8 *d, int n, u32 rgb, int a)
 {
-    ROWS(py, py + 1);
-    blend_run(cv->rgba + ((size_t)py * (size_t)cv->w + (size_t)px) * 4, 1, rgb, a);
+    blend_run(d, n, rgb, a);
+}
+
+/* Blend one colour over `n` canvas pixels in a row from (px, py). */
+static void blend_dots(EidosUiCanvas *cv, int px, int py, int n, u32 rgb, int a)
+{
+    const int s = ui_canvas_sub(cv);
+    u8 *d = ui_canvas_at(cv, px, py);
+    int i;
+
+    for (i = 0; i < s; i++, d += (size_t)cv->w * (size_t)s * 4u) {
+        blend_run(d, n * s, rgb, a);
+    }
 }
 
 /* One pixel at (x, y) in the current origin, clipped. */
-static void put(EidosUiCtx *c, int x, int y, u32 rgb, int a)
+static void put_now(EidosUiCtx *c, int x, int y, u32 rgb, int a)
 {
     int px = c->ox + x, py = c->oy + y;
 
-    if (NODRAW) {
-        return;
-    }
     if (px < c->clip.x || py < c->clip.y || px >= c->clip.x + c->clip.w ||
         py >= c->clip.y + c->clip.h) {
         return;
@@ -868,13 +870,18 @@ static void put(EidosUiCtx *c, int x, int y, u32 rgb, int a)
     if (px < 0 || py < 0 || px >= c->canvas->w || py >= c->canvas->h) {
         return;
     }
-#if defined(__vita__)
-    if (LIST_ON(c)) {
-        list_fill(c, x, y, 1, 1, rgb & 0xFFFFFFu, a);
-        return;
+    blend_dots(c->canvas, px, py, 1, rgb, a);
+}
+
+static void put(EidosUiCtx *c, int x, int y, u32 rgb, int a)
+{
+    if (noted(c)) {
+        list_fill(c, x, y, 1, 1, rgb, a);
+        if (!ALSO_DRAWN) {
+            return;
+        }
     }
-#endif
-    blend_at(c->canvas, px, py, rgb, a);
+    put_now(c, x, y, rgb, a);
 }
 
 /* Every colour drawn goes through the active theme's colour map
@@ -886,20 +893,15 @@ void ui_pixel(EidosUiCtx *c, int x, int y, u32 rgb, int a)
     put(c, x, y, tc(rgb), a);
 }
 
-static void fill_now(EidosUiCtx *c, int x, int y, int w, int h, u32 rgb, int a);
-
 void ui_fill(EidosUiCtx *c, int x, int y, int w, int h, u32 rgb, int a)
 {
-    if (NODRAW) {
-        return;
-    }
     rgb = tc(rgb);
-#if defined(__vita__)
-    if (LIST_ON(c)) {
-        list_fill(c, x, y, w, h, rgb & 0xFFFFFFu, a);
-        return;
+    if (noted(c)) {
+        list_fill(c, x, y, w, h, rgb, a);
+        if (!ALSO_DRAWN) {
+            return;
+        }
     }
-#endif
     fill_now(c, x, y, w, h, rgb, a);
 }
 
@@ -907,6 +909,7 @@ static void fill_now(EidosUiCtx *c, int x, int y, int w, int h, u32 rgb, int a)
 {
     /* the rectangle clipped once, then each pixel blended as put() would */
     int x0 = c->ox + x, y0 = c->oy + y, x1 = x0 + w, y1 = y0 + h, px, py;
+    size_t W;
 
     if (x0 < c->clip.x) x0 = c->clip.x;
     if (y0 < c->clip.y) y0 = c->clip.y;
@@ -919,11 +922,20 @@ static void fill_now(EidosUiCtx *c, int x, int y, int w, int h, u32 rgb, int a)
     if (x0 >= x1 || y0 >= y1 || a <= 0) {
         return;
     }
-    ROWS(y0, y1);
+    {
+        /* from here on in the buffer's pixels */
+        const int s = ui_canvas_sub(c->canvas);
+
+        x0 *= s;
+        x1 *= s;
+        y0 *= s;
+        y1 *= s;
+        W = (size_t)c->canvas->w * (size_t)s;
+    }
     if (a >= 255) {
         /* opaque: the first row's pixels written, every other row copied
-         * from it (what blend_at writes for a = 255) */
-        u8 *row0 = c->canvas->rgba + ((size_t)y0 * (size_t)c->canvas->w + (size_t)x0) * 4u;
+         * from it (what blend_run writes for a = 255) */
+        u8 *row0 = c->canvas->rgba + ((size_t)y0 * W + (size_t)x0) * 4u;
         size_t n = (size_t)(x1 - x0) * 4u;
         const u32 v = ((rgb >> 16) & 255u) | (rgb & 0xFF00u) | ((rgb & 255u) << 16) | 0xFF000000u;
 
@@ -931,7 +943,7 @@ static void fill_now(EidosUiCtx *c, int x, int y, int w, int h, u32 rgb, int a)
             memcpy(row0 + (size_t)(px - x0) * 4u, &v, 4);
         }
         for (py = y0 + 1; py < y1; py++) {
-            memcpy(c->canvas->rgba + ((size_t)py * (size_t)c->canvas->w + (size_t)x0) * 4u, row0, n);
+            memcpy(c->canvas->rgba + ((size_t)py * W + (size_t)x0) * 4u, row0, n);
         }
         return;
     }
@@ -958,7 +970,7 @@ static void fill_now(EidosUiCtx *c, int x, int y, int w, int h, u32 rgb, int a)
             int have = 0;
 
             for (py = y0; py < y1; py++) {
-                u8 *d = c->canvas->rgba + ((size_t)py * (size_t)c->canvas->w + (size_t)x0) * 4u;
+                u8 *d = c->canvas->rgba + ((size_t)py * W + (size_t)x0) * 4u;
                 u8 *end = d + (size_t)(x1 - x0) * 4u;
 
                 for (; d < end; d += 4) {
@@ -1002,7 +1014,7 @@ static void fill_now(EidosUiCtx *c, int x, int y, int w, int h, u32 rgb, int a)
         return;
     }
     for (py = y0; py < y1; py++) {
-        blend_run(c->canvas->rgba + ((size_t)py * (size_t)c->canvas->w + (size_t)x0) * 4u, x1 - x0, rgb, a);
+        blend_run(c->canvas->rgba + ((size_t)py * W + (size_t)x0) * 4u, x1 - x0, rgb, a);
     }
 }
 
@@ -1013,9 +1025,6 @@ void ui_line(EidosUiCtx *c, int x0, int y0, int x1, int y1, u32 rgb, int a)
     int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
     int err;
 
-    if (NODRAW) {
-        return;
-    }
     rgb = tc(rgb);
     err = dx + dy;
     for (;;) {
@@ -1079,6 +1088,12 @@ static void span(EidosUiCtx *c, int x0, int x1, int y, u32 rgb, int a)
 {
     int px0 = c->ox + x0, px1 = c->ox + x1 + 1, py = c->oy + y;
 
+    if (noted(c)) {
+        list_fill(c, x0, y, x1 + 1 - x0, 1, rgb, a);
+        if (!ALSO_DRAWN) {
+            return;
+        }
+    }
     if (py < c->clip.y || py >= c->clip.y + c->clip.h || py < 0 || py >= c->canvas->h) {
         return;
     }
@@ -1086,15 +1101,8 @@ static void span(EidosUiCtx *c, int x0, int x1, int y, u32 rgb, int a)
     if (px1 > c->clip.x + c->clip.w) px1 = c->clip.x + c->clip.w;
     if (px0 < 0) px0 = 0;
     if (px1 > c->canvas->w) px1 = c->canvas->w;
-#if defined(__vita__)
-    if (LIST_ON(c)) {
-        list_fill(c, x0, y, x1 + 1 - x0, 1, rgb & 0xFFFFFFu, a);
-        return;
-    }
-#endif
     if (px0 < px1) {
-        ROWS(py, py + 1);
-        blend_run(c->canvas->rgba + ((size_t)py * (size_t)c->canvas->w + (size_t)px0) * 4u, px1 - px0, rgb, a);
+        blend_dots(c->canvas, px0, py, px1 - px0, rgb, a);
     }
 }
 
@@ -1102,9 +1110,6 @@ void ui_ellipse(EidosUiCtx *c, int x, int y, int w, int h, u32 fill, u32 outline
 {
     int yy, pf = 1, pl = 0, cf, cl, nf, nl;
 
-    if (NODRAW) {
-        return;
-    }
     fill = tc(fill);
     outline = tc(outline);
     if (outline == UI_NONE) {
@@ -1160,7 +1165,7 @@ void ui_blit_screen(EidosUiCtx *c, int x, int y, const u8 *screen,
     const u8 *bg;
     int xx, yy, dx, dy, sp = 0;
 
-    if (NODRAW || screen == NULL || w <= 0 || h <= 0 || sx < 0 || sy < 0 ||
+    if (screen == NULL || w <= 0 || h <= 0 || sx < 0 || sy < 0 ||
         sx + w > 256 || sy + h > 192) {
         return;
     }
@@ -1191,8 +1196,7 @@ void ui_blit_screen(EidosUiCtx *c, int x, int y, const u8 *screen,
             if (py < h - 1 && !mask[i + w] && sp < 256 * 192) stack[sp++] = i + w;
         }
     }
-#if defined(__vita__)
-    if (LIST_ON(c)) {
+    if (noted(c)) {
         u8 *to;
         UiCmd *m = list_image(c, x, y, w, h, k, &to);
 
@@ -1210,9 +1214,10 @@ void ui_blit_screen(EidosUiCtx *c, int x, int y, const u8 *screen,
             }
             list_end(m);
         }
-        return;
+        if (!ALSO_DRAWN) {
+            return;
+        }
     }
-#endif
     {
         /* Each source pixel's k x k block written straight into the canvas
          * row by row, clipped once: what put() writes for a = 255 (the
@@ -1223,7 +1228,16 @@ void ui_blit_screen(EidosUiCtx *c, int x, int y, const u8 *screen,
         int cx1 = c->clip.x + c->clip.w < cv->w ? c->clip.x + c->clip.w : cv->w;
         int cy1 = c->clip.y + c->clip.h < cv->h ? c->clip.y + c->clip.h : cv->h;
         int bx = c->ox + x, by = c->oy + y;
+        const int s = ui_canvas_sub(cv);
 
+        /* (in the buffer's pixels) */
+        cx0 *= s;
+        cy0 *= s;
+        cx1 *= s;
+        cy1 *= s;
+        bx *= s;
+        by *= s;
+        k *= s;
         for (yy = 0; yy < h; yy++) {
             for (dy = 0; dy < k; dy++) {
                 int py = by + yy * k + dy;
@@ -1232,8 +1246,7 @@ void ui_blit_screen(EidosUiCtx *c, int x, int y, const u8 *screen,
                 if (py < cy0 || py >= cy1) {
                     continue;
                 }
-                ROWS(py, py + 1);
-                row = cv->rgba + (size_t)py * (size_t)cv->w * 4u;
+                row = cv->rgba + (size_t)py * (size_t)cv->w * (size_t)s * 4u;
                 for (xx = 0; xx < w; xx++) {
                     const u8 *p = screen + ((size_t)(sy + yy) * 256 + (size_t)(sx + xx)) * 4;
                     int px0 = bx + xx * k, px1 = px0 + k;
@@ -1262,30 +1275,9 @@ void ui_blit_screen_half(EidosUiCtx *c, int x, int y, const u8 *screen,
 {
     int xx, yy;
 
-    if (NODRAW || screen == NULL || w < 2 || h < 2 || sx < 0 || sy < 0 || sx + w > 256 || sy + h > 192) {
+    if (screen == NULL || w < 2 || h < 2 || sx < 0 || sy < 0 || sx + w > 256 || sy + h > 192) {
         return;
     }
-#if defined(__vita__)
-    if (LIST_ON(c)) {
-        u8 *to;
-        UiCmd *m = list_image(c, x, y, w / 2, h / 2, 1, &to);
-
-        if (m != NULL) {
-            for (yy = 0; yy + 1 < h; yy += 2) {
-                const u8 *p = screen + ((size_t)(sy + yy) * 256 + (size_t)sx) * 4;
-
-                for (xx = 0; xx + 1 < w; xx += 2, p += 8, to += 4) {
-                    to[0] = (u8)(((u32)p[0] + p[4] + p[1024] + p[1028] + 2) / 4);
-                    to[1] = (u8)(((u32)p[1] + p[5] + p[1025] + p[1029] + 2) / 4);
-                    to[2] = (u8)(((u32)p[2] + p[6] + p[1026] + p[1030] + 2) / 4);
-                    to[3] = 255;
-                }
-            }
-            list_end(m);
-        }
-        return;
-    }
-#endif
     for (yy = 0; yy + 1 < h; yy += 2) {
         for (xx = 0; xx + 1 < w; xx += 2) {
             const u8 *p = screen + ((size_t)(sy + yy) * 256 + (size_t)(sx + xx)) * 4;
@@ -1298,75 +1290,94 @@ void ui_blit_screen_half(EidosUiCtx *c, int x, int y, const u8 *screen,
     }
 }
 
-static void image_now(EidosUiCtx *c, int x, int y, const UiImage *im, int k);
-
 void ui_image(EidosUiCtx *c, int x, int y, const UiImage *im, int k)
 {
-    if (NODRAW || im == NULL || im->rgba == NULL) {
-        return;
-    }
-#if defined(__vita__)
-    if (LIST_ON(c)) {
-        u8 *to;
-        UiCmd *m = list_image(c, x, y, im->w, im->h, k < 1 ? 1 : k, &to);
-
-        if (m != NULL) {
-            memcpy(to, im->rgba, (size_t)im->w * (size_t)im->h * 4u);
-            list_end(m);
-        }
-        return;
-    }
-#endif
-    image_now(c, x, y, im, k);
-}
-
-static void image_now(EidosUiCtx *c, int x, int y, const UiImage *im, int k)
-{
-    int xx, yy, dy, cx0, cy0, cx1, cy1;
-
     if (im == NULL || im->rgba == NULL) {
         return;
     }
     if (k < 1) {
         k = 1;
     }
+    if (noted(c)) {
+        u8 *to;
+        UiCmd *m = list_image(c, x, y, im->w, im->h, k, &to);
+
+        if (m != NULL) {
+            memcpy(to, im->rgba, (size_t)im->w * (size_t)im->h * 4u);
+            list_end(m);
+        }
+        if (!ALSO_DRAWN) {
+            return;
+        }
+    }
+    image_now(c, x, y, im, k);
+}
+
+void ui_image_kept(EidosUiCtx *c, int x, int y, const UiImage *im, u32 serial)
+{
+    if (noted(c)) {
+        UiCmd *m = im->w > 0 && im->h > 0 ? list_new(c, OP_IMAGE, x, y, x, y, x + im->w, y + im->h) : NULL;
+
+        if (m != NULL) {
+            m->w = im->w;
+            m->h = im->h;
+            m->p[0] = 1;
+            m->p[1] = 1;
+            memcpy(&m->p[2], &im->rgba, sizeof im->rgba);       /* (4 or 8 bytes: p[2] and p[3]) */
+            m->p[4] = (int)serial;
+            list_end(m);
+        }
+        if (!ALSO_DRAWN) {
+            return;
+        }
+    }
+    image_now(c, x, y, im, 1);
+}
+
+static void image_now(EidosUiCtx *c, int x, int y, const UiImage *im, int k)
+{
+    int xx, yy, dy, cx0, cy0, cx1, cy1, s, bx, by;
+
     /* the part of the canvas a dot may land on, worked out once (put()'s tests) */
     cx0 = c->clip.x > 0 ? c->clip.x : 0;
     cy0 = c->clip.y > 0 ? c->clip.y : 0;
     cx1 = c->clip.x + c->clip.w < c->canvas->w ? c->clip.x + c->clip.w : c->canvas->w;
     cy1 = c->clip.y + c->clip.h < c->canvas->h ? c->clip.y + c->clip.h : c->canvas->h;
-#if defined(__vita__)
-    if (k == 1) {
-        const int bx = c->ox + x, by = c->oy + y;
-        const int fx = bx < cx0 ? cx0 - bx : 0, lx = bx + im->w > cx1 ? cx1 - bx : im->w;
-        const int fy = by < cy0 ? cy0 - by : 0, ly = by + im->h > cy1 ? cy1 - by : im->h;
+    if (k == 1 && ui_canvas_sub(c->canvas) == 1) {
+        /* a dot a dot: the part that shows, row by row */
+        int fx, lx, fy, ly;
 
-        if (fx >= lx) {
-            return;
-        }
-        for (yy = fy; yy < ly; yy++) {
+        bx = c->ox + x;
+        by = c->oy + y;
+        fx = bx < cx0 ? cx0 - bx : 0;
+        lx = bx + im->w > cx1 ? cx1 - bx : im->w;
+        fy = by < cy0 ? cy0 - by : 0;
+        ly = by + im->h > cy1 ? cy1 - by : im->h;
+
+        for (yy = fy; yy < ly && fx < lx; yy++) {
             const u8 *p = im->rgba + ((size_t)yy * (size_t)im->w + (size_t)fx) * 4u, *e = p + (size_t)(lx - fx) * 4u;
             u8 *d = c->canvas->rgba + ((size_t)(by + yy) * (size_t)c->canvas->w + (size_t)(bx + fx)) * 4u;
 
-            ROWS(by + yy, by + yy + 1);
             for (; p < e; p += 4, d += 4) {
-                u32 v;
-
-                memcpy(&v, p, 4);
-                if (v >= 0xFF000000u) {
-                    memcpy(d, &v, 4);
-                } else if (v >= 0x01000000u) {
+                if (p[3] == 255) {
+                    memcpy(d, p, 4);
+                } else if (p[3] != 0) {
                     blend_run(d, 1, ((u32)p[0] << 16) | ((u32)p[1] << 8) | p[2], p[3]);
                 }
             }
         }
         return;
     }
-#endif
+    /* in the buffer's pixels */
+    s = ui_canvas_sub(c->canvas);
+    cx0 *= s;
+    cy0 *= s;
+    cx1 *= s;
+    cy1 *= s;
+    bx = (c->ox + x) * s;
+    by = (c->oy + y) * s;
+    k *= s;
     for (yy = 0; yy < im->h; yy++) {
-        if (c->oy + y + yy * k >= cy1 || c->oy + y + yy * k + k <= cy0) {
-            continue;
-        }
         for (xx = 0; xx < im->w; xx++) {
             const u8 *p = im->rgba + ((size_t)yy * (size_t)im->w + (size_t)xx) * 4;
             int x0, x1;
@@ -1375,7 +1386,7 @@ static void image_now(EidosUiCtx *c, int x, int y, const UiImage *im, int k)
             if (p[3] == 0) {
                 continue;
             }
-            x0 = c->ox + x + xx * k;
+            x0 = bx + xx * k;
             x1 = x0 + k;
             if (x0 < cx0) x0 = cx0;
             if (x1 > cx1) x1 = cx1;
@@ -1384,14 +1395,13 @@ static void image_now(EidosUiCtx *c, int x, int y, const UiImage *im, int k)
             }
             rgb = ((u32)p[0] << 16) | ((u32)p[1] << 8) | p[2];
             for (dy = 0; dy < k; dy++) {
-                int py = c->oy + y + yy * k + dy;
+                int py = by + yy * k + dy;
                 u8 *d;
 
                 if (py < cy0 || py >= cy1) {
                     continue;
                 }
-                ROWS(py, py + 1);
-                d = c->canvas->rgba + ((size_t)py * (size_t)c->canvas->w + (size_t)x0) * 4u;
+                d = c->canvas->rgba + ((size_t)py * (size_t)c->canvas->w * (size_t)s + (size_t)x0) * 4u;
                 if (p[3] == 255 && k == 1) {
                     memcpy(d, p, 4);
                 } else {
@@ -1411,7 +1421,7 @@ static const int k_cap_top[3] = { 2, 0, 3 };
 static const int k_cap_h[3]   = { 11, 8, 8 };
 
 /* Next UTF-8 code point; invalid bytes give '?'. */
-static u32 next_code(const char **sp)
+u32 ui_text_next(const char **sp)
 {
     const u8 *s = (const u8 *)*sp;
     u32 c = s[0];
@@ -1452,7 +1462,7 @@ void ui_text_colours_at(const EidosUiCtx *c, int x, int y, u32 *color, s32 *shad
     int bx = c->ox + x, by = c->oy + y;
     u32 behind = 0;
 
-    if (!NODRAW && bx >= 0 && by >= 0 && bx < c->canvas->w && by < c->canvas->h && ui_theme_active()->text != NULL) {
+    if (bx >= 0 && by >= 0 && bx < c->canvas->w && by < c->canvas->h) {
         u8 px[4];
 
         ui_dot(c, bx, by, px);
@@ -1461,23 +1471,26 @@ void ui_text_colours_at(const EidosUiCtx *c, int x, int y, u32 *color, s32 *shad
     ui_theme_text(color, shadow, behind);
 }
 
-#if defined(__vita__)
-/* ui_text's letters, their colours settled. */
+/* ui_text's letters, their colours settled.  A letter's dots fall on places
+ * of their own, so they can go row by row. */
 static void text_now(EidosUiCtx *c, int x, int y, const char *s, u32 color, s32 shadow, int font, int k)
 {
-    const int cx0 = c->clip.x > 0 ? c->clip.x : 0, cy0 = c->clip.y > 0 ? c->clip.y : 0;
-    const int cx1 = c->clip.x + c->clip.w < c->canvas->w ? c->clip.x + c->clip.w : c->canvas->w;
-    const int cy1 = c->clip.y + c->clip.h < c->canvas->h ? c->clip.y + c->clip.h : c->canvas->h;
+    /* in the buffer's pixels */
+    const int sub = ui_canvas_sub(c->canvas);
+    const int cx0 = (c->clip.x > 0 ? c->clip.x : 0) * sub, cy0 = (c->clip.y > 0 ? c->clip.y : 0) * sub;
+    const int cx1 = (c->clip.x + c->clip.w < c->canvas->w ? c->clip.x + c->clip.w : c->canvas->w) * sub;
+    const int cy1 = (c->clip.y + c->clip.h < c->canvas->h ? c->clip.y + c->clip.h : c->canvas->h) * sub;
     u32 ink[4];
 
     ink[0] = 0;
     ink[1] = ((color >> 16) & 255u) | (color & 0xFF00u) | ((color & 255u) << 16) | 0xFF000000u;
     ink[2] = ink[3] = shadow < 0 ? 0u
                      : (((u32)shadow >> 16) & 255u) | ((u32)shadow & 0xFF00u) | (((u32)shadow & 255u) << 16) | 0xFF000000u;
-    x += c->ox;
-    y += c->oy;
-    while (*s != '\0' && x < cx1 + 64 * k) {
-        u32 code = next_code(&s);
+    x = (x + c->ox) * sub;
+    y = (y + c->oy) * sub;
+    k *= sub;
+    while (*s != '\0') {
+        u32 code = ui_text_next(&s);
         UiGlyph g;
         int gx, gy, bx;
 
@@ -1491,27 +1504,22 @@ static void text_now(EidosUiCtx *c, int x, int y, const char *s, u32 color, s32 
             continue;
         }
         for (gy = 0; gy < g.cell_h; gy++) {
-            const int ry = y + gy * k;
-            int dy, i = gy * g.cell_w;
+            const int i = gy * g.cell_w;
+            int dy;
 
-            if (ry >= cy1 || ry + k <= cy0) {
-                continue;
-            }
             for (dy = 0; dy < k; dy++) {
-                u8 *row = c->canvas->rgba + (size_t)(ry + dy) * (size_t)c->canvas->w * 4u;
+                const int py = y + gy * k + dy;
+                u8 *row;
 
-                if (ry + dy < cy0 || ry + dy >= cy1) {
+                if (py < cy0 || py >= cy1) {
                     continue;
                 }
-                ROWS(ry + dy, ry + dy + 1);
+                row = c->canvas->rgba + (size_t)py * (size_t)c->canvas->w * (size_t)sub * 4u;
                 for (gx = 0; gx < g.cell_w; gx++) {
                     const u32 v = ink[(g.bitmap[(i + gx) >> 2] >> (6 - (((i + gx) & 3) * 2))) & 3];
                     int px = bx + gx * k, pe = px + k;
 
-                    if (v == 0u) {
-                        continue;
-                    }
-                    for (; px < pe; px++) {
+                    for (; v != 0u && px < pe; px++) {
                         if (px >= cx0 && px < cx1) {
                             memcpy(row + (size_t)px * 4u, &v, 4);
                         }
@@ -1521,100 +1529,64 @@ static void text_now(EidosUiCtx *c, int x, int y, const char *s, u32 color, s32 
         }
     }
 }
-#endif
+
+/* The note of a text, over the box its letters' cells take. */
+static void list_text(const EidosUiCtx *c, int x, int y, const char *utf8, u32 color, s32 shadow, int font, int k)
+{
+    const char *s = utf8;
+    const u32 n = (u32)strlen(utf8) + 1u;
+    int at = x, x0 = 0, x1 = 0, h = 0, some = 0;
+    UiCmd *m;
+    u8 *to;
+
+    while (*s != '\0') {
+        UiGlyph g;
+        int l;
+
+        if (!ui_font_glyph(font, ui_text_next(&s), &g)) {
+            at += ui_font_fallback_adv(font) * k;
+            continue;
+        }
+        l = at + g.bearing * k;
+        x0 = !some || l < x0 ? l : x0;
+        x1 = !some || l + g.cell_w * k > x1 ? l + g.cell_w * k : x1;
+        h = g.cell_h > h ? g.cell_h : h;
+        some = 1;
+        at += g.adv * k;
+    }
+    m = some ? list_new(c, OP_TEXT, x, y, x0, y, x1, y + h * k) : NULL;
+    if (m != NULL && (to = list_room(m, n)) != NULL) {
+        memcpy(to, utf8, n);
+        m->p[0] = (int)(color & 0xFFFFFFu);
+        m->p[1] = shadow < 0 ? -1 : (int)((u32)shadow & 0xFFFFFFu);
+        m->p[2] = font;
+        m->p[3] = k;
+        list_end(m);
+    }
+}
 
 int ui_text(EidosUiCtx *c, int x, int y, const char *utf8, u32 color,
             s32 shadow, int font, int k)
 {
-    const char *s = utf8;
-
     /* drawn as given: a label's call site translates it (ui_tr), a name
      * or the game's text is already in its language */
     ui_lang_note_drawn(utf8);
     if (utf8 == NULL) {
         return x;
     }
-    if (NODRAW) {
-        return x + ui_text_w(utf8, font) * (k < 1 ? 1 : k);
-    }
+    ACC_HOOK(acc_drawn_text, c->ox + x, c->oy + y, utf8);
     ui_text_colours_at(c, x + 2, y + 6 * k, &color, &shadow);
     if (k < 1) {
         k = 1;
     }
-#if defined(__vita__)
-    {
-        const int end = x + ui_text_w(utf8, font) * k;
-
-        if (*s == '\0') {
-            return x;
+    if (noted(c)) {
+        list_text(c, x, y, utf8, color, shadow, font, k);
+        if (!ALSO_DRAWN) {
+            return x + ui_text_w(utf8, font) * k;
         }
-        if (LIST_ON(c)) {
-            UiGlyph g;
-            int cw = 16, ch = 16;
-            UiCmd *m;
-
-            if (ui_font_glyph(font, '?', &g)) {
-                cw = g.cell_w;
-                ch = g.cell_h;
-            }
-            m = list_new(c, OP_TEXT, x, y, x - 16 * k, y, end + (cw + 16) * k, y + ch * k);
-            if (m != NULL) {
-                const u32 n = (u32)strlen(utf8) + 1u;
-                u8 *to = list_room(m, n);
-
-                if (to != NULL) {
-                    memcpy(to, utf8, n);
-                    m->p[0] = (int)(color & 0xFFFFFFu);
-                    m->p[1] = shadow < 0 ? -1 : (int)((u32)shadow & 0xFFFFFFu);
-                    m->p[2] = font;
-                    m->p[3] = k;
-                    list_end(m);
-                }
-            }
-        } else {
-            text_now(c, x, y, utf8, color, shadow, font, k);
-        }
-        return end;
     }
-#endif
-    while (*s != '\0') {
-        u32 code = next_code(&s);
-        UiGlyph g;
-
-        if (!ui_font_glyph(font, code, &g)) {
-            x += ui_font_fallback_adv(font) * k;
-            continue;
-        }
-        {
-            int gx, gy, i = 0;
-
-            for (gy = 0; gy < g.cell_h; gy++) {
-                for (gx = 0; gx < g.cell_w; gx++, i++) {
-                    int v = (g.bitmap[(i * 2) >> 3] >> (6 - ((i & 3) * 2))) & 3;
-                    u32 col;
-                    int dx, dy;
-
-                    if (v == 0) {
-                        continue;
-                    }
-                    if (v == 1) {
-                        col = color;
-                    } else if (shadow >= 0) {
-                        col = (u32)shadow;
-                    } else {
-                        continue;
-                    }
-                    for (dy = 0; dy < k; dy++) {
-                        for (dx = 0; dx < k; dx++) {
-                            put(c, x + (g.bearing + gx) * k + dx, y + gy * k + dy, col, 255);
-                        }
-                    }
-                }
-            }
-        }
-        x += g.adv * k;
-    }
-    return x;
+    text_now(c, x, y, utf8, color, shadow, font, k);
+    return x + ui_text_w(utf8, font) * k;
 }
 
 int ui_text_w(const char *utf8, int font)
@@ -1627,7 +1599,7 @@ int ui_text_w(const char *utf8, int font)
         return 0;
     }
     while (*s != '\0') {
-        u32 code = next_code(&s);
+        u32 code = ui_text_next(&s);
         UiGlyph g;
 
         w += ui_font_glyph(font, code, &g) ? g.adv : ui_font_fallback_adv(font);
@@ -1719,6 +1691,64 @@ int ui_wrap(const char *utf8, int width, int font,
     return lines;
 }
 
+EidosUiRect ui_rect(int x, int y, int w, int h)
+{
+    const EidosUiRect r = { x, y, w, h };
+
+    return r;
+}
+
+typedef struct WrapOut {
+    EidosUiCtx *c;
+    int x, y, step, n, max, font;
+    u32 color;
+    s32 shadow;
+} WrapOut;
+
+static void wrap_out_line(void *user, const char *start, int len)
+{
+    WrapOut *w = (WrapOut *)user;
+    char tmp[256];
+
+    if (w->n >= w->max) {
+        return;
+    }
+    len = ui_min(len, (int)sizeof tmp - 1);
+    memcpy(tmp, start, (size_t)len);
+    tmp[len] = '\0';
+    ui_text(w->c, w->x, w->y + w->n * w->step, tmp, w->color, w->shadow, w->font, 1);
+    w->n++;
+}
+
+int ui_text_wrapped(EidosUiCtx *c, int x, int y, int width, int step, int max,
+                    const char *utf8, u32 color, s32 shadow, int font)
+{
+    WrapOut w = { c, x, y, step, 0, max, font, color, shadow };
+
+    (void)ui_wrap(utf8, width, font, wrap_out_line, &w);
+    return w.n;
+}
+
+const char *ui_text_fit(char *buf, size_t n, const char *utf8, int maxw, int font)
+{
+    size_t k;
+
+    if (ui_text_w(utf8, font) <= maxw || n < 5) {
+        return utf8;
+    }
+    for (k = strlen(utf8) < n - 4 ? strlen(utf8) : n - 4; k > 0; k--) {
+        if (((unsigned char)utf8[k] & 0xC0u) == 0x80u) {
+            continue;                           /* inside a character */
+        }
+        memcpy(buf, utf8, k);
+        memcpy(buf + k, "...", 4);
+        if (ui_text_w(buf, font) <= maxw) {
+            return buf;
+        }
+    }
+    return "...";
+}
+
 /* Draw `len` bytes of text (not NUL-terminated). */
 static int text_n(EidosUiCtx *c, int x, int y, const char *s, int len, u32 color,
                   s32 shadow, int font)
@@ -1767,27 +1797,19 @@ static int in_shape(int px, int py, int w, int h, int cut, int corner, int inset
 
 /* The panel, with an optional lighter fill right of a diagonal (the start
  * menu's buttons): pixels with x >= split_x + (h - y) take split_rgb. */
-static void panel_now(EidosUiCtx *c, int x, int y, int w, int h, int cut, int corner, u32 fill, u32 edge, int a, u32 split_rgb,
-                      int split_x, u32 ink);
-
 static void panel_split(EidosUiCtx *c, int x, int y, int w, int h, int cut,
                         int corner, u32 fill, u32 edge, int a, u32 split_rgb,
                         int split_x)
 {
     u32 ink = tc(UI_INK);
 
-    if (NODRAW) {
-        return;
-    }
     fill = tc(fill);
     edge = tc(edge);
     split_rgb = tc(split_rgb);
-#if defined(__vita__)
-    if (LIST_ON(c)) {
+    if (noted(c)) {
         UiCmd *m = list_new(c, OP_PANEL, x, y, x, y, x + w, y + h);
-        int *d = m != NULL ? (int *)(void *)list_room(m, 8u) : NULL;
 
-        if (d != NULL) {
+        if (m != NULL) {
             m->w = w;
             m->h = h;
             m->p[0] = cut;
@@ -1795,26 +1817,24 @@ static void panel_split(EidosUiCtx *c, int x, int y, int w, int h, int cut,
             m->p[2] = (int)fill;
             m->p[3] = (int)edge;
             m->p[4] = a;
-            m->p[5] = (int)ink;
-            d[0] = (int)split_rgb;
-            d[1] = split_x;
+            m->p[5] = (int)split_rgb;
+            m->p[6] = split_x;
+            m->p[7] = (int)ink;
             list_end(m);
         }
-        return;
+        if (!ALSO_DRAWN) {
+            return;
+        }
     }
-#endif
     panel_now(c, x, y, w, h, cut, corner, fill, edge, a, split_rgb, split_x, ink);
 }
 
-static void panel_now(EidosUiCtx *c, int x, int y, int w, int h, int cut, int corner, u32 fill, u32 edge, int a, u32 split_rgb,
-                      int split_x, u32 ink)
+static void panel_now(EidosUiCtx *c, int x, int y, int w, int h, int cut, int corner, u32 fill, u32 edge, int a,
+                      u32 split_rgb, int split_x, u32 ink)
 {
     int xx, yy;
 
     for (yy = 0; yy < h; yy++) {
-        if (c->oy + y + yy < c->clip.y || c->oy + y + yy >= c->clip.y + c->clip.h) {
-            continue;
-        }
         /* the row's inner run (inside at inset 2: plain fill) is one
          * interval, every constraint being a bound on x; only the pixels
          * outside it take the three shape tests */
@@ -1823,6 +1843,9 @@ static void panel_now(EidosUiCtx *c, int x, int y, int w, int h, int cut, int co
          * as every cut's sum is at least the row's distance, corner or more) */
         const int plain = w > 4 && yy - 2 >= corner && h - 3 - yy >= corner && yy >= 2 && yy <= h - 3;
 
+        if (c->oy + y + yy < c->clip.y || c->oy + y + yy >= c->clip.y + c->clip.h) {
+            continue;
+        }
         if (plain) {
             lo = 2;
             hi = w - 3;
@@ -1844,22 +1867,20 @@ static void panel_now(EidosUiCtx *c, int x, int y, int w, int h, int cut, int co
                 if (x0 < x1) {
                     /* the fill up to the split's column, the split's colour
                      * from it on (px - c->ox - x >= split_x + (h - yy)) */
-                    u8 *row = c->canvas->rgba + (size_t)py * (size_t)c->canvas->w * 4u;
                     int sx = split_rgb != UI_NONE ? c->ox + x + split_x + (h - yy) : x1;
 
                     if (sx < x0) sx = x0;
                     if (sx > x1) sx = x1;
-                    ROWS(py, py + 1);
-                    blend_run(row + (size_t)x0 * 4u, sx - x0, fill, a);
-                    blend_run(row + (size_t)sx * 4u, x1 - sx, split_rgb, a);
+                    blend_dots(c->canvas, x0, py, sx - x0, fill, a);
+                    blend_dots(c->canvas, sx, py, x1 - sx, split_rgb, a);
                 }
             }
         }
         if (plain) {
-            put(c, x, y + yy, ink, a);
-            put(c, x + 1, y + yy, edge, a);
-            put(c, x + w - 2, y + yy, edge, a);
-            put(c, x + w - 1, y + yy, ink, a);
+            put_now(c, x, y + yy, ink, a);
+            put_now(c, x + 1, y + yy, edge, a);
+            put_now(c, x + w - 2, y + yy, edge, a);
+            put_now(c, x + w - 1, y + yy, ink, a);
             continue;
         }
         for (xx = 0; xx < w; xx++) {
@@ -1882,7 +1903,7 @@ static void panel_now(EidosUiCtx *c, int x, int y, int w, int h, int cut, int co
                     col = split_rgb;
                 }
             }
-            put(c, x + xx, y + yy, col, a);
+            put_now(c, x + xx, y + yy, col, a);
         }
     }
 }
@@ -2041,18 +2062,42 @@ int ui_def_keycap(EidosUiCtx *c, int x, int y, const char *label)
     return w;
 }
 
+extern int eidos_ui_touch_bars(void) __attribute__((weak));     /* core/input.c (not in the kit's own tests) */
+
+static int touch_bars(void)
+{
+    return eidos_ui_touch_bars != NULL && eidos_ui_touch_bars();
+}
+
+static int touch_bar_extra(void)
+{
+    return touch_bars() ? 10 : 0;
+}
+
+int ui_top_bar_h(void)
+{
+    return touch_bars() ? 20 : 16;
+}
+
 int ui_bar_h(const EidosUiCtx *c)
 {
-    return 17 + c->safe_b;
+    return 17 + touch_bar_extra() + c->safe_b;
 }
 
 int ui_bottom_bar(const EidosUiCtx *c, int y, int h, int *bh)
 {
-    if (c->safe_b > 0 && c->oy + y + h + c->safe_b >= c->canvas->h) {
-        *bh = h + c->safe_b;
+    int extra = h == 17 ? touch_bar_extra() : 0;
+    int th = h + extra;
+
+    if (c->safe_b > 0 && c->oy + y + th + c->safe_b >= c->canvas->h) {
+        *bh = th + c->safe_b;
         return c->canvas->h - c->oy - *bh;
     }
-    *bh = h;
+    if (extra > 0 && c->oy + y + th >= c->canvas->h) {
+        *bh = th;
+        return c->canvas->h - c->oy - *bh;
+    }
+    *bh = th;
     return y;
 }
 
@@ -2061,10 +2106,27 @@ int ui_safe_left(const EidosUiCtx *c)
     return c->ox <= 0 ? c->safe_l : 0;
 }
 
+int ui_hints_gap(const char *const *pairs, int n, int room)
+{
+    int i, total = 0, gap = 10;
+
+    for (i = 0; i < n; i++) {
+        const int kw = ui_keycap_w(pairs[2 * i]);
+
+        total += (kw < 13 ? 13 : kw) + 4 + ui_text_w(pairs[2 * i + 1], UI_FONT_SMALL);
+    }
+    if (n > 1 && total + gap * (n - 1) > room) {
+        gap = (room - total) / (n - 1);
+        gap = gap < 3 ? 3 : gap;
+    }
+    return gap;
+}
+
 int ui_def_hints(EidosUiCtx *c, int y, int w, const char *const *pairs, int n,
              const u32 *keys)
 {
     int bh, top = ui_bottom_bar(c, y, 17, &bh), lift = bh - 17, i, x = 6 + ui_safe_left(c);
+    const int gap = ui_hints_gap(pairs, n, w - x - 2);
 
     /* On a phone the bar sits on the bottom edge, taller by what the
      * system covers there, with the keys in its middle and the whole
@@ -2100,7 +2162,7 @@ int ui_def_hints(EidosUiCtx *c, int y, int w, const char *const *pairs, int n,
         x += kw + 4;
         /* the small font's letters sit a pixel above its cell's middle */
         x = ui_text(c, x, y + 3 + ui_text_y(13, UI_FONT_SMALL), what, UI_LIGHT,
-                    UI_EDGE, UI_FONT_SMALL, 1) + 10;
+                    UI_EDGE, UI_FONT_SMALL, 1) + gap;
     }
     return 17 + lift;
 }
@@ -2328,6 +2390,12 @@ void ui_def_row(EidosUiCtx *c, int x, int y, int w, int h, int selected, int hov
     ui_panel(c, x, y, w, h, CUT_DEF, 4, fill, edge, 255);
 }
 
+int ui_def_row_label(EidosUiCtx *c, int x, int y, const char *label, int lit, int enabled, int font)
+{
+    (void)lit;
+    return ui_text(c, x + 7, y, label, enabled ? UI_WHITE : UI_EDGE2, UI_EDGE, font, 1);
+}
+
 void ui_def_message(EidosUiCtx *c, int x, int y, int w, const char *utf8)
 {
     ui_panel(c, x, y, w, 30, CUT_DEF, 6, UI_BODY, UI_EDGE, 215);
@@ -2365,6 +2433,14 @@ void ui_def_speed_badge(EidosUiCtx *c, int x, int y, int centred, int factor)
     char label[8];
     int h = 20, tw, w;
 
+    if (factor < 0) {
+        /* off: the phone's button, the sign alone */
+        w = 10 + 10 + 10;
+        x -= centred ? w / 2 : w;
+        ui_panel(c, x, y, w, h, CUT_DEF, 5, UI_BODY, UI_EDGE2, 165);
+        ui_ff_glyph(c, x + 10, y + (h - 9) / 2, 9, UI_GREY, 255);
+        return;
+    }
     ui_speed_label(label, sizeof label, factor);
     tw = ui_text_w(label, UI_FONT_LARGE);
     w = 8 + 10 + 5 + tw + 9;
@@ -2563,6 +2639,7 @@ int ui_def_dialog(EidosUiCtx *c, int x, int y, int w, const char *msg,
 {
     int lines = ui_wrap(msg, w - 20, UI_FONT_LARGE, NULL, NULL);
     int h = 14 + 15 * lines + 26;
+    const int cw = ui_dialog_choice_w(choices, n, 56);
     int i, bx;
     DialogLines d;
 
@@ -2576,10 +2653,11 @@ int ui_def_dialog(EidosUiCtx *c, int x, int y, int w, const char *msg,
     for (i = n - 1; i >= 0; i--) {
         int sel = i == cur;
 
-        bx -= 56;
-        ui_panel(c, bx, y + h - 24, 56, 18, CUT_DEF, 4, sel ? UI_CYAN2 : UI_BODY2,
+        bx -= cw;
+        ui_dialog_box(i, bx, y + h - 24, cw, 18);
+        ui_panel(c, bx, y + h - 24, cw, 18, CUT_DEF, 4, sel ? UI_CYAN2 : UI_BODY2,
                  sel ? accent : UI_EDGE, 255);
-        ui_text(c, bx + (56 - ui_text_w(choices[i], UI_FONT_LARGE)) / 2,
+        ui_text(c, bx + (cw - ui_text_w(choices[i], UI_FONT_LARGE)) / 2,
                 y + h - 24 + ui_text_y(18, UI_FONT_LARGE), choices[i], UI_WHITE,
                 sel ? (s32)SHADOW_SEL : (s32)UI_EDGE, UI_FONT_LARGE, 1);
         bx -= 6;
@@ -2787,9 +2865,9 @@ void ui_def_icon_well(EidosUiCtx *c, int x, int y, int size, const UiImage *icon
 void ui_def_gender(EidosUiCtx *c, int x, int y, int gender, int font)
 {
     if (gender == 0) {
-        ui_text(c, x, y, "\xE2\x99\x82", 0x63B4FFu, SHADOW_DARK, font, 1);
+        ui_text(c, x, y, "\xE2\x99\x82", UI_MALE, SHADOW_DARK, font, 1);
     } else if (gender == 1) {
-        ui_text(c, x, y, "\xE2\x99\x80", 0xFF6363u, SHADOW_DARK, font, 1);
+        ui_text(c, x, y, "\xE2\x99\x80", UI_FEMALE, SHADOW_DARK, font, 1);
     }
 }
 
@@ -3209,10 +3287,19 @@ void ui_def_dex_row(EidosUiCtx *c, int x, int y, int w, int number, const char *
 
 void ui_def_info_row(EidosUiCtx *c, int x, int y, int w, const char *label, const char *value)
 {
-    int ty = ui_text_y(15, UI_FONT_LARGE);
+    int room = w - 12 - 6, vf = UI_FONT_LARGE, lf = UI_FONT_LARGE;
+
+    /* side by side: a value too long for the row takes the small letters,
+     * then the label too */
+    if (ui_text_w(label, lf) + ui_text_w(value, vf) > room) {
+        vf = UI_FONT_SMALL;
+    }
+    if (ui_text_w(label, lf) + ui_text_w(value, vf) > room) {
+        lf = UI_FONT_SMALL;
+    }
 
     ui_panel(c, x, y, w, 15, CUT_DEF, 3, UI_BODY2, UI_EDGE, 255);
-    ui_text(c, x + 6, y + ty, label, UI_GREY, UI_EDGE, UI_FONT_LARGE, 1);
-    ui_text(c, x + w - 6 - ui_text_w(value, UI_FONT_LARGE), y + ty, value, UI_WHITE,
-            UI_EDGE, UI_FONT_LARGE, 1);
+    ui_text(c, x + 6, y + ui_text_y(15, lf), label, UI_GREY, UI_EDGE, lf, 1);
+    ui_text(c, x + w - 6 - ui_text_w(value, vf), y + ui_text_y(15, vf), value, UI_WHITE,
+            UI_EDGE, vf, 1);
 }

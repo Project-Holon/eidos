@@ -49,10 +49,12 @@
 
 #include "bw_limits.h"
 #include "dex_data.h"
+#include "game_numbers.h"
 #include "mon_form.h"
 #include "plat_dir.h"
 #include "types.h"
 #include "vfs.h"
+#include "vfs_borrow.h"
 
 /* ------------------------------------------------------------------ */
 /* The game's own records and calls                                    */
@@ -62,20 +64,26 @@
 struct ZukanSave {
     u32 magic;
     u32 nationalDexEnabled : 1;
+#ifdef GAME_DEX_HABITATS
+    u32 habitatListEnabled : 1;
+    u32 dexObtained : 8;
+    u32 viewMode : 2;
+#else
     u32 dexObtained : 10;
     u32 viewMode : 1;
+#endif
     u32 lastViewedSpecies : 10;
     u32 unusedBits : 10;
     u8 caughtFlags[0x54];
     u8 seenFlags[4][0x54];
     u8 viewGenderFlags[4][0x54];
-    u8 seenFormFlags[2][9];
-    u8 viewFormFlags[2][9];
+    u8 seenFormFlags[2][GAME_DEX_FORM_BYTES];
+    u8 viewFormFlags[2][GAME_DEX_FORM_BYTES];
     u8 languageFlags[0x1B0];
     u32 spindaPersonality;
 };
 
-typedef char dex_block_is_0x4d4[sizeof(struct ZukanSave) == 0x4D4 ? 1 : -1];
+typedef char dex_block_size[sizeof(struct ZukanSave) == GAME_DEX_SAVE_BYTES ? 1 : -1];
 
 struct PokemonParam;
 struct PersonalData;
@@ -102,6 +110,9 @@ extern u32 POKE_PERSONAL_GetParam(const struct PersonalData *data, u32 field) GA
 
 /* the game's own, kept (arm9 zukan_save.c) */
 extern u32 ZUKAN_SAVE_IsInvalidSpecies(u32 species) GAME_FN;
+#ifdef GAME_DEX_HABITATS
+extern struct ZukanSave *ZUKAN_SAVE_SetDexObtained(struct ZukanSave *pZukan) GAME_FN;
+#endif
 extern void ZUKAN_SAVE_SetLanguageFlag(struct ZukanSave *pZukan, u32 species, u32 language) GAME_FN;
 extern int ZUKAN_SAVE_IsCountedForRegionalCompletion(u32 species) GAME_FN;
 extern u32 ZUKAN_SAVE_GetFormBitBase(u16 species) GAME_FN;
@@ -402,6 +413,15 @@ static int owner_entry(void *ctx, const char *name)
     return 0;
 }
 
+/* ... and the ones it takes from another game (sdk/vfs_borrow.h). */
+static void owner_borrowed(void *ctx, u32 index)
+{
+    char name[16];
+
+    snprintf(name, sizeof name, "%u", (unsigned)index);
+    (void)owner_entry(ctx, name);
+}
+
 /* Which file each species belongs to: the last mod (in load order) that
  * ships its stats record, else eidos's own.  The species bits of one past
  * 672 and the form bits the block has no room for are kept there. */
@@ -447,8 +467,10 @@ static void owners(void)
             }
         }
         w.file = file_named(ns);
-        snprintf(path, sizeof path, "%s/a/0/1/6", bw_mod_root_at(m));
-        (void)bw_plat_list_dir(path, owner_entry, &w);
+        if (bw_mod_game_path(path, sizeof path, bw_mod_root_at(m), "a/0/1/6") == 0) {
+            (void)bw_plat_list_dir(path, owner_entry, &w);
+        }
+        bw_borrow_indices(bw_mod_root_at(m), "a/0/1/6", owner_borrowed, &w);
     }
 }
 
@@ -648,6 +670,9 @@ void ZUKAN_SAVE_Init(struct ZukanSave *pZukan)
      * extensions start empty at game.new, bw_dex_ext_new_game) */
     memset(pZukan, 0, sizeof(struct ZukanSave));
     pZukan->magic = 0xBEEFCAFE;
+#ifdef GAME_DEX_HABITATS
+    (void)ZUKAN_SAVE_SetDexObtained(pZukan);
+#endif
 }
 
 void ZUKAN_SAVE_SetSeenGenderFlag(struct ZukanSave *pZukan, u32 species, int sel, int half)
@@ -931,6 +956,17 @@ u32 bw_dex_view_form(void *save, u32 species, u32 *shiny)
     return form;
 }
 
+/* The gender it is shown in (0 male, 1 female), read as ZUKAN_SAVE_GetViewGenderAndForm reads it. */
+u32 bw_dex_view_gender(void *save, u32 species)
+{
+    struct ZukanSave *z = (struct ZukanSave *)save;
+
+    if (z == NULL || ZUKAN_SAVE_IsInvalidSpecies(species) != 0) {
+        return 0;
+    }
+    return test_species(z, ROW_VIEW, 1, species) || test_species(z, ROW_VIEW, 3, species) ? 1u : 0u;
+}
+
 void ZUKAN_SAVE_GetViewGenderAndForm(struct ZukanSave *pZukan, u16 species, u32 *outGender, u32 *outShiny, u32 *outForm,
                                      u16 language)
 {
@@ -1083,7 +1119,7 @@ u32 ZUKAN_SAVE_HasSeenGenderForm(struct ZukanSave *pZukan, u16 species, u32 gend
            || test_species(pZukan, ROW_SEEN, shiny == 1 ? 3u : 1u, species);
 }
 
-/* In the regional Pokedex: the regional table (a/0/1/6 member 668 with the
+/* In the regional Pokedex: the regional table (a/0/1/6 member GAME_REGIONAL with the
  * mods' rows, sdk/dex_data.c) has a number for it, not 999. */
 static int regional(u32 species)
 {

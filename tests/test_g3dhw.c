@@ -28,6 +28,10 @@
  *      off, the viewport, toon shading, the alpha test, an unterminated
  *      vertex list, the unsupported-feature flags, and the frame through
  *      engine/g2d/hwcompose.c as BG0.
+ *   5. Random lists, whole or cut anywhere, and random port writes, run the fast
+ *      way (list_fast, gx_port, the snapshot taking the geometry's arrays) and a
+ *      command at a time: the same vertices, polygons, textures, picture and
+ *      registers.
  */
 
 #include <stdarg.h>
@@ -928,11 +932,11 @@ static void test_lighting(void)
     BW_CHECK_EQ("lit: diffuse + ambient + emission", rgb_at(100, 100),
                 (e5(29) << 16) | (e5(4) << 8) | e5(7));
 
-    /* No light enabled in POLYGON_ATTR: NORMAL leaves COLOR alone. */
+    /* No light enabled in POLYGON_ATTR: NORMAL still sets the colour, to the emission alone (a dark cave's mask). */
     quad_at(0x001F00C0u, 0x7FFFu, -FX32_ONE, -FX32_ONE, FX32_ONE, FX32_ONE, 0,
             &n_front);
     swap(0);
-    BW_CHECK_EQ("no light enabled: COLOR", rgb_at(100, 100), 0xFFFFFFu);
+    BW_CHECK_EQ("no light enabled: emission", rgb_at(100, 100), e5(4) << 8);
     /* Only light 1, black and with no direction: the emission alone. */
     quad_at(0x001F00C2u, 0x7FFFu, -FX32_ONE, -FX32_ONE, FX32_ONE, FX32_ONE, 0,
             &n_front);
@@ -1303,9 +1307,219 @@ static void test_texgen_mode1(void)
     BW_CHECK_EQ("texgen 0: the texcoord is left alone", geom.verts[0].s, 32);
 }
 
+/* ------------------------------------------------------------------ */
+/* 5. Lists run whole against every command by itself                   */
+/* ------------------------------------------------------------------ */
+
+static u32 g_rs;
+
+static u32 rnd(void)
+{
+    g_rs = g_rs * 1664525u + 1013904223u;
+    return g_rs >> 8;
+}
+
+static s32 rnd_in(s32 lo, s32 hi)
+{
+    return lo + (s32)(rnd() % (u32)(hi - lo + 1));
+}
+
+static u32 mix(u32 h, const void *p, size_t n)
+{
+    const u8 *b = (const u8 *)p;
+
+    while (n-- != 0) {
+        h = (h ^ *b++) * 16777619u;
+    }
+    return h;
+}
+
+/* One random command's parameters at `par`: a scene's proportions, mostly vertices. */
+static u32 rnd_command(u32 *par)
+{
+    static const u8 k_op[] = {
+        0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x23, 0x24, 0x24, 0x28, 0x22, 0x22, 0x22, 0x20, 0x20, 0x21, 0x21, 0x21,
+        0x40, 0x40, 0x41, 0x40, 0x41, 0x29, 0x2A, 0x2B, 0x00, 0x00, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x17, 0x19,
+        0x1A, 0x1B, 0x1C, 0x16, 0x18, 0x30, 0x31, 0x32, 0x33, 0x34, 0x60, 0x70, 0x71, 0x72, 0x01, 0x2F, 0x7A, 0xEE,
+    };
+    /* (half of the time the vertex commands alone) */
+    const u32 op = k_op[rnd() % (rnd() & 1u ? 24u : (u32)sizeof k_op)];
+    u32 n = g3d_gx_param_count(op), i;
+
+    n = n == 0xFFu ? 0u : n;
+    for (i = 0; i < n; i++) {
+        par[i] = rnd() ^ (rnd() << 13);
+    }
+    switch (op) {
+    case 0x10: par[0] &= 3u; break;
+    case 0x12: par[0] = (u32)rnd_in(-1, 2) & 0x3Fu; break;
+    case 0x13: case 0x14: par[0] = rnd() % 31u; break;
+    case 0x16: case 0x17: case 0x18: case 0x19: case 0x1A:
+        for (i = 0; i < n; i++) {
+            par[i] = (u32)rnd_in(-5000, 5000);
+        }
+        break;
+    case 0x1B: case 0x1C:
+        for (i = 0; i < n; i++) {
+            par[i] = (u32)rnd_in(-6000, 6000);
+        }
+        break;
+    case 0x21: par[0] = rnd() % 3u ? 0x12345u * (rnd() & 7u) : par[0]; break;      /* (normals repeat) */
+    case 0x29: par[0] = (par[0] & 0x3F00FFFFu) | (rnd() % 3u ? 31u : rnd() & 31u) << 16; break;
+    case 0x2A: par[0] = rnd() % 3u ? g_teximage0 : rnd() % 2u ? g_teximage1 | 1u << 30 : 0u; break;
+    case 0x2B: par[0] = rnd() & 3u; break;
+    case 0x60: par[0] = rnd() % 3u ? 0xBFFF0000u : 0x9FDF1020u; break;
+    default: break;
+    }
+    return op;
+}
+
+/* The frame's snapshot, the picture and what the program can read back. */
+static u32 frame_hash(void)
+{
+    const G3dSnapshot *sn = g3d_hw_snapshot();
+    const u8 *px = g3d_hw_frame();
+    u32 h = 2166136261u, i;
+
+    if (sn != NULL) {
+        h = mix(h, &sn->n_verts, sizeof sn->n_verts);
+        for (i = 0; i < sn->n_verts; i++) {
+            const G3dVertex *v = &sn->verts[i];
+            const s32 f[12] = { v->ox, v->oy, v->oz, v->x, v->y, v->z, v->w, v->s, v->t, v->r, v->g, v->b };
+
+            h = mix(h, f, sizeof f);
+        }
+        h = mix(h, sn->idx, (size_t)sn->n_idx * sizeof sn->idx[0]);
+        for (i = 0; i < sn->n_polys; i++) {
+            const G3dPoly *q = &sn->polys[i];
+            const u32 f[6] = { q->first, q->count, q->attr, q->teximage, q->pltt_base, q->tag };
+            const s32 t = sn->poly_tex[i];
+
+            h = mix(h, f, sizeof f);
+            h = mix(h, &t, sizeof t);
+            if (t >= 0 && (i == 0 || sn->poly_tex[i - 1u] != t)) {
+                h = mix(h, sn->tex[t].rgba, (size_t)sn->tex[t].w * sn->tex[t].h * 4u);
+            }
+        }
+        h = mix(h, &sn->unsupported, sizeof sn->unsupported);
+    }
+    if (px != NULL) {
+        h = mix(h, px, (size_t)G3D_SCREEN_W * G3D_SCREEN_H * 4u);
+    }
+    return h;
+}
+
+#define LIST_FRAMES 260
+
+static void run_random(u32 seed, u32 *out, u32 *n_verts)
+{
+    static u32 list[70000];
+    u32 f, i;
+
+    boot();
+    load_vram();
+    g_rs = seed;
+    for (f = 0; f < LIST_FRAMES; f++) {
+        const u32 words = f % 9u == 0 ? 60000u : (u32)rnd_in(20, 5000);
+        const int by_port = f % 7u == 3u;
+        u32 n = 0, h;
+
+        g3d_hw_skip_raster((f / 16u) % 2u != 0);        /* (the snapshot takes the arrays then) */
+        hw_setup_frame(1u | 8u);
+        if (rnd() % 4u == 0) {
+            /* a texture and a palette written again, through LCDC as the game does */
+            w16(0x04000240u, 0x8080u);
+            *(volatile u8 *)bw_ds_ptr(0x04000244u) = 0x80u;
+            for (i = 0; i < 8u; i++) {
+                w32(0x06800000u + (rnd() & 0x3Cu), rnd());
+                w32(0x06880000u + (rnd() & 0x3Cu), rnd());
+            }
+            w16(0x04000240u, 0x8083u);
+            *(volatile u8 *)bw_ds_ptr(0x04000244u) = 0x83u;
+        }
+        while (n + 140u < words) {
+            u32 par[4][40], op[4], k, j;
+
+            for (k = 0; k < 4u; k++) {
+                op[k] = rnd_command(par[k]);
+            }
+            list[n++] = op[0] | op[1] << 8 | op[2] << 16 | op[3] << 24;
+            for (k = 0; k < 4u; k++) {
+                const u32 c = g3d_gx_param_count(op[k]);
+
+                for (j = 0; c != 0xFFu && j < c; j++) {
+                    list[n++] = par[k][j];
+                }
+                if (by_port && c != 0xFFu && op[k] != 0u) {
+                    for (j = 0; j < (c ? c : 1u); j++) {
+                        w32(0x04000400u + op[k] * 4u, c ? par[k][j] : 0u);
+                    }
+                }
+            }
+        }
+        for (i = 0; !by_port && i < n;) {       /* cut anywhere, a packet's middle too */
+            const u32 take = (u32)rnd_in(1, rnd() % 5u == 0 ? 7 : 4000);
+            const u32 k = take < n - i ? take : n - i;
+
+            if (rnd() % 9u == 0) {
+                w32(0x04000400u + (rnd() & 0x3Cu), list[i]);    /* a word through the FIFO register */
+                i++;
+            } else {
+                g3d_hw_set_tag(rnd() & 7u);
+                g3d_hw_fifo_send(&list[i], k * 4u);
+                i += k;
+            }
+        }
+        h = 2166136261u;
+        for (i = 0x04000600u; i <= 0x04000604u; i += 4u) {
+            const u32 v = r32(i);
+
+            h = mix(h, &v, sizeof v);
+        }
+        for (i = 0x04000620u; i < 0x040006A4u; i += 4u) {
+            const u32 v = r32(i);
+
+            h = mix(h, &v, sizeof v);
+        }
+        g3d_hw_flush();
+        w32(0x04000540u, rnd() & 1u);                   /* SWAP_BUFFERS */
+        g3d_hw_flush();
+        *n_verts += g3d_hw_snapshot() != NULL ? g3d_hw_snapshot()->n_verts : 0u;
+        out[f] = h ^ frame_hash();
+    }
+    g3d_hw_skip_raster(0);
+}
+
+static void test_lists(void)
+{
+    static u32 plain[LIST_FRAMES], fast[LIST_FRAMES];
+    u32 r, i, bad = 0, verts = 0;
+
+    g3d_hw_snapshot_enable(1);
+    g3d_hw_gpu_features(G3D_SNAP_EDGE | G3D_SNAP_FOG | G3D_SNAP_REARBMP | G3D_SNAP_SHADOW | G3D_SNAP_WBUF);
+    for (r = 0; r < 3u; r++) {
+        g3d_hw_plain = 1;
+        run_random(0xA5A5u + r * 7919u, plain, &verts);
+        g3d_hw_plain = 0;
+        run_random(0xA5A5u + r * 7919u, fast, &verts);
+        for (i = 0; i < LIST_FRAMES; i++) {
+            if (plain[i] != fast[i]) {
+                if (bad++ == 0) {
+                    printf("  first: run %u frame %u\n", (unsigned)r, (unsigned)i);
+                }
+            }
+        }
+    }
+    BW_CHECK_EQ("lists run whole: frames that differ from each command by itself", bad, 0);
+    BW_CHECK_EQ("the lists had vertices", verts > 200000u, 1);
+    g3d_hw_snapshot_enable(0);
+    g3d_hw_gpu_features(0);
+}
+
 int main(void)
 {
     test_identity();
+    test_lists();
     test_sdk_paths();
     test_status();
     test_swap();

@@ -7,5 +7,5 @@
 #
 # name  expression (in the function's own terms)
 #
-# Empty since aletheia 999783ad9d: src/game returns the DS value under
+# Empty since aletheia 6f3c005f85: src/game returns the DS value under
 # `#ifndef __MWERKS__` for every such function (aletheia docs/ORIGINAL_BUGS.tsv).

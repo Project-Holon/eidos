@@ -25,8 +25,9 @@
  * pointer, per the 0x48-byte FSFile rule), and dropped on any change to the
  * roots or the mod list.
  *
- * Framing only: no member's contents are interpreted, and no game bytes are
- * in this file.
+ * Framing only, but for the sprite files a mod brings: those are looked at
+ * before they go in (sdk/vfs_pokegra.h), because the game follows their
+ * offsets without a check.  No game bytes are in this file.
  */
 
 #include <stdio.h>
@@ -35,9 +36,11 @@
 
 #include "port.h"
 #include "vfs.h"
+#include "vfs_borrow.h"
 #include "plat_dir.h"
 #include "plat_thread.h"
 #include "vfs_msg.h"
+#include "vfs_pokegra.h"
 #include "vfs_sdat.h"
 
 #define FOURCC(a, b, c, d) \
@@ -694,6 +697,8 @@ typedef struct MemLines {
     BwMsgLines lines;
 } MemLines;
 
+/* (set and cleared on the game's thread, walked by a merge on the job
+ * thread too: every use holds bw_shared_lock) */
 static MemLines *g_lines;
 static u32 g_lines_count, g_lines_cap;
 
@@ -737,6 +742,7 @@ int bw_vfs_lines_set(const char *root, const char *rel, u32 bank, const BwMsgLin
         copy_lines(&made, lines, count) != 0) {
         return -1;
     }
+    bw_shared_lock();
     for (k = 0; k < g_lines_count; k++) {
         if (g_lines[k].bank == bank && strcmp(g_lines[k].root, root) == 0 && strcmp(g_lines[k].rel, rel) == 0) {
             m = &g_lines[k];
@@ -750,6 +756,7 @@ int bw_vfs_lines_set(const char *root, const char *rel, u32 bank, const BwMsgLin
             MemLines *grown = (MemLines *)realloc(g_lines, cap * sizeof(*grown));
 
             if (grown == NULL) {
+                bw_shared_unlock();
                 bw_msg_lines_free(&made);
                 return -1;
             }
@@ -762,6 +769,7 @@ int bw_vfs_lines_set(const char *root, const char *rel, u32 bank, const BwMsgLin
         if (m->root == NULL || m->rel == NULL) {
             free(m->root);
             free(m->rel);
+            bw_shared_unlock();
             bw_msg_lines_free(&made);
             return -1;
         }
@@ -769,6 +777,7 @@ int bw_vfs_lines_set(const char *root, const char *rel, u32 bank, const BwMsgLin
         g_lines_count++;
     }
     m->lines = made;
+    bw_shared_unlock();
     bw_vfs_flush_path(rel);
     return 0;
 }
@@ -777,6 +786,7 @@ void bw_vfs_lines_clear(void)
 {
     u32 k;
 
+    bw_shared_lock();
     for (k = 0; k < g_lines_count; k++) {
         bw_vfs_flush_path(g_lines[k].rel);
         free(g_lines[k].root);
@@ -786,6 +796,7 @@ void bw_vfs_lines_clear(void)
     free(g_lines);
     g_lines = NULL;
     g_lines_count = g_lines_cap = 0;
+    bw_shared_unlock();
 }
 
 static int collect_one(void *ctx, const char *name)
@@ -886,6 +897,34 @@ static int collect_mem(Collect *c, u32 k, u32 mod)
     return 0;
 }
 
+/* A member the mod takes from another game, unless the mod has a file of its
+ * own for it. */
+static int collect_borrowed(void *ctx, u32 index, u8 *data, u32 size)
+{
+    Collect *c = (Collect *)ctx;
+    u32 i;
+
+    for (i = 0; i < c->count; i++) {
+        if (c->list[i].index == index && c->list[i].mod == c->mod) {
+            if (c->list[i].path != NULL) {
+                free(data);
+                return 0;
+            }
+            free(c->list[i].mem);               /* (two lines for one member: the later) */
+            c->list[i].mem = data;
+            c->list[i].mem_size = size;
+            return 0;
+        }
+    }
+    if (index >= BW_NARC_MAX_MEMBERS || add_entry(&c->list, &c->count, &c->cap, index, c->mod, NULL) != 0) {
+        free(data);
+        return -1;
+    }
+    c->list[c->count - 1].mem = data;
+    c->list[c->count - 1].mem_size = size;
+    return 0;
+}
+
 /*
  * Gather the member files of every mod later than the file-granular winner
  * `layer`, then reduce them to one per index, the latest mod's.  Two files
@@ -904,10 +943,11 @@ static int collect(const char *rel, int layer, Collect *c)
      * the walk starts at the winner itself (the data root is -1). */
     for (i = layer < 0 ? 0u : (u32)layer; i < n; i++) {
         const char *root = bw_mod_root_at(i);
+        /* (a whole file from another game may have the mod's own members on it) */
+        const int on_top = (int)i > layer || bw_borrow_whole(root, rel, dir, sizeof(dir)) == 0;
         u32 k;
 
-        if ((int)i > layer && strlen(root) + 1 + strlen(rel) + 1 <= sizeof(dir) &&
-            snprintf(dir, sizeof(dir), "%s/%s", root, rel) < (int)sizeof(dir) &&
+        if (on_top && bw_mod_game_path(dir, sizeof(dir), root, rel) == 0 &&
             bw_plat_path_kind(dir) == BW_PATH_DIR) {
             c->mod = i * 2u;
             c->dir = dir;
@@ -916,6 +956,11 @@ static int collect(const char *rel, int layer, Collect *c)
                 free_collect(c);
                 return -1;
             }
+        }
+        c->mod = i * 2u;
+        if (on_top && bw_borrow_members(root, rel, collect_borrowed, c) != 0) {
+            free_collect(c);
+            return -1;
         }
         /* the mod's memory layer, over its folder */
         bw_shared_lock();
@@ -929,19 +974,20 @@ static int collect(const char *rel, int layer, Collect *c)
                 return -1;
             }
         }
-        bw_shared_unlock();
         /* the lines the port made for the mod, after its line files */
-        for (k = 0; (int)i > layer && k < g_lines_count; k++) {
+        for (k = 0; on_top && k < g_lines_count; k++) {
             if (strcmp(g_lines[k].rel, rel) != 0 || strcmp(g_lines[k].root, root) != 0) {
                 continue;
             }
             if (add_entry(&c->msg, &c->msg_count, &c->msg_cap, g_lines[k].bank, i * 2u, NULL) != 0) {
+                bw_shared_unlock();
                 free_collect(c);
                 return -1;
             }
             c->msg[c->msg_count - 1].lang = 2;
             c->msg[c->msg_count - 1].lines = &g_lines[k].lines;
         }
+        bw_shared_unlock();
     }
     /* The port's own layer (root ""), over every mod: what the port puts
      * in for a moment, the title of a mod's text input (sdk/mod_v6.c). */
@@ -959,7 +1005,6 @@ static int collect(const char *rel, int layer, Collect *c)
                 return -1;
             }
         }
-        bw_shared_unlock();
         /* the port's own made lines (root ""), after every mod's: the lines
          * no mod wrote for what the mods add (sdk/text_from.c) */
         for (k = 0; k < g_lines_count; k++) {
@@ -967,12 +1012,14 @@ static int collect(const char *rel, int layer, Collect *c)
                 continue;
             }
             if (add_entry(&c->msg, &c->msg_count, &c->msg_cap, g_lines[k].bank, n * 2u, NULL) != 0) {
+                bw_shared_unlock();
                 free_collect(c);
                 return -1;
             }
             c->msg[c->msg_count - 1].lang = 2;
             c->msg[c->msg_count - 1].lines = &g_lines[k].lines;
         }
+        bw_shared_unlock();
     }
     /* The line files go in load order per bank, a mod's `<bank>.<lang>.msg`
      * after its `<bank>.msg` (the merge applies them in this order; a
@@ -1140,6 +1187,30 @@ static int apply_msg(const char *rel, const Collect *c, const u8 **data,
  * (sdk/vfs_sdat.h); the merge keeps every original byte and appends.
  * Returns 1 with *out set, 0 when no mod adds anything, or -1.
  */
+/* What a mod under a whole archive loses, said once for a mod list: only
+ * the sdat.txt of a mod after the last whole archive is merged into it. */
+static int g_sdat_lost_told;
+
+static void tell_lost_sounds(const char *rel, int layer)
+{
+    char path[1400], decl[256];
+    int i;
+
+    if (g_sdat_lost_told) {
+        return;
+    }
+    g_sdat_lost_told = 1;
+    for (i = 0; i < layer; i++) {
+        if (snprintf(decl, sizeof(decl), "%s/sdat.txt", rel) < (int)sizeof(decl)
+            && bw_mod_game_path(path, sizeof(path), bw_mod_root_at((u32)i), decl) == 0
+            && bw_plat_path_kind(path) == BW_PATH_FILE) {
+            fprintf(stderr, "eidos: mod %s: its sounds (%s/sdat.txt) are left out: mod %s, which loads after it, "
+                            "brings a whole %s\n",
+                    bw_mod_name_at((u32)i), rel, bw_mod_name_at((u32)layer), rel);
+        }
+    }
+}
+
 static int build_sdat(const char *rel, int layer, u8 **out, u32 *out_size)
 {
     char dir[1200], path[1400], base_path[1200];
@@ -1154,6 +1225,7 @@ static int build_sdat(const char *rel, int layer, u8 **out, u32 *out_size)
 
     memset(decls, 0, sizeof(decls));
     memset(files, 0, sizeof(files));
+    tell_lost_sounds(rel, layer);
     for (i = (u32)(layer + 1); i < n && nadd < SDAT_MODS_MAX; i++) {
         const char *root = bw_mod_root_at(i);
         u8 *text;
@@ -1163,7 +1235,7 @@ static int build_sdat(const char *rel, int layer, u8 **out, u32 *out_size)
         if (strlen(root) + 1 + strlen(rel) + 16 > sizeof(dir)) {
             continue;
         }
-        if (snprintf(dir, sizeof(dir), "%s/%s", root, rel) >= (int)sizeof(dir) ||
+        if (bw_mod_game_path(dir, sizeof(dir), root, rel) != 0 ||
             snprintf(path, sizeof(path), "%s/sdat.txt", dir) >= (int)sizeof(path)) {
             continue;
         }
@@ -1203,7 +1275,7 @@ static int build_sdat(const char *rel, int layer, u8 **out, u32 *out_size)
             files[nadd][k].name = decls[nadd].entries[k].file;
             files[nadd][k].data = read_whole(fp, &sz);
             files[nadd][k].size = sz;
-            if (files[nadd][k].data == NULL) {
+            if (files[nadd][k].data == NULL && !decls[nadd].entries[k].replace) {   /* (the merge tells of those) */
                 fprintf(stderr, "vfs: %s: cannot read\n", fp);
                 nadd++;
                 goto done;
@@ -1240,6 +1312,62 @@ done:
     }
     free(base);
     return rc;
+}
+
+/*
+ * The sprite files the mods bring, before the game sees them.  A cell bank
+ * (NCER) with a short head gets the whole one: Kenon 0.2.6 to 0.2.8 wrote
+ * such files.  In the archive of the battle sprites, a Pokemon whose
+ * animation files do not hold together keeps the game's own set, all 20
+ * members of it, and one a mod added past the game's shows the game's first,
+ * the picture for no Pokemon.
+ */
+static void check_sprites(const char *rel, const Collect *c, const u8 *base, const Narc *narc, const u8 **data,
+                          u32 *sizes, u8 **owned, u32 count)
+{
+    u32 i, k, done = 0xFFFFFFFFu;
+
+    for (i = 0; i < c->count; i++) {
+        const u32 at = c->list[i].index;
+        u32 n = 0;
+        u8 *whole = bw_ncer_whole_head(data[at], sizes[at], &n);
+
+        if (whole != NULL) {
+            fprintf(stderr, "vfs: %s member %u: a cell bank with a short head, read with the missing offsets as 0%s%s\n",
+                    rel, at, c->list[i].path != NULL ? ": " : "", c->list[i].path != NULL ? c->list[i].path : "");
+            free(owned[i]);
+            owned[i] = whole;
+            data[at] = whole;
+            sizes[at] = n;
+        }
+    }
+    if (strcmp(rel, BW_POKEGRA_REL) != 0) {
+        return;
+    }
+    for (i = 0; i < c->count; i++) {
+        const u32 set = c->list[i].index / BW_POKEGRA_SET, first = set * BW_POKEGRA_SET;
+        const char *why = NULL;
+        u32 bad = 0;
+
+        /* (the slots between the game's last set and a mod's first hold the
+         * palettes of the forms that change only their colour) */
+        if (set == done || (set >= BW_POKEGRA_SETS && set < BW_POKEGRA_MOD_SET) || first + BW_POKEGRA_SET > count) {
+            continue;
+        }
+        done = set;
+        if (bw_pokegra_check(data + first, sizes + first, &bad, &why) == 0) {
+            continue;
+        }
+        fprintf(stderr, "vfs: %s member %u: %s; Pokemon %u keeps the game's own sprites\n", rel, first + bad, why, set);
+        for (k = 0; k < BW_POKEGRA_SET; k++) {
+            const u32 from = (set < BW_POKEGRA_SETS ? first : 0u) + k;
+            const u32 start = from < narc->count ? bw_rd32(base + narc->fat + 12 + from * 8) : 0;
+            const u32 end = from < narc->count ? bw_rd32(base + narc->fat + 16 + from * 8) : 0;
+
+            data[first + k] = base + narc->gmif + 8 + start;
+            sizes[first + k] = end - start;
+        }
+    }
 }
 
 int bw_vfs_build_merged(const char *rel, u8 **out, u32 *out_size)
@@ -1339,6 +1467,7 @@ int bw_vfs_build_merged(const char *rel, u8 **out, u32 *out_size)
         data[c.list[i].index] = owned[i];
         sizes[c.list[i].index] = sz;
     }
+    check_sprites(rel, &c, base, &narc, data, sizes, owned, count);
     /* The text lines, on top of every whole-member layer. */
     if (c.msg_count > 0 && apply_msg(rel, &c, data, sizes, count, msg_merged) != 0) {
         goto done;
@@ -1417,6 +1546,7 @@ static void flush_where(const char *rel)
 
 void bw_vfs_flush(void)
 {
+    g_sdat_lost_told = 0;
     flush_where(NULL);
 }
 
@@ -1561,4 +1691,61 @@ void bw_vfs_release(u32 handle)
         }
     }
     bw_shared_unlock();
+}
+
+struct BwSoundNames {
+    const u8      *img;     /* the merged archive, held by `handle` */
+    u32            size;
+    u32            handle;
+    int            tried;   /* no merged archive: the file was read */
+    BwSdatNames    file;    /* and its names */
+    BwSdatMKind    kind;
+};
+
+/* The same choice as an open of the archive makes (sdk/fs.c): the merged
+ * image, else the file bw_data_path names, and none when the merge fails. */
+struct BwSoundNames *bw_vfs_sound_names_open(u32 kind)
+{
+    struct BwSoundNames *names = (struct BwSoundNames *)calloc(1, sizeof(*names));
+
+    if (names != NULL && bw_vfs_acquire(GAME_SOUND_ARCHIVE, &names->img, &names->size, &names->handle) < 0) {
+        free(names);
+        return NULL;
+    }
+    if (names != NULL) {
+        names->kind = (BwSdatMKind)kind;
+    }
+    return names;
+}
+
+int bw_vfs_sound_names_find(struct BwSoundNames *names, const char *name)
+{
+    char path[1200];
+    u32 id;
+
+    if (names == NULL) {
+        return -1;
+    }
+    if (names->img != NULL) {
+        return bw_sdat_lookup(names->img, names->size, names->kind, name, &id) == 0 ? (int)id : -1;
+    }
+    if (strchr(name, ':') != NULL) {
+        return -1;              /* no mod adds a sound */
+    }
+    if (!names->tried) {
+        names->tried = 1;
+        if (bw_data_path(path, sizeof(path), GAME_SOUND_ARCHIVE) == 0) {
+            (void)bw_sdat_names_read(path, names->kind, &names->file);
+        }
+    }
+    return bw_sdat_names_find(&names->file, name, &id) == 0 ? (int)id : -1;
+}
+
+void bw_vfs_sound_names_close(struct BwSoundNames *names)
+{
+    if (names != NULL) {
+        bw_vfs_release(names->handle);
+        bw_sdat_names_free(&names->file);
+        free(names);
+    }
 }

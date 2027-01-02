@@ -11,6 +11,7 @@
 #include "save.h"
 #include "plat_dir.h"
 #include "plat_save.h"
+#include "save_layout.h"
 #include "save_tidy.h"
 
 #define PATH_MAX_LEN 600
@@ -20,25 +21,8 @@
 /* Whether an image holds a save                                       */
 /* ------------------------------------------------------------------ */
 
-/*
- * The backup image as the game writes it (aletheia src/game/arm9/
- * backup_system.c, savedata.c, save_control.c; the launcher reads it the
- * same way, morphe crates/nds/src/save.rs): two copies of the save data,
- * at 0 and 0x24000, each 0x23F9C bytes.  A copy ends with the table of its
- * blocks' CRCs at 0x23F00 and a footer in its last 0x10 bytes: u32 save
- * count, u32 data size (0x23F9C), u32 id, u16 pad, u16 CRC of the table.
- * A block is its payload, then u16 count and u16 CRC.  The system block
- * (id 0x1B at 0x19400, 0x68 bytes) has the active flag at 0x2C: set while
- * a new game runs, cleared by its first save.
- */
-#define COPY_SIZE    0x23F9Cu
-#define SECOND_COPY  0x24000u
-#define CRC_TABLE    0x23F00u
+/* The backup image as the game writes it: save_layout.h. */
 #define FOOTER       (COPY_SIZE - 0x10u)
-#define SYSTEM_ID    0x1Bu
-#define SYSTEM_AT    0x19400u
-#define SYSTEM_SIZE  0x68u
-#define SYSTEM_ACTIVE 0x2Cu
 
 /* CRC-16/CCITT from 0xFFFF (the game's MATH_CalcCRC16CCITT). */
 static unsigned crc16(const u8 *p, size_t n)
@@ -648,6 +632,48 @@ static u32 state_file_check(const char *saves, const char *ns, const char *name)
     return check;
 }
 
+int bw_save_state_claim(const char *saves, const char *rel)
+{
+    StateFiles l = {0};
+    StateDirs d;
+    char path[PATH_MAX_LEN], own[80];
+    u32 check = 0;
+    int i, copied = 0;
+
+    if (bw_save_state_name(rel, own, sizeof own - 4) != 0 || join(path, sizeof path, saves, "mods") != 0
+        || bw_plat_path_kind(path) != BW_PATH_DIR || (check = save_file_check(saves, rel)) == 0) {
+        return 0;
+    }
+    strcat(own, ".bin");
+    d.saves = saves;
+    d.files = &l;
+    (void)bw_plat_list_dir(path, list_state_dir, &d);
+    for (i = 0; i < l.n; i++) {
+        const size_t len = strlen(l.v[i].name);
+        u8 *data = NULL;
+        long size = 0;
+        FILE *f;
+
+        if (len < 4 || strcmp(l.v[i].name + len - 4, ".bin") != 0 || state_file_at(&l, l.v[i].ns, own) >= 0
+            || state_file_check(saves, l.v[i].ns, l.v[i].name) != check
+            || snprintf(path, sizeof path, "%s/mods/%s/%s", saves, l.v[i].ns, l.v[i].name) >= (int)sizeof path
+            || (f = fopen(path, "rb")) == NULL) {
+            continue;
+        }
+        if (fseek(f, 0, SEEK_END) == 0 && (size = ftell(f)) > 0 && fseek(f, 0, SEEK_SET) == 0
+            && (data = (u8 *)malloc((size_t)size)) != NULL && fread(data, 1, (size_t)size, f) == (size_t)size
+            && snprintf(path, sizeof path, "%s/mods/%s/%s", saves, l.v[i].ns, own) < (int)sizeof path
+            && bw_save_write_atomic(path, data, (u32)size) == 0) {
+            (void)state_file_add(&l, l.v[i].ns, own);
+            copied++;
+        }
+        fclose(f);
+        free(data);
+    }
+    free(l.v);
+    return copied;
+}
+
 static int plan_state_files(const char *saves, Plan *p, const Ints *solo, const Ints *pool)
 {
     StateFiles l = {0};
@@ -768,7 +794,7 @@ static int make_plan(const char *saves, Plan *p)
 {
     Ints solo = {0}, pool = {0}, keep = {0}, gone = {0};
     Rec *old = NULL, *have = NULL;
-    int nold = 0, nhave = 0, i, k_next = 0, cur, cur_to = 0, newest = 0;
+    int nold = 0, nhave = 0, i, k_next = 0, cur, cur_to = 0, newest = 0, stray = 0, first = 0;
     long newest_t = -1;
     char rel[96], to[96], line[LINE_MAX_LEN + 16];
 
@@ -777,7 +803,11 @@ static int make_plan(const char *saves, Plan *p)
     scan_numbers(saves, "slots", "save", ".sav", &solo);
     for (i = 0; i < solo.n; i++) {
         if (solo.v[i] == 1) {
-            solo.v[i] = solo.v[--solo.n];   /* (slots/save1.sav is not slot 1's) */
+            char abs_path[PATH_MAX_LEN];
+
+            /* slots/save1.sav is no slot's file: a save the player put there */
+            stray = join(abs_path, sizeof abs_path, saves, "slots/save1.sav") == 0 && bw_save_image_loadable(abs_path) == 1;
+            solo.v[i] = solo.v[--solo.n];
             i--;
         }
     }
@@ -849,9 +879,20 @@ static int make_plan(const char *saves, Plan *p)
         }
         p->set_aside++;
     }
-    /* 3. the saves left close up in their order */
+    /* 3. the player's slots/save1.sav: slot 1 when that is free, else after the others (4) */
+    if (stray && !ints_has(&keep, 1)) {
+        if (plan_move(p, "slots/save1.sav", "pokeblack.sav") != 0) {
+            goto fail;
+        }
+        first = 1;
+        newest = 1;
+        newest_t = mtime_of(saves, "slots/save1.sav");
+        cur_to = cur == 1 ? 1 : cur_to;
+        p->renumbered++;
+    }
+    /* the saves left close up in their order */
     for (i = 0; i < keep.n; i++) {
-        int n = keep.v[i], t = i + 1;
+        int n = keep.v[i], t = i + 1 + first;
         long mt;
 
         slot_rel(n, rel, sizeof rel);
@@ -872,13 +913,24 @@ static int make_plan(const char *saves, Plan *p)
         }
         p->renumbered++;
     }
+    /* 4. */
+    if (stray && !first) {
+        slot_rel(keep.n + 1, to, sizeof to);
+        if (plan_move(p, "slots/save1.sav", to) != 0) {
+            goto fail;
+        }
+        if (mtime_of(saves, "slots/save1.sav") > newest_t) {
+            newest = keep.n + 1;
+        }
+        p->renumbered++;
+    }
     /* slot.txt: the save it named, where it went */
     if (cur_to != 0) {
         p->slot = cur_to;
     } else if (ints_has(&gone, cur)) {
         p->slot = newest != 0 ? newest : 1;     /* its file was set aside */
-    } else if (cur > 0 && !ints_has(&solo, cur) && p->nmoves > 0) {
-        p->slot = keep.n + 1;           /* a free slot stays a free slot */
+    } else if (newest != 0 && (cur > 0 ? !ints_has(&solo, cur) : !ints_has(&pool, -cur))) {
+        p->slot = newest;               /* its file is gone (the player deleted it) */
     }
     if (p->slot == cur) {
         p->slot = 0;
@@ -1118,6 +1170,8 @@ static int plan_run(const char *saves, const Plan *p, char *note, size_t note_si
     return 0;
 }
 
+static int g_aside;             /* files the last tidying put into unreadable/ */
+
 static int tidy_locked(const char *saves, char *note, size_t note_size)
 {
     char path[PATH_MAX_LEN];
@@ -1162,8 +1216,14 @@ static int tidy_locked(const char *saves, char *note, size_t note_size)
         "The saves in %s were put in order: %d Multiplayer screen game(s) to games/, %d file(s) with no save "
         "set aside in unreadable/, %d save(s) numbered again.",
         saves, p.to_pool, p.set_aside, p.renumbered);
+    g_aside = p.set_aside;
     plan_free(&p);
     return 1;
+}
+
+int bw_saves_tidy_aside(void)
+{
+    return g_aside;
 }
 
 int bw_saves_tidy(const char *saves, char *note, size_t note_size)

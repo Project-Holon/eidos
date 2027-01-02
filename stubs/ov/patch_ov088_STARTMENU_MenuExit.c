@@ -9,12 +9,7 @@
  * isa:      thumb
  * patches: src/game/ov088/startmenu.c STARTMENU_MenuExit
  *
- * The src/game form of stubs/ov/reimpl_ov088_func_021BA014.c (the same code, the
- * tree's names): the title menu's Settings row (docs/hooks.md,
- * "title_settings").  Written by tools/ov088_patches.py from
- * that file; a change goes into the reimpl, then this is
- * written again.
- * port hook "title_settings" (docs/hooks.md, docs/settings-design.md):
+ * port hook "title_settings" (docs/hooks.md, docs/archive/settings-design.md):
  * the menu proc's exit function. Selection 9 starts the settings screen; B on the
  * settings screen (selection 8) returns to the menu instead of the title screen.
  *
@@ -56,7 +51,7 @@ extern int bw_mod_title_set_in_settings(int on);
 extern void eidos_sui_leave(void);
 extern void bw_mod_title_set_return(int overlay, const void *table);
 extern const void *eidos_opt_proc_table(void);
-#define BW_TITLE_ROW_SETTINGS 7
+#define BW_TITLE_ROW_SETTINGS 5
 #define BW_TITLE_SEL_SETTINGS 9
 typedef unsigned char u8;
 typedef unsigned int u32;

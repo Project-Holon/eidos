@@ -2,7 +2,7 @@
  * patches: src/game/ov207/zukan_toroku_graphic.c ZUKAN_TOROKU_GRAPHIC_Main
  *
  * The Pokedex registration after a catch, under the one-screen interface
- * (engine/ui/recipe_menus.c, the scene "catch"; sdk/ui_catch.c).
+ * (engine/ui/menus/, the scene "catch"; sdk/ui_catch.c).
  *
  * On the DS the registration is two screens: the Pokedex page of the caught
  * Pokemon, then the ground on which the game asks for a nickname.  Between
@@ -10,7 +10,7 @@
  * and up again the same way: 64 frames to black, 64 frames back (steps 3
  * and 4 of state 0).  The one-screen interface shows the first as its own
  * Pokedex screen and makes the change to the second itself (the Pokedex
- * closes: recipe_menus.c, catch_registration), so that way through the dark
+ * closes: engine/ui/menus/, catch_registration), so that way through the dark
  * shows nothing there: after the player's press the screen stood for more
  * than two seconds without a change.
  *

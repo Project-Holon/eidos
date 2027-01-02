@@ -23,6 +23,9 @@ void eidos_gl_destroy(EidosGl *gl);
 
 /* The presenter's third image: the run-status panel (engine/platform/
  * mod_panel_draw.h), drawn beside the game's screens. */
+/* The context given up by the calling thread (0) or taken by it (1), for the
+ * drawing thread (engine/boot/beside.c); -1: whether there is one to pass on. */
+int eidos_gl_thread(int take);
 void eidos_gl_upload_panel(EidosGl *gl, const unsigned char *rgba, int w, int h);
 void eidos_gl_present_panel(EidosGl *gl, int out_w, int out_h, const SDL_Rect dst[2],
                             const SDL_Rect *panel);
@@ -65,7 +68,7 @@ void eidos_gl_one_set(EidosGl *gl, int on, int world, int screen,
 /* no_fade: bit 0 the game's fade is not applied to the world, bit 1 the last
  * picture of the world is shown as it was (EidosUiView.hold_world), bit 2
  * this world is the one to keep that picture of (EidosUiView.keep_world). */
-void eidos_gl_one_canvas(EidosGl *gl, const unsigned char *rgba, int w, int h,
+void eidos_gl_one_canvas(EidosGl *gl, int layer, const unsigned char *rgba, int w, int h,
                          const SDL_Rect *rect);
 /* Window pixels at the bottom the world leaves free (EidosUiView.bottom):
  * it is drawn above them; 0 for the whole window. */
@@ -73,6 +76,9 @@ void eidos_gl_one_bottom(EidosGl *gl, int px);
 /* The world in a rectangle of the window (EidosUiView.box_*; window pixels,
  * y down); NULL for the whole window. */
 void eidos_gl_one_box(EidosGl *gl, const SDL_Rect *box);
+/* Small copies of the world's picture over it (EidosUiView.inset). */
+#define EIDOS_GL_INSETS 3
+void eidos_gl_one_insets(EidosGl *gl, int n, const SDL_Rect *dst, const SDL_Rect *src);
 int  eidos_gl_3d_matches(const EidosGl *gl, int screen, int out_w, int out_h);
 
 /* The GPU 3D rasteriser (plat_gl3d.c).  has3d is false when the optional part
@@ -169,5 +175,9 @@ int eidos_gl_read3d(EidosGl *gl, unsigned char *out, int w, int h);
  * data, 1 unchanged since the last call, -1 failure. */
 int eidos_gl_read3d_1x(EidosGl *gl, const struct G3dSnapshot *snap,
                        unsigned char *out, int async);
+/* A frame that is not the game's (engine/g3d/picture.h): 0 it is in `out`, 1 again in the next frame, -1 it cannot be
+ * drawn; and the end of them. */
+int eidos_gl_picture3d(EidosGl *gl, const struct G3dSnapshot *snap, int w, int h, unsigned char *out);
+void eidos_gl_picture_end(EidosGl *gl);
 
 #endif

@@ -5,8 +5,8 @@
  * mountain top that ends in the air, so past its edge the wide view showed only the plain sky colour.
  * There a layer of clouds now lies over the map, as far as the camera sees.  The League's camera looks
  * slightly up at the building, so all the sky it shows is above the horizon: a layer under the
- * mountain would never show.  It is the battles' own cloud picture (engine/world/bmap_data.c
- * add_clouds): the zone's pattern, 24 map units a cell, fixed to the map and drifting by the real clock
+ * mountain would never show.  It is the battles' own cloud picture (engine/world/map/clouds.c
+ * bmap_add_clouds): the zone's pattern, 24 map units a cell, fixed to the map and drifting by the real clock
  * as the battle's clouds do, tinted by the zone's light at that hour the same way.  Only its cells are
  * drawn smooth instead of square.
  *
@@ -25,6 +25,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "clouds.h"
 #include "dsmem.h"
 #include "g3d.h"
 #include "hw3d.h"
@@ -60,52 +61,8 @@ static const CloudSea k_seas[] = {
 };
 #define SEAS (sizeof k_seas / sizeof k_seas[0])
 
-/* The battles' cloud picture (engine/world/bmap_data.c add_clouds and its CLOUD_* numbers): kept the same here.
- * It is a copy, not a shared function, because bmap_data.c is part of the stamp that decides when players' battle
- * models are made again (cmake/remade_stamp.cmake): a change there makes every player prepare them again. */
-#define BMAP_CLOUD_TEX 64               /* cells a side of the picture, repeating */
-#define BMAP_CLOUD_CELL 24.0f           /* map units a cell */
-#define BMAP_CLOUD_COVER 0.50f          /* the noise over which a cell is cloud */
-#define BMAP_CLOUD_DRIFT 120.0f         /* seconds for the clouds to drift one picture's width */
-
-static unsigned cloud_hash(unsigned x, unsigned y)
-{
-    unsigned h = x * 374761393u + y * 668265263u;
-
-    h = (h ^ (h >> 13)) * 1274126177u;
-    return h ^ (h >> 16);
-}
-
-/* Smooth noise on a 64-cell ring, 0 to 1, from a lattice `step` cells apart; `seed` picks the pattern. */
-static float cloud_noise(int x, int y, int step, unsigned seed)
-{
-    const int n = BMAP_CLOUD_TEX / step;
-    const int gx = x / step, gy = y / step;
-    const float fx = (float)(x % step) / (float)step, fy = (float)(y % step) / (float)step;
-    float v[4];
-    int k;
-
-    for (k = 0; k < 4; k++) {
-        const unsigned cx = (unsigned)((gx + (k & 1)) % n), cy = (unsigned)((gy + (k >> 1)) % n);
-
-        v[k] = (float)(cloud_hash(cx + 17u * (unsigned)step + 7919u * seed, cy + 104729u * seed) & 0xFFFFu) / 65535.0f;
-    }
-    {
-        const float sx = fx * fx * (3.0f - 2.0f * fx), sy = fy * fy * (3.0f - 2.0f * fy);
-        const float a = v[0] + (v[1] - v[0]) * sx, b = v[2] + (v[3] - v[2]) * sx;
-
-        return a + (b - a) * sy;
-    }
-}
-
-/* A cell's cloud noise: two octaves, big banks with ragged edges (the battle's, for the zone). */
-static float bmap_cloud_noise(int x, int y, unsigned zone)
-{
-    return 0.7f * cloud_noise(x, y, 16, zone + 1u) + 0.3f * cloud_noise(x, y, 4, zone + 1u);
-}
-
 #define TEXELS 4                        /* texels a cloud cell: the cells' edges drawn smooth */
-#define PIC (BMAP_CLOUD_TEX * TEXELS)   /* the picture's side */
+#define PIC (CLOUD_TEX * TEXELS)   /* the picture's side */
 #define EDGE 0.04f                      /* the noise over which a cell fades in, each side of the cover */
 #define ALPHA (26.0f / 31.0f)           /* the clouds' alpha at their thickest: the battle's */
 
@@ -160,12 +117,12 @@ static int sea_of(unsigned zone, float *y)
     return -1;
 }
 
-/* The zone's picture: the battle's cells (bmap_cloud_noise), read between cell middles so the edges
+/* The zone's picture: the battle's cells (cloud_at), read between cell middles so the edges
  * are smooth; white, the alpha says how much cloud.  Made once, kept for as long as the program runs
  * (the snapshot borrows it). */
 static const u8 *picture(int slot, unsigned zone)
 {
-    float (*noise)[BMAP_CLOUD_TEX];     /* (on the heap while the picture is made: the 32-bit image is tight) */
+    float (*noise)[CLOUD_TEX];     /* (on the heap while the picture is made: the 32-bit image is tight) */
     u8 *p;
     int x, y;
 
@@ -173,15 +130,15 @@ static const u8 *picture(int slot, unsigned zone)
         return g_pic[slot];
     }
     p = (u8 *)malloc((size_t)PIC * PIC * 4u);
-    noise = (float (*)[BMAP_CLOUD_TEX])malloc(sizeof(float) * BMAP_CLOUD_TEX * BMAP_CLOUD_TEX);
+    noise = (float (*)[CLOUD_TEX])malloc(sizeof(float) * CLOUD_TEX * CLOUD_TEX);
     if (p == NULL || noise == NULL) {
         free(p);
         free(noise);
         return NULL;
     }
-    for (y = 0; y < BMAP_CLOUD_TEX; y++) {
-        for (x = 0; x < BMAP_CLOUD_TEX; x++) {
-            noise[y][x] = bmap_cloud_noise(x, y, zone);
+    for (y = 0; y < CLOUD_TEX; y++) {
+        for (x = 0; x < CLOUD_TEX; x++) {
+            noise[y][x] = cloud_at(x, y, zone);
         }
     }
     for (y = 0; y < PIC; y++) {
@@ -190,12 +147,12 @@ static const u8 *picture(int slot, unsigned zone)
             const float u = ((float)x + 0.5f) / (float)TEXELS - 0.5f, v = ((float)y + 0.5f) / (float)TEXELS - 0.5f;
             const int x0 = (int)floorf(u), y0 = (int)floorf(v);
             const float fx = u - (float)x0, fy = v - (float)y0;
-            const int ax = (x0 + BMAP_CLOUD_TEX) % BMAP_CLOUD_TEX, bx = (x0 + 1 + BMAP_CLOUD_TEX) % BMAP_CLOUD_TEX;
-            const int ay = (y0 + BMAP_CLOUD_TEX) % BMAP_CLOUD_TEX, by = (y0 + 1 + BMAP_CLOUD_TEX) % BMAP_CLOUD_TEX;
+            const int ax = (x0 + CLOUD_TEX) % CLOUD_TEX, bx = (x0 + 1 + CLOUD_TEX) % CLOUD_TEX;
+            const int ay = (y0 + CLOUD_TEX) % CLOUD_TEX, by = (y0 + 1 + CLOUD_TEX) % CLOUD_TEX;
             const float top = noise[ay][ax] + (noise[ay][bx] - noise[ay][ax]) * fx;
             const float bot = noise[by][ax] + (noise[by][bx] - noise[by][ax]) * fx;
             const float n = top + (bot - top) * fy;
-            float a = (n - (BMAP_CLOUD_COVER - EDGE)) / (2.0f * EDGE);
+            float a = (n - (CLOUD_COVER - EDGE)) / (2.0f * EDGE);
             u8 *o = p + ((size_t)y * PIC + (size_t)x) * 4u;
 
             a = a <= 0.0f ? 0.0f : a >= 1.0f ? 1.0f : a * a * (3.0f - 2.0f * a);
@@ -262,15 +219,15 @@ static double drift(void)
         return 0.0;
     }
 #endif
-    return fmod((double)(ts.tv_sec % 86400) + (double)ts.tv_nsec * 1e-9, (double)BMAP_CLOUD_DRIFT)
-           / (double)BMAP_CLOUD_DRIFT;
+    return fmod((double)(ts.tv_sec % 86400) + (double)ts.tv_nsec * 1e-9, (double)CLOUD_DRIFT)
+           / (double)CLOUD_DRIFT;
 }
 
 /* sdk/battle_view.c's snapshot hook: the frame being built gets the layer when the field drew it. */
 void eidos_field_clouds_frame(void)
 {
     static unsigned traced;
-    const float rep = (float)BMAP_CLOUD_TEX * BMAP_CLOUD_CELL;     /* map units a picture */
+    const float rep = (float)CLOUD_TEX * CLOUD_CELL;     /* map units a picture */
     uintptr_t cam;
     unsigned zone, i;
     int slot;
@@ -367,9 +324,11 @@ void eidos_field_clouds_frame(void)
         for (k = 0; k < 4; k++) {
             clip[i][k] = (s32)(q[k] * 4096.0f);
         }
-        /* the depth: the far end, just short of it (z = w less one step), so the map is always in front
-         * and the far plane never cuts the layer; a corner behind the camera (w < 0) is still cut there */
-        clip[i][2] = clip[i][3] - 1;
+        /* the depth: the far end, just short of it, so the map is always in front and the far plane never
+         * cuts the layer; a corner behind the camera (w < 0) is still cut there.  Short by w / 2^18: less
+         * (one step of the fixed point was) is lost when a GPU works in 24-bit floats, and Vulkan and
+         * Direct3D then cut the whole layer for some places of the camera */
+        clip[i][2] = clip[i][3] - (abs(clip[i][3]) >> 18) - 1;
         st[i][0] = (s32)(((p[0] - ox) / rep + du) * (float)PIC * 16.0f);
         st[i][1] = (s32)((p[2] - oz) / rep * (float)PIC * 16.0f);
     }

@@ -93,9 +93,9 @@ the games keep the version, which installed launchers look for
 | `eidos-linux-x86_64.AppImage` | The launcher for Linux. |
 | `eidos-macos.app.tar.gz` | The macOS launcher packed for its own updates (`latest.json` points at it); players do not open it. |
 | `latest.json` | What a running launcher reads to update itself: the version and, per platform, the file and its signature. |
-| `eidos-standalone-<version>-windows.zip` | `eidos.exe` (`tools/build64.py`'s program), `SDL3.dll`, `LICENSE`, `LEGAL.md`, `README.txt`. Files sit at the top of the zip. |
-| `eidos-standalone-<version>-macos.zip` | `eidos`, `libSDL3.0.dylib` (its load path points at the executable's folder), `LICENSE`, `LEGAL.md`, `README.txt`. Not signed by Apple: `README.txt` tells the player to run `xattr -dr com.apple.quarantine .` in the folder. |
-| `eidos-standalone-<version>-linux-x86_64.AppImage` | One file: `eidos`, the shared libraries linuxdeploy found, a desktop file and the icon. License files are under `usr/share/doc/eidos`. |
+| `eidos-standalone-<version>-windows.zip` | `eidos.exe` (`tools/build64.py`'s program), `SDL3.dll`, `prism.dll` with its `licenses` folder (`tools/fetch_prism.py`), `LICENSE`, `LICENSE-MIT`, `LEGAL.md`, `GAMESPY-LICENSE.txt`, `README.txt`. Files sit at the top of the zip. |
+| `eidos-standalone-<version>-macos.zip` | `eidos`, `libSDL3.0.dylib` (its load path points at the executable's folder), `LICENSE`, `LICENSE-MIT`, `LEGAL.md`, `GAMESPY-LICENSE.txt`, `README.txt`. Not signed by Apple: `README.txt` tells the player to run `xattr -dr com.apple.quarantine .` in the folder. |
+| `eidos-standalone-<version>-linux-x86_64.AppImage` | One file: `eidos`, the shared libraries linuxdeploy found, a desktop file and the icon. The speech library, `libprism.so` (`tools/fetch_prism.py`), is in `usr/share/eidos`. License files are under `usr/share/doc/eidos`. |
 | `SHA256SUMS` | The SHA-256 of each `eidos-*` file. The launcher checks each game it installs against it. |
 
 The Windows program needs nothing else at run time: its other imports are
@@ -120,6 +120,10 @@ not run the microcode or the key block. The cube draws as nothing until
 those 48 bytes come from somewhere else (for example read from the player's
 data at run time). This is an open decision; see the build notes below.
 
+The sources of epigonoi include no such file: what Black 2 and White 2 need of
+the ROM's data is read from the player's own when the game runs, and there is
+nothing to stand in for.
+
 ## Test the pipeline before the repositories are public
 
 ### Package on this computer
@@ -132,6 +136,12 @@ python tools/fetch_wasm.py
 python tools/build64.py --build-dir <build> --release --aletheia-root <aletheia>
 python tools/package_release.py windows --build-dir <build>/host --version <v> --out <out>
 ```
+
+With `--epigonoi-root <epigonoi>` the same program plays Black 2 and White 2
+too, as the release's does. The workflow checks epigonoi out at the commit in
+`cmake/epigonoi_pin.cmake`, the only place in this repository that names it.
+With no commit there the packages play Black and White alone, and a run that
+makes a release stops.
 
 Without a ROM, run `python tools/package_release.py placeholders
 --aletheia-root <aletheia>` first. Run the package headless to prove it

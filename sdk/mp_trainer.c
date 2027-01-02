@@ -5,6 +5,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "mod_hooks.h"
 
@@ -15,10 +16,10 @@
 /* engine/avatar/avatar.h and engine/platform/settings.h, spelled out (weak:
  * the tests link the library without the engine).  The look's first byte
  * is the body: 0 Hilbert, 1 Hilda. */
-extern void avatar_look_bytes(u8 out[5]) __attribute__((weak));
+extern void avatar_look_bytes(u8 out[AVATAR_LOOK_BYTES]) __attribute__((weak));
 extern int avatar_own_look_shown(void) __attribute__((weak));
 extern int eidos_ui_active(void) __attribute__((weak));
-extern void avatar_card_owner(int own, const u8 look_bytes[5]) __attribute__((weak));
+extern void avatar_card_owner(int own, const u8 look_bytes[AVATAR_LOOK_BYTES]) __attribute__((weak));
 
 static int g_skips;
 
@@ -27,9 +28,34 @@ static int g_skips;
 /* ------------------------------------------------------------------ */
 
 
+/* The look of the console the game is linked with (a Union Room greeting, a
+ * link battle), when it is a player of this multiplayer game. */
+static int linked_player(BwMpPlayer *p)
+{
+    const u32 peer = bw_mp_state() != BW_MP_OFF ? bw_link_partner_peer() : 0;
+    u32 i;
+
+    for (i = 0; peer != 0 && bw_mp_player_at(i, p) == 0; i++) {
+        if (p->peer == peer) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int bw_mp_linked_look(u8 out[AVATAR_LOOK_BYTES])
+{
+    BwMpPlayer p;
+
+    if (!linked_player(&p)) {
+        return 0;
+    }
+    memcpy(out, p.look, AVATAR_LOOK_BYTES);
+    return 1;
+}
+
 void bw_mp_trainer_card_shown(const u8 *info)
 {
-    u32 peer, i;
     BwMpPlayer p;
 
     if (avatar_card_owner == NULL) {
@@ -49,17 +75,13 @@ void bw_mp_trainer_card_shown(const u8 *info)
         avatar_card_owner(1, NULL);
         return;
     }
-    /* another player's: the look of the console the game is linked with
-     * (a Union Room greeting), when it is a player of this multiplayer game */
-    peer = bw_mp_state() != BW_MP_OFF ? bw_link_partner_peer() : 0;
-    for (i = 0; peer != 0 && bw_mp_player_at(i, &p) == 0; i++) {
-        if (p.peer == peer) {
-            avatar_card_owner(0, p.look);
-            if (getenv("EIDOS_MP_UI_LOG") != NULL) {
-                fprintf(stderr, "eidos: mp ui: the card of %s, in that player's look\n", p.name);
-            }
-            return;
+    /* another player's */
+    if (linked_player(&p)) {
+        avatar_card_owner(0, p.look);
+        if (getenv("EIDOS_MP_UI_LOG") != NULL) {
+            fprintf(stderr, "eidos: mp ui: the card of %s, in that player's look\n", p.name);
         }
+        return;
     }
     avatar_card_owner(0, NULL);
     if (getenv("EIDOS_MP_UI_LOG") != NULL) {
@@ -130,7 +152,7 @@ void bw_mp_trainer_intro_end(void)
 
 int bw_mp_trainer_sex(void)
 {
-    u8 look[5];
+    u8 look[AVATAR_LOOK_BYTES];
 
     if (avatar_look_bytes == NULL) {
         return 0;

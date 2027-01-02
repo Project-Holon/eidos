@@ -18,6 +18,7 @@ writes the header.
 """
 
 import argparse
+import concurrent.futures
 import os
 import subprocess
 import sys
@@ -32,6 +33,8 @@ def audit(eidos, english, code, data_root):
     rows = set()
     for line in p.stderr.decode('latin-1').splitlines():
         f = line.split()
+        if f[:1] == ['langaudit-missing']:
+            sys.exit('%s: no English file for region %s' % (code, f[2]))
         if len(f) >= 4 and f[0] == 'langaudit':
             if f[1] != code:
                 sys.exit('%s: the extract is cartridge %s' % (data_root, f[1]))
@@ -47,9 +50,10 @@ def main():
     ap.add_argument('--out', required=True)
     a = ap.parse_args()
     rows = set()
-    for c in a.cart:
-        code, root = c.split('=', 1)
-        got = audit(a.eidos, a.english, code, root)
+    carts = [c.split('=', 1) for c in a.cart]
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        lists = list(pool.map(lambda c: audit(a.eidos, a.english, c[0], c[1]), carts))
+    for (code, root), got in zip(carts, lists):
         print('%s: %d words' % (code, len(got)))
         rows |= got
     rows = sorted(rows, key=lambda r: (r[0].encode(), r[1], r[2]))

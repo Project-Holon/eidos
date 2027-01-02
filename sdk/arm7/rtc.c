@@ -226,5 +226,10 @@ void bw_arm7_rtc_init(void)
     g_rtc.fixed = fixed;                /* a test's clock survives a boot   */
     g_rtc.fixed_time = fixed_time;
     g_rtc.status1 = 0x0002;             /* 24-hour mode                     */
+    /* The date and time stand in the block before the ARM9 asks for them: the
+     * game makes its random seed (GFL_USE_InitRandom) from the block before
+     * its first read of the clock.  Left empty, every start had one of a few
+     * seeds, and a gift Pokemon the same few IVs (#105). */
+    (void)run(0x10);
     bw_pxi_arm7_set_callback(BW_PXI_TAG_RTC, rtc_callback);
 }

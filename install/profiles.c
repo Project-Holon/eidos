@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "family.h"
 #include "profiles.h"
 
 static void say(char *msg, size_t n, const char *fmt, ...)
@@ -34,10 +35,10 @@ int bw_profile_dir(const char *user_dir, BwGame game, char *out, size_t n)
     int w;
 
     if (user_dir == NULL || user_dir[0] == '\0'
-        || (game != BW_GAME_BLACK && game != BW_GAME_WHITE)) {
+        || game <= BW_GAME_UNKNOWN || game >= BW_GAMES) {
         return -1;
     }
-    w = snprintf(out, n, "%s/profiles/%s", user_dir, game == BW_GAME_WHITE ? "White" : "Black");
+    w = snprintf(out, n, "%s/profiles/%s", user_dir, bw_family_of(game)->title[bw_game_second(game)]);
     return (w < 0 || (size_t)w >= n) ? -1 : 0;
 }
 
@@ -460,7 +461,7 @@ int bw_profile_prepare(const char *user_dir, BwGame game, const BwProfileOld *ol
         || join(settings, sizeof(settings), out, "settings.ini") != 0
         || bw_mkdirs_utf8(saves) != 0 || bw_mkdirs_utf8(mods) != 0) {
         say(note, note_len, "The profile folder of Pokemon %s could not be made.",
-            game == BW_GAME_WHITE ? "White" : "Black");
+            bw_family_of(game)->title[bw_game_second(game)]);
         return BW_PROFILE_FAILED;
     }
     if (old != NULL && old->saves != NULL && bw_profile_has_saves(old->saves)
@@ -510,12 +511,15 @@ int bw_profile_prepare(const char *user_dir, BwGame game, const BwProfileOld *ol
             say(note, note_len, "The saves in %s were copied to %s.", old->saves, saves);
         }
     }
-    /* a profile with no settings yet starts with the other game's */
-    if (bw_profile_dir(user_dir, game == BW_GAME_WHITE ? BW_GAME_BLACK : BW_GAME_WHITE,
-                       other, sizeof(other)) == 0) {
+    /* a profile with no settings yet starts with those of another game: its
+     * pair's first (each pair has a line of its own for its interface style) */
+    for (int i = 0; i < BW_GAMES; i++) {
+        const int from_game = i == 0 ? (int)bw_game_partner(game) : i;
         char from[BW_PROFILE_PATH_MAX];
 
-        if (join(from, sizeof(from), other, "settings.ini") == 0) {
+        if (from_game != (int)game && bw_path_kind_utf8(settings) == BW_PATH_NONE
+            && bw_profile_dir(user_dir, (BwGame)from_game, other, sizeof(other)) == 0
+            && join(from, sizeof(from), other, "settings.ini") == 0) {
             (void)copy_one(from, settings);
         }
     }

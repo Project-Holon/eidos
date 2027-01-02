@@ -12,6 +12,7 @@
  * the app's own folder (mobile_args).
  */
 
+#include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,18 +42,21 @@
 #include <unistd.h>
 #endif
 
+#include "sun_words.h"
 #include "host.h"
 
 #if defined(__SWITCH__)
 unsigned host_memory_budget_mb(void);       /* host/switch/vmem.c */
 #endif
+#include "crash_log.h"
+#include "discord_ipc.h"
 #include "picker.h"
 #include "plat_save.h"
 #include "setup.h"
 #include "wasm-rt-exceptions.h"
 #include "wasm-rt-impl.h"
 
-w2c_game g_game;
+HostInst g_game;
 struct w2c_wasi__snapshot__preview1 g_wasi;
 struct w2c_eidos g_eidos;
 struct w2c_env g_env;
@@ -93,6 +97,9 @@ u32 w2c_eidos_pick_rom(struct w2c_eidos *e, u32 title, u32 out, u32 n)
     return (u32)rc;
 }
 
+#if defined(__PS4__)
+int ps4_pick_save(int what, const char *src, const char *name, char *out, size_t n);     /* host/ps4/usb.c */
+#endif
 /* The SAVES window's dialogs (install/picker.h, bw_pick_save), the
  * platform's own: the phones' and the Switch's are the host's. */
 u32 w2c_eidos_pick_save(struct w2c_eidos *e, u32 what, u32 title, u32 src, u32 name, u32 out, u32 n)
@@ -105,6 +112,8 @@ u32 w2c_eidos_pick_save(struct w2c_eidos *e, u32 what, u32 title, u32 src, u32 n
 #if defined(HOST_MOBILE)
     rc = host_pick_save((int)what, (const char *)host_ptr(title, 0), (const char *)host_ptr(src, 0),
                         (const char *)host_ptr(name, 0), buf, sizeof buf);
+#elif defined(__PS4__)
+    rc = ps4_pick_save((int)what, (const char *)host_ptr(src, 0), (const char *)host_ptr(name, 0), buf, sizeof buf);
 #else
     rc = bw_pick_save(NULL, (int)what, (const char *)host_ptr(title, 0), (const char *)host_ptr(src, 0),
                       (const char *)host_ptr(name, 0), buf, sizeof buf);
@@ -139,6 +148,25 @@ void w2c_eidos_console_open(struct w2c_eidos *e)
 #endif
 }
 
+/* The player's status in Discord (sdk/discord_ipc.c). */
+uint32_t w2c_eidos_discord_available(struct w2c_eidos *e)
+{
+    (void)e;
+    return (uint32_t)bw_discord_available();
+}
+
+void w2c_eidos_discord_set(struct w2c_eidos *e, uint32_t activity)
+{
+    (void)e;
+    bw_discord_set((const char *)host_ptr(activity, 0));
+}
+
+void w2c_eidos_discord_stop(struct w2c_eidos *e)
+{
+    (void)e;
+    bw_discord_stop();
+}
+
 /* The heap's lock (sdk/wasm_heap.c): one recursive mutex for the module's
  * malloc, from the module's threads and the host's alike.  malloc is the
  * only code that grows the memory, so the lock also keeps a worker's copy
@@ -148,7 +176,7 @@ static SDL_Mutex *g_heap;
 
 void w2c_eidos_heap_lock(struct w2c_eidos *e)
 {
-    w2c_game *inst = host_instance();
+    HostInst *inst = host_instance();
 
     (void)e;
     SDL_LockMutex(g_heap);
@@ -159,7 +187,7 @@ void w2c_eidos_heap_lock(struct w2c_eidos *e)
 
 void w2c_eidos_heap_unlock(struct w2c_eidos *e)
 {
-    w2c_game *inst = host_instance();
+    HostInst *inst = host_instance();
 
     (void)e;
     if (inst != &g_game && inst->w2c_memory.pages > g_game.w2c_memory.pages) {
@@ -172,18 +200,26 @@ void w2c_eidos_heap_unlock(struct w2c_eidos *e)
  * (sdk/wasm_heap.c, exported as __wrap_malloc and __wrap_free). */
 u32 host_malloc(u32 n)
 {
-    return w2c_game_0x5F_wrap_malloc(&g_game, n);
+    return g_mod->mem_alloc(&g_game, n);
 }
 
 void host_free(u32 a)
 {
-    w2c_game_0x5F_wrap_free(&g_game, a);
+    g_mod->mem_free(&g_game, a);
 }
 
+#if defined(__PS4__)
+extern int ps4_tz_seconds;       /* the console's setting (host/ps4/main.c); the C library knows none */
+#endif
 /* The time zone (sdk/wasm_host.h's tz_offset): local time minus UTC at
  * `t`, by the platform's own rules, daylight saving included. */
 u64 w2c_eidos_tz_offset(struct w2c_eidos *e, u64 t)
 {
+#if defined(__PS4__)
+    (void)e;
+    (void)t;
+    return (u64)(long long)ps4_tz_seconds;
+#endif
     time_t tt = (time_t)(long long)t;
     struct tm lt;
 
@@ -256,7 +292,7 @@ u32 host_code_index(u32 x)
     u32 r;
 
     SDL_LockMutex(g_heap);
-    r = w2c_game_bw_code_index(host_instance(), x);
+    r = g_mod->code_index(host_instance(), x);
     SDL_UnlockMutex(g_heap);
     return r;
 }
@@ -284,11 +320,44 @@ u32 w2c_eidos_os_path(struct w2c_eidos *e, u32 kind, u32 out, u32 n)
     return 0;
 }
 
-/* A trap: the native frames, as the executable's own addresses, for
- * addr2line (the translated functions carry the module's names). */
-void host_trap(wasm_rt_trap_t code)
+/* The numbers for the light on the battle's Pokemon, once for all games
+ * (sdk/sun_data.h). */
+u32 w2c_eidos_sun_data(struct w2c_eidos *e, u32 at, u32 out, u32 n)
 {
-    fprintf(stderr, "eidos: the game stopped (wasm trap: %s)\n", wasm_rt_strerror(code));
+    (void)e;
+    if (at > eidos_sun_size || n > eidos_sun_size - at) {
+        return (u32)-1;
+    }
+    memcpy(host_ptr(out, n), (const unsigned char *)eidos_sun_words + at, n);
+    return 0;
+}
+
+/* Where a crash's report goes (sdk/crash_log.h, bw_plat_crash_folder in the
+ * game): the folder and the header the game gives, the platform added. */
+void w2c_eidos_crash_folder(struct w2c_eidos *e, u32 dir, u32 about)
+{
+    const char *d = dir != 0 ? (const char *)host_ptr(dir, 1) : NULL;
+    const char *a = about != 0 ? (const char *)host_ptr(about, 1) : NULL;
+    char head[2048];
+
+    (void)e;
+    if (d != NULL && d[0] == '/' && d[1] != '\0' && d[2] == ':') {
+        d++;                            /* ("/C:/...": a Windows path) */
+    }
+    if (a != NULL) {
+        snprintf(head, sizeof head, "%s\nplatform: %s, the 64-bit program", a, SDL_GetPlatform());
+        a = head;
+    }
+    bw_crash_log_folder(d, a);
+}
+
+/* A report's end: the native frames, as the executable's own addresses,
+ * for addr2line (the translated functions carry the module's names), to
+ * stderr and the report's file.  `what` is its first line. */
+static void host_stop(const char *what)
+{
+    fprintf(stderr, "%s\n", what);
+    (void)bw_crash_log_begin(what);
 #if defined(_WIN32)
     {
         void *frames[48];
@@ -297,19 +366,36 @@ void host_trap(wasm_rt_trap_t code)
         unsigned short i;
 
         for (i = 0; i < n; i++) {
-            fprintf(stderr, "  frame %2u  exe+0x%llx\n", i,
-                    (unsigned long long)((char *)frames[i] - (char *)self));
+            bw_crash_log_say("  frame %2u  exe+0x%llx\n", i,
+                             (unsigned long long)((char *)frames[i] - (char *)self));
         }
     }
 #elif defined(__linux__) && !defined(__ANDROID__)
     {
+        /* (a trap can come from the runtime's signal handler: nothing that
+         * allocates; the names to stderr, the addresses to both) */
         void *frames[64];
         int n = backtrace(frames, 64);
+        int i;
+
         backtrace_symbols_fd(frames, n, 2);
+        for (i = 0; i < n; i++) {
+            bw_crash_log_say("  frame %2d  %p\n", i, frames[i]);
+        }
     }
 #endif
-    fflush(stderr);
+    bw_crash_log_end();
     exit(3);
+}
+
+/* A trap (an access outside the module's memory, a call through a pointer
+ * of the wrong type, an `unreachable`: the game's abort). */
+void host_trap(wasm_rt_trap_t code)
+{
+    char what[160];
+
+    snprintf(what, sizeof what, "eidos: the game stopped (wasm trap: %s)", wasm_rt_strerror(code));
+    host_stop(what);
 }
 
 #if defined(_WIN32)
@@ -318,20 +404,22 @@ void host_trap(wasm_rt_trap_t code)
 static LONG WINAPI host_fault(EXCEPTION_POINTERS *ep)
 {
     HMODULE self = GetModuleHandleW(NULL);
+    char what[320];
+    int n;
 
-    fprintf(stderr, "eidos: the program stopped (exception 0x%08lX at exe+0x%llx)\n",
-            (unsigned long)ep->ExceptionRecord->ExceptionCode,
-            (unsigned long long)((char *)ep->ExceptionRecord->ExceptionAddress - (char *)self));
+    n = snprintf(what, sizeof what, "eidos: the program stopped (exception 0x%08lX at exe+0x%llx)",
+                 (unsigned long)ep->ExceptionRecord->ExceptionCode,
+                 (unsigned long long)((char *)ep->ExceptionRecord->ExceptionAddress - (char *)self));
     if (ep->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION
-            && ep->ExceptionRecord->NumberParameters >= 2) {
+            && ep->ExceptionRecord->NumberParameters >= 2 && n > 0 && (size_t)n < sizeof what) {
         uintptr_t a = (uintptr_t)ep->ExceptionRecord->ExceptionInformation[1];
         uintptr_t base = (uintptr_t)g_game.w2c_memory.data;
 
-        fprintf(stderr, "eidos: %s 0x%llx (module address 0x%llx)\n",
-                ep->ExceptionRecord->ExceptionInformation[0] ? "write to" : "read of",
-                (unsigned long long)a, (unsigned long long)(a - base));
+        snprintf(what + n, sizeof what - (size_t)n, "\neidos: %s 0x%llx (module address 0x%llx)",
+                 ep->ExceptionRecord->ExceptionInformation[0] ? "write to" : "read of",
+                 (unsigned long long)a, (unsigned long long)(a - base));
     }
-    host_trap(WASM_RT_TRAP_NONE);
+    host_stop(what);
     return EXCEPTION_EXECUTE_HANDLER;
 }
 #endif
@@ -510,11 +598,11 @@ static void migrate_profiles(const char *old_dir, const char *new_dir)
         (void)SDL_CreateDirectory(note);
         /* (a .partial from a copy that stopped is copied over again: each file is written whole) */
         if (copy_tree(from, part) != 0 || !SDL_RenamePath(part, to)) {
-            fprintf(stderr, "eidos: the profile in %s could not be copied to %s: %s; it is used from where it is\n",
+            host_say("eidos: the profile in %s could not be copied to %s: %s; it is used from where it is\n",
                     from, to, SDL_GetError());
             continue;
         }
-        fprintf(stderr, "eidos: the profile in %s was copied to %s\n", from, to);
+        host_say("eidos: the profile in %s was copied to %s\n", from, to);
         copied = 1;
     }
     if (copied) {
@@ -604,13 +692,13 @@ static char **mobile_args(int *argc)
 
         if (user != NULL && strcmp(user, data) != 0) {
             migrate_profiles(data, user);
-            fprintf(stderr, "eidos: profiles in %s/profiles\n", user);
+            host_say("eidos: profiles in %s/profiles\n", user);
         } else
 #endif
         {
             user = data;
 #if defined(__ANDROID__)
-            fprintf(stderr, "eidos: no access to the shared Documents folder: profiles in %s/profiles\n", data);
+            host_say("eidos: no access to the shared Documents folder: profiles in %s/profiles\n", data);
 #endif
         }
         setenv("EIDOS_USER_DIR", user, 1);
@@ -644,6 +732,22 @@ static char **mobile_args(int *argc)
     /* the first-run screen names the ROM's folder (host/pick_switch.c) */
     setenv("EIDOS_CONSOLE", "Switch", 1);
     setenv("EIDOS_ROM_FOLDER", "sdmc:/switch/eidos/", 1);
+    /* SDL2 opens a 1920x1080 window even in handheld mode, and a 3D target of
+     * that size drops to 12-24 fps on the title's 3D scenes; a 720-row cap
+     * measured 33-58 fps (handheld). env.txt can still override it. */
+    setenv("EIDOS_3D_ROWS", "720", 1);
+    /* A battle on the real map stayed at 15-26 fps at 720 rows; 480 rows without
+     * anti-aliasing measured 33-55 (docs/consoles.md). env.txt can still override
+     * both (EIDOS_3D_ROWS=0 lifts the other scenes' cap only). */
+    setenv("EIDOS_BACKDROP_ROWS", "480", 1);
+    setenv("EIDOS_BACKDROP_AA", "0", 1);
+    /* The sun's shadows take the field to 20 fps on the console's GPU, and the
+     * game's own keep it at 30: they are the default (engine/platform/settings.c). */
+    setenv("EIDOS_LIGHT_SHADOWS", "1", 1);
+#if defined(__SWITCH2__)
+    /* other default settings there (engine/platform/settings.c) */
+    setenv("EIDOS_SWITCH2", "1", 1);
+#endif
 #endif
     snprintf(file, sizeof file, "%senv.txt", pref);
     if ((f = fopen(file, "r")) != NULL) {
@@ -691,7 +795,7 @@ static char **mobile_args(int *argc)
                  * sandbox's parents that a whole-path create makes */
                 snprintf(line, sizeof line, "%s/saves", argv[i + 1]);
                 if (!SDL_CreateDirectory(argv[i + 1]) || !SDL_CreateDirectory(line)) {
-                    fprintf(stderr, "eidos: cannot make %s: %s\n", line, SDL_GetError());
+                    host_say("eidos: cannot make %s: %s\n", line, SDL_GetError());
                 }
             }
         }
@@ -738,7 +842,7 @@ static int run_on_fiber_stack(int argc, char **argv)
     pthread_t t;
 
     if (region == MAP_FAILED) {
-        fprintf(stderr, "eidos: no room for the fibers' stacks\n");
+        host_say("eidos: no room for the fibers' stacks\n");
         return 1;
     }
     host_fiber_region(region);
@@ -747,7 +851,7 @@ static int run_on_fiber_stack(int argc, char **argv)
     pthread_attr_init(&attr);
     pthread_attr_setstack(&attr, region, size);
     if (pthread_create(&t, &attr, game_thread, NULL) != 0) {
-        fprintf(stderr, "eidos: no game thread\n");
+        host_say("eidos: no game thread\n");
         return 1;
     }
     pthread_join(t, NULL);
@@ -765,6 +869,7 @@ __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 
 int main(int argc, char **argv)
 {
+    host_stderr_seen = bw_crash_log_line;     /* for a crash's report (sdk/crash_log.h) */
 #if defined(HOST_MOBILE)
     (void)argc;
     (void)argv;
@@ -777,26 +882,84 @@ int main(int argc, char **argv)
 #endif
 }
 
-static int host_run(int argc, char **argv)
+/*
+ * The modules.  A program with both has Black and White in "game" and
+ * Black 2 and White 2 in "bw2" (host/CMakeLists.txt, EIDOS_WASM_MODULE_BW2);
+ * a program with one has that one, whatever it plays.
+ *
+ * Which one starts: the first.  A start that turns out to be for a game of
+ * the other one (its ROM, the game played last, a data folder) says so
+ * with game_next before anything of the game runs (engine/boot/start.c),
+ * and so does the title menu's VERSION flag (engine/boot/profile.c).  The
+ * module then ends as at the end of any run: its saves are written, its
+ * sound, graphics and pads closed.  Its exit comes back here instead of
+ * ending the program, everything the host kept for it is let go, and the
+ * other module starts on a memory of its own.
+ */
+typedef struct HostGames {
+    const HostModule *mod;
+    u32 first, last;                /* install.h's BW_GAME_* */
+} HostGames;
+
+extern const HostModule host_module_game;
+#if defined(HOST_TWO_MODULES)
+extern const HostModule host_module_bw2;
+#endif
+
+static const HostGames g_games[] = {
+#if defined(HOST_TWO_MODULES)
+    { &host_module_game, 1, 2 },
+    { &host_module_bw2, 3, 4 },
+#else
+    { &host_module_game, 1, 0 },    /* (nothing to go on with) */
+#endif
+};
+
+const HostModule *g_mod;
+int g_host_moving;
+uint64_t host_first_picture;
+static const HostModule *g_next_mod;
+static u32 g_given;                 /* game_given's answer to the module that runs */
+static u32 g_next_given;
+static jmp_buf g_home;
+
+/* sdk/wasm_host.h: the module's game ends here and `game` comes next. */
+u32 w2c_eidos_game_next(struct w2c_eidos *e, u32 game, u32 menu)
 {
-#if defined(_WIN32)
-    if (getenv("EIDOS_HOST_STALL") != NULL) {
-        DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(),
-                        &g_main_thread, 0, FALSE, DUPLICATE_SAME_ACCESS);
-        CreateThread(NULL, 0, stall_watch,
-                     (LPVOID)(uintptr_t)atoi(getenv("EIDOS_HOST_STALL")), 0, NULL);
+    size_t i;
+
+    (void)e;
+    for (i = 0; i < sizeof g_games / sizeof g_games[0]; i++) {
+        if (game >= g_games[i].first && game <= g_games[i].last && g_games[i].mod != g_mod) {
+            g_next_mod = g_games[i].mod;
+            g_next_given = game | (menu != 0 ? 0x100u : 0u);
+            g_host_moving = 1;
+            return 1;
+        }
     }
-#endif
-#if defined(_WIN32)
-    SetUnhandledExceptionFilter(host_fault);
-#endif
-    g_heap = SDL_CreateMutex();
-    wasm_rt_init();
-    host_wasi_init();
-    host_fibers_init();
-    g_wasi.argc = argc;
-    g_wasi.argv = argv;
-    wasm2c_game_instantiate(&g_game, &g_eidos, &g_env, &g_wasi);
+    return 0;
+}
+
+u32 w2c_eidos_game_given(struct w2c_eidos *e)
+{
+    (void)e;
+    return g_given;
+}
+
+void host_leave(void)
+{
+    host_fibers_home();
+}
+
+void host_left(void)
+{
+    longjmp(g_home, 1);
+}
+
+/* The module's memory and its main; 0 when it ran (and returned). */
+static int module_run(void)
+{
+    g_mod->instantiate(&g_game);
 #if defined(HOST_MEMORY_BUDGET_MB) && HOST_MEMORY_BUDGET_MB > 0
     {
         /* A console's fixed budget.  With explicit bounds checks
@@ -819,7 +982,7 @@ static int host_run(int argc, char **argv)
 
         if (want > g_game.w2c_memory.pages &&
             wasm_rt_grow_memory(&g_game.w2c_memory, want - g_game.w2c_memory.pages) == (uint64_t)-1) {
-            fprintf(stderr, "eidos: the module's memory cannot have %u MiB\n", budget);
+            host_say("eidos: the module's memory cannot have %u MiB\n", budget);
             return 1;
         }
         g_game.w2c_memory.max_pages = g_game.w2c_memory.pages;
@@ -837,8 +1000,71 @@ static int host_run(int argc, char **argv)
     }
 #endif
     /* a trap ends the program in host_trap (host/CMakeLists.txt) */
-    w2c_game_0x5Fstart(&g_game);
-    wasm2c_game_free(&g_game);
-    wasm_rt_free();
+    g_mod->start(&g_game);
     return 0;
+}
+
+/* Everything of the module that ended, and the next one in its place. */
+static void module_leave(void)
+{
+    const Uint64 t = SDL_GetTicks();
+
+    host_par_leave();
+    host_fibers_leave();
+    host_net_leave();
+    host_sdl_gpu_leave();
+    host_gl_leave();
+    host_sdl_leave();
+    host_wasi_leave();
+    g_mod->release(&g_game);
+    memset(&g_game, 0, sizeof g_game);
+    g_mod = g_next_mod;
+    g_given = g_next_given;
+    g_host_moving = 0;
+    host_say("eidos: the other game starts (the one before took %u ms to close)\n", (unsigned)(SDL_GetTicks() - t));
+    host_first_picture = t;
+}
+
+/* (setjmp's own way out on Windows walks the stack's unwind tables, which a
+ * plain jump back down one stack does not need) */
+#if defined(_WIN32) && defined(__MINGW32__) && defined(__x86_64__)
+#define HOME_SET() _setjmp(g_home, NULL)
+#else
+#define HOME_SET() setjmp(g_home)
+#endif
+
+static int host_run(int argc, char **argv)
+{
+#if defined(_WIN32)
+    if (getenv("EIDOS_HOST_STALL") != NULL) {
+        DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(),
+                        &g_main_thread, 0, FALSE, DUPLICATE_SAME_ACCESS);
+        CreateThread(NULL, 0, stall_watch,
+                     (LPVOID)(uintptr_t)atoi(getenv("EIDOS_HOST_STALL")), 0, NULL);
+    }
+#endif
+#if defined(_WIN32)
+    SetUnhandledExceptionFilter(host_fault);
+#endif
+    g_heap = SDL_CreateMutex();
+    wasm_rt_init();
+    host_wasi_init();
+    host_fibers_init();
+    g_wasi.argc = argc;
+    g_wasi.argv = argv;
+    g_mod = g_games[0].mod;
+    for (;;) {
+        if (HOME_SET() == 0) {
+            const int rc = module_run();
+
+            if (!g_host_moving) {
+                if (rc == 0) {
+                    g_mod->release(&g_game);
+                    wasm_rt_free();
+                }
+                return rc;
+            }
+        }
+        module_leave();
+    }
 }

@@ -169,7 +169,7 @@ void bw_item_heal_load(void)
         if (root == NULL || strlen(root) + 40 > sizeof path) {
             continue;
         }
-        snprintf(path, sizeof path, "%s/eidos/tables/item_heal.txt", root);
+        (void)bw_mod_table_path(path, sizeof path, root, "item_heal.txt");
         if ((f = fopen(path, "rb")) == NULL) {
             continue;
         }

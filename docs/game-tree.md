@@ -47,13 +47,23 @@ the plan for that move and its state.
    while both work.
 5. The pin moves to an aletheia revision with src/game, the tests run, the
    title and NEW GAME runs reach at least where they do from src/matched, and
-   the switch's default becomes `game`.  Done at aletheia `25c15c1610`
+   the switch's default becomes `game`.  Done at aletheia `c83b7b91d2`
    (2026-10-20): 61 of 61 tests pass, and a NEW GAME run reaches the Nuvema
    Town scene at frame 10,900 as the src/matched build did.
 6. `stubs/` and `sdk/asm/` drop what src/game made unnecessary.
+7. The switch is gone (2026-12-20): the build compiles src/game only.  The
+   build tools still read `EIDOS_SOURCE_TREE=game`, which CMakeLists.txt
+   sets for them.
 
 ## What compiling src/game needed
 
+- **One cartridge.** src/game holds the code of every cartridge.  What only
+  the Japanese or the Korean ones have is marked: an `#if LANGUAGE`, a `ja`
+  or `ko` at the end of a `symbols:` row, or a `cartridge:` line for a whole
+  file.  `tools/cartridge.py` is the one place that reads these marks, and
+  every tool asks it.  The addresses of such a row or file are the other
+  cartridge's, so the tools leave them out.  A mark it does not know stops
+  the build.
 - **Cuts.** Each unit compiles as a copy with its mwcc `asm` bodies and the
   functions the port defines removed (tools/gamecut.py, `boot_cuts.txt`).
   Every tool that reads a unit reads that copy: the boot generator, the

@@ -1,6 +1,6 @@
 {
  "format": 1,
- "aletheia": "9402dda574",
+ "aletheia": "",
  "keys": {
   "stat": [
    "accuracy",
@@ -65,6 +65,14 @@
    1,
    63
   ],
+  "background": [
+   0,
+   65532
+  ],
+  "scroll": [
+   -120,
+   120
+  ],
   "damage": [
    1,
    999
@@ -97,20 +105,72 @@
   "form": [
    0,
    31
+  ],
+  "terrain": [
+   "electric",
+   "grassy",
+   "misty",
+   "psychic"
+  ],
+  "while": [
+   "electric_terrain",
+   "grassy_terrain",
+   "misty_terrain",
+   "psychic_terrain",
+   "terrain",
+   "no_terrain",
+   "sun",
+   "rain",
+   "hail",
+   "sand",
+   "no_weather",
+   "trick_room",
+   "gravity"
   ]
  },
  "move": {
+  "6": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "13": {
+   "keys": {},
+   "notes": [
+    "No `while`: it acts over the charge turn and the turn after."
+   ],
+   "no_while": true
+  },
   "16": {
    "keys": {
     "ratio": 2.0
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "18": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "19": {
+   "keys": {},
+   "notes": [
+    "No `while`: it acts over the charge turn and the turn after."
+   ],
+   "no_while": true
+  },
+  "20": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "23": {
    "keys": {},
    "notes": [
     "HAND_WAZA_StompDoubleDamageVsMinimized: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "26": {
    "keys": {
@@ -118,27 +178,40 @@
    },
    "notes": []
   },
+  "35": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
   "37": {
    "keys": {},
    "notes": [
     "HAND_WAZA_ThrashStartLock: its sick is decided at run time, not adjustable",
     "HAND_WAZA_ThrashStartLock: its turns is decided at run time, not adjustable",
     "HAND_WAZA_ThrashAdvanceTurn: its sick comes after a command, not adjustable",
-    "HAND_WAZA_ThrashAdvanceTurn: its turns comes after a command, not adjustable"
-   ]
+    "HAND_WAZA_ThrashAdvanceTurn: its turns comes after a command, not adjustable",
+    "No `while`: its effect goes on after the move, and its end must not be missed."
+   ],
+   "work_warn": [
+    0,
+    6
+   ],
+   "no_while": true
   },
   "49": {
    "keys": {
     "damage": 20
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "50": {
    "keys": {},
    "notes": [
     "HAND_WAZA_DisableOnUncategorizedMove: its sick is decided at run time, not adjustable",
     "HAND_WAZA_DisableOnUncategorizedMove: its turns is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "54": {
    "keys": {
@@ -150,13 +223,20 @@
    "keys": {},
    "notes": [
     "HAND_WAZA_SurfDoubleDamageVsDiving: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "59": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "67": {
    "keys": {},
    "notes": [
     "HAND_WAZA_LowKickOnWazaPower: its power is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "68": {
    "keys": {},
@@ -168,13 +248,27 @@
    "keys": {},
    "notes": [
     "HAND_WAZA_LevelDamageOnCalcFixedDamage: its damage is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "73": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "74": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "76": {
    "keys": {
     "ratio": 0.5
    },
-   "notes": []
+   "notes": [
+    "No `while`: it acts over the charge turn and the turn after."
+   ],
+   "no_while": true
   },
   "80": {
    "keys": {},
@@ -182,39 +276,92 @@
     "HAND_WAZA_ThrashStartLock: its sick is decided at run time, not adjustable",
     "HAND_WAZA_ThrashStartLock: its turns is decided at run time, not adjustable",
     "HAND_WAZA_ThrashAdvanceTurn: its sick comes after a command, not adjustable",
-    "HAND_WAZA_ThrashAdvanceTurn: its turns comes after a command, not adjustable"
-   ]
+    "HAND_WAZA_ThrashAdvanceTurn: its turns comes after a command, not adjustable",
+    "No `while`: its effect goes on after the move, and its end must not be missed."
+   ],
+   "work_warn": [
+    0,
+    6
+   ],
+   "no_while": true
   },
   "82": {
    "keys": {
     "damage": 40
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "83": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "86": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "87": {
    "keys": {
     "accuracy": 50
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "89": {
    "keys": {
     "ratio": 2.0
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "91": {
+   "keys": {},
+   "notes": [
+    "No `while`: it acts over the charge turn and the turn after."
+   ],
+   "no_while": true
   },
   "99": {
    "keys": {
     "stat": "atk",
     "stages": 1
    },
-   "notes": []
+   "notes": [
+    "No `while`: its effect goes on after the move, and its end must not be missed."
+   ],
+   "work_warn": [
+    6
+   ],
+   "no_while": true
+  },
+  "100": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "101": {
    "keys": {},
    "notes": [
     "HAND_WAZA_LevelDamageOnCalcFixedDamage: its damage is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "102": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "107": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "111": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "113": {
    "keys": {
@@ -222,18 +369,41 @@
    },
    "notes": []
   },
+  "114": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
   "115": {
    "keys": {
     "turns": 5
    },
    "notes": []
   },
+  "116": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
   "117": {
    "keys": {},
    "notes": [
     "HAND_WAZA_BideAdvanceTurn: its sick is decided at run time, not adjustable",
-    "HAND_WAZA_BideDoubleStoredDamage: its damage is decided at run time, not adjustable"
-   ]
+    "HAND_WAZA_BideDoubleStoredDamage: its damage is decided at run time, not adjustable",
+    "No `while`: it stores the damage of several turns."
+   ],
+   "work_warn": [
+    0,
+    1,
+    2,
+    6
+   ],
+   "no_while": true
+  },
+  "118": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "119": {
    "keys": {},
@@ -248,12 +418,25 @@
     6
    ]
   },
+  "120": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "128": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
   "130": {
    "keys": {
     "stat": "def",
     "stages": 1
    },
-   "notes": []
+   "notes": [
+    "No `while`: it acts over the charge turn and the turn after."
+   ],
+   "no_while": true
   },
   "136": {
    "keys": {
@@ -261,35 +444,84 @@
    },
    "notes": []
   },
+  "138": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "143": {
+   "keys": {},
+   "notes": [
+    "No `while`: it acts over the charge turn and the turn after."
+   ],
+   "no_while": true
+  },
+  "144": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
   "149": {
    "keys": {},
    "notes": [
     "HAND_WAZA_PsywaveOnCalcFixedDamage: its damage is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "150": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "153": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "156": {
    "keys": {
     "status": "sleep",
     "turns": 3
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "160": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "161": {
    "keys": {
     "chance": 20
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "162": {
    "keys": {},
    "notes": [
     "HAND_WAZA_SuperFangOnCalcFixedDamage: its damage is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "165": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "166": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "167": {
    "keys": {},
    "notes": [
     "HAND_WAZA_TripleKickRaisePower: its power is decided at run time, not adjustable"
+   ],
+   "work_warn": [
+    0
    ]
   },
   "168": {
@@ -303,13 +535,25 @@
    "keys": {},
    "notes": [
     "HAND_WAZA_TrapAddNoEscape: its sick is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "170": {
    "keys": {},
    "notes": [
     "HAND_WAZA_LockOnOnUncategorizedMove: its sick is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "171": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "173": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "174": {
    "keys": {},
@@ -317,19 +561,39 @@
     "HAND_WAZA_CurseApply: its sick is decided at run time, not adjustable",
     "HAND_WAZA_CurseApply: 3 places of rank, not adjustable",
     "HAND_WAZA_CurseApply: its hp comes after a command, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "175": {
    "keys": {},
    "notes": [
     "HAND_WAZA_FlailCalcPower: its power is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "176": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "179": {
    "keys": {},
    "notes": [
     "HAND_WAZA_FlailCalcPower: its power is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "180": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "182": {
+   "keys": {},
+   "notes": [
+    "No `while`: its effect goes on after the move, and its end must not be missed."
+   ],
+   "no_while": true
   },
   "187": {
    "keys": {
@@ -337,20 +601,46 @@
    },
    "notes": [
     "HAND_WAZA_BellyDrumMaximizeAttack: its rank comes after a command, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "191": {
+   "keys": {},
+   "notes": []
+  },
+  "193": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "194": {
    "keys": {},
-   "notes": [],
+   "notes": [
+    "No `while`: its effect goes on after the move, and its end must not be missed."
+   ],
    "work": [
     6
-   ]
+   ],
+   "no_while": true
+  },
+  "195": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "197": {
+   "keys": {},
+   "notes": [
+    "No `while`: its effect goes on after the move, and its end must not be missed."
+   ],
+   "no_while": true
   },
   "199": {
    "keys": {},
    "notes": [
     "HAND_WAZA_LockOnOnUncategorizedMove: its sick is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "200": {
    "keys": {},
@@ -358,8 +648,24 @@
     "HAND_WAZA_ThrashStartLock: its sick is decided at run time, not adjustable",
     "HAND_WAZA_ThrashStartLock: its turns is decided at run time, not adjustable",
     "HAND_WAZA_ThrashAdvanceTurn: its sick comes after a command, not adjustable",
-    "HAND_WAZA_ThrashAdvanceTurn: its turns comes after a command, not adjustable"
-   ]
+    "HAND_WAZA_ThrashAdvanceTurn: its turns comes after a command, not adjustable",
+    "No `while`: its effect goes on after the move, and its end must not be missed."
+   ],
+   "work_warn": [
+    0,
+    6
+   ],
+   "no_while": true
+  },
+  "203": {
+   "keys": {},
+   "notes": [
+    "No `while`: its effect goes on after the move, and its end must not be missed."
+   ],
+   "work_warn": [
+    6
+   ],
+   "no_while": true
   },
   "205": {
    "keys": {
@@ -367,20 +673,39 @@
    },
    "notes": [
     "HAND_WAZA_RolloutStartLock: its sick is decided at run time, not adjustable",
-    "HAND_WAZA_RolloutScalePower: its ratio is decided at run time, not adjustable"
-   ]
+    "HAND_WAZA_RolloutScalePower: its ratio is decided at run time, not adjustable",
+    "No `while`: its effect goes on after the move, and its end must not be missed."
+   ],
+   "work_warn": [
+    0,
+    1,
+    6
+   ],
+   "no_while": true
+  },
+  "206": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "210": {
    "keys": {},
    "notes": [
     "HAND_WAZA_FuryCutterOnWazaPower: its power is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "212": {
    "keys": {},
    "notes": [
     "HAND_WAZA_TrapAddNoEscape: its sick is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "213": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "214": {
    "keys": {},
@@ -395,11 +720,16 @@
     6
    ]
   },
+  "215": {
+   "keys": {},
+   "notes": []
+  },
   "216": {
    "keys": {},
    "notes": [
     "HAND_WAZA_ReturnOnWazaPower: its power is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "217": {
    "keys": {
@@ -417,13 +747,19 @@
    "keys": {},
    "notes": [
     "HAND_WAZA_FrustrationOnWazaPower: its power is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "219": {
    "keys": {
     "turns": 5
    },
    "notes": []
+  },
+  "220": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "222": {
    "keys": {
@@ -436,30 +772,59 @@
     0
    ]
   },
+  "226": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
   "227": {
    "keys": {},
    "notes": [
     "HAND_WAZA_EncoreAddSick: its sick is decided at run time, not adjustable",
     "HAND_WAZA_EncoreAddSick: its turns is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "228": {
    "keys": {
     "ratio": 2.0
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "229": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "234": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "235": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "236": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "237": {
    "keys": {},
    "notes": [
     "HAND_WAZA_HiddenPowerOnWazaPower: its power is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "239": {
    "keys": {
     "ratio": 2.0
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "243": {
    "keys": {},
@@ -467,17 +832,28 @@
     "HAND_WAZA_MirrorCoatOnCalcFixedDamage: its damage is decided at run time, not adjustable"
    ]
   },
+  "244": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
   "246": {
    "keys": {
     "chance": 10
    },
    "notes": []
   },
+  "248": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
   "250": {
    "keys": {},
    "notes": [
     "HAND_WAZA_WhirlpoolOnCalcDamageRatio: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "251": {
    "keys": {},
@@ -488,125 +864,225 @@
     0
    ]
   },
+  "252": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
   "253": {
    "keys": {
     "turns": 3
    },
    "notes": [
-    "HAND_WAZA_UproarStart: its sick is decided at run time, not adjustable"
-   ]
+    "HAND_WAZA_UproarStart: its sick is decided at run time, not adjustable",
+    "No `while`: its effect goes on after the move, and its end must not be missed."
+   ],
+   "work_warn": [
+    6
+   ],
+   "no_while": true
   },
   "254": {
    "keys": {},
    "notes": [
     "HAND_WAZA_StockpileOnMoveEffect: 2 places of rank, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "255": {
    "keys": {},
    "notes": [
     "HAND_WAZA_SpitUpOnGetMovePower: its power is decided at run time, not adjustable",
     "HAND_WAZA_StockpileUseOnMoveEnd: 2 places of rank, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "256": {
    "keys": {},
    "notes": [
     "HAND_WAZA_StockpileUseOnMoveEnd: 2 places of rank, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "259": {
    "keys": {},
    "notes": [
     "HAND_WAZA_TormentOnUncategorizedMove: its sick is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "262": {
    "keys": {},
    "notes": [
     "HAND_WAZA_MementoOnUncategorizedMove: 2 places of rank, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "263": {
    "keys": {
     "ratio": 2.0
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "264": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "265": {
    "keys": {
     "ratio": 2.0
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "266": {
    "keys": {},
-   "notes": [],
+   "notes": [
+    "No `while`: its effect goes on after the move, and its end must not be missed."
+   ],
    "work": [
     6
-   ]
+   ],
+   "no_while": true
+  },
+  "267": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "268": {
    "keys": {
     "ratio": 2.0
    },
-   "notes": []
+   "notes": [
+    "No `while`: its effect goes on after the move, and its end must not be missed."
+   ],
+   "work_warn": [
+    0,
+    6
+   ],
+   "no_while": true
   },
   "269": {
    "keys": {},
    "notes": [
     "HAND_WAZA_TauntOnUncategorizedMove: its sick is decided at run time, not adjustable",
     "HAND_WAZA_TauntOnUncategorizedMove: its turns is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "270": {
    "keys": {
     "ratio": 1.5
    },
-   "notes": [],
+   "notes": [
+    "No `while`: its effect goes on after the move, and its end must not be missed."
+   ],
    "work": [
     0
-   ]
+   ],
+   "no_while": true
+  },
+  "271": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "272": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "273": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "274": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "277": {
    "keys": {},
-   "notes": [],
+   "notes": [
+    "No `while`: its effect goes on after the move, and its end must not be missed."
+   ],
    "work": [
     6
-   ]
+   ],
+   "no_while": true
+  },
+  "278": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "279": {
    "keys": {},
    "notes": [
     "HAND_WAZA_RevengeDoublePowerOnHit: its ratio runs in a loop, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "280": {
+   "keys": {},
+   "notes": [
+    "No `while`: it switches a check off and on again."
+   ],
+   "no_while": true
+  },
+  "282": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "283": {
    "keys": {},
    "notes": [
     "HAND_WAZA_EndeavorOnCalcFixedDamage: its damage is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "284": {
    "keys": {},
    "notes": [
     "HAND_WAZA_EruptionOnWazaPower: its power is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "286": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "287": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "288": {
    "keys": {},
-   "notes": [],
+   "notes": [
+    "No `while`: its effect goes on after the move, and its end must not be missed."
+   ],
    "work": [
     6
-   ]
+   ],
+   "no_while": true
   },
   "289": {
    "keys": {},
-   "notes": [],
+   "notes": [
+    "No `while`: its effect goes on after the move, and its end must not be missed."
+   ],
    "work": [
     0,
     6
-   ]
+   ],
+   "no_while": true
   },
   "290": {
    "keys": {},
@@ -614,7 +1090,25 @@
     "HAND_WAZA_SecretPowerOnAddEffect: its sick is decided at run time, not adjustable",
     "HAND_WAZA_SecretPowerOnAddEffect: its rank comes after a command, not adjustable",
     "HAND_WAZA_SecretPowerOnAddEffect: its turns is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "291": {
+   "keys": {},
+   "notes": [
+    "No `while`: it acts over the charge turn and the turn after."
+   ],
+   "no_while": true
+  },
+  "293": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "300": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "301": {
    "keys": {
@@ -622,14 +1116,31 @@
    },
    "notes": [
     "HAND_WAZA_RolloutStartLock: its sick is decided at run time, not adjustable",
-    "HAND_WAZA_RolloutScalePower: its ratio is decided at run time, not adjustable"
-   ]
+    "HAND_WAZA_RolloutScalePower: its ratio is decided at run time, not adjustable",
+    "No `while`: its effect goes on after the move, and its end must not be missed."
+   ],
+   "work_warn": [
+    0,
+    1,
+    6
+   ],
+   "no_while": true
   },
   "311": {
    "keys": {},
    "notes": [
     "HAND_WAZA_WeatherBallOnWazaPower: its power is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "312": {
+   "keys": {},
+   "notes": []
+  },
+  "316": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "318": {
    "keys": {
@@ -641,13 +1152,32 @@
    "keys": {},
    "notes": [
     "HAND_WAZA_EruptionOnWazaPower: its power is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "327": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "328": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "335": {
    "keys": {},
    "notes": [
     "HAND_WAZA_TrapAddNoEscape: its sick is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "340": {
+   "keys": {},
+   "notes": [
+    "No `while`: it acts over the charge turn and the turn after."
+   ],
+   "no_while": true
   },
   "343": {
    "keys": {},
@@ -656,43 +1186,81 @@
     0
    ]
   },
+  "346": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "353": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
   "355": {
    "keys": {
     "turns": 1
    },
    "notes": [
     "HAND_WAZA_RoostGroundFlyingType: its sick is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "356": {
    "keys": {
     "turns": 5
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "357": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "358": {
    "keys": {
     "ratio": 2.0
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "360": {
    "keys": {},
    "notes": [
     "HAND_WAZA_GyroBallCalcPower: its power is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "361": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "362": {
    "keys": {
     "ratio": 2.0
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "363": {
    "keys": {},
    "notes": [
     "HAND_WAZA_NaturalGiftOnWazaPower: its power is decided at run time, not adjustable"
+   ],
+   "repeat": true
+  },
+  "364": {
+   "keys": {},
+   "notes": [],
+   "work_warn": [
+    0
    ]
+  },
+  "365": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "366": {
    "keys": {
@@ -704,7 +1272,8 @@
    "keys": {},
    "notes": [
     "HAND_WAZA_AcupressureRaiseRandomStat: its rank runs in a loop, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "368": {
    "keys": {},
@@ -712,17 +1281,24 @@
     "HAND_WAZA_MetalBurstOnCalcFixedDamage: its damage is decided at run time, not adjustable"
    ]
   },
+  "369": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
   "371": {
    "keys": {
     "ratio": 2.0
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "372": {
    "keys": {
     "ratio": 2.0
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "374": {
    "keys": {},
@@ -737,25 +1313,34 @@
    "keys": {},
    "notes": [
     "HAND_WAZA_PsychoShiftTransferStatus: its sick is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "376": {
    "keys": {},
    "notes": [
     "HAND_WAZA_TrumpCardOnWazaPower: its power is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "378": {
    "keys": {},
    "notes": [
     "HAND_WAZA_WringOutOnWazaPower: its power is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "379": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "380": {
    "keys": {},
    "notes": [
     "HAND_WAZA_GastroAcidSuppressAbility: its sick is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "381": {
    "keys": {
@@ -778,17 +1363,58 @@
     6
    ]
   },
+  "383": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "384": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "385": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
   "386": {
    "keys": {},
    "notes": [
     "HAND_WAZA_PunishmentOnWazaPower: its power is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "387": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "388": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "389": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "390": {
+   "keys": {},
+   "notes": []
+  },
+  "391": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "392": {
    "keys": {},
    "notes": [
     "HAND_WAZA_AquaRingApplyEffect: its sick is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "393": {
    "keys": {
@@ -796,45 +1422,86 @@
    },
    "notes": [
     "HAND_WAZA_MagnetRiseAddFloating: its sick is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "415": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "419": {
    "keys": {},
    "notes": [
     "HAND_WAZA_RevengeDoublePowerOnHit: its ratio runs in a loop, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "432": {
    "keys": {
     "stat": "evasion",
     "stages": -1
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "433": {
    "keys": {
     "turns": 5
    },
+   "notes": [],
+   "repeat": true
+  },
+  "445": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "446": {
+   "keys": {},
    "notes": []
   },
   "447": {
    "keys": {},
    "notes": [
     "HAND_WAZA_LowKickOnWazaPower: its power is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "448": {
    "keys": {},
    "notes": [
     "HAND_WAZA_ChatterOnDecideAddSick: its turns is decided at run time, not adjustable",
     "HAND_WAZA_ChatterOnDecideAddSick: its chance is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "449": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "450": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "461": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "462": {
    "keys": {},
    "notes": [
     "HAND_WAZA_WringOutOnWazaPower: its power is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "463": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "466": {
    "keys": {
@@ -842,176 +1509,386 @@
    },
    "notes": []
   },
+  "467": {
+   "keys": {},
+   "notes": [
+    "No `while`: it acts over the charge turn and the turn after."
+   ],
+   "work_warn": [
+    0
+   ],
+   "no_while": true
+  },
   "469": {
    "keys": {
     "turns": 1
    },
-   "notes": []
+   "notes": [
+    "No `while`: its effect goes on after the move, and its end must not be missed."
+   ],
+   "no_while": true
+  },
+  "470": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "471": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "472": {
    "keys": {
     "turns": 5
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "473": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "474": {
    "keys": {},
    "notes": [
     "HAND_WAZA_VenoshockDoublePowerOnPoison: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "475": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "476": {
    "keys": {},
-   "notes": [],
+   "notes": [
+    "No `while`: its effect goes on after the move, and its end must not be missed."
+   ],
    "work": [
     6
-   ]
+   ],
+   "no_while": true
+  },
+  "477": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "478": {
    "keys": {
     "turns": 5
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "479": {
    "keys": {},
    "notes": [
     "HAND_WAZA_SmackDownGroundTarget: its sick is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "481": {
    "keys": {},
    "notes": [
     "HAND_WAZA_FlameBurstDamageAdjacent: its hp runs in a loop, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "484": {
    "keys": {},
    "notes": [
     "HAND_WAZA_HeavySlamSetPowerByWeight: its power is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "485": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "486": {
    "keys": {},
    "notes": [
     "HAND_WAZA_ElectroBallSetPowerBySpeed: its power is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "487": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "492": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "493": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "494": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "495": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "496": {
    "keys": {
     "ratio": 2.0
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "497": {
    "keys": {},
    "notes": [
     "HAND_WAZA_EchoedVoiceSetPowerByStreak: its power is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "498": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "499": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "500": {
    "keys": {},
    "notes": [
     "HAND_WAZA_StoredPowerAddPowerPerStage: its power is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "501": {
    "keys": {
     "turns": 1
    },
-   "notes": []
+   "notes": [
+    "No `while`: its effect goes on after the move, and its end must not be missed."
+   ],
+   "no_while": true
+  },
+  "502": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "504": {
    "keys": {},
    "notes": [
     "HAND_WAZA_ShellSmashChangeStats: 5 places of rank, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "506": {
    "keys": {
     "ratio": 2.0
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "507": {
+   "keys": {},
+   "notes": [
+    "No `while`: it acts over the charge turn and the turn after."
+   ],
+   "no_while": true
+  },
+  "509": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "510": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "511": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "512": {
    "keys": {
     "ratio": 2.0
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "513": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "514": {
    "keys": {},
    "notes": [
     "HAND_WAZA_RetaliateDoublePowerAfterAllyFaint: its ratio runs in a loop, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "515": {
    "keys": {},
    "notes": [
     "HAND_WAZA_FinalGambitSetFixedDamage: its damage is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "516": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "518": {
    "keys": {
     "power": 150,
     "turns": 4
    },
-   "notes": []
+   "notes": [],
+   "work_warn": [
+    0,
+    1,
+    2
+   ]
   },
   "519": {
    "keys": {
     "power": 150,
     "turns": 4
    },
-   "notes": []
+   "notes": [],
+   "work_warn": [
+    0,
+    1,
+    2
+   ]
   },
   "520": {
    "keys": {
     "power": 150,
     "turns": 4
    },
-   "notes": []
+   "notes": [],
+   "work_warn": [
+    0,
+    1,
+    2
+   ]
+  },
+  "521": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "525": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "533": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "535": {
    "keys": {},
    "notes": [
     "HAND_WAZA_HeavySlamSetPowerByWeight: its power is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "537": {
    "keys": {},
    "notes": [
     "HAND_WAZA_StompDoubleDamageVsMinimized: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "540": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "542": {
    "keys": {
     "accuracy": 50
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "546": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "547": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "548": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "553": {
+   "keys": {},
+   "notes": [
+    "No `while`: it acts over the charge turn and the turn after."
+   ],
+   "no_while": true
+  },
+  "554": {
+   "keys": {},
+   "notes": [
+    "No `while`: it acts over the charge turn and the turn after."
+   ],
+   "no_while": true
   },
   "558": {
    "keys": {
     "ratio": 2.0
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "559": {
    "keys": {
     "ratio": 2.0
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "misty_terrain": {
    "keys": {
     "turns": 5,
-    "ratio": 0.5
+    "ratio": 0.5,
+    "background": null,
+    "scroll": 0,
+    "scroll.2": 0
    },
    "notes": [
     "eidos base: for five turns (turns), grounded Pokemon get no major status, confusion or Yawn, Rest fails for them, and Dragon moves do half damage (ratio) to them. One terrain is up at a time: another kind replaces it, the same kind fails.",
     "Move record: category 10, target 10 (as Gravity).",
-    "Lines: a/0/0/2 bank 15 lines 400 (start) and 401 (end), bank 14 lines 2003 to 2005 (status blocked)."
-   ]
+    "Lines: a/0/0/2 bank 15 lines 400 (start) and 401 (end), bank 14 lines 2003 to 2005 (status blocked).",
+    "`background`: the view shows this picture behind the Pokemon while the terrain is up, in place of the battle's scenery: the first of its three files in a/0/9/5 (map, tiles, colours; the game's are 0, 3, 6 to 123), or `none`. `scroll` and `scroll.2`: its movement, pixels a second to the left and up (below 0: right and down). Left out: the battle's own view."
+   ],
+   "repeat": true
   },
   "flower_shield": {
    "keys": {
@@ -1022,7 +1899,8 @@
    "notes": [
     "eidos base: raises the stat of every Pokemon of the type on the field. Fails when there is none.",
     "Move record: category 10, target 10 (as Haze)."
-   ]
+   ],
+   "repeat": true
   },
   "crafty_shield": {
    "keys": {},
@@ -1045,8 +1923,10 @@
    "notes": [
     "eidos base: Razor Wind's charge turn with its own line. The stat changes come from the move record. Power Herb skips the charge.",
     "Move record: category 2, target 7, the charge flag and its stat changes.",
-    "Lines: a/0/0/2 bank 14 lines 2000 to 2002 (charge turn)."
-   ]
+    "Lines: a/0/0/2 bank 14 lines 2000 to 2002 (charge turn).",
+    "No `while`: it acts over the charge turn and the turn after."
+   ],
+   "no_while": true
   },
   "fell_stinger": {
    "keys": {
@@ -1056,7 +1936,8 @@
    "notes": [
     "eidos base: when the move knocks a target out, the user's stat rises (Attack +3, Generation VII; stages=2 for VI).",
     "Move record: a damaging move (as Bug Bite: category 0, target 0, power 50)."
-   ]
+   ],
+   "repeat": true
   },
   "needs_status": {
    "keys": {
@@ -1065,7 +1946,8 @@
    "notes": [
     "eidos base: the move fails on a target without the status (Venom Drench: poison). The move record gives what it does to one that has it (its stat changes, its damage).",
     "Move record: as Venom Drench, category 2 (stat changes on the target), target 5, Attack, Sp. Atk and Speed -1."
-   ]
+   ],
+   "repeat": true
   },
   "spiky_shield": {
    "keys": {
@@ -1074,8 +1956,10 @@
    "notes": [
     "eidos base: Protect (its streak, its line). A contact move it stops costs the attacker an HP fraction (Rough Skin's line).",
     "The game's checks of Protect by id count it as Protect (the streak, Metronome's and Assist's lists, the AI).",
-    "Move record: a copy of Protect's (priority 4)."
-   ]
+    "Move record: a copy of Protect's (priority 4).",
+    "No `while`: it keeps Protect's streak from one turn to the next."
+   ],
+   "no_while": true
   },
   "kings_shield": {
    "keys": {
@@ -1084,8 +1968,10 @@
    },
    "notes": [
     "eidos base: Protect from damaging moves only (status moves pass). A contact move it stops lowers the attacker's stat (Attack -2, Generations VI and VII; stages=-1 for VIII).",
-    "Move record: a copy of Protect's (priority 4)."
-   ]
+    "Move record: a copy of Protect's (priority 4).",
+    "No `while`: it keeps Protect's streak from one turn to the next."
+   ],
+   "no_while": true
   },
   "baneful_bunker": {
    "keys": {
@@ -1093,8 +1979,10 @@
    },
    "notes": [
     "eidos base: Protect. A contact move it stops gives the attacker the status (poison).",
-    "Move record: a copy of Protect's (priority 4)."
-   ]
+    "Move record: a copy of Protect's (priority 4).",
+    "No `while`: it keeps Protect's streak from one turn to the next."
+   ],
+   "no_while": true
   },
   "contact_guard": {
    "keys": {
@@ -1105,8 +1993,10 @@
    },
    "notes": [
     "eidos building block: Protect, and a contact move it stops does what its keys say to the attacker: lose `hp`, `stat` changed by `stages`, `status`. Any of them, or none.",
-    "Move record: a copy of Protect's (priority 4)."
-   ]
+    "Move record: a copy of Protect's (priority 4).",
+    "No `while`: it keeps Protect's streak from one turn to the next."
+   ],
+   "no_while": true
   },
   "super_effective": {
    "keys": {
@@ -1114,8 +2004,10 @@
    },
    "notes": [
     "eidos building block: the move is super effective against the type, whatever the type chart says. No handlers: a part of a line with the move's own base (`600 = 58 + super_effective type=water`).",
-    "Move record: the move's own (its type, power, added effect)."
-   ]
+    "Move record: the move's own (its type, power, added effect).",
+    "No `while`: it has no handlers: the game reads it from the line while it works out the move's effectiveness."
+   ],
+   "no_while": true
   },
   "freeze_dry": {
    "keys": {
@@ -1123,8 +2015,10 @@
    },
    "notes": [
     "eidos base: super_effective against Water (Freeze-Dry).",
-    "Move record: as Ice Beam, power 70, freeze chance 10."
-   ]
+    "Move record: as Ice Beam, power 70, freeze chance 10.",
+    "No `while`: it has no handlers: the game reads it from the line while it works out the move's effectiveness."
+   ],
+   "no_while": true
   },
   "second_type": {
    "keys": {
@@ -1132,8 +2026,10 @@
    },
    "notes": [
     "eidos building block: the move's effectiveness is that of its type and of the second type, together (Fighting and Flying: Flying Press). Same-type power stays its own type's.",
-    "Move record: the move's own."
-   ]
+    "Move record: the move's own.",
+    "No `while`: it has no handlers: the game reads it from the line while it works out the move's effectiveness."
+   ],
+   "no_while": true
   },
   "flying_press": {
    "keys": {
@@ -1141,8 +2037,10 @@
    },
    "notes": [
     "eidos base: second_type Flying (Flying Press).",
-    "Move record: a Fighting move, power 80 (100 from Generation VII), accuracy 95, contact."
-   ]
+    "Move record: a Fighting move, power 80 (100 from Generation VII), accuracy 95, contact.",
+    "No `while`: it has no handlers: the game reads it from the line while it works out the move's effectiveness."
+   ],
+   "no_while": true
   },
   "add_type": {
    "keys": {
@@ -1175,42 +2073,59 @@
    "keys": {
     "turns": 5,
     "ratio": 1.5,
-    "hp": "1/16"
+    "hp": "1/16",
+    "background": null,
+    "scroll": 0,
+    "scroll.2": 0
    },
    "notes": [
     "eidos base: for five turns, grounded Pokemon heal an HP fraction at each turn end, their Grass moves have more power (1.5, Generation VII; 1.3 for VIII), and Earthquake, Magnitude and Bulldoze do half damage to them.",
     "Move record: as Gravity.",
-    "Lines: bank 15 lines 403 (start), 404 (end); the heal uses the game's \"HP was restored\" line."
-   ]
+    "Lines: bank 15 lines 403 (start), 404 (end); the heal uses the game's \"HP was restored\" line.",
+    "`background`: the view shows this picture behind the Pokemon while the terrain is up, in place of the battle's scenery: the first of its three files in a/0/9/5 (map, tiles, colours; the game's are 0, 3, 6 to 123), or `none`. `scroll` and `scroll.2`: its movement, pixels a second to the left and up (below 0: right and down). Left out: the battle's own view."
+   ],
+   "repeat": true
   },
   "electric_terrain": {
    "keys": {
     "turns": 5,
-    "ratio": 1.5
+    "ratio": 1.5,
+    "background": null,
+    "scroll": 0,
+    "scroll.2": 0
    },
    "notes": [
     "eidos base: for five turns, grounded Pokemon cannot fall asleep or get drowsy (Rest fails), and their Electric moves have more power.",
     "Move record: as Gravity.",
-    "Lines: bank 15 lines 405, 406; bank 14 lines 2012 to 2014 (sleep blocked)."
-   ]
+    "Lines: bank 15 lines 405, 406; bank 14 lines 2012 to 2014 (sleep blocked).",
+    "`background`: the view shows this picture behind the Pokemon while the terrain is up, in place of the battle's scenery: the first of its three files in a/0/9/5 (map, tiles, colours; the game's are 0, 3, 6 to 123), or `none`. `scroll` and `scroll.2`: its movement, pixels a second to the left and up (below 0: right and down). Left out: the battle's own view."
+   ],
+   "repeat": true
   },
   "psychic_terrain": {
    "keys": {
     "turns": 5,
-    "ratio": 1.5
+    "ratio": 1.5,
+    "background": null,
+    "scroll": 0,
+    "scroll.2": 0
    },
    "notes": [
     "eidos base: for five turns, grounded Pokemon are safe from other sides' moves of raised priority (the move record's, or an ability's: Prankster), and their Psychic moves have more power.",
     "Move record: as Gravity.",
-    "Lines: bank 15 lines 407, 408; bank 14 lines 2015 to 2017 (move blocked)."
-   ]
+    "Lines: bank 15 lines 407, 408; bank 14 lines 2015 to 2017 (move blocked).",
+    "`background`: the view shows this picture behind the Pokemon while the terrain is up, in place of the battle's scenery: the first of its three files in a/0/9/5 (map, tiles, colours; the game's are 0, 3, 6 to 123), or `none`. `scroll` and `scroll.2`: its movement, pixels a second to the left and up (below 0: right and down). Left out: the battle's own view."
+   ],
+   "repeat": true
   },
   "hits_floating": {
    "keys": {},
    "notes": [
     "eidos building block: a Ground move hits Flying and floating Pokemon (Levitate, Magnet Rise, Air Balloon) as neutral. Thousand Arrows: 479 + hits_floating (Smack Down grounds the target).",
-    "Move record: the move's own."
-   ]
+    "Move record: the move's own.",
+    "No `while`: it has no handlers: the game reads it from the line while it works out the move's effectiveness."
+   ],
+   "no_while": true
   },
   "parting_shot": {
    "keys": {
@@ -1236,15 +2151,19 @@
    "keys": {},
    "notes": [
     "eidos building block: the move fails unless the user has eaten a berry since it came in. It cannot be chosen before (the AI leaves it out; choosing it shows bank 14 lines 2045 to 2047, English only: \"But it failed!\" in the other languages).",
-    "Move record: the move's own."
-   ]
+    "Move record: the move's own.",
+    "No `while`: it is also asked for when the move is chosen."
+   ],
+   "no_while": true
   },
   "belch": {
    "keys": {},
    "notes": [
     "eidos base: needs_berry (Belch).",
-    "Move record: Poison, special, power 120, accuracy 90."
-   ]
+    "Move record: Poison, special, power 120, accuracy 90.",
+    "No `while`: it is also asked for when the move is chosen."
+   ],
+   "no_while": true
   },
   "burn_up": {
    "keys": {
@@ -1264,7 +2183,8 @@
    "notes": [
     "eidos base: heals a part of the HP (ratio), more in a sandstorm (ratio.2: two thirds, Generation VII).",
     "Move record: as Recover."
-   ]
+   ],
+   "repeat": true
   },
   "strength_sap": {
    "keys": {
@@ -1274,7 +2194,8 @@
    "notes": [
     "eidos base: the user heals as much HP as the target's Attack (with its stages), then the target's stat falls. Fails when the target's Attack is at its lowest.",
     "Move record: a copy of Soak's."
-   ]
+   ],
+   "repeat": true
   },
   "rototiller": {
    "keys": {
@@ -1287,7 +2208,8 @@
    "notes": [
     "eidos base: every grounded Pokemon of the type on the field has two stats raised. Fails when there is none.",
     "Move record: as Gravity."
-   ]
+   ],
+   "repeat": true
   },
   "magnetic_flux": {
    "keys": {
@@ -1299,7 +2221,8 @@
    "notes": [
     "eidos base: every Pokemon on the user's side with Plus or Minus has two stats raised. Fails when there is none.",
     "Move record: a copy of Quick Guard's."
-   ]
+   ],
+   "repeat": true
   },
   "set_type": {
    "keys": {
@@ -1308,7 +2231,8 @@
    "notes": [
     "eidos building block: each target becomes the type alone (Soak with a type of your choice).",
     "Move record: as Soak."
-   ]
+   ],
+   "repeat": true
   },
   "electrify": {
    "keys": {
@@ -1378,7 +2302,8 @@
    "notes": [
     "eidos base: the power is multiplied when the user's last move failed (missed, had no effect or did nothing).",
     "Move record: Ground, physical, power 75, contact."
-   ]
+   ],
+   "repeat": true
   },
   "spectral_thief": {
    "keys": {},
@@ -1403,20 +2328,28 @@
    "keys": {
     "chance": 10
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "2": {
    "keys": {
     "weather": "rain"
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "3": {
    "keys": {
     "stat": "speed",
     "stages": 1
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "4": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "5": {
    "keys": {},
@@ -1427,7 +2360,9 @@
   },
   "6": {
    "keys": {},
-   "notes": [],
+   "notes": [
+    "With `while`: the row that ends Damp's hold on Aftermath always runs."
+   ],
    "work": [
     0,
     1
@@ -1451,21 +2386,24 @@
     "status": "paralysis",
     "chance": 30
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "10": {
    "keys": {
     "type": "electric",
     "hp": "1/4"
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "11": {
    "keys": {
     "type": "water",
     "hp": "1/4"
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "12": {
    "keys": {},
@@ -1477,14 +2415,17 @@
   "13": {
    "keys": {},
    "notes": [
-    "HAND_TOKUSEI_WeatherLock_ClearWeather: its weather is decided at run time, not adjustable"
-   ]
+    "HAND_TOKUSEI_WeatherLock_ClearWeather: its weather is decided at run time, not adjustable",
+    "No `while`: it is asked for while the weather itself is worked out."
+   ],
+   "no_while": true
   },
   "14": {
    "keys": {
     "ratio": 1.3
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "15": {
    "keys": {},
@@ -1492,6 +2433,11 @@
    "work": [
     0
    ]
+  },
+  "16": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "17": {
    "keys": {},
@@ -1505,7 +2451,14 @@
     "type": "fire",
     "ratio": 1.5
    },
-   "notes": []
+   "notes": [
+    "With `while`: the row that takes Flash Fire's mark off when the ability changes always runs."
+   ]
+  },
+  "19": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "20": {
    "keys": {},
@@ -1514,18 +2467,37 @@
     0
    ]
   },
+  "21": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
   "22": {
    "keys": {
     "stat": "atk",
     "stages": -1
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "23": {
+   "keys": {},
+   "notes": [
+    "No `while`: the game also tests this ability by its number when a Pokemon wants to switch or run."
+   ],
+   "no_while": true
   },
   "24": {
    "keys": {
     "hp": "1/8"
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "25": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "26": {
    "keys": {},
@@ -1540,14 +2512,16 @@
    },
    "notes": [
     "HAND_TOKUSEI_EffectSporeOnDamageReaction: its sick is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "28": {
    "keys": {},
    "notes": [
     "HAND_TOKUSEI_SynchronizeOnSickAdded: its sick is decided at run time, not adjustable",
     "HAND_TOKUSEI_SynchronizeOnSickAdded: its turns is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "29": {
    "keys": {},
@@ -1556,6 +2530,11 @@
     0,
     1
    ]
+  },
+  "30": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "31": {
    "keys": {
@@ -1572,19 +2551,22 @@
    "keys": {},
    "notes": [
     "HAND_TOKUSEI_SereneGrace_DoubleEffectChance: its chance is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "33": {
    "keys": {
     "ratio": 2.0
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "34": {
    "keys": {
     "ratio": 2.0
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "36": {
    "keys": {},
@@ -1597,14 +2579,21 @@
    "keys": {
     "ratio": 2.0
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "38": {
    "keys": {
     "status": "poison",
     "chance": 30
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "39": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "40": {
    "keys": {},
@@ -1620,30 +2609,58 @@
     0
    ]
   },
+  "42": {
+   "keys": {},
+   "notes": [
+    "No `while`: the game also tests this ability by its number when a Pokemon wants to switch or run."
+   ],
+   "no_while": true
+  },
+  "43": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
   "44": {
    "keys": {
     "hp": "1/16"
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "45": {
    "keys": {
     "weather": "sand"
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "46": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "47": {
    "keys": {
     "ratio": 0.5
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "49": {
    "keys": {
     "status": "burn",
     "chance": 30
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "50": {
+   "keys": {},
+   "notes": [
+    "No `while`: the escape and its message are asked for outside the turn."
+   ],
+   "no_while": true
   },
   "51": {
    "keys": {},
@@ -1661,19 +2678,28 @@
     1
    ]
   },
-  "54": {
+  "53": {
    "keys": {},
    "notes": [],
+   "repeat": true
+  },
+  "54": {
+   "keys": {},
+   "notes": [
+    "No `while`: it counts its loafing turns."
+   ],
    "work": [
     0,
     1
-   ]
+   ],
+   "no_while": true
   },
   "55": {
    "keys": {
     "ratio": 0.8
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "56": {
    "keys": {
@@ -1682,7 +2708,8 @@
    },
    "notes": [
     "HAND_TOKUSEI_CuteCharmOnDamageReaction: its turns is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "57": {
    "keys": {
@@ -1716,10 +2743,13 @@
   },
   "59": {
    "keys": {},
-   "notes": [],
+   "notes": [
+    "No `while`: it changes the holder's form, and the change back must not be missed."
+   ],
    "work": [
     0
-   ]
+   ],
+   "no_while": true
   },
   "60": {
    "keys": {},
@@ -1732,19 +2762,29 @@
    "keys": {
     "chance": 33
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "62": {
    "keys": {
     "ratio": 1.5
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "63": {
    "keys": {
     "ratio": 1.5
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "64": {
+   "keys": {},
+   "notes": [
+    "No `while`: its handler takes itself off the field after use."
+   ],
+   "no_while": true
   },
   "65": {
    "keys": {
@@ -1752,7 +2792,8 @@
     "hp": "1/3",
     "ratio": 1.5
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "66": {
    "keys": {
@@ -1760,7 +2801,8 @@
     "hp": "1/3",
     "ratio": 1.5
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "67": {
    "keys": {
@@ -1768,7 +2810,8 @@
     "hp": "1/3",
     "ratio": 1.5
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "68": {
    "keys": {
@@ -1776,13 +2819,27 @@
     "hp": "1/3",
     "ratio": 1.5
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "69": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "70": {
    "keys": {
     "weather": "sun"
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "71": {
+   "keys": {},
+   "notes": [
+    "No `while`: the game also tests this ability by its number when a Pokemon wants to switch or run."
+   ],
+   "no_while": true
   },
   "72": {
    "keys": {},
@@ -1803,19 +2860,28 @@
    "keys": {
     "ratio": 2.0
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "75": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "76": {
    "keys": {},
    "notes": [
-    "HAND_TOKUSEI_WeatherLock_ClearWeather: its weather is decided at run time, not adjustable"
-   ]
+    "HAND_TOKUSEI_WeatherLock_ClearWeather: its weather is decided at run time, not adjustable",
+    "No `while`: it is asked for while the weather itself is worked out."
+   ],
+   "no_while": true
   },
   "77": {
    "keys": {
     "ratio": 0.5
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "78": {
    "keys": {
@@ -1823,20 +2889,23 @@
     "stat": "speed",
     "stages": 1
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "79": {
    "keys": {},
    "notes": [
     "HAND_TOKUSEI_RivalryScalePower: 2 places of ratio, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "80": {
    "keys": {
     "stat": "speed",
     "stages": 1
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "81": {
    "keys": {
@@ -1848,22 +2917,32 @@
    "keys": {},
    "notes": [
     "HAND_TOKUSEI_AngerPointOnDamageReaction: its rank is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "84": {
    "keys": {
     "ratio": 2.0
    },
-   "notes": [],
+   "notes": [
+    "No `while`: the loss of the item and the raised Speed are two events."
+   ],
    "work": [
     0
-   ]
+   ],
+   "no_while": true
   },
   "85": {
    "keys": {
     "ratio": 0.5
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "86": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "87": {
    "keys": {
@@ -1873,50 +2952,88 @@
    },
    "notes": [
     "HAND_TOKUSEI_DrySkinWeatherEffect: 2 places of hp, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "88": {
    "keys": {},
    "notes": [
     "HAND_TOKUSEI_DownloadOnMemberIn: its rank is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "89": {
    "keys": {
     "ratio": 1.2
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "90": {
    "keys": {
     "hp": "1/8"
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "91": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "92": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "93": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "94": {
    "keys": {
     "hp": "1/8",
     "ratio": 1.5
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "95": {
    "keys": {
     "ratio": 1.5
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "96": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "97": {
    "keys": {
     "ratio": 1.5
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "98": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "100": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "101": {
    "keys": {
     "ratio": 1.5
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "102": {
    "keys": {},
@@ -1925,37 +3042,87 @@
     0
    ]
   },
+  "103": {
+   "keys": {},
+   "notes": [
+    "No `while`: it switches the held item off once and on again when it goes."
+   ],
+   "work_warn": [
+    0,
+    2
+   ],
+   "no_while": true
+  },
   "104": {
    "keys": {},
-   "notes": [],
+   "notes": [
+    "With `while`: the rows that end the skipping of abilities always run."
+   ],
    "work": [
     0
    ]
+  },
+  "105": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "106": {
    "keys": {
     "hp": "1/4"
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "107": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "108": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "109": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "110": {
    "keys": {
     "ratio": 2.0
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "111": {
    "keys": {
     "ratio": 0.75
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "112": {
    "keys": {
     "ratio": 0.5,
     "ratio.2": 0.5
    },
-   "notes": []
+   "notes": [
+    "No `while`: it counts its turns."
+   ],
+   "work_warn": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "no_while": true
+  },
+  "113": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "114": {
    "keys": {
@@ -1972,47 +3139,66 @@
    "keys": {
     "hp": "1/16"
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "116": {
    "keys": {
     "ratio": 0.75
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "117": {
    "keys": {
     "weather": "hail"
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "119": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "120": {
    "keys": {
     "ratio": 1.2
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "122": {
    "keys": {
     "ratio": 1.5,
     "ratio.2": 1.5
    },
-   "notes": [],
+   "notes": [
+    "No `while`: it changes the holder's form, and the change back must not be missed."
+   ],
    "work": [
     0
-   ]
+   ],
+   "no_while": true
   },
   "123": {
    "keys": {},
    "notes": [
     "HAND_TOKUSEI_BadDreamsHurtSleepers: its hp runs in a loop, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "124": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "125": {
    "keys": {
     "ratio": 1.3
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "126": {
    "keys": {},
@@ -2021,19 +3207,31 @@
     0
    ]
   },
+  "127": {
+   "keys": {},
+   "notes": [
+    "No `while`: it stops the foes' berries once, for as long as it is there."
+   ],
+   "work_warn": [
+    0
+   ],
+   "no_while": true
+  },
   "128": {
    "keys": {
     "stat": "atk",
     "stages": 2
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "129": {
    "keys": {
     "hp": "1/2",
     "ratio": 0.5
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "130": {
    "keys": {
@@ -2042,67 +3240,88 @@
    "notes": [
     "HAND_TOKUSEI_CursedBody_DisableAttackerMove: its sick is decided at run time, not adjustable",
     "HAND_TOKUSEI_CursedBody_DisableAttackerMove: its turns is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "131": {
    "keys": {},
    "notes": [
     "HAND_TOKUSEI_Healer_CureAllyStatus: its chance runs in a loop, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "132": {
    "keys": {
     "ratio": 0.75
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "133": {
    "keys": {},
    "notes": [
     "HAND_TOKUSEI_WeakArmor_LowerDefenseRaiseSpeed: 2 places of rank, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "134": {
    "keys": {
     "ratio": 2.0
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "135": {
    "keys": {
     "ratio": 0.5
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "136": {
    "keys": {
     "ratio": 0.5
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "137": {
    "keys": {
     "ratio": 1.5
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "138": {
    "keys": {
     "ratio": 1.5
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "139": {
    "keys": {
     "chance": 50
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "140": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "141": {
    "keys": {},
    "notes": [
     "HAND_TOKUSEI_Moody_RaiseAndLowerStat: 2 places of rank, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "142": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "143": {
    "keys": {
@@ -2110,13 +3329,15 @@
    },
    "notes": [
     "HAND_TOKUSEI_PoisonTouch_PoisonOnContact: its sick is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "144": {
    "keys": {
     "hp": "1/3"
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "145": {
    "keys": {},
@@ -2136,32 +3357,64 @@
    "keys": {
     "accuracy": 50
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "148": {
    "keys": {
     "ratio": 1.3
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "149": {
+   "keys": {},
+   "notes": [
+    "No `while`: the disguise is put on before the battle's events and must come off."
+   ],
+   "no_while": true
+  },
+  "150": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "151": {
+   "keys": {},
+   "notes": [
+    "With `while`: the row that ends the skipping of screens always runs."
+   ]
+  },
+  "152": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "153": {
    "keys": {},
    "notes": [
     "HAND_TOKUSEI_MoxieRaiseAttackOnKnockOut: its rank runs in a loop, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "154": {
    "keys": {
     "stat": "atk",
     "stages": 1
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "155": {
    "keys": {
     "stat": "speed",
     "stages": 1
    },
+   "notes": [],
+   "repeat": true
+  },
+  "156": {
+   "keys": {},
    "notes": []
   },
   "157": {
@@ -2170,7 +3423,13 @@
     "stat": "atk",
     "stages": 1
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "158": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "159": {
    "keys": {
@@ -2182,30 +3441,39 @@
    "keys": {
     "hp": "1/8"
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "161": {
    "keys": {
     "hp": "1/2"
    },
-   "notes": []
+   "notes": [
+    "No `while`: it changes the holder's form, and the change back must not be missed."
+   ],
+   "no_while": true
   },
   "162": {
    "keys": {
     "ratio": 1.1001
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "163": {
    "keys": {},
-   "notes": [],
+   "notes": [
+    "With `while`: the rows that end the skipping of abilities always run."
+   ],
    "work": [
     0
    ]
   },
   "164": {
    "keys": {},
-   "notes": [],
+   "notes": [
+    "With `while`: the rows that end the skipping of abilities always run."
+   ],
    "work": [
     0
    ]
@@ -2218,7 +3486,8 @@
    "notes": [
     "eidos base: the holder's Normal moves take the type and have `ratio` times the power (1.2, Generation VII).",
     "Without a `type`, the added type named fairy in types.txt; with none, the moves keep their type."
-   ]
+   ],
+   "repeat": true
   },
   "aerilate": {
    "keys": {
@@ -2227,7 +3496,8 @@
    },
    "notes": [
     "eidos base: the holder's Normal moves take the type and have `ratio` times the power (1.2, Generation VII)."
-   ]
+   ],
+   "repeat": true
   },
   "refrigerate": {
    "keys": {
@@ -2236,7 +3506,8 @@
    },
    "notes": [
     "eidos base: the holder's Normal moves take the type and have `ratio` times the power (1.2, Generation VII)."
-   ]
+   ],
+   "repeat": true
   },
   "galvanize": {
    "keys": {
@@ -2245,7 +3516,8 @@
    },
    "notes": [
     "eidos base: the holder's Normal moves take the type and have `ratio` times the power (1.2, Generation VII)."
-   ]
+   ],
+   "repeat": true
   },
   "boost_kind": {
    "keys": {
@@ -2255,7 +3527,8 @@
    "notes": [
     "eidos base: the holder's moves of the kind have `ratio` times the power (Tough Claws, Strong Jaw, Mega Launcher, Punk Rock's attack side, Sharpness).",
     "`kind`: contact, punch, sound (the move record's flags), physical, special, status, or bite, pulse, ball, powder (eidos/tables/move_kinds.txt)."
-   ]
+   ],
+   "repeat": true
   },
   "tough_claws": {
    "keys": {
@@ -2263,7 +3536,8 @@
    },
    "notes": [
     "eidos base: contact moves have 1.3 times the power."
-   ]
+   ],
+   "repeat": true
   },
   "strong_jaw": {
    "keys": {
@@ -2271,7 +3545,8 @@
    },
    "notes": [
     "eidos base: bite moves have 1.5 times the power."
-   ]
+   ],
+   "repeat": true
   },
   "mega_launcher": {
    "keys": {
@@ -2279,7 +3554,8 @@
    },
    "notes": [
     "eidos base: pulse moves have 1.5 times the power. Heal Pulse heals as the move's own handler does."
-   ]
+   ],
+   "repeat": true
   },
   "boost_type": {
    "keys": {
@@ -2288,7 +3564,8 @@
    },
    "notes": [
     "eidos base: the holder's moves of the type have `ratio` times the power (Steelworker, Transistor, Dragon's Maw, Rocky Payload)."
-   ]
+   ],
+   "repeat": true
   },
   "guard_kind": {
    "keys": {
@@ -2298,7 +3575,8 @@
    "notes": [
     "eidos base: moves of the kind do `ratio` of their damage to the holder (Fluffy's contact half, Ice Scales with kind=special, Punk Rock's sound half).",
     "`kind`: contact, punch, sound (the move record's flags), physical, special, status, or bite, pulse, ball, powder (eidos/tables/move_kinds.txt)."
-   ]
+   ],
+   "repeat": true
   },
   "fur_coat": {
    "keys": {
@@ -2306,7 +3584,8 @@
    },
    "notes": [
     "eidos base: the holder's Defense is `ratio` times as high against physical moves."
-   ]
+   ],
+   "repeat": true
   },
   "block_kind": {
    "keys": {
@@ -2315,13 +3594,15 @@
    "notes": [
     "eidos base: moves of the kind have no effect on the holder, with its pop-up and the line \"It doesn't affect ...\" (Bulletproof, Overcoat's powder side with kind=powder).",
     "`kind`: contact, punch, sound (the move record's flags), physical, special, status, or bite, pulse, ball, powder (eidos/tables/move_kinds.txt)."
-   ]
+   ],
+   "repeat": true
   },
   "bulletproof": {
    "keys": {},
    "notes": [
     "eidos base: ball and bomb moves have no effect on the holder."
-   ]
+   ],
+   "repeat": true
   },
   "priority_type": {
    "keys": {
@@ -2330,7 +3611,8 @@
    },
    "notes": [
     "eidos base: the holder's moves of the type get `priority` more priority. With `hp`, only while its HP is at least that fraction of its maximum."
-   ]
+   ],
+   "repeat": true
   },
   "gale_wings": {
    "keys": {
@@ -2339,7 +3621,8 @@
    },
    "notes": [
     "eidos base: Flying moves get +1 priority while the holder's HP is full (hp=1/1, Generation VII; priority_type for Generation VI's at any HP)."
-   ]
+   ],
+   "repeat": true
   },
   "entry_stat": {
    "keys": {
@@ -2348,7 +3631,8 @@
    },
    "notes": [
     "eidos base: the holder's own stat changes when it enters the battle (Intrepid Sword, Dauntless Shield with stat=def)."
-   ]
+   ],
+   "repeat": true
   },
   "ko_stat": {
    "keys": {
@@ -2357,7 +3641,8 @@
    },
    "notes": [
     "eidos base: the holder's stat changes for each Pokemon its move knocks out (Moxie on any stat: Chilling Neigh, Grim Neigh with stat=spatk)."
-   ]
+   ],
+   "repeat": true
   },
   "hit_type_stat": {
    "keys": {
@@ -2367,7 +3652,8 @@
    },
    "notes": [
     "eidos base: hit by a move of the type (or `type.2`), the holder's stat changes (Water Compaction; Steam Engine: type=fire type.2=water stat=speed stages=6; Thermal Exchange: type=fire stat=atk stages=1)."
-   ]
+   ],
+   "repeat": true
   },
   "sweet_veil": {
    "keys": {},
@@ -2416,19 +3702,22 @@
    "keys": {},
    "notes": [
     "eidos base: when its move goes ahead (not asleep, frozen, flinching or fully paralysed), the holder takes the move's type, after Normalize and the -ate bases, with the pop-up and Color Change's line, before \"X used Y!\". A move Metronome or Sleep Talk calls counts, not the caller. Not Struggle."
-   ]
+   ],
+   "repeat": true
   },
   "magician": {
    "keys": {},
    "notes": [
     "eidos base: holding nothing, the holder takes the item of the first Pokemon its move hits, with Pickpocket's line. Not with a move Sheer Force powers."
-   ]
+   ],
+   "repeat": true
   },
   "symbiosis": {
    "keys": {},
    "notes": [
     "eidos base: when an ally uses up its held item (a berry, a herb, a gem; not one taken from it), the holder passes it its own, with Bestow's line. Not Mail, nor an item bound to a species."
-   ]
+   ],
+   "repeat": true
   },
   "parental_bond": {
    "keys": {
@@ -2448,8 +3737,10 @@
     "form.2": 0
    },
    "notes": [
-    "eidos base: before a damaging move (\"X used Y!\") the holder takes its attack form (`form`), before King's Shield (a move whose line names kings_shield) its guard form (`form.2`), with its pop-up and \"X transformed!\". It takes the guard form again when it leaves the battle. The species needs both forms (a mod's Aegislash-style species)."
-   ]
+    "eidos base: before a damaging move (\"X used Y!\") the holder takes its attack form (`form`), before King's Shield (a move whose line names kings_shield) its guard form (`form.2`), with its pop-up and \"X transformed!\". It takes the guard form again when it leaves the battle. The species needs both forms (a mod's Aegislash-style species).",
+    "No `while`: it changes the holder's form, and the change back must not be missed."
+   ],
+   "no_while": true
   },
   "grass_pelt": {
    "keys": {
@@ -2457,7 +3748,37 @@
    },
    "notes": [
     "eidos base: the holder's Defense is `ratio` times as high while Grassy Terrain (grassy_terrain) is up."
-   ]
+   ],
+   "repeat": true
+  },
+  "stat_ratio": {
+   "keys": {
+    "stat": "atk",
+    "ratio": 1.5
+   },
+   "notes": [
+    "eidos base: one of the holder's stats is `ratio` times as high (atk, def, spatk, spdef, speed, accuracy, evasion). With `while` it follows a terrain, a weather or a room (`stat=speed ratio=2.0 while=electric_terrain`: Surge Surfer).",
+    "Mold Breaker ignores it when the stat is def, spdef or evasion."
+   ],
+   "repeat": true
+  },
+  "start_terrain": {
+   "keys": {
+    "terrain": "electric",
+    "turns": 5,
+    "ratio": null,
+    "hp": null,
+    "background": null,
+    "scroll": 0,
+    "scroll.2": 0
+   },
+   "notes": [
+    "eidos base: the holder starts the terrain when it enters the battle or gains the ability, with its pop-up and the terrain's line. The same terrain up already: nothing. Another one is replaced.",
+    "`ratio` and `hp` are the terrain's own numbers (Misty: the damage of Dragon moves, 0.5; the others: the power of their type's moves, 1.5; Grassy's heal, 1/16); left out, the terrain's normal ones.",
+    "`background`, `scroll` and `scroll.2`: as the terrain moves' (TERRAIN_BACKGROUND); left out, those of the move line that names this terrain.",
+    "Lines: the terrain moves' (bank 15 lines 400, 401, 403 to 408; bank 14 lines 2003 to 2005, 2012 to 2017), and bank 14 lines 2048 to 2053 (sleep or move blocked, naming no move)."
+   ],
+   "repeat": true
   }
  },
  "item": {
@@ -2468,25 +3789,58 @@
    "notes": [
     "HAND_ITEM_RecoverHpOnTrigger: 2 places of hp, not adjustable",
     "HAND_ITEM_RecoverHpOnCheck: 2 places of hp, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "112": {
    "keys": {
     "ratio": 1.2
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "135": {
    "keys": {},
    "notes": [
     "HAND_ITEM_AdamantOrbMovePower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "136": {
    "keys": {},
    "notes": [
     "HAND_ITEM_LustrousOrbMovePower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "149": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "150": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "151": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "152": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "153": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "154": {
+   "keys": {},
+   "notes": []
   },
   "155": {
    "keys": {
@@ -2495,7 +3849,18 @@
    "notes": [
     "HAND_ITEM_RecoverHpOnTrigger: 2 places of hp, not adjustable",
     "HAND_ITEM_RecoverHpOnCheck: 2 places of hp, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "156": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "157": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "158": {
    "keys": {
@@ -2504,7 +3869,8 @@
    "notes": [
     "HAND_ITEM_RecoverHpOnTrigger: 2 places of hp, not adjustable",
     "HAND_ITEM_RecoverHpOnCheck: 2 places of hp, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "159": {
    "keys": {
@@ -2775,7 +4141,8 @@
     "HAND_ITEM_HpBerryCheckAfterDamage: 2 places of hp, not adjustable",
     "HAND_ITEM_HpBerryCheckOnEntry: 2 places of hp, not adjustable",
     "HAND_ITEM_HpBerryCheckOnUse: its hp is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "202": {
    "keys": {
@@ -2786,7 +4153,8 @@
     "HAND_ITEM_HpBerryCheckAfterDamage: 2 places of hp, not adjustable",
     "HAND_ITEM_HpBerryCheckOnEntry: 2 places of hp, not adjustable",
     "HAND_ITEM_HpBerryCheckOnUse: its hp is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "203": {
    "keys": {
@@ -2797,7 +4165,8 @@
     "HAND_ITEM_HpBerryCheckAfterDamage: 2 places of hp, not adjustable",
     "HAND_ITEM_HpBerryCheckOnEntry: 2 places of hp, not adjustable",
     "HAND_ITEM_HpBerryCheckOnUse: its hp is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "204": {
    "keys": {
@@ -2808,7 +4177,8 @@
     "HAND_ITEM_HpBerryCheckAfterDamage: 2 places of hp, not adjustable",
     "HAND_ITEM_HpBerryCheckOnEntry: 2 places of hp, not adjustable",
     "HAND_ITEM_HpBerryCheckOnUse: its hp is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "205": {
    "keys": {
@@ -2819,7 +4189,8 @@
     "HAND_ITEM_HpBerryCheckAfterDamage: 2 places of hp, not adjustable",
     "HAND_ITEM_HpBerryCheckOnEntry: 2 places of hp, not adjustable",
     "HAND_ITEM_HpBerryCheckOnUse: its hp is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "206": {
    "keys": {},
@@ -2827,7 +4198,8 @@
     "HAND_ITEM_HpBerryCheckAfterDamage: 2 places of hp, not adjustable",
     "HAND_ITEM_HpBerryCheckOnEntry: 2 places of hp, not adjustable",
     "HAND_ITEM_HpBerryCheckOnUse: its hp is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "207": {
    "keys": {},
@@ -2836,13 +4208,15 @@
     "HAND_ITEM_HpBerryCheckOnEntry: 2 places of hp, not adjustable",
     "HAND_ITEM_HpBerryCheckOnUse: its hp is decided at run time, not adjustable",
     "HAND_ITEM_RaiseRandomStatTwo: its rank is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "208": {
    "keys": {},
    "notes": [
     "HAND_ITEM_RecoverHpByMaxHpDivisor: its hp is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "209": {
    "keys": {},
@@ -2886,13 +4260,19 @@
    "keys": {},
    "notes": [
     "HAND_ITEM_BrightPowderLowerAccuracy: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "214": {
+   "keys": {},
+   "notes": []
   },
   "215": {
    "keys": {},
    "notes": [
     "HAND_ITEM_MachoBraceHalveSpeed: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "217": {
    "keys": {},
@@ -2903,19 +4283,26 @@
     0
    ]
   },
+  "219": {
+   "keys": {},
+   "notes": []
+  },
   "220": {
    "keys": {
     "ratio": 1.5
    },
    "notes": [
-    "HAND_ITEM_Choice_LockMove: its sick is decided at run time, not adjustable"
-   ]
+    "HAND_ITEM_Choice_LockMove: its sick is decided at run time, not adjustable",
+    "No `while`: the lock on the move and its release are two events."
+   ],
+   "no_while": true
   },
   "221": {
    "keys": {},
    "notes": [
     "HAND_ITEM_KingsRockSetFlinchChance: its chance is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "222": {
    "keys": {
@@ -2923,25 +4310,38 @@
    },
    "notes": [
     "HAND_ITEM_SilverPowderBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "223": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "225": {
    "keys": {
     "ratio": 1.5,
     "ratio.2": 1.5
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "226": {
    "keys": {
     "ratio": 2.0
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "227": {
    "keys": {
     "ratio": 2.0
    },
+   "notes": [],
+   "repeat": true
+  },
+  "228": {
+   "keys": {},
    "notes": []
   },
   "230": {
@@ -2953,26 +4353,34 @@
     0
    ]
   },
+  "232": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
   "233": {
    "keys": {
     "type": "steel"
    },
    "notes": [
     "HAND_ITEM_MetalCoatBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "234": {
    "keys": {
     "hp": "1/16"
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "236": {
    "keys": {
     "ratio": 2.0,
     "status": "paralysis"
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "237": {
    "keys": {
@@ -2980,7 +4388,8 @@
    },
    "notes": [
     "HAND_ITEM_SoftSandBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "238": {
    "keys": {
@@ -2988,7 +4397,8 @@
    },
    "notes": [
     "HAND_ITEM_HardStoneBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "239": {
    "keys": {
@@ -2996,7 +4406,8 @@
    },
    "notes": [
     "HAND_ITEM_MiracleSeedBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "240": {
    "keys": {
@@ -3004,7 +4415,8 @@
    },
    "notes": [
     "HAND_ITEM_BlackGlassesBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "241": {
    "keys": {
@@ -3012,7 +4424,8 @@
    },
    "notes": [
     "HAND_ITEM_BlackBeltBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "242": {
    "keys": {
@@ -3020,7 +4433,8 @@
    },
    "notes": [
     "HAND_ITEM_MagnetBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "243": {
    "keys": {
@@ -3028,7 +4442,8 @@
    },
    "notes": [
     "HAND_ITEM_MysticWaterBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "244": {
    "keys": {
@@ -3036,7 +4451,8 @@
    },
    "notes": [
     "HAND_ITEM_SharpBeakBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "245": {
    "keys": {
@@ -3045,7 +4461,8 @@
    },
    "notes": [
     "HAND_ITEM_PoisonBarbBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "246": {
    "keys": {
@@ -3053,7 +4470,8 @@
    },
    "notes": [
     "HAND_ITEM_NeverMeltIceBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "247": {
    "keys": {
@@ -3061,7 +4479,8 @@
    },
    "notes": [
     "HAND_ITEM_SpellTagBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "248": {
    "keys": {
@@ -3069,7 +4488,8 @@
    },
    "notes": [
     "HAND_ITEM_TwistedSpoonBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "249": {
    "keys": {
@@ -3077,7 +4497,8 @@
    },
    "notes": [
     "HAND_ITEM_CharcoalBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "250": {
    "keys": {
@@ -3085,7 +4506,8 @@
    },
    "notes": [
     "HAND_ITEM_DragonFangBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "251": {
    "keys": {
@@ -3093,7 +4515,13 @@
    },
    "notes": [
     "HAND_ITEM_SilkScarfBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "253": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "254": {
    "keys": {
@@ -3101,49 +4529,72 @@
    },
    "notes": [
     "HAND_ITEM_SeaIncenseBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "255": {
    "keys": {},
    "notes": [
     "HAND_ITEM_LaxIncenseLowerAccuracy: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "256": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "257": {
    "keys": {
     "ratio": 2.0
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "258": {
    "keys": {
     "ratio": 2.0
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "259": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "265": {
    "keys": {},
    "notes": [
     "HAND_ITEM_WideLensRaiseAccuracy: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "266": {
    "keys": {},
    "notes": [
     "HAND_ITEM_MuscleBandBoostPhysical: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "267": {
    "keys": {},
    "notes": [
     "HAND_ITEM_WiseGlassesBoostSpecial: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "268": {
    "keys": {},
    "notes": [
     "HAND_ITEM_ExpertBelt_BoostSuperEffective: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "269": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "270": {
    "keys": {
@@ -3151,7 +4602,8 @@
    },
    "notes": [
     "HAND_ITEM_LifeOrb_BoostDamage: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "271": {
    "keys": {},
@@ -3165,20 +4617,23 @@
     "status": "poison",
     "status.2": "poison"
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "273": {
    "keys": {
     "status": "burn",
     "status.2": "burn"
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "274": {
    "keys": {
     "ratio": 2.0
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "275": {
    "keys": {},
@@ -3191,119 +4646,150 @@
    "keys": {},
    "notes": [
     "HAND_ITEM_ZoomLensRaiseAccuracy: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "277": {
    "keys": {},
    "notes": [
     "HAND_ITEM_Metronome_BoostConsecutiveUse: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "278": {
    "keys": {},
    "notes": [
     "HAND_ITEM_IronBallSpeedRatio: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "279": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "280": {
    "keys": {
     "status": "infatuation"
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "281": {
    "keys": {},
    "notes": [
     "HAND_ITEM_BlackSludge_HealOrDamage: 2 places of hp, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "282": {
    "keys": {},
    "notes": [
     "HAND_ITEM_IcyRockExtendHail: its turns is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "283": {
    "keys": {},
    "notes": [
     "HAND_ITEM_SmoothRockExtendSandstorm: its turns is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "284": {
    "keys": {},
    "notes": [
     "HAND_ITEM_HeatRockExtendSunshine: its turns is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "285": {
    "keys": {},
    "notes": [
     "HAND_ITEM_DampRockExtendRain: its turns is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "286": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "287": {
    "keys": {
     "ratio": 1.5
    },
    "notes": [
-    "HAND_ITEM_Choice_LockMove: its sick is decided at run time, not adjustable"
-   ]
+    "HAND_ITEM_Choice_LockMove: its sick is decided at run time, not adjustable",
+    "No `while`: the lock on the move and its release are two events."
+   ],
+   "no_while": true
   },
   "288": {
    "keys": {},
    "notes": [
     "HAND_ITEM_StickyBarb_TurnEndDamage: its hp is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "289": {
    "keys": {
     "ratio": 0.5
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "290": {
    "keys": {
     "ratio": 0.5
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "291": {
    "keys": {
     "ratio": 0.5
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "292": {
    "keys": {
     "ratio": 0.5
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "293": {
    "keys": {
     "ratio": 0.5
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "294": {
    "keys": {
     "ratio": 0.5
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "296": {
    "keys": {},
    "notes": [
     "HAND_ITEM_BigRoot_BoostDrain: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "297": {
    "keys": {
     "ratio": 1.5
    },
    "notes": [
-    "HAND_ITEM_Choice_LockMove: its sick is decided at run time, not adjustable"
-   ]
+    "HAND_ITEM_Choice_LockMove: its sick is decided at run time, not adjustable",
+    "No `while`: the lock on the move and its release are two events."
+   ],
+   "no_while": true
   },
   "298": {
    "keys": {
@@ -3311,7 +4797,8 @@
    },
    "notes": [
     "HAND_ITEM_CharcoalBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "299": {
    "keys": {
@@ -3319,7 +4806,8 @@
    },
    "notes": [
     "HAND_ITEM_MysticWaterBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "300": {
    "keys": {
@@ -3327,7 +4815,8 @@
    },
    "notes": [
     "HAND_ITEM_MagnetBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "301": {
    "keys": {
@@ -3335,7 +4824,8 @@
    },
    "notes": [
     "HAND_ITEM_MiracleSeedBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "302": {
    "keys": {
@@ -3343,7 +4833,8 @@
    },
    "notes": [
     "HAND_ITEM_NeverMeltIceBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "303": {
    "keys": {
@@ -3351,7 +4842,8 @@
    },
    "notes": [
     "HAND_ITEM_BlackBeltBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "304": {
    "keys": {
@@ -3359,7 +4851,8 @@
    },
    "notes": [
     "HAND_ITEM_PoisonBarbBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "305": {
    "keys": {
@@ -3367,7 +4860,8 @@
    },
    "notes": [
     "HAND_ITEM_SoftSandBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "306": {
    "keys": {
@@ -3375,7 +4869,8 @@
    },
    "notes": [
     "HAND_ITEM_SharpBeakBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "307": {
    "keys": {
@@ -3383,7 +4878,8 @@
    },
    "notes": [
     "HAND_ITEM_TwistedSpoonBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "308": {
    "keys": {
@@ -3391,7 +4887,8 @@
    },
    "notes": [
     "HAND_ITEM_SilverPowderBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "309": {
    "keys": {
@@ -3399,7 +4896,8 @@
    },
    "notes": [
     "HAND_ITEM_HardStoneBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "310": {
    "keys": {
@@ -3407,7 +4905,8 @@
    },
    "notes": [
     "HAND_ITEM_SpellTagBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "311": {
    "keys": {
@@ -3415,7 +4914,8 @@
    },
    "notes": [
     "HAND_ITEM_DragonFangBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "312": {
    "keys": {
@@ -3423,7 +4923,8 @@
    },
    "notes": [
     "HAND_ITEM_BlackGlassesBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "313": {
    "keys": {
@@ -3431,7 +4932,8 @@
    },
    "notes": [
     "HAND_ITEM_MetalCoatBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "314": {
    "keys": {
@@ -3439,7 +4941,8 @@
    },
    "notes": [
     "HAND_ITEM_OddIncenseBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "315": {
    "keys": {
@@ -3447,7 +4950,13 @@
    },
    "notes": [
     "HAND_ITEM_RockIncenseBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "316": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "317": {
    "keys": {
@@ -3455,7 +4964,8 @@
    },
    "notes": [
     "HAND_ITEM_WaveIncenseBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "318": {
    "keys": {
@@ -3463,45 +4973,87 @@
    },
    "notes": [
     "HAND_ITEM_RoseIncenseBoostPower: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "319": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "326": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "327": {
    "keys": {},
    "notes": [
     "HAND_ITEM_KingsRockSetFlinchChance: its chance is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "538": {
    "keys": {
     "ratio": 1.5
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "539": {
    "keys": {},
    "notes": [
     "HAND_ITEM_FloatStoneWeightRatio: its ratio is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
   },
   "540": {
    "keys": {},
    "notes": [
     "HAND_ITEM_RockyHelmetDamageReaction: its hp is decided at run time, not adjustable"
-   ]
+   ],
+   "repeat": true
+  },
+  "541": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "542": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "543": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
+  },
+  "544": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "545": {
    "keys": {
     "stat": "spatk",
     "stages": 1
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
   },
   "546": {
    "keys": {
     "stat": "atk",
     "stages": 1
    },
-   "notes": []
+   "notes": [],
+   "repeat": true
+  },
+  "547": {
+   "keys": {},
+   "notes": [],
+   "repeat": true
   },
   "548": {
    "keys": {

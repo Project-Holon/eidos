@@ -31,6 +31,16 @@ it is more than 40 tiles across or 30 up or down away and off screen.
 Copies always leave 24 of the field's 64 people slots free: the game's own
 adds assume a free slot.
 
+The field also keeps one picture for each kind of person in a table. The
+game makes it with 32 entries, and a picture that finds no free one is never
+entered: whoever waits for it waits for good. In Accumula Town, with the
+people of Route 2 there as copies, the table was full or nearly so, and the
+player who used the Bicycle heard its music, stayed on foot and could do
+nothing more. The table has 64 entries here
+(`stubs/ov/patch_ov021_fldmmdl_blact.c`, Black 2's
+`games/bw2/ov/patch_ov036_fldmmdl_blact.c`), and a copy whose picture is not
+there yet is made only while more than 16 are free (`picture_room`).
+
 Which zones are near comes from the map's zone grid as the game has it now,
 so a zone the story replaces is read as the new one. People placed on a
 rail are left out.

@@ -54,6 +54,7 @@
 #include <string.h>
 
 #include "mod_avatar.h"
+#include "overlay.h"
 #include "port.h"
 #include "types.h"
 
@@ -572,6 +573,24 @@ static struct Mmdl *record_of(u32 handle)
 /* The test                                                            */
 /* ------------------------------------------------------------------ */
 
+/* Use the real overlay registry with the field functions above. */
+extern BOOL FS_LoadOverlay(u32 target, u32 id);
+extern BOOL FS_UnloadOverlay(u32 target, u32 id);
+
+static int field_compiled(u32 id)
+{
+    return id == 21;
+}
+
+static void field_noop(const BwOverlayDesc *overlay)
+{
+    (void)overlay;
+}
+
+static const BwOverlayProvider field_provider = {
+    field_compiled, field_noop, field_noop
+};
+
 int main(void)
 {
     u32 handle;
@@ -580,6 +599,9 @@ int main(void)
     s16 x, y, z;
     struct Mmdl *rec;
     int i;
+
+    bw_overlay_set_provider(&field_provider);
+    BW_REQUIRE("load field overlay", FS_LoadOverlay(0, 21));
 
     printf("the seam\n");
     BW_CHECK_EQ("without the game there is no pool",
@@ -743,6 +765,21 @@ int main(void)
                 (long)rec->pos_x, (long)cell_fx32(11));
     BW_CHECK_EQ("in the other way too",
                 (long)rec->pos_z, (long)cell_fx32(13));
+
+    /* A door can unload the field just as an avatar finishes a step.
+     * The old model still exists until the map change clears the pool. */
+    {
+        int conversions = g_calls_convert;
+        int commands = g_calls_set_acmd;
+        BW_REQUIRE("unload field overlay", FS_UnloadOverlay(0, 21));
+        bw_mod_avatar_frame();
+        BW_CHECK_EQ("no direction lookup after field unload", g_calls_convert, conversions);
+        BW_CHECK_EQ("no animation after field unload", g_calls_set_acmd, commands);
+        BW_REQUIRE("reload field overlay", FS_LoadOverlay(0, 21));
+        bw_mod_avatar_frame();
+        BW_CHECK_EQ("standing animation resumes on return", g_calls_set_acmd, commands + 1);
+        BW_CHECK_EQ("standing animation base", g_last_base_asked, 0);
+    }
 
     printf("the speed follows the other player\n");
     bw_mod_avatar_move(handle, 12, 0, 13, T_DIR_RIGHT, T_MODE_RUNNING);

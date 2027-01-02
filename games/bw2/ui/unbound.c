@@ -1,0 +1,106 @@
+/*
+ * games/bw2/ui/unbound.c -- what stands in for the interface's parts that do
+ * not read this game yet (docs/bw2.md lists them), and the place of the texts.
+ *
+ * Each answer is the one the shared code has for "not here": the caller then
+ * shows the game's own screen.
+ */
+
+#include "field/field.h"
+
+#include "egg_repair.h"
+#include "game_addr.h"
+
+/* A function of cuts.tsv was called: said once each. */
+void ui_not_bound(const char *what)
+{
+    static const char *said[32];
+    u32 i;
+
+    for (i = 0; i < 32u && said[i] != NULL; i++) {
+        if (strcmp(said[i], what) == 0) {
+            return;
+        }
+    }
+    if (i < 32u) {
+        said[i] = what;
+        fprintf(stderr, "eidos: interface: %s is not made for this game yet\n", what);
+    }
+}
+
+/* ---- texts (engine/ui/game_text.c, tools/uitext.py) ----------------------
+ * OWN_BANK(n): bank n of this game itself, for a line Black does not have. */
+
+#include "own_text.h"
+#include "addrs.h"
+
+extern const struct { u16 arc, bank, line, count, to_arc, to_bank, to_line; } ui_text_places[];
+extern const u32 ui_text_place_count;
+
+int ui_text_place(int *arc, int *member, u32 *index);
+
+int ui_text_place(int *arc, int *member, u32 *index)
+{
+    u32 lo = 0, hi = ui_text_place_count;
+    static u32 said[64];
+    static u32 n_said;
+    u32 i, key;
+
+    if (*member & OWN_BANK(0)) {
+        *member &= ~OWN_BANK(0);
+        return 1;
+    }
+    /* the last row that starts at or before the line */
+    while (lo < hi) {
+        const u32 mid = (lo + hi) / 2u;
+        const int a = ui_text_places[mid].arc - *arc, b = ui_text_places[mid].bank - *member;
+
+        if (a < 0 || (a == 0 && (b < 0 || (b == 0 && ui_text_places[mid].line <= *index)))) {
+            lo = mid + 1u;
+        } else {
+            hi = mid;
+        }
+    }
+    if (lo > 0) {
+        const u32 r = lo - 1u;
+
+        if (ui_text_places[r].arc == *arc && ui_text_places[r].bank == *member
+            && (ui_text_places[r].count == 0xFFFFu || *index - ui_text_places[r].line < ui_text_places[r].count)) {
+            *index = ui_text_places[r].to_line + (*index - ui_text_places[r].line);
+            *arc = ui_text_places[r].to_arc;
+            *member = ui_text_places[r].to_bank;
+            return 1;
+        }
+    }
+    key = ((u32)*arc << 28) | ((u32)*member << 16) | (*index & 0xFFFFu);
+    for (i = 0; i < n_said && said[i] != key; i++) {
+    }
+    if (i == n_said && n_said < 64u) {
+        said[n_said++] = key;
+        fprintf(stderr, "eidos: interface: text %d:%d:%u of Black has no place in this game\n", *arc, *member,
+                (unsigned)*index);
+    }
+    return 0;
+}
+
+/* The bank of a text that White 2 has another one of. */
+int ui_version_bank(int black2, int white2)
+{
+    return BW2_WHITE2 ? white2 : black2;
+}
+
+/* ---- the field's lower screens: the sheet shows the game's own ----------- */
+
+int field_dowsing_card(EidosUiCtx *c, const EidosUiFrame *in, const u8 *work) { (void)c; (void)in; (void)work; return 0; }
+int field_entralink_card(EidosUiCtx *c, const EidosUiFrame *in, const u8 *work) { (void)c; (void)in; (void)work; return 0; }
+
+/* ---- parts of pages that are not here ------------------------------------ */
+
+void eidos_ui_dowsing_card_draw(EidosUiCtx *c, const u8 *pic) { (void)c; (void)pic; }
+
+int bw_egg_menu_now(u16 *species);
+int bw_egg_menu_now(u16 *species) { (void)species; return 0; }      /* sdk/egg_menu.c: the Bad Eggs of Black's saves */
+int bw_zero_egg_read(const u8 *record, BwZeroEgg *out) { (void)record; (void)out; return 0; }   /* sdk/egg_repair.c */
+int bw_egg_repair_fits(const void *record, u16 *species, int cap) { (void)record; (void)species; (void)cap; return 0; }
+int bw_egg_repair_as(void *record, int party, u16 species) { (void)record; (void)party; (void)species; return 0; }
+

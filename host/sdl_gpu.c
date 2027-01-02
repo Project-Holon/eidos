@@ -144,9 +144,10 @@ void w2c_env_SDL_DestroyGPUDevice(struct w2c_env *e, u32 dev)
     host_handle_drop(dev);
 }
 
+static u32 g_driver_name;       /* the answer's block in the module's memory */
+
 u32 w2c_env_SDL_GetGPUDeviceDriver(struct w2c_env *e, u32 dev)
 {
-    static u32 at;
     const char *s = SDL_GetGPUDeviceDriver((SDL_GPUDevice *)H(dev));
     size_t n;
 
@@ -155,14 +156,14 @@ u32 w2c_env_SDL_GetGPUDeviceDriver(struct w2c_env *e, u32 dev)
         return 0;
     }
     n = strlen(s) + 1;
-    if (at == 0) {
-        at = host_malloc(64);
+    if (g_driver_name == 0) {
+        g_driver_name = host_malloc(64);
     }
-    if (at == 0 || n > 64) {
+    if (g_driver_name == 0 || n > 64) {
         return 0;
     }
-    memcpy(host_ptr(at, (u32)n), s, n);
-    return at;
+    memcpy(host_ptr(g_driver_name, (u32)n), s, n);
+    return g_driver_name;
 }
 
 u32 w2c_env_SDL_GetGPUShaderFormats(struct w2c_env *e, u32 dev)
@@ -171,9 +172,87 @@ u32 w2c_env_SDL_GetGPUShaderFormats(struct w2c_env *e, u32 dev)
     return SDL_GetGPUShaderFormats((SDL_GPUDevice *)H(dev));
 }
 
+#ifdef __PS4__
+void ps4_loading_picture(uint32_t *fb, int dots);       /* host/ps4/main.c, 1920x1080 */
+
+/* Vulkan's first picture, until the game's own (the television is black from here on otherwise). */
+static void ps4_loading(SDL_GPUDevice *dev, SDL_Window *win)
+{
+    SDL_GPUTransferBufferCreateInfo ti;
+    SDL_GPUTextureCreateInfo xi;
+    SDL_GPUTransferBuffer *tb;
+    SDL_GPUTexture *tex, *swap = NULL;
+    SDL_GPUCommandBuffer *cmd;
+    Uint32 w = 0, h = 0;
+    void *p;
+
+    SDL_zero(ti);
+    ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+    ti.size = 1920u * 1080u * 4u;
+    SDL_zero(xi);
+    xi.type = SDL_GPU_TEXTURETYPE_2D;
+    xi.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    xi.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    xi.width = 1920;
+    xi.height = 1080;
+    xi.layer_count_or_depth = xi.num_levels = 1;
+    tb = SDL_CreateGPUTransferBuffer(dev, &ti);
+    tex = SDL_CreateGPUTexture(dev, &xi);
+    p = tb != NULL && tex != NULL ? SDL_MapGPUTransferBuffer(dev, tb, false) : NULL;
+    if (p != NULL) {
+        ps4_loading_picture((uint32_t *)p, 3);
+        SDL_UnmapGPUTransferBuffer(dev, tb);
+        if ((cmd = SDL_AcquireGPUCommandBuffer(dev)) != NULL) {
+            SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cmd);
+            SDL_GPUTextureTransferInfo from;
+            SDL_GPUTextureRegion to;
+
+            SDL_zero(from);
+            from.transfer_buffer = tb;
+            from.pixels_per_row = 1920;
+            from.rows_per_layer = 1080;
+            SDL_zero(to);
+            to.texture = tex;
+            to.w = 1920;
+            to.h = 1080;
+            to.d = 1;
+            SDL_UploadToGPUTexture(cp, &from, &to, false);
+            SDL_EndGPUCopyPass(cp);
+            if (SDL_WaitAndAcquireGPUSwapchainTexture(cmd, win, &swap, &w, &h) && swap != NULL) {
+                SDL_GPUBlitInfo bi;
+
+                SDL_zero(bi);
+                bi.source.texture = tex;
+                bi.source.w = 1920;
+                bi.source.h = 1080;
+                bi.destination.texture = swap;
+                bi.destination.w = w;
+                bi.destination.h = h;
+                bi.load_op = SDL_GPU_LOADOP_DONT_CARE;
+                SDL_BlitGPUTexture(cmd, &bi);
+            }
+            SDL_SubmitGPUCommandBuffer(cmd);
+        }
+    }
+    SDL_ReleaseGPUTransferBuffer(dev, tb);      /* (NULL is let be; freed once the GPU is done) */
+    SDL_ReleaseGPUTexture(dev, tex);
+    host_say("eidos: the loading picture %s\n", swap != NULL ? "shown" : "not shown");
+}
+#endif
+
 u32 w2c_env_SDL_ClaimWindowForGPUDevice(struct w2c_env *e, u32 dev, u32 win)
 {
     (void)e;
+#ifdef __PS4__
+    {
+        u32 rc = SDL_ClaimWindowForGPUDevice((SDL_GPUDevice *)H(dev), (SDL_Window *)H(win));
+
+        if (rc) {
+            ps4_loading((SDL_GPUDevice *)H(dev), (SDL_Window *)H(win));
+        }
+        return rc;
+    }
+#endif
     return SDL_ClaimWindowForGPUDevice((SDL_GPUDevice *)H(dev), (SDL_Window *)H(win));
 }
 
@@ -192,6 +271,12 @@ u32 w2c_env_SDL_WindowSupportsGPUPresentMode(struct w2c_env *e, u32 dev, u32 win
 
 u32 w2c_env_SDL_SetGPUSwapchainParameters(struct w2c_env *e, u32 dev, u32 win, u32 comp, u32 mode)
 {
+#ifdef __PS4__
+    /* The television's one way (vsync), which the window has from its claim:
+     * asked for again, SDL would make the swapchain anew. */
+    (void)e; (void)dev; (void)win; (void)comp; (void)mode;
+    return 1;
+#endif
     (void)e;
     return SDL_SetGPUSwapchainParameters((SDL_GPUDevice *)H(dev), (SDL_Window *)H(win),
                                          (SDL_GPUSwapchainComposition)comp, (SDL_GPUPresentMode)mode);
@@ -199,6 +284,13 @@ u32 w2c_env_SDL_SetGPUSwapchainParameters(struct w2c_env *e, u32 dev, u32 win, u
 
 u32 w2c_env_SDL_SetGPUAllowedFramesInFlight(struct w2c_env *e, u32 dev, u32 n)
 {
+#ifdef __PS4__
+    /* Two, SDL's own number, always: one would have the CPU wait for the GPU's work each frame, and neither has the
+     * time to spare.  Not even asked for again: SDL makes the swapchain anew, over half a second, at each start and
+     * end of fast forward. */
+    (void)e; (void)dev; (void)n;
+    return 1;
+#endif
     (void)e;
     return SDL_SetGPUAllowedFramesInFlight((SDL_GPUDevice *)H(dev), n);
 }
@@ -307,6 +399,14 @@ static struct {
     int cycle;
 } g_tb[TB_MAX];
 
+/* The module ends and another one comes (host/main.c): the blocks went with
+ * its memory. */
+void host_sdl_gpu_leave(void)
+{
+    memset(g_tb, 0, sizeof g_tb);
+    g_driver_name = 0;
+}
+
 static int tb_find(u32 h)
 {
     int i;
@@ -337,7 +437,7 @@ u32 w2c_env_SDL_CreateGPUTransferBuffer(struct w2c_env *e, u32 dev, u32 info)
     for (i = 0; i < TB_MAX && g_tb[i].h != 0; i++) {
     }
     if (i == TB_MAX) {
-        fprintf(stderr, "eidos: out of GPU transfer buffer slots\n");
+        host_say("eidos: out of GPU transfer buffer slots\n");
         abort();
     }
     g_tb[i].h = h;
@@ -478,6 +578,12 @@ u32 w2c_env_SDL_WaitForGPUFences(struct w2c_env *e, u32 dev, u32 all, u32 fences
         f[i] = (SDL_GPUFence *)H(w[i]);
     }
     return SDL_WaitForGPUFences((SDL_GPUDevice *)H(dev), all != 0, f, n);
+}
+
+u32 w2c_env_SDL_QueryGPUFence(struct w2c_env *e, u32 dev, u32 fence)
+{
+    (void)e;
+    return SDL_QueryGPUFence((SDL_GPUDevice *)H(dev), (SDL_GPUFence *)H(fence));
 }
 
 u32 w2c_env_SDL_WaitAndAcquireGPUSwapchainTexture(struct w2c_env *e, u32 cmd, u32 win, u32 tex,
@@ -766,4 +872,20 @@ void w2c_env_SDL_BlitGPUTexture(struct w2c_env *e, u32 cmd, u32 info)
     bi.filter = (SDL_GPUFilter)w->filter;
     bi.cycle = w->cycle != 0;
     SDL_BlitGPUTexture((SDL_GPUCommandBuffer *)H(cmd), &bi);
+}
+
+/* A message box over the game's window (the native renderer could not start again after a driver reset). */
+u32 w2c_env_SDL_ShowSimpleMessageBox(struct w2c_env *e, u32 flags, u32 title, u32 text, u32 window)
+{
+    (void)e;
+#ifdef __SWITCH__
+    (void)flags;
+    (void)title;
+    (void)text;
+    (void)window;
+    return 0;       /* no native renderer there */
+#else
+    return SDL_ShowSimpleMessageBox((SDL_MessageBoxFlags)flags, (const char *)M(title, 1), (const char *)M(text, 1),
+                                    (SDL_Window *)H(window));
+#endif
 }

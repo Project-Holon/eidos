@@ -15,6 +15,7 @@
  * every function here under its own lock.
  */
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "audio.h"
@@ -551,10 +552,23 @@ static s32 clip16(s64 v)
     return v < -32768 ? -32768 : (v > 32767 ? 32767 : (s32)v);
 }
 
-#if defined(__vita__) || defined(BW_SNDHW_BLOCK_MIX)
+int bw_sndhw_frame_mix = -1;
+
+/* EIDOS_SND_BLOCK=0 (a test switch): a frame at a time always. */
+static int frame_mix(void)
+{
+    if (bw_sndhw_frame_mix < 0) {
+        const char *v = getenv("EIDOS_SND_BLOCK");
+
+        bw_sndhw_frame_mix = v != NULL && v[0] == '0';
+    }
+    return bw_sndhw_frame_mix;
+}
+
 /* The mix a channel at a time over a block of frames, with the arithmetic of
- * bw_sndhw_mix below (the same samples): for the usual state, no capture, no
- * surround and the mixer as both outputs. */
+ * bw_sndhw_mix below (the same samples, tests/test_fast_exact.c): for the usual
+ * state, no capture, no surround and the mixer as both outputs.  Nothing a
+ * channel's clock does reaches another channel, so the order does not matter. */
 #define MIX_BLOCK 256u
 
 static int mix_plain(void)
@@ -566,7 +580,7 @@ static int mix_plain(void)
 static void mix_block(s16 *out, u32 n)
 {
     static const int k_div[4] = { 0, 1, 2, 4 };
-    static s64 ml[MIX_BLOCK], mr[MIX_BLOCK];
+    static s64 ml[MIX_BLOCK], mr[MIX_BLOCK];    /* (the mixer runs on one thread at a time) */
     const int master = g_hw.master;
     u32 f;
     int i;
@@ -606,7 +620,6 @@ static void mix_block(s16 *out, u32 n)
         }
     }
 }
-#endif
 
 void bw_sndhw_mix(s16 *out, u32 frames)
 {
@@ -623,8 +636,7 @@ void bw_sndhw_mix(s16 *out, u32 frames)
     u32 f;
     int i;
 
-#if defined(__vita__) || defined(BW_SNDHW_BLOCK_MIX)
-    if (mix_plain()) {
+    if (mix_plain() && !frame_mix()) {
         while (frames != 0) {
             const u32 n = frames < MIX_BLOCK ? frames : MIX_BLOCK;
 
@@ -634,7 +646,6 @@ void bw_sndhw_mix(s16 *out, u32 frames)
         }
         return;
     }
-#endif
     for (f = 0; f < frames; f++) {
         s64 mix_l = 0, mix_r = 0;
         s64 sel_l, sel_r;

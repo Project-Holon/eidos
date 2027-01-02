@@ -110,7 +110,7 @@ void bw_mod_handoff_answer(u32 peer, int yes);
 /*
  * The reload: the save is installed and the game goes on with it.  The
  * port's own call, because only the port can start the game again (the
- * boot owns the run's start-up, demo/eidos_boot.c).
+ * boot owns the run's start-up, engine/boot/).
  *
  * The call is made after the save is installed and after the mod's own
  * handler has been told, on the game's frame.

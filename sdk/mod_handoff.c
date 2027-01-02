@@ -52,8 +52,8 @@
  * ----------------------------------
  *
  * The handoff is the port's own traffic: the game save belongs to the port
- * and the port installs it, so the pieces travel under the port's own key
- * (the empty namespace) and the port's own session handler takes them in.
+ * and the port installs it, so the pieces travel under a key of their own
+ * (BW_MOD_NET_SAVE_KEY) and the handoff's own handler takes them in.
  * The mod's own messages keep their own key and reach the mod's own
  * session handler, the way the peer sessions work (sdk/mod_net.c, "Who is
  * calling").  The port's handler is put in place by bw_mod_handoff_bind.
@@ -272,10 +272,6 @@ typedef struct BwHandoffWaiting {
 
 static BwHandoffWaiting g_waiting;
 
-/* The port's own key (the empty namespace): the handoff's pieces travel
- * under it, and the port's session handler takes them in. */
-#define BW_MOD_HANDOFF_PORT_KEY ""
-
 /* The port drives the frames: the pieces go out over them. */
 static int g_frame_seen;
 
@@ -449,6 +445,21 @@ static void stream_drop(BwHandoffStream *st)
 /* The sending half                                                    */
 /* ------------------------------------------------------------------ */
 
+/* The file of a save slot; 0: the slot in force.  (Without the slots, a
+ * test's link, the one save file.) */
+extern int bw_slots_path(int n, char *out, u32 size) BW_PORT_WEAK;
+extern int bw_slots_current(void) BW_PORT_WEAK;
+extern int bw_slots_free(void) BW_PORT_WEAK;
+extern int bw_slots_take(int n) BW_PORT_WEAK;
+
+static int slot_path(char *out, size_t size, int slot)
+{
+    if (bw_slots_path == NULL || bw_slots_current == NULL) {
+        return bw_save_path(out, size, BW_MOD_HANDOFF_SAVE_NAME);
+    }
+    return bw_slots_path(slot != 0 ? slot : bw_slots_current(), out, (u32)size);
+}
+
 /*
  * The game save: the port's own file, the backup chip's image.  The chip
  * is flushed first, so the file is the save the game has, and the file is
@@ -470,7 +481,7 @@ static int read_game_save(u8 **out, u32 *out_len)
     if (bw_arm7_backup_flush != NULL) {
         (void)bw_arm7_backup_flush();
     }
-    if (bw_save_path(path, sizeof path, BW_MOD_HANDOFF_SAVE_NAME) != 0) {
+    if (slot_path(path, sizeof path, 0) != 0) {
         fprintf(stderr, "eidos: handoff: no save folder; there is no save to "
                         "send\n");
         return -1;
@@ -595,28 +606,6 @@ static u8 *build_blob(const char *ns, const u8 *save, u32 save_len,
 }
 
 /*
- * The send, under the port's own key: the game save belongs to the port,
- * so the pieces travel as the port's own traffic and the port's own
- * session handler takes them in on the other side.  The mod's own messages
- * keep their own key and reach the mod's own handler.
- */
-static int send_as_port(u32 peer, const void *buf, u32 size)
-{
-    char saved[BW_MOD_HANDOFF_NS_MAX + 1];
-    int rc;
-
-    copy_text(saved, sizeof(saved), current_namespace());
-    if (bw_mod_savedata_set_namespace != NULL) {
-        bw_mod_savedata_set_namespace("");
-    }
-    rc = bw_mod_net_session_send(peer, buf, size);
-    if (bw_mod_savedata_set_namespace != NULL) {
-        bw_mod_savedata_set_namespace(saved);
-    }
-    return rc;
-}
-
-/*
  * The pieces of a blob: at most `max` of them, starting at `seq`.  The
  * number of pieces sent, or -1 when the connection failed; `err` then
  * holds the peer session's own answer.
@@ -649,7 +638,7 @@ static s32 send_pieces(u32 peer, const u8 *blob, u32 blob_len, u32 seq,
         if (len > 0u) {
             memcpy(piece + BW_MOD_HANDOFF_PIECE_HEAD, blob + off, len);
         }
-        rc = send_as_port(peer, piece, BW_MOD_HANDOFF_PIECE_HEAD + len);
+        rc = bw_mod_net_save_send(peer, piece, BW_MOD_HANDOFF_PIECE_HEAD + len);
         if (rc != BW_MOD_NET_OK) {
             fprintf(stderr, "eidos: handoff: the save could not be sent to "
                             "peer %u; the transfer stopped\n",
@@ -719,7 +708,8 @@ static u32 chip_size(void)
 }
 
 /*
- * The save is installed: the game save is written and the mod's own data
+ * The save is installed in a free slot, so none of the player's own is
+ * written over: the game save is written and the mod's own data
  * is written beside it, with the checksum of the save that was installed
  * (docs/mod-state.md, section 2).  The mod's own handler is told, and then
  * the port is asked to reload.
@@ -731,6 +721,7 @@ static void install_save(u32 peer, const char *name, const u8 *save,
     char saved_ns[BW_MOD_HANDOFF_NS_MAX + 1];
     BwSaveHandler fn;
     u32 chip;
+    int slot;
 
     /*
      * The chip's size is taken before the image goes: the save that is
@@ -747,15 +738,19 @@ static void install_save(u32 peer, const char *name, const u8 *save,
     if (bw_arm7_backup_set_path != NULL) {
         (void)bw_arm7_backup_set_path(NULL);
     }
-    if (bw_save_path(path, sizeof path, BW_MOD_HANDOFF_SAVE_NAME) != 0) {
+    slot = bw_slots_free != NULL ? bw_slots_free() : 0;
+    if (slot_path(path, sizeof path, slot) != 0) {
         fprintf(stderr, "eidos: handoff: no save folder; the save from peer "
                         "%u was not installed\n", (unsigned int)peer);
         return;
     }
     if (bw_save_write_atomic(path, save, save_len) != 0) {
         fprintf(stderr, "eidos: handoff: the save from peer %u could not be "
-                        "written; the old one is kept\n", (unsigned int)peer);
+                        "written\n", (unsigned int)peer);
         return;
+    }
+    if (bw_slots_take != NULL) {
+        (void)bw_slots_take(slot);      /* the restart below plays it */
     }
     /*
      * The mod's own data, with the checksum of the save now in force.  The
@@ -1130,24 +1125,10 @@ void bw_mod_handoff_frame(void)
     (void)send_transfer(BW_MOD_HANDOFF_PIECES_PER_FRAME, &err);
 }
 
-/*
- * The binding: the port's own session handler.  The peer session hands a
- * message to the mod whose key it carries, and the port's own key is the
- * empty namespace, so the port's handler is the one that takes the pieces
- * of a handoff in.
- */
+/* The binding: the handler that takes the pieces of a handoff in. */
 void bw_mod_handoff_bind(void)
 {
-    char saved[BW_MOD_HANDOFF_NS_MAX + 1];
-
-    copy_text(saved, sizeof(saved), current_namespace());
-    if (bw_mod_savedata_set_namespace != NULL) {
-        bw_mod_savedata_set_namespace(BW_MOD_HANDOFF_PORT_KEY);
-    }
-    bw_mod_net_on_session(handoff_session);
-    if (bw_mod_savedata_set_namespace != NULL) {
-        bw_mod_savedata_set_namespace(saved);
-    }
+    bw_mod_net_set_save_handler(handoff_session);
     g_bound = 1;
 }
 

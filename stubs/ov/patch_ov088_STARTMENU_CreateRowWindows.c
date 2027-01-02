@@ -9,12 +9,7 @@
  * isa:      thumb
  * patches: src/game/ov088/startmenu.c STARTMENU_CreateRowWindows
  *
- * The src/game form of stubs/ov/reimpl_ov088_func_021BAD08.c (the same code, the
- * tree's names): the title menu's Settings row (docs/hooks.md,
- * "title_settings").  Written by tools/ov088_patches.py from
- * that file; a change goes into the reimpl, then this is
- * written again.
- * port hook "title_settings" (docs/hooks.md, docs/settings-design.md):
+ * port hook "title_settings" (docs/hooks.md, docs/archive/settings-design.md):
  * the title menu text. Window 7 reads message 6 (the game's conditional row); when
  * the SETTINGS row owns kind 7 it holds the string "SETTINGS" instead.
  * On the settings screen the row windows hold eidos_sui text: kind k (row k-1)
@@ -71,7 +66,7 @@ extern int bw_mod_title_settings_on(void);
 extern unsigned int PRINTSYS_MeasureWidestLine(void *text, void *font, unsigned int spacing);
 extern int bw_mod_title_in_settings(void);
 extern int bw_mod_title_set_in_settings(int on);
-#define BW_TITLE_ROW_SETTINGS 7
+#define BW_TITLE_ROW_SETTINGS 5
 #define BW_TITLE_SEL_SETTINGS 9
 extern int eidos_sui_row_count(void);
 extern void eidos_sui_row_text(int row, char *label, int nl, char *value, int nv);
@@ -384,7 +379,10 @@ void STARTMENU_CreateRowWindows(struct Menu *p)
     p->slot[9].on = 1;
     STRBUF_Delete(a);
 
-    a = MSGDATA_AllocString(p->f5c, 3);
+    if (bw_mod_title_settings_on())
+        a = settings_label();
+    else
+        a = MSGDATA_AllocString(p->f5c, 3);
     {
         void *bg = p->f68;
         PRINTSYS_PrintQueColor(bg, BMP_WIN_GetBmp(p->slot[10].obj), 0, 4, a, p->f58, 0x440);
@@ -403,10 +401,7 @@ void STARTMENU_CreateRowWindows(struct Menu *p)
     p->slot[11].on = 1;
     STRBUF_Delete(a);
 
-    if (bw_mod_title_settings_on() && !MISC_GetSlotState(*(void **)((char *)p + 8), 3))
-        a = settings_label();
-    else
-        a = MSGDATA_AllocString(p->f5c, 6);
+    a = MSGDATA_AllocString(p->f5c, 6);
     {
         void *bg = p->f68;
         PRINTSYS_PrintQueColor(bg, BMP_WIN_GetBmp(p->slot[12].obj), 0, 4, a, p->f58, 0x440);

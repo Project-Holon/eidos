@@ -153,6 +153,9 @@ typedef union BwEventPayload {
     BwConfirmDone confirm_done;
     BwTradeLink   trade_link;
     BwBattleLink  battle_link;
+    BwBattleGimmick battle_gimmick;
+    BwBattleGimmick battle_gimmick_end;
+    BwBattleCode  battle_code;
 
     u8 bytes[BW_EVENT_PAYLOAD_MAX];
 } BwEventPayload;
@@ -212,6 +215,12 @@ typedef struct BwEventBinding {
  * call: no handler runs, no payload is built, and the row's apply runs
  * with an empty payload.  It finishes what another row started (a value a
  * handler chose at a check, written where the game uses it).
+ *
+ * A port row with a refuse function takes the call over when its `when`
+ * says so: the refuse function sets what the caller sees and the game's
+ * function does not run (a mod's item with no game effect, answered by the
+ * port at the party screen's check).  Rows before it have fired, so a mod's
+ * handler can still refuse first.
  */
 #define BW_EVENT_PORT 0u
 
@@ -235,6 +244,19 @@ typedef struct BwEventBinding {
  * caller applies what the handlers changed.  1 when a handler refused.
  */
 int bw_mod_event_fire(u32 kind, BwEventPayload *payload);
+
+/*
+ * The same, for one mod only (battle.code: the code of a move, an ability
+ * or an item goes to the mod whose table line it is).  `owner` is the
+ * loader's slot + 1 of a mod with code, 0 for none; `ns` the mod's
+ * namespace, for its rules (bw_mod_event_target_ns).  The port's own
+ * handlers (registered with no owner) run as well.
+ */
+int bw_mod_event_fire_owner(u32 kind, BwEventPayload *payload, u32 owner, const char *ns);
+
+/* The namespace an event fired with bw_mod_event_fire_owner is for, or NULL
+ * when the running event is for every mod. */
+const char *bw_mod_event_target_ns(void);
 
 int bw_mod_event_enter(unsigned int region, unsigned int addr,
                        BwEventCall *call, BwEventPayload *payload);
@@ -274,11 +296,21 @@ int bw_mod_event_register(u32 kind, BwEventHandler fn);
  */
 void bw_mod_event_set_registering_state(void *state);
 
+/* The api the registering mod states (0: the port's own number), for its handlers and its rules.  An event that a later
+ * version fires from one more place (bw_mod_event_fire_since) does not reach the mods made before it. */
+void bw_mod_event_set_registering_api(u32 api);
+u32  bw_mod_event_registering_api(void);
+int  bw_mod_event_fire_since(u32 api, u32 kind, BwEventPayload *payload);
+u32  bw_mod_event_api(void);     /* of the event that runs; 0: it is for all */
+
 /*
  * Multiplayer (docs/multiplayer.md): whether the mod that is registering
  * takes the other players' events too (its manifest's `multiplayer`).
  */
 void bw_mod_event_set_registering_remote(int remote);
+
+/* The loader's slot + 1 of the mod that is registering (0: the port's own). */
+void bw_mod_event_set_registering_owner(u32 owner);
 
 /*
  * Another player's event, as its game fired it (the payload's bytes, its

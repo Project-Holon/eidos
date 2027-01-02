@@ -274,7 +274,8 @@ the checksum), the game's own record checksum (the sum of the record's block
 area has to be the checksum word the record carries, the game's own rule),
 and the species, the moves and the item: a record the game does not know is
 refused, because the game would not be able to read it. The last species of
-the game's table is 493 and the last item is 626.
+the game's table is 649 and the last item is 626; what enabled mods add is known
+too.
 
 **The record.** The game's own record is a box part of 0x88 bytes and a party
 part of 0x54 bytes, and the two areas are masked with the game's own stream
@@ -377,6 +378,11 @@ safe point of the port's loop. The boot's handler records the request and its
 frame loop carries it out: with `BW_RESTART_NEW_GAME` the game goes into a
 new game directly, and without it the game boots to the title, the way the
 port's own reset leaves it.
+
+**The mods.** The running mods are stopped before the reset, the last loaded
+first, and loaded again with the new run: each mod's stop runs once, then its
+start, as when the player changes the mod list. A mod that keeps data across
+runs (an attempt counter) stores it from its stop.
 
 **The save.** The game's save is the backup chip's image, and the port keeps
 it in a file. The reset writes the chip's image back to that file, so a file
@@ -489,9 +495,13 @@ session message may carry (4 KB less a 20-byte head), each piece with its own
 number and the length of the whole, so a piece that never arrives is seen.
 The pieces go out over the frames, a few a frame, because the peer session
 keeps what it read in a queue of 64 KB and drops the oldest records when it
-is full. The handoff is the port's own traffic, so the pieces travel under
-the port's own key and the port's own session handler takes them in; a mod's
-own messages keep their own key.
+is full. The handoff is the port's own traffic, so the pieces travel under a
+key no mod can have (`BW_MOD_NET_SAVE_KEY`, `sdk/mod_net.h`); a mod's own
+messages keep their own key. In eidos 0.3.0 the pieces had no key, the session
+refused them, and `save_send` answered 7 (a bad argument).
+**Still open:** between two running games the receiver's queue overflows and
+the save is dropped (tested 2026-12-31 over a local relay). Four pieces a
+frame are too many for it; the sender has to wait for the receiver.
 
 **On the other side.** The blob is put back together, the port's own
 confirmation is asked for, and the save is installed: the game save written,
@@ -569,6 +579,36 @@ handler that replaces the command does not stop the later handlers; when any
 of them replaced it, the game's own handler does not run. A handler is handed
 the mod's own state, the value its start-up entry returned, and it runs with
 the mod's namespace in force, so a state call it makes reaches its own file.
+
+**A mod's own commands (version 7).** A mod adds field script commands of its
+own under opcode 1000, keyed by `"<namespace>:<name>"`, and a script checks
+for one with opcode 1001:
+
+```c
+int (*script_command)(const char *name, BwScriptCmdHandler fn, s32 argc);
+```
+
+Call it from the start entry. `argc` -1 takes any count. It returns 0, or -1
+when another mod has the same key already. The handler gets the arguments as
+written and as read (variables resolved), and answers `BW_SCRIPT_CMD_DONE`,
+`_YIELD` (go on next frame) or `_WAIT` (run again next frame, `call` one
+higher). The byte format and the rules for several mods are in
+`docs/mod-abi.md`, "A mod's own script commands".
+
+**Battle code (version 7).** A move, ability or item with a `code` part in
+its handler table line fires `battle.code` to its mod at the battle events
+the line names. Inside that handler the services `battle_var`,
+`battle_var_set`, `battle_var_mul`, `battle_mon`, `battle_banner`,
+`battle_line`, `battle_heal`, `battle_damage`, `battle_stat`,
+`battle_status`, `battle_cure`, `battle_types`, `battle_weather_set`,
+`battle_flinch`, `battle_counter`, `battle_item`, `battle_work`,
+`battle_work_set`, `battle_field_add` and `battle_field_remove` read and
+change the event's values and queue the game's own effects.
+`battle_terrain_get`, `battle_weather_get` and `battle_grounded` read the
+field, and `battle_terrain_start` and `battle_terrain_end` change the
+terrain. Each answers 0,
+or -1 outside battle code. `docs/battle-code.md` has the events, the value
+keys and each service.
 
 ## Mod settings
 
@@ -761,7 +801,7 @@ name, its namespace, its switch, whether it is running, its settings file and
 its options), applies the player's changes when the player leaves the menu,
 clears a mod's saved data and reports the saved-data folders on the disk that
 belong to a mod that is no longer installed. The screen draws it: the port's
-own Mods section on the settings screen (`engine/platform/settings_ui.c`),
+own Mods section on the settings screen (`engine/platform/settings_ui/`),
 where each mod is a row with its switch, its settings are rows under it, and
 "Clear saved data" is a row of its own. The player reorders the list with L
 and R on a mod's row, and the order the player chose is the order the mods
@@ -907,8 +947,8 @@ int (*badge_set)(u32 bit);
 int (*game_code)(char *out, u32 size);
 ```
 
-- The saved works (0x4000 to 0x40FF) are reached whenever a game is
-  loaded. The script's own works (0x8000 to 0x80FF) only while a field
+- The saved works (0x4000 to 0x413D) are reached whenever a game is
+  loaded. The script's own works (0x8000 to 0x805F) only while a field
   script runs a command, so from a `flag.set` handler (the flag is set by a
   command of the script) or a script command handler; else -1. Rules read
   and write them as `work[id]`.
@@ -1260,7 +1300,7 @@ int  (*hardcore_allowed)(char *why, u32 size);
   RetroAchievements mod asks when the game loads; hardcore takes effect
   at the next game start.
 
-Code: `sdk/mod_menu.c` (the lines, the calls), `engine/platform/settings_ui.c`
+Code: `sdk/mod_menu.c` (the lines, the calls), `engine/platform/settings_ui/`
 (the tabs and rows), `engine/platform/port_keyboard.c` and
 `engine/ui/recipe_keyboard.c` (the keyboard), `engine/ui/assets.c` (the
 straight quotes and the dot the game's fonts lack).
@@ -1358,7 +1398,7 @@ Every eidos from 0.2.7 reads `tab` lines, so a mod with tabs needs no
 (0.2.7 ignores the line), draws headings on the Settings screen and
 scrolls the tab row.
 
-Code: `sdk/mod_menu.c` (`parse_tab`), `engine/platform/settings_ui.c`
+Code: `sdk/mod_menu.c` (`parse_tab`), `engine/platform/settings_ui/`
 (`modtabs_build`, `build_modtab_rows`, `add_mod_option_row`),
 `engine/ui/recipe_settings.c` (`strip_draw`, the one-screen interface in
 its three styles), `engine/platform/mod_options_proc.c` (the classic

@@ -1,0 +1,65 @@
+engine/ui/menus/menus.h	rdp(procsys, 0x08	=	ProcSys.current, the same struct
+engine/ui/menus/menus.h	rdp(cur, 0x14	=	Proc.work, the same struct
+engine/ui/menus/options.c	rdp(work, 0x210	=	OptionMenuWork.messageBox.menu, the same struct
+engine/ui/menus/options.c	rd8(menu, 0	=	TaskMenu.cursorPos
+engine/ui/menus/save.c	rdp(s->rew, 0x18	rdp(s->rew, 0x1C	ReportEventWork.res: this game has returnMode in front
+engine/ui/menus/save.c	rd16(s->rew, 0x10	=	ReportEventWork.heapId
+engine/ui/menus/save.c	rdp(s.rew, 0x18	rdp(s.rew, 0x1C	ReportEventWork.res: this game has returnMode in front
+engine/ui/menus/save.c	rd16(s.rew, 0x10	=	ReportEventWork.heapId
+engine/ui/menus/save.c	res *	=	ReportEventRes, the same struct
+engine/ui/menus/save.c	rdp(gs, 0x20	=	GameSystem.fieldMap
+engine/ui/menus/save.c	rdp(gs, 0x18	=	GameSystem.event
+engine/ui/menus/save.c	rdp(fm, 0x24	=	FieldMap.subscreen
+engine/ui/menus/save.c	rd32(sub, 0x00	=	FieldSubscreen.mode
+engine/ui/menus/save.c	rdp(ev, 0x0C	=	GameEvent.work
+engine/ui/menus/save.c	rd32(ev, 0x08	=	GameEvent.seq
+engine/ui/menus/save.c	rew *	=	ReportEventWork.gameSystem and fieldMap
+engine/ui/menus/save.c	rdp(s->sub, 0x20	=	FieldSubscreen.cgear: the ReportWork in mode 7
+engine/ui/menus/save.c	rd16(rw, 0x124	=	ReportWork.barPiecesLit
+engine/ui/menus/trainer_picture.c	d *	=	bytes of a NITRO file, not of the game's memory
+engine/ui/menus/trainer_picture.c	chr *	=	bytes of a NITRO file, not of the game's memory
+engine/ui/menus/trainer_picture.c	scr *	=	bytes of a NITRO file, not of the game's memory
+engine/ui/menus/trainer_picture.c	pal *	=	bytes of a NITRO file, not of the game's memory
+engine/ui/menus/trainer_picture.c	map *	=	bytes of a NITRO file, not of the game's memory
+engine/ui/menus/trainer_picture.c	cols *	=	bytes of a NITRO file, not of the game's memory
+engine/ui/menus/trainer_picture.c	u8 *cf = ui_arc_member(UI_ARC_CARD, PIC_CHARS, &cs);	=	the picture's members, given in lines.tsv
+engine/ui/menus/trainer_picture.c	u8 *sf = ui_arc_member(UI_ARC_CARD, PIC_SCREEN + (sex == 1), &ss);	=	the picture's members, given in lines.tsv
+engine/ui/menus/trainer_picture.c	u8 *pf = ui_arc_member(UI_ARC_CARD, PIC_PALETTE, &ps);	=	the picture's members, given in lines.tsv
+engine/ui/menus/relearn.c	w *	=	PokeSummaryWork, the same struct
+engine/ui/menus/relearn.c	mon *	=	PokeSummaryMon, the same struct
+engine/ui/menus/relearn.c	rdp(rdp(w, 0x000), 0x10	=	PokeSummaryMon.moveList
+engine/ui/menus/relearn_page.c	w *	=	PokeSummaryWork, the same struct
+engine/ui/menus/relearn_page.c	arg *	=	PokeSummaryMon, the same struct
+engine/ui/menus/relearn_page.c	menu *	=	TaskMenuWork, the same struct
+engine/ui/menus/relearn_page.c	items *	=	TaskMenuItem, the same struct
+engine/ui/menus/cgear_help.c	rd8(w, 0x18	=	CgHelpWork.pageIndex, the same struct
+engine/ui/menus/cgear_help.c	rd32(w, 0x10	=	CgHelpWork.phase
+engine/ui/menus/cgear_help.c	rd32(w, 0x1C	=	CgHelpWork.textDirty
+engine/ui/menus/hall.c	w *	=	DendouViewWork, the same struct
+engine/ui/menus/hall.c	r *	=	RecordTarget in DendouViewRow, the same struct
+engine/ui/menus/mail.c	pal *	=	bytes of a NITRO file, not of the game's memory
+engine/ui/menus/mail.c	items *	=	TaskMenuItem, the same struct
+engine/ui/menus/mail.c	v *	=	MailBoxView, the same struct
+engine/ui/menus/wireless.c	w *	=	IntrudeCommView, the same struct
+engine/ui/menus/ending.c	rd16(hw, HOF_JIT_X + (i - 1u) * 2u	=	HallOfFameWork, the same struct
+engine/ui/menus/ending.c	rd16(hw, HOF_JIT_Y + (i - 1u) * 2u	=	the same
+engine/ui/menus/ending.c	rdp(hw, HOF_PARTY + (u32)i * 4u	=	the same
+engine/ui/menus/ending.c	rdp(hw, HOF_PARTY + idx * 4u	=	the same
+engine/ui/menus/ending.c	rd32(cur, 0x08	=	Proc.seq
+engine/ui/menus/ending.c	rd32(cur, 0x04	=	Proc.overlayId
+engine/ui/menus/ending.c	rdp(args, 0x04	=	HallOfFameArgs.myStatus
+engine/ui/menus/ending.c	rdp(args, 0x08	=	HallOfFameArgs.playTime
+engine/ui/menus/ending.c	rdp(w, 0x14	=	SaveScreenNoticeWork.bmpWin, SaveScreenWork.msgBank (ov295)
+engine/ui/menus/ending.c	rdp(w, 0x1C	=	SaveScreenWork.bmpWin (ov295)
+engine/ui/menus/demo3d.c	rd32(cur, 0x08	=	Proc.seq
+engine/ui/menus/demo3d.c	rd32(cur, 0x04	=	Proc.overlayId
+engine/ui/menus/egg.c	rdp(w, 0x58	=	EggDemoWork.window (ov307/egg_demo_types.h), the same struct
+engine/ui/menus/egg.c	rdp(w, 0x78	=	EggDemoWork.bmpMenu
+engine/ui/menus/egg.c	menu[0x2D]	menu[0x29]	BmpMenu.selected (arm9/bmp_menu_types.h: the header is 4 shorter)
+engine/ui/menus/egg.c	rd32(w, 0x20	=	EggDemoWork.dialogState
+engine/ui/menus/trade.c	rd32(ev, 4	=	GameEvent.func, the same struct
+engine/ui/menus/trade.c	rdp(ev, 0x0C	=	GameEvent.work
+engine/ui/menus/trade.c	rdp(ev, 0	=	GameEvent.parent
+engine/ui/menus/trade.c	rdp(tw, 0x71C	=	TradeWork.messageWin (ov194)
+engine/ui/menus/trade.c	rdp(ew, 0x4C	=	FldTradeEvent.demoParam.receivedMon (ov033), the same struct
+engine/ui/menus/trade.c	rdp(ew, 0x48	=	FldTradeEvent.demoParam.sentMon

@@ -52,10 +52,38 @@ BW_WASM_IMPORT(pick_save) int bw_host_pick_save(int what, const char *title, con
 #define BW_HOST_PATH_EXE_DIR  1         /* bw_os_exe_dir               */
 #define BW_HOST_PATH_SAVE_DIR 2         /* bw_plat_default_save_dir    */
 BW_WASM_IMPORT(os_path) int bw_host_os_path(int kind, char *out, unsigned n);
+/* n bytes of assets/battle-sun.dat from `at` on (sdk/sun_data.h): 0, or -1. */
+BW_WASM_IMPORT(sun_data) int bw_host_sun_data(unsigned at, void *out, unsigned n);
 /* The system clipboard's text, cut to fit `out`: 0, or -1 when it holds
  * no text (SDL hands the text back in memory of its own, which the module
  * cannot read). */
 BW_WASM_IMPORT(clipboard_get) int bw_host_clipboard_get(char *out, unsigned n);
+/* Speech for players who cannot see the screen (host/speech.c): 1 when the
+ * speech library lies beside the program, with nothing opened; 1 when a
+ * screen reader runs or EIDOS_PRISM names the library, without the library;
+ * 1 when, asked through it, a screen reader or a voice is there; a line of UTF-8, `now` cutting off what
+ * is being said; and silence. */
+BW_WASM_IMPORT(speech_there) int bw_host_speech_there(void);
+BW_WASM_IMPORT(speech_asked) int bw_host_speech_asked(void);
+BW_WASM_IMPORT(speech_open) int bw_host_speech_open(void);
+BW_WASM_IMPORT(speech_say) void bw_host_speech_say(const char *utf8, int now);
+BW_WASM_IMPORT(speech_hush) void bw_host_speech_hush(void);
+/* A test script's gamepad, made up by SDL (host/sdl.c, docs/test-switches.md): 0, or -1. */
+BW_WASM_IMPORT(test_pad) int bw_host_test_pad(const char *step);
+/* A controller SDL has no mapping for (host/sdl.c, engine/access/pad_learn.c):
+ *   LOOK     0: none; 1: one is there, its name in `buf`; 2: and a button is down
+ *   REST     1: no button is down, and where its sticks are now is their rest
+ *   FREE     1: nothing is pressed
+ *   PRESSED  1: something is, in `buf` as SDL's mappings have it: "b3", "h0.1", "+a2"
+ *   ADD      `buf`, "a:b0,b:b1,": becomes its mapping, whole in `buf`; 1: a gamepad now
+ *   KNOWN    the same for a whole mapping kept from before */
+#define BW_PAD_LEARN_LOOK    0
+#define BW_PAD_LEARN_REST    1
+#define BW_PAD_LEARN_FREE    2
+#define BW_PAD_LEARN_PRESSED 3
+#define BW_PAD_LEARN_ADD     4
+#define BW_PAD_LEARN_KNOWN   5
+BW_WASM_IMPORT(pad_learn) int bw_host_pad_learn(int what, char *buf, unsigned n);
 /* The player's time zone: local time minus UTC at time `t`, in seconds
  * (daylight saving time included). */
 BW_WASM_IMPORT(tz_offset) long long bw_host_tz_offset(long long t);
@@ -68,7 +96,7 @@ BW_WASM_IMPORT(tz_offset) long long bw_host_tz_offset(long long t);
 BW_WASM_IMPORT(par_workers) unsigned bw_host_par_workers(void);
 BW_WASM_IMPORT(par_run) void bw_host_par_run(unsigned fn, void *ctx, unsigned n);
 /* The host's job thread (sdk/plat_thread.h, bw_thread_start_beside): one
- * long task at a time beside the game, at a low priority.  job_ready: 1
+ * long task at a time beside the game.  job_ready: 1
  * when the host has the thread.  job_start: `fn(ctx, 0)` given to it, in
  * through bw_par_task as a compositor's task; 0 when it is busy or absent.
  * job_join: wait until the job given is done. */
@@ -80,6 +108,16 @@ BW_WASM_IMPORT(read_ahead) void bw_host_read_ahead(const char *dir);
 BW_WASM_IMPORT(job_ready) int bw_host_job_ready(void);
 BW_WASM_IMPORT(job_start) int bw_host_job_start(unsigned fn, void *ctx);
 BW_WASM_IMPORT(job_join) void bw_host_job_join(void);
+/* The host's crew (sdk/plat_crew.h): threads for many small jobs beside the
+ * game, as the job thread, each started when it is first given one.
+ * crew_give: `fn(ctx, 0)` to thread i (below 8); 0 when it is busy or
+ * there is none.  soon: not at the low priority. */
+BW_WASM_IMPORT(crew_give) int bw_host_crew_give(unsigned i, unsigned fn, void *ctx, int soon);
+/* The PC's logical cores, at least 1. */
+BW_WASM_IMPORT(cores) unsigned bw_host_cores(void);
+/* 1 on a device that is carried about (a phone, the Switch): no long work
+ * there that nobody asked for. */
+BW_WASM_IMPORT(carried) int bw_host_carried(void);
 /* The heap's lock (sdk/wasm_heap.c): the C library's malloc has none, and
  * the host's threads run module code that allocates.  Recursive. */
 BW_WASM_IMPORT(heap_lock) void bw_host_heap_lock(void);
@@ -87,6 +125,26 @@ BW_WASM_IMPORT(heap_unlock) void bw_host_heap_unlock(void);
 /* A console window for the program's messages (sdk/plat_crash.h,
  * bw_plat_console_open), where the platform has such a thing. */
 BW_WASM_IMPORT(console_open) void bw_host_console_open(void);
+/* Where the host writes a crash's report and its header (sdk/crash_log.h,
+ * bw_plat_crash_folder): a trap leaves nothing of the game's to run, so the
+ * host keeps them from the start.  NULL keeps what it was. */
+BW_WASM_IMPORT(crash_folder) void bw_host_crash_folder(const char *dir, const char *about);
+
+/* The program's other game module (host/main.c, "The modules"): Black and
+ * White are one module, Black 2 and White 2 the other, in one program.
+ * game_next: 1 when the other module plays `game` (install.h's BW_GAME_*);
+ * this module then ends as at any run's end (its files written, its window
+ * and sound closed, exit), and that one starts, at the title menu when
+ * `menu`.  0: this program has no module for it.  game_given: the game this
+ * module was started for that way, + 0x100 for the title menu; 0 for the
+ * program's own start. */
+BW_WASM_IMPORT(game_next) int bw_host_game_next(int game, int menu);
+BW_WASM_IMPORT(game_given) int bw_host_game_given(void);
+/* The player's status in Discord (sdk/discord_ipc.h): the host's copy of
+ * sdk/discord_ipc.c talks to Discord on a thread of the system's. */
+BW_WASM_IMPORT(discord_available) int bw_host_discord_available(void);
+BW_WASM_IMPORT(discord_set) void bw_host_discord_set(const char *activity);
+BW_WASM_IMPORT(discord_stop) void bw_host_discord_stop(void);
 
 /* TCP sockets for the relay (sdk/mod_net.c): the host's own, all
  * non-blocking, named by small numbers.  sock_connect: 0 connected, 1 in

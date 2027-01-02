@@ -396,7 +396,7 @@ not one semantic moment (`docs/mod-events.md`, section 0).
 | `compat` | u32 | `POKE_TOOL_CheckTutorCompat(a, v)` for each candidate `v`, `ov021_func_021B5F24.c:28-43` | which compatibility holds |
 | `move_id` | u32 | the constant returned per selector: 0x152/0x133/0x134, 0x1B2, 0x208/0x207/0x206, else 0x133, `ov021_func_021B5F24.c:29-46` | the move the tutor gives |
 
-#### `tm.type` (0x021B62C8, `SCRCMD_POKEMON_FLD_GetMonTypeForTm`, state)
+#### `tm.type` (0x021B62C8, `SCRCMD_POKEMON_FLD_GetMonHiddenPowerType`, state)
 
 | Field | Type | Where it comes from | Why a mod wants it |
 |---|---|---|---|
@@ -698,9 +698,9 @@ port can read the flag before and after by calling the accessor.
 |---|---|---|---|
 | `record` | handle | call arg `a0`, passed through `POKE_TOOL_Dummy` to `SAVE_EVENT_WriteMode`, `arm9/func_0202F190.c:31` | the record the write is bracketed on |
 | `mode` | u32 | call arg `a1`, the switch selector in `SAVE_EVENT_WriteMode`, `arm9/func_0202F1B4.c:48` | which write path runs |
-| `arg_c` | u32 | call arg `a2`, stored by `SAVE_EVENT_StoreRecord`, `arm9/func_0202F1B4.c:52` | the record payload |
+| `arg_c` | u32 | call arg `a2`, stored by `SAVE_EVENT_SetOriginalTrainer`, `arm9/func_0202F1B4.c:52` | the record payload |
 | `event_id` | u32 | call arg `a3`, the id `SAVE_EVENT_WriteEventIdWithDate` writes, `arm9/func_0202F1B4.c:51` | the event id stamped |
-| `arg_e` | u16 | call arg `a4`, stored by `SAVE_EVENT_StoreRecord`, `arm9/func_0202F1B4.c:52` | the record payload |
+| `arg_e` | u16 | call arg `a4`, stored by `SAVE_EVENT_SetOriginalTrainer`, `arm9/func_0202F1B4.c:52` | the record payload |
 
 The catalogue binds `flag.write` to `SAVE_EVENT_Write` and states it writes an
 event flag to the save block (`docs/mod-events.md`, section 1). The source

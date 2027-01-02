@@ -37,6 +37,7 @@
 #include <string.h>
 
 #include "port_test.h"
+#include "family.h"
 #include "setup.h"
 
 static char g_work[512];
@@ -218,6 +219,19 @@ static int test_split_and_check(void)
     BW_CHECK_EQ("check: older installer", bw_setup_check(a, 0, why, sizeof(why)), BW_ROOT_OLD);
     BW_CHECK_EQ("check: older installer, named explicitly, still runs",
                 bw_setup_check(a, 1, why, sizeof(why)), BW_ROOT_OK);
+
+    path_of(a, sizeof(a), g_work, "x_black2");
+    BW_REQUIRE("black 2", fake_extract(a, 2, BW_BLACK_SHA1, 1) == 0);
+    path_of(p, sizeof(p), a, "header.bin");
+    write_text(p, "POKEMON B2..IREO");
+    if (bw_game_played(BW_GAME_BLACK2)) {       /* (a program with the four games, EIDOS_ALL_GAMES) */
+        BW_CHECK_EQ("check: Black 2, named explicitly", bw_setup_check(a, 1, why, sizeof(why)), BW_ROOT_OK);
+    } else {
+        BW_CHECK_EQ("check: another game, named explicitly", bw_setup_check(a, 1, why, sizeof(why)), BW_ROOT_OTHER_IMAGE);
+        BW_CHECK_EQ("the message names its code", strstr(why, "IREO") != NULL, 1);
+    }
+    write_text(p, "POKEMON W...IRAO");
+    BW_CHECK_EQ("check: White, named explicitly", bw_setup_check(a, 1, why, sizeof(why)), BW_ROOT_OK);
 
     path_of(a, sizeof(a), g_work, "x_hack");
     BW_REQUIRE("hack", fake_extract(a, 2, "0123456789012345678901234567890123456789", 1) == 0);

@@ -12,7 +12,7 @@
  * turns on its upright axis, two bursts of stars, a gentle bob; then the
  * light squashes into a streak that runs down and becomes the item card's
  * panel while the item shrinks into the card's well, and the name and the
- * pocket slide in.  The card it ends as is the one recipe_field.c's
+ * pocket slide in.  The card it ends as is the one engine/ui/field/'s
  * item_card draws over the "obtained" message, at the same place, so the
  * message opens under a card that was already there.
  *
@@ -23,9 +23,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "game_mem.h"
 #include "theme.h"
 #include "item_show.h"
 #include "port.h"
+#include "assets.h"
 
 #define HL      0x008BACu       /* the interface's accent (the card's well) */
 #define CYAN    0x00D5C5u
@@ -201,10 +203,10 @@ static int g_card_mode;
 
 static void card_body(EidosUiCtx *c, int x, int y, int w, int a)
 {
-    int fx = x, fy = y, fw = w, fh = ITEM_CARD_H;
+    UiPart card = { { x, y, w, ITEM_CARD_H }, 0, 0, 0, 0 };
 
-    if (ui_app_window(c, "item-card", &fx, &fy, &fw, &fh)) {
-        g_card_mode = fh == 1 ? 1 : 2;
+    if (ui_part(c, "item-card", &card)) {
+        g_card_mode = card.light ? 1 : 2;
         return;
     }
     g_card_mode = 0;
@@ -213,11 +215,9 @@ static void card_body(EidosUiCtx *c, int x, int y, int w, int a)
 
 static void card_well(EidosUiCtx *c, int x, int y, int size, int a)
 {
-    int fx = x, fy = y, fw = size, fh = size;
+    const UiWindowLook look = { UI_CUT_DEF, 4, UI_BODY2, HL, a, NULL };
 
-    if (!ui_app_window(c, "item-well", &fx, &fy, &fw, &fh)) {
-        ui_panel(c, x, y, size, size, UI_CUT_TL | UI_CUT_BR, 4, UI_BODY2, HL, a);
-    }
+    (void)ui_box(c, "item-well", x, y, size, size, &look);
 }
 
 static void card_name(EidosUiCtx *c, int x, int y, const char *name)
@@ -552,33 +552,14 @@ void item_show_draw(EidosUiCtx *c, float f, float live, int cx, int cy, int card
  * the polish stages; each object names its 16-colour bank).  Decoded once,
  * 64 x 64 with the cell's origin in the middle.
  */
+#define BADGE_CHARS  27u
+#define BADGE_CELLS  45u
+#define BADGE_COLORS 2u
 #define BADGE_PX 64
 
 static UiImage g_badge[8];
 static u8 g_badge_px[8][BADGE_PX * BADGE_PX * 4];
 static int g_badge_state;                   /* 0 not tried, 1 ok, -1 failed */
-
-static u8 *arc_load(const char *path, u32 member, u32 *size)
-{
-    BwArcFile f;
-    long n;
-    u8 *buf = NULL;
-
-    if (bw_arc_open(&f, path) != 0) {
-        return NULL;
-    }
-    n = bw_arc_member_size(&f, member);
-    if (n > 0 && (buf = (u8 *)malloc((size_t)n)) != NULL &&
-        bw_arc_read_member(&f, member, buf, (u32)n) != n) {
-        free(buf);
-        buf = NULL;
-    }
-    bw_arc_close(&f);
-    if (buf != NULL) {
-        *size = (u32)n;
-    }
-    return buf;
-}
 
 static const u8 *find_magic(const u8 *p, u32 n, const char *m)
 {
@@ -592,9 +573,6 @@ static const u8 *find_magic(const u8 *p, u32 n, const char *m)
     return NULL;
 }
 
-static u32 le16(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8; }
-static u32 le32(const u8 *p) { return le16(p) | le16(p + 2) << 16; }
-
 static void badges_load(void)
 {
     static const int k_size[3][4][2] = {
@@ -603,8 +581,8 @@ static void badges_load(void)
         { { 8, 16 }, { 8, 32 }, { 16, 32 }, { 32, 64 } },
     };
     u32 nc = 0, np = 0, ne = 0;
-    u8 *chr = arc_load("a/0/4/0", 27, &nc), *pal = arc_load("a/0/4/0", 2, &np);
-    u8 *cer = arc_load("a/0/4/0", 45, &ne);
+    u8 *chr = ui_arc_member(UI_ARC_CARD, BADGE_CHARS, &nc), *pal = ui_arc_member(UI_ARC_CARD, BADGE_COLORS, &np);
+    u8 *cer = ui_arc_member(UI_ARC_CARD, BADGE_CELLS, &ne);
     const u8 *rahc, *ttlp, *kbec, *tiles, *colours, *cells, *oams;
     u32 tsize, ncol, ncell, csize;
     int b;

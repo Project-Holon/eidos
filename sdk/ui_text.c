@@ -11,6 +11,7 @@
  */
 
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -232,6 +233,99 @@ int bw_ui_gauge_status_of(int slot)
     return slot >= 0 && slot < 8 ? g_gauge_status[slot] : 0;
 }
 
+/* The battle Pokemon each gauge was last set up from
+ * (stubs/ov/patch_ov094_btlv_effect.c): the one whose name and numbers it
+ * shows.  May be a past battle's: the reader checks it against the battle's
+ * own Pokemon. */
+static void *volatile g_gauge_poke[8];
+
+void bw_ui_gauge_poke(int slot, void *poke)
+{
+    if (slot >= 0 && slot < 8) {
+        g_gauge_poke[slot] = poke;
+    }
+}
+
+void *bw_ui_gauge_poke_of(int slot)
+{
+    return slot >= 0 && slot < 8 ? g_gauge_poke[slot] : NULL;
+}
+
+/* ------------------------------------------------------------------ */
+/* A rotation battle's rotate buttons in the one-screen layout (#75)     */
+/* ------------------------------------------------------------------ */
+
+/* The player's Pokemon turn to the order a rotate button chose
+ * (sdk/battle_view.c turns them) instead of the game's camera swing
+ * (stubs/ov/patch_ov094_btlv_input.c).  g_rot_shown: the order they stand
+ * in, as the move screen counts it (0 as the battle has them, 1 Rotate
+ * right's in front, 2 Rotate left's); g_rot_taken: the rotation the turn
+ * played was the one shown (the screen's count stays until the next move
+ * screen sets it back to 0). */
+extern int eidos_ui_enabled(void) __attribute__((weak));
+
+/* The game's turn direction (BTLV_MCSS_StartRotation's dir) that brings
+ * Rotate right's Pokemon to the front. */
+#define BW_ROT_DIR_RIGHT 1
+
+static volatile int g_rot_shown, g_rot_taken;
+
+/* The game's direction for one step of the count: 1 (Rotate right's to the
+ * front) or 2 (Rotate left's). */
+static int bw_rotation_preview_dir(int step)
+{
+    return step == 1 ? BW_ROT_DIR_RIGHT : 1 - BW_ROT_DIR_RIGHT;
+}
+
+int bw_rotation_preview_on(void)
+{
+    return eidos_ui_enabled != NULL && eidos_ui_enabled();
+}
+
+int bw_rotation_preview_shown(void)
+{
+    return g_rot_shown;
+}
+
+/* One frame of the turn: `battle` tells one battle from the next, `count` and `screen` are the move screen's (its
+ * count of the order, 0 to 2, and which screen is up), `turning` a turn under way.  The count is followed while the
+ * move screen is up or closed (a move chosen: the turn plays it); on any other screen (back to the commands, the
+ * Bag) the Pokemon turn back.  Returns the game's direction of the turn to start now, or -1. */
+int bw_rotation_preview_step(uintptr_t battle, int count, int screen, int turning)
+{
+    static uintptr_t seen;
+    int target, step;
+
+    if (battle != seen) {
+        seen = battle;
+        g_rot_shown = g_rot_taken = 0;
+    }
+    if (g_rot_taken) {
+        g_rot_taken = count != 0;
+        return -1;
+    }
+    target = (screen == 5 || screen == 0) && count <= 2 ? count : 0;
+    if (target == g_rot_shown || turning) {
+        return -1;                                          /* there, or a turn under way */
+    }
+    step = (target - g_rot_shown + 3) % 3;                  /* 1: Rotate right's way, 2: Rotate left's */
+    g_rot_shown = (g_rot_shown + step) % 3;
+    return bw_rotation_preview_dir(step);
+}
+
+/* The rotation the turn plays for side `side` in direction `dir` (the game's
+ * BtlvEffSpriteTransitionTask.dir, 0 or 1): 1 when the player's Pokemon
+ * stand in that order already, which is then the battle's own. */
+int bw_rotation_preview_take(int side, int dir)
+{
+    if (side != 0 || g_rot_shown == 0 || g_rot_shown != (dir == BW_ROT_DIR_RIGHT ? 1 : 2)) {
+        return 0;
+    }
+    g_rot_shown = 0;
+    g_rot_taken = 1;
+    return 1;
+}
+
 /* ------------------------------------------------------------------ */
 /* The party ball bars (stubs/ov/patch_ov094_btlv_ballbar.c)           */
 /* ------------------------------------------------------------------ */
@@ -254,7 +348,7 @@ int bw_ui_battle_auto(void)
 
 /* The move the AI chose for the player's side this turn (0: none, or not a
  * move): the overlay patch sets it, the battle's menus pick it
- * (engine/ui/recipe_battle.c). */
+ * (engine/ui/battle/). */
 static volatile int g_auto_move;
 
 void bw_ui_battle_auto_set(int move)

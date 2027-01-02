@@ -2,7 +2,7 @@
  * patches: src/game/ov094/btlv_gauge.c BTLV_GAUGE_SetStatusIcon
  *
  * The status condition a battle gauge shows, known to the one-screen
- * interface (engine/ui/recipe_battle.c draws its own HP plates, #24).
+ * interface (engine/ui/battle/ draws its own HP plates, #24).
  *
  * BTLV_GAUGE_SetStatusIcon puts a gauge's condition icon up (status 1..6:
  * paralysis, sleep, freeze, burn, poison, bad poison, the order

@@ -39,7 +39,7 @@ A marked field is one the event's binding row carries an applier for. The
 applier reads the field back out of the payload and writes it into the
 game's own work, so that the change reaches the game. The rows that have one
 are `save.done`, `map.warp`, `menu.build`, `encounter.wild`,
-`encounter.static`, `item.add`, `shop.buy`, `money.change`, `heal`,
+`encounter.static`, `encounter.trainer`, `item.add`, `shop.buy`, `money.change`, `heal`,
 `mon.create`, `mon.evolve`, `mon.exp`, `battle.start`, `battle.damage`,
 `catch.attempt` and `catch.result`. Two of those appliers serve no marked
 field of their own: `save.done`'s closes the port's own save window, the step
@@ -228,7 +228,8 @@ the zone left from the field context and the season from the game data, and
 it resets and refills the context. `map.warp` carries the zone the warp
 starts in and the zone it leads to out of the map change's own work, and the
 arrival cell for a direct position; a warp to a rail position has no cell.
-`player.step` carries the zone from the map, the cell from the player's own
+`player.step` fires every frame the player has control, not once a step. It
+carries the zone from the map, the cell from the player's own
 position, the facing from the step's input and the mode from the same, and
 it feeds the position and the facing into the field context.
 `trainer.spotted` carries the trainer that sees the player, the distance to
@@ -267,6 +268,7 @@ have no fields.
 | `species` | u16, *mod* | the species |
 | `level` | u8, *mod* | the level |
 | `kind` | u8 | static, legendary, scripted |
+| `music` | u16, *mod* | version 7: the battle's song, a sequence id (below) |
 
 **`encounter.trainer`**
 
@@ -275,6 +277,19 @@ have no fields.
 | `trainer_id` | u16 | the trainer |
 | `partner_id` | u16 | the second trainer, or 0 |
 | `format` | u8 | single, double, triple, rotation, multi |
+| `music` | u16, *mod* | version 7: the battle's song, a sequence id (below) |
+
+**The battle's song.** `music` holds the song the game picks: for a trainer
+the one of the trainer's class, for a static battle the one of the species or
+the ground. Another sequence id changes it, for that battle only. 0, or the
+value it already has, leaves the game's own choice. An id the sound archive
+has no sequence for is refused: the log names it and the game's own song
+plays. A battle against two trainers has one song, the one of `trainer_id`;
+the game does not look at `partner_id` for it. The low HP music, the Gym
+Leader's last Pokemon, the victory music and the "eyes meet" jingle stay the
+game's own, and the song comes back after the low HP music. A handler that
+changes the species of a static battle and leaves `music` alone gets the
+game's song for the new species. `encounter.wild` has no `music` field.
 
 **What the encounters builder fills.** The encounter rows are in
 `sdk/mod_event_field.c` too. `encounter.wild` carries the zone from the
@@ -289,7 +304,13 @@ whether the battle is a wild one or a battle a script started; the
 legendary kind has no feeder at this call, because the game chooses the
 species in the script that starts the battle. `encounter.trainer` carries
 the trainer and its partner from the call's own arguments and the format
-from the game's own rule.
+from the game's own rule. `music` comes from the game's own function
+(`ENCEFF_SelectEffectAndBgmForTrainer` 0x021CF748, for a static battle
+`ENCEFF_SelectEffectAndBgm` 0x021CF5D8), called before the event: it reads
+the trainer's record or the ground and writes nothing else. The song a
+handler chose is written at the return of the game's own later call. A mod
+that hooks one of these two functions itself is therefore called twice for
+such a battle, the first time for the payload.
 
 ### Pokemon
 
@@ -302,6 +323,17 @@ from the game's own rule.
 | `shiny` | u8, *mod* | 1 forces shiny, 0 leaves the roll |
 | `nature` | u8, *mod* | the nature, or 0xFF to leave the roll |
 | `personality` | u32 | the personality value the game rolled |
+| `shiny_mode` | u8, *mod* | version 7: the mode the game asked for at the personality roll: `BW_SHINY_NEVER` (0, a shiny lock), `BW_SHINY_ALWAYS` (1) or `BW_SHINY_ROLL` (2, the game's 1 in 8192). Set it to `BW_SHINY_ROLL` to lift a lock, or to `BW_SHINY_NEVER` to forbid a shiny one. It acts at `POKE_TOOL_CreatePersonalRnd`; the `POKE_TOOL_CreateEx` row reads 2 and ignores a change, as its personality is rolled already. `shiny` 1 still forces a shiny one. |
+| `shiny_odds` | u16, *mod* | version 7: shinies 1 in N at this roll, from 1 to 8191; 0 (or 8192 and up) leaves the game's 1 in 8192. |
+
+**Shiny odds.** With `shiny_odds` at N and the mode at `BW_SHINY_ROLL`, the
+port draws once from the game's own random source before the game rolls, and
+makes the Pokemon shiny with the chance `(8192 / N - 1) / 8191`. A miss there
+and the game's own 1 in 8192 together come to exactly 1 in N, and every shiny
+the game would have rolled is still shiny. A shiny lock (mode 0) draws
+nothing: lift it with `BW_SHINY_ROLL` first. Unlike `mon.shiny`'s threshold,
+the odds change only Pokemon made from then on: the threshold is the game's
+question "is this one shiny", asked of every Pokemon already caught as well.
 
 **`mon.receive`**
 
@@ -422,8 +454,8 @@ rolled inside the creation call as well. The shiny flag reads 0 on the
 creation row, where the roll is the caller's, and is the caller's own request
 on the row that rolls the personality. `mon.receive` names the Pokemon
 that was received, where it came from and whether it went to a box because
-the party was full; a Pokemon that went into a box has no slot, because the
-free slot inside that box is not named by the call, and a Pokemon given
+the party was full; a gift that went into a box has no slot, because the
+free slot inside that box is not named by the call (a catch has it), and a Pokemon given
 while the party was full has no record left to read, so its shiny flag reads
 0 and the species and the level come from the script's own creation request.
 An in-game trade's species reads 0, because the trade record is the
@@ -664,6 +696,27 @@ then confusion and the battle's other conditions), `applied` (1 it took),
 
 **`battle.turn`** (version 5): a turn starts. `turn`, `weather` (the
 game's weather id, 0 none).
+
+**`battle.gimmick`** **`battle.gimmick_end`** (version 7)
+
+| Field | Type | Meaning |
+|---|---|---|
+| `mon` | BwMonRef | the Pokemon |
+| `kind` | u16 | 1 Mega Evolution, 2 Z-Move, 3 Dynamax, 4 Terastallization, past 4 a mod's own |
+| `species` | u16 | its species |
+| `value` | u16 | what the gimmick gives: for Mega Evolution the form taken (writable in `battle.gimmick`) |
+| `side` | u8 | 0 the player's side, 1 the opponent's |
+
+**`battle.code`** (version 7, `docs/battle-code.md`)
+
+| Field | Type | Meaning |
+|---|---|---|
+| `mon` | BwMonRef | the Pokemon the move, ability or item belongs to |
+| `point` | u16 | the battle event, `BW_BC_*` |
+| `id` | u16 | the move, ability or item, or the effect's id |
+| `kind` | u8 | 0 move, 1 field effect, 2 side effect, 4 ability, 5 item |
+| `owner` | u8 | the Pokemon's battle id, 0 to 23 |
+| `side` | u8 | a side effect's side, else 0 |
 
 **`battle.trainer_mon`** (version 4)
 

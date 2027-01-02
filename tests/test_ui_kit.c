@@ -157,6 +157,48 @@ static void install_synthetic_font(void)
     }
 }
 
+/* The synthetic font as the small one, with an a-tilde drawn as 'B' is and an
+ * o-acute as 'a' is: the o-tilde is the one's top rows over the other. */
+static void test_small_font_otilde(void)
+{
+    static u8 buf[4096];
+    u32 n = build_font(buf);
+    u32 first_cmap = (u32)(buf[0x28] | (buf[0x29] << 8)) - 8;
+    UiGlyph o_tilde, capital;
+    u8 *block = buf + n;
+
+    memcpy(block, "PAMC", 4);
+    w32le(block + 4, 8 + 12 + 12);
+    w16le(block + 8, 0xE3);
+    w16le(block + 10, 0xF3);
+    w16le(block + 12, 2);           /* method: a list of pairs */
+    w32le(block + 16, 0);
+    w16le(block + 20, 2);
+    w16le(block + 22, 0xE3);
+    w16le(block + 24, 'B' - 0x20);
+    w16le(block + 26, 0xF3);
+    w16le(block + 28, 'a' - 0x20);
+    w32le(buf + first_cmap + 16, n + 8);
+
+    BW_CHECK_EQ("the font with an a-tilde loads", ui_font_load_nftr(1, buf, n + 32), 0);
+    BW_CHECK_EQ("o-tilde has a glyph", ui_font_glyph(1, 0xF5, &o_tilde), 1);
+    BW_CHECK_EQ("o-tilde takes the tilde's rows", o_tilde.bitmap[0] == 0x55 && o_tilde.bitmap[2] == 0x55, 1);
+    BW_CHECK_EQ("o-tilde keeps the o-acute below them", o_tilde.bitmap[3], 0x00);
+    BW_CHECK_EQ("O-tilde has a glyph", ui_font_glyph(1, 0xD5, &capital), 1);
+    BW_CHECK_EQ("O-tilde is drawn as o-tilde", capital.bitmap == o_tilde.bitmap, 1);
+
+    /* a font without the plain small letters and with an o-tilde of its own, drawn as 'B' is */
+    w16le(buf + first_cmap + 10, 0x5F);
+    w32le(block + 4, 8 + 12 + 16);
+    w16le(block + 10, 0xF5);
+    w16le(block + 20, 3);
+    w16le(block + 30, 0xF5);
+    w16le(block + 32, 'B' - 0x20);
+    BW_CHECK_EQ("the font with its own o-tilde loads", ui_font_load_nftr(1, buf, n + 36), 0);
+    BW_CHECK_EQ("its o-tilde has a glyph", ui_font_glyph(1, 0xF5, &o_tilde), 1);
+    BW_CHECK_EQ("and it is the font's", o_tilde.bitmap[3], 0x55);
+}
+
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
 /* ------------------------------------------------------------------ */
@@ -797,12 +839,12 @@ static void draw_sheet(EidosUiCtx *c)
     label(c, x, y, "PARTY ROWS: lead / plain / empty");
     y += 14;
     ui_party_row(c, x, y, 150, 0, party[0].name, party[0].g, party[0].lv, party[0].hp,
-                 party[0].mhp, ui_mon_icon((u16)(party[0].species), 0, 0), 1);
+                 party[0].mhp, ui_mon_icon((u16)(party[0].species), 0, 0, 0), 1);
     ui_party_row(c, x + 156, y, 150, 1, party[1].name, party[1].g, party[1].lv, party[1].hp,
-                 party[1].mhp, ui_mon_icon((u16)(party[1].species), 0, 0), 0);
+                 party[1].mhp, ui_mon_icon((u16)(party[1].species), 0, 0, 0), 0);
     y += 32;
     ui_party_row(c, x, y, 150, 2, party[2].name, party[2].g, party[2].lv, party[2].hp,
-                 party[2].mhp, ui_mon_icon((u16)(party[2].species), 0, 1), 0);
+                 party[2].mhp, ui_mon_icon((u16)(party[2].species), 0, 0, 1), 0);
     ui_party_row(c, x + 156, y, 150, 3, NULL, 0, 0, 0, 0, NULL, 0);
     y += 34;
     label(c, x, y, "BATTLE PLATES: foe / player");
@@ -920,8 +962,8 @@ static void draw_sheet(EidosUiCtx *c)
     label(c, x, y, "POK\xC3\x89MON ICONS #495-#503, frames 0 and 1");
     y += 14;
     for (i = 0; i < 9; i++) {
-        ui_image(c, x + (i % 5) * 70, y + (i / 5) * 34, ui_mon_icon((u16)(495 + i), 0, 0), 1);
-        ui_image(c, x + (i % 5) * 70 + 33, y + (i / 5) * 34, ui_mon_icon((u16)(495 + i), 0, 1), 1);
+        ui_image(c, x + (i % 5) * 70, y + (i / 5) * 34, ui_mon_icon((u16)(495 + i), 0, 0, 0), 1);
+        ui_image(c, x + (i % 5) * 70 + 33, y + (i / 5) * 34, ui_mon_icon((u16)(495 + i), 0, 0, 1), 1);
     }
     y += 72;
     label(c, x, y, "FIGURES: trainer, 4 directions, standing + walk");
@@ -994,24 +1036,27 @@ static int test_data(const char *root)
     BW_REQUIRE("icons are cached", ui_item_icon(4) == ui_item_icon(4));
 
     for (i = 495; i <= 503; i++) {
-        const UiImage *f0 = ui_mon_icon((u16)i, 0, 0), *f1 = ui_mon_icon((u16)i, 0, 1);
+        const UiImage *f0 = ui_mon_icon((u16)i, 0, 0, 0), *f1 = ui_mon_icon((u16)i, 0, 0, 1);
 
         BW_REQUIRE("mon icon frame 0", f0 != NULL && image_pixels(f0) > 100);
         BW_REQUIRE("mon icon frame 1", f1 != NULL && image_pixels(f1) > 100);
         BW_REQUIRE("mon icon is 32x32", f0->w == 32 && f0->h == 32);
         BW_REQUIRE("frames differ", images_differ(f0, f1));
     }
-    BW_REQUIRE("mon 0 has none", ui_mon_icon(0, 0, 0) == NULL);
-    BW_REQUIRE("mon frame 2 has none", ui_mon_icon(495, 0, 2) == NULL);
-    BW_REQUIRE("snivy and tepig differ", images_differ(ui_mon_icon(495, 0, 0), ui_mon_icon(498, 0, 0)));
+    BW_REQUIRE("mon 0 has none", ui_mon_icon(0, 0, 0, 0) == NULL);
+    BW_REQUIRE("mon frame 2 has none", ui_mon_icon(495, 0, 0, 2) == NULL);
+    BW_REQUIRE("snivy and tepig differ", images_differ(ui_mon_icon(495, 0, 0, 0), ui_mon_icon(498, 0, 0, 0)));
     n = 0;
     for (i = 1; i <= 649; i++) {
-        n += image_pixels(ui_mon_icon((u16)i, 0, 0)) > 50;
+        n += image_pixels(ui_mon_icon((u16)i, 0, 0, 0)) > 50;
     }
     BW_CHECK_EQ("every species has an icon", n, 649);
     /* an alternate form has its own picture (Deerling, Basculin, Unfezant) */
-    BW_REQUIRE("a form icon decodes", ui_mon_icon(550, 1, 0) != NULL);
-    BW_REQUIRE("the form differs", images_differ(ui_mon_icon(550, 0, 0), ui_mon_icon(550, 1, 0)));
+    /* Unfezant's hen has pictures of her own; Snivy's female is drawn as the male */
+    BW_REQUIRE("a female icon differs", images_differ(ui_mon_icon(521, 0, 0, 0), ui_mon_icon(521, 0, 1, 0)));
+    BW_REQUIRE("a female without one: the male's", ui_mon_icon(495, 0, 1, 0) == ui_mon_icon(495, 0, 0, 0));
+    BW_REQUIRE("a form icon decodes", ui_mon_icon(550, 1, 0, 0) != NULL);
+    BW_REQUIRE("the form differs", images_differ(ui_mon_icon(550, 0, 0, 0), ui_mon_icon(550, 1, 0, 0)));
 
     /* the walking figures */
     BW_REQUIRE("trainer stands", image_pixels(ui_overworld(0, 0, -1)) > 60);
@@ -1037,7 +1082,10 @@ static int test_data(const char *root)
     BW_REQUIRE("no figure 34", ui_overworld(34, 0, 0) == NULL);
     BW_REQUIRE("no direction 4", ui_overworld(0, 4, 0) == NULL);
     /* a Pokemon's front comes from its animated sprite; trainers' are not decoded */
-    BW_REQUIRE("Pokemon front", image_pixels(ui_mon_front(495, 0, 0)) > 100);
+    BW_REQUIRE("a female front differs", images_differ(ui_mon_front(521, 0, 0, 0), ui_mon_front(521, 0, 1, 0)));
+    BW_REQUIRE("a female front without one: the male's",
+               !images_differ(ui_mon_front(495, 0, 0, 0), ui_mon_front(495, 0, 1, 0)));
+    BW_REQUIRE("Pokemon front", image_pixels(ui_mon_front(495, 0, 0, 0)) > 100);
     BW_REQUIRE("trainer fronts are not decoded", ui_trainer_front(1) == NULL);
 
     /* the contact sheet, in UI_KIT_THEME's theme when set (plasma, or the
@@ -1138,14 +1186,203 @@ static int test_themes(void)
     return 0;
 }
 
+/* ------------------------------------------------------------------ */
+/* The picture as a list                                               */
+/* ------------------------------------------------------------------ */
+
+static u32 g_rs;
+static u8 g_kept[40 * 30 * 4];           /* a picture its owner keeps, and its number */
+static u32 g_kept_serial;
+
+static u32 rnd(void)
+{
+    g_rs = g_rs * 1664525u + 1013904223u;
+    return g_rs >> 8;
+}
+
+static int rin(int lo, int hi)
+{
+    return lo + (int)(rnd() % (u32)(hi - lo + 1));
+}
+
+/* One of everything the kit draws with, placed anywhere, over the edges too.
+ * `look`: its text or its dots, at the same place and size. */
+static void random_draw(EidosUiCtx *c, u32 seed, u32 look)
+{
+    static const char *const k_text[] = { "Bulbasaur", "Lv. 12", "i", "", "caf\xC3\xA9 iii", "HP 20/ 31" };
+    static u8 px[24 * 24 * 4], screen[256 * 192 * 4];
+    UiImage im;
+    int i, x, y, a;
+    u32 col;
+
+    g_rs = seed;
+    x = rin(-30, c->canvas->w + 5);
+    y = rin(-30, c->canvas->h + 5);
+    a = rnd() % 3u ? 255 : rin(0, 255);
+    col = rnd() & 0xFFFFFFu;
+    switch (rnd() % 12u) {
+    case 0: ui_fill(c, x, y, rin(1, 200), rin(1, 160), col, a); break;
+    case 1: ui_panel(c, x, y, rin(4, 160), rin(4, 90), (int)(rnd() & 15u), rin(0, 9), col, rnd() & 0xFFFFFFu, a); break;
+    case 2: ui_text(c, x, y, k_text[(rnd() + look) % 6u], col, rnd() % 4u ? (s32)(rnd() & 0xFFFFFFu) : -1, (int)(rnd() % 3u), rin(1, 3)); break;
+    case 3: ui_ellipse(c, x, y, rin(1, 60), rin(1, 60), rnd() % 4u ? col : UI_NONE, rnd() & 0xFFFFFFu, a); break;
+    case 4: ui_line(c, x, y, x + rin(-40, 40), y + rin(-40, 40), col, a); break;
+    case 5:
+    case 6:
+        memset(&im, 0, sizeof im);
+        im.w = rin(1, 24);
+        im.h = rin(1, 24);
+        im.rgba = px;
+        g_rs += look * 97u;
+        for (i = 0; i < im.w * im.h * 4; i++) {
+            px[i] = (u8)rnd();
+        }
+        for (i = 3; i < im.w * im.h * 4; i += 4) {
+            px[i] = rnd() % 3u == 0 ? px[i] : rnd() % 2u ? 255 : 0;
+        }
+        g_rs = seed ^ 0x33u;
+        ui_image(c, x, y, &im, rin(1, 3));
+        break;
+    case 7:
+        for (i = rin(3, 60); i > 0; i--) {      /* dots, as an icon is drawn */
+            col ^= look * 0x10101u;
+            ui_fill(c, x + rin(0, 20), y + rin(0, 20), rin(1, 3), rin(1, 2), rnd() % 2u ? col : rnd() & 0xFFFFFFu, a);
+        }
+        break;
+    case 8:
+        for (i = 0; i < 256 * 192; i++) {
+            const u32 v = (u32)(i % 7 == 0 ? 0x00203040u : 0x00A0B0C0u) + (u32)i % 3u + look % 5u;
+
+            memcpy(screen + (size_t)i * 4, &v, 4);
+        }
+        ui_blit_screen(c, x, y, screen, rin(0, 100), rin(0, 90), rin(1, 60), rin(1, 60), rin(1, 2), (int)(rnd() & 1u));
+        break;
+    case 9: ui_blit_screen_half(c, x, y, screen, rin(0, 100), rin(0, 90), rin(1, 60), rin(1, 60)); break;
+    case 10:
+        memset(&im, 0, sizeof im);
+        im.w = 40;
+        im.h = rin(1, 20);
+        im.rgba = g_kept + (size_t)(look % 10u) * 40u * 4u;
+        ui_image_kept(c, x, y, &im, g_kept_serial);
+        break;
+    default: ui_pixel(c, x, y, col, a); break;
+    }
+}
+
+static int test_list(void)
+{
+    enum { ITEMS = 60, FRAMES = 700 };
+    EidosUiCanvas plain, listed;
+    EidosUiCtx c = { 0 }, d = { 0 };
+    u32 item[ITEMS], look[ITEMS] = { 0 }, all = 2166136261u, bad = 0, bad_dots = 0, bad_rows = 0, parts = 0, same = 0, f, i;
+    u8 *before = NULL;
+    int y0, y1;
+
+    memset(&plain, 0, sizeof plain);
+    memset(&listed, 0, sizeof listed);
+    ui_list_mode = 1;
+    ui_list_canvas(&listed);
+    g_rs = 77u;
+    for (i = 0; i < ITEMS; i++) {
+        item[i] = rnd();
+    }
+    for (f = 0; f < FRAMES; f++) {
+        const int w = f / 100u % 2u ? 480 : 393, h = f / 100u % 2u ? 272 : 221;
+        const u32 seed = f * 7919u + 5u;
+        size_t n = (size_t)w * (size_t)h * 4u;
+        int part;
+
+        g_rs = seed;
+        for (i = rnd() % 4u; i > 0; i--) {      /* a few things change, or nothing */
+            item[rnd() % ITEMS] = rnd();
+        }
+        for (i = rnd() % 3u; i > 0; i--) {      /* ... or only what one shows */
+            look[rnd() % ITEMS]++;
+        }
+        if (f % 6u == 0u) {                     /* ... or the kept picture is another one */
+            for (i = 0; i < sizeof g_kept; i++) {
+                g_kept[i] = i % 4u == 3u && rnd() % 2u ? 255 : (u8)rnd();
+            }
+            g_kept_serial++;
+        }
+        ui_begin(&c, &plain, w, h, 2);
+        ui_begin(&d, &listed, w, h, 2);
+        for (i = 0; i < ITEMS; i++) {
+            EidosUiRect s1, s2;
+            int cx, cy, cw, ch;
+
+            g_rs = item[i] ^ 0x5A5Au;
+            cx = rin(0, w - 1);
+            cy = rin(0, h - 1);
+            cw = rin(1, 200);
+            ch = rin(1, 150);
+            ui_push(&c, cx & 15, cy & 15, &s1);
+            ui_push(&d, cx & 15, cy & 15, &s2);
+            if (i % 5u == 0) {
+                ui_clip(&c, cx, cy, cw, ch);
+                ui_clip(&d, cx, cy, cw, ch);
+            }
+            random_draw(&c, item[i], look[i]);
+            random_draw(&d, item[i], look[i]);
+            ui_pop(&c, cx & 15, cy & 15, &s1);
+            ui_pop(&d, cx & 15, cy & 15, &s2);
+            if (i % 9u == f % 9u) {
+                u8 a[4], b[4];
+
+                ui_dot(&c, cx, cy, a);
+                ui_dot(&d, cx, cy, b);
+                bad_dots += memcmp(a, b, 4) != 0;
+            }
+            if (f % 23u == 11u && i == 40u) {
+                ui_paint_touch(&listed);        /* what follows is drawn at once */
+            }
+        }
+        part = ui_paint(&y0, &y1);
+        bad += memcmp(plain.rgba, listed.rgba, n) != 0;
+        if (part) {
+            /* the rows around y0 to y1 are as they were */
+            parts++;
+            same += y0 >= y1;
+            if (y0 >= y1) {
+                y0 = y1 = h;
+            }
+            bad_rows += memcmp(before, listed.rgba, (size_t)y0 * (size_t)w * 4u) != 0;
+            bad_rows += memcmp(before + (size_t)y1 * (size_t)w * 4u, listed.rgba + (size_t)y1 * (size_t)w * 4u, n - (size_t)y1 * (size_t)w * 4u) != 0;
+        }
+        if (f % 31u == 7u) {
+            ui_fill(&d, 5, 5, 40, 40, 0x123456, 255);   /* over the finished picture: the next one is drawn whole */
+            ui_paint_touch(&listed);
+        }
+        before = (u8 *)realloc(before, n);
+        memcpy(before, listed.rgba, n);
+        for (i = 0; i < n; i++) {
+            all = (all ^ plain.rgba[i]) * 16777619u;
+        }
+    }
+    BW_CHECK_EQ("pictures from the list that differ", bad, 0);
+    BW_CHECK_EQ("dots asked for in the middle that differ", bad_dots, 0);
+    BW_CHECK_EQ("rows said to be unchanged that changed", bad_rows, 0);
+    BW_CHECK_EQ("most pictures were painted in part", parts > FRAMES / 2, 1);
+    BW_CHECK_EQ("some needed nothing", same > 5u, 1);
+    printf("list: %u of %u painted in part, %u with nothing new, pictures %08lx\n", (unsigned)parts, (unsigned)FRAMES,
+           (unsigned)same, (unsigned long)all);
+    ui_list_canvas(NULL);
+    ui_list_mode = -1;
+    free(before);
+    free(plain.rgba);
+    free(listed.rgba);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     BW_TEST_SETUP(argc, argv);
 
     if (test_canvas() != 0 || test_blend() != 0 || test_text() != 0 ||
-        test_panels() != 0 || test_pieces() != 0 || test_icon_rows() != 0 || test_themes() != 0) {
+        test_panels() != 0 || test_pieces() != 0 || test_icon_rows() != 0 || test_themes() != 0 ||
+        test_list() != 0) {
         BW_REPORT("test_ui_kit");
     }
+    test_small_font_otilde();
     /* the data checks use the game's own fonts, not the synthetic ones */
     ui_assets_reset();
     if (test_data(bw_data_root()) != 0) {

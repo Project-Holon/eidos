@@ -32,7 +32,7 @@ const char *bw_data_root(void);
 /*
  * A number that changes each time the data root is set.  A run can go from
  * one game's data to the other's without ending (the boot's version switch,
- * demo/eidos_boot.c), so whatever keeps something read from the data root
+ * engine/boot/), so whatever keeps something read from the data root
  * for longer than one use (a table, a decoded picture, an open archive, a
  * pointer bw_arm9_rodata gave) keeps this number with it and reads again
  * when the number has changed.
@@ -364,7 +364,7 @@ int  bw_keep_going(void);
  *
  * then joins the layers: the PXI's interrupt requests go to the OS layer's
  * latch (bw_os_raise_irq) and the OS layer's interrupt restores step the
- * ARM7 (bw_arm7_step).  Every start-up of the game, demo/eidos_boot.c and
+ * ARM7 (bw_arm7_step).  Every start-up of the game, engine/boot/ and
  * the tests that run game code, calls this rather than the three resets.
  * Call it on the thread that will run the game, before its OS_Init.
  */

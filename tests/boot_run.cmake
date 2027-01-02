@@ -33,6 +33,8 @@
 # WINDOW=1 runs it with --window (the caller sets SDL_VIDEODRIVER and
 # SDL_AUDIODRIVER to dummy): the window and the audio queue live on the
 # frame thread, and a run that stalls there fails on the watchdog.
+# The run has a profile of its own beside the program, so the player's saves,
+# settings and mods are neither used nor written.
 # Anything else fails with the run's output.
 #
 if(NOT DEFINED FRAMES)
@@ -55,7 +57,15 @@ endif()
 if(DEFINED PRESS AND NOT "${PRESS}" STREQUAL "")
     list(APPEND window_arg --press ${PRESS})
 endif()
+get_filename_component(profile "${BOOT}" DIRECTORY)
+if(WINDOW)
+    set(profile "${profile}/boot_test_profile_window")
+else()
+    set(profile "${profile}/boot_test_profile")
+endif()
+file(MAKE_DIRECTORY "${profile}")
 execute_process(COMMAND "${BOOT}" --data-root "${DATA}" --frames ${FRAMES}
+                        --profile-dir "${profile}"
                         --watchdog ${WATCHDOG} ${window_arg}
     RESULT_VARIABLE rc
     OUTPUT_VARIABLE out

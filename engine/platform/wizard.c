@@ -27,10 +27,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../access/hooks.h"
 #include "font.h"
 #include "picker.h"
 #include "plat_thread.h"
+#include "vita_step.h"
 #include "wizard.h"
+#include "family.h"
 
 #define W EIDOS_WIZARD_WIDTH
 #define H EIDOS_WIZARD_HEIGHT
@@ -425,7 +428,7 @@ static const char *console_name(void)
 static void show_welcome(Wiz *z)
 {
     z->screen = EIDOS_WIZARD_WELCOME;
-    snprintf(z->heading, sizeof(z->heading), "Pokemon Black or White required");
+    snprintf(z->heading, sizeof(z->heading), "Pokemon %s required", bw_games_wanted());
     if (console_name() != NULL) {
         const char *dir = getenv("EIDOS_ROM_FOLDER");
 
@@ -492,6 +495,7 @@ static void start_job(Wiz *z, const char *rom)
     snprintf(z->dest, sizeof(z->dest), "%s", j->dest);
     SDL_SetAtomicInt(&j->hashing, 1);
     z->job = j;
+    VITA_STEP("setup window: ROM check, on its own thread");
     z->thread = bw_thread_start(job_main, j);
     z->screen = EIDOS_WIZARD_CHECKING;
     snprintf(z->heading, sizeof(z->heading), "Checking ROM");
@@ -502,6 +506,7 @@ static void start_job(Wiz *z, const char *rom)
 
 static void show_writing(Wiz *z)
 {
+    VITA_STEP("setup window: the ROM is good, extraction");
     z->screen = EIDOS_WIZARD_WRITING;
     snprintf(z->heading, sizeof(z->heading), "Extracting game data");
     snprintf(z->body, sizeof(z->body), "Writing to\n>%s", z->dest);
@@ -610,15 +615,18 @@ static void *native_parent(Wiz *z)
 
 static void choose(Wiz *z)
 {
-    char path[BW_SETUP_PATH_MAX];
+    char path[BW_SETUP_PATH_MAX], title[80];
     int rc;
 
     path[0] = '\0';
+    snprintf(title, sizeof(title), "Choose your Pokemon %s ROM", bw_games_wanted());
     if (z->cfg->pick != NULL) {
         rc = z->cfg->pick(z->cfg->user, path, sizeof(path));
     } else {
-        rc = bw_pick_rom(native_parent(z), "Choose your Pokemon Black or White ROM",
+        VITA_STEP("setup window: ROM search");
+        rc = bw_pick_rom(native_parent(z), title,
                          path, sizeof(path));
+        VITA_STEP("setup window: %s", rc == BW_PICK_OK ? "a .nds file is there" : "no .nds file");
     }
     if (rc == BW_PICK_OK) {
         start_job(z, path);
@@ -845,6 +853,7 @@ int eidos_wizard_run(const EidosWizardConfig *cfg, char *rom_out, size_t n)
     }
 
     SDL_SetMainReady();
+    VITA_STEP("setup window: SDL video");
     if (!SDL_WasInit(SDL_INIT_VIDEO)) {
         if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
             fprintf(stderr, "eidos: no window for setup: %s\n", SDL_GetError());
@@ -854,6 +863,7 @@ int eidos_wizard_run(const EidosWizardConfig *cfg, char *rom_out, size_t n)
         own_video = 1;
     }
     z.scale = pick_scale(cfg);
+    VITA_STEP("setup window: window");
     z.win = SDL_CreateWindow("eidos setup", W * z.scale, H * z.scale, 0);
     if (z.win == NULL) {
         fprintf(stderr, "eidos: no window for setup: %s\n", SDL_GetError());
@@ -863,8 +873,10 @@ int eidos_wizard_run(const EidosWizardConfig *cfg, char *rom_out, size_t n)
         free(z.fb);
         return EIDOS_WIZARD_NO_WINDOW;
     }
+    VITA_STEP("setup window: renderer");
     z.ren = SDL_CreateRenderer(z.win, NULL);
     if (z.ren != NULL) {
+        VITA_STEP("setup window: texture (renderer %s)", SDL_GetRendererName(z.ren));
         z.tex = SDL_CreateTexture(z.ren, SDL_PIXELFORMAT_ARGB8888,
                                   SDL_TEXTUREACCESS_STREAMING, W, H);
         if (z.tex != NULL) {
@@ -880,6 +892,7 @@ int eidos_wizard_run(const EidosWizardConfig *cfg, char *rom_out, size_t n)
     SDL_SetEventEnabled(SDL_EVENT_DROP_FILE, true);
     /* the controllers: a console's only buttons (each one connected comes as
      * SDL_EVENT_GAMEPAD_ADDED, and handle() opens it) */
+    VITA_STEP("setup window: controller");
     if (!SDL_WasInit(SDL_INIT_GAMEPAD)) {
         own_pad = SDL_InitSubSystem(SDL_INIT_GAMEPAD) ? 1 : 0;
     }
@@ -908,11 +921,24 @@ int eidos_wizard_run(const EidosWizardConfig *cfg, char *rom_out, size_t n)
                 show_writing(&z);
             }
         }
+#if defined(__vita__)
+        if (z.frame == 0) {
+            VITA_STEP("setup window: first picture");
+        }
+#endif
         draw(&z);
         present(&z);
+#if defined(__vita__)
+        if (z.frame == 0) {
+            VITA_STEP("setup window: first picture shown");
+        }
+#endif
         shot(&z);
-        if (cfg->script != NULL) {
+        if (cfg->script != NULL || ACC_ASK(acc_on)) {
             view_of(&z, &v);
+        }
+        ACC_HOOK(acc_wizard_seen, &v);
+        if (cfg->script != NULL) {
             cfg->script(cfg->user, &v);
         }
         z.frame++;
@@ -952,6 +978,7 @@ int eidos_wizard_run(const EidosWizardConfig *cfg, char *rom_out, size_t n)
     if (own_pad) {
         SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
     }
+    VITA_STEP("setup window: closing (result %d)", z.result);
     if (z.tex != NULL) {
         SDL_DestroyTexture(z.tex);
     }
@@ -963,7 +990,59 @@ int eidos_wizard_run(const EidosWizardConfig *cfg, char *rom_out, size_t n)
         SDL_QuitSubSystem(SDL_INIT_VIDEO);
     }
     free(z.fb);
+    VITA_STEP("setup window: closed");
     return z.result;
+}
+
+/*
+ * A test's keys (docs/test-switches.md): EIDOS_SETUP_KEYS="Right,Return,file:PATH,Escape", one every second and a
+ * half, once the step before has ended its work.  The file is the one dragged onto the window or, for the step after
+ * it, the one the dialog gives ("pick:PATH").
+ */
+static char g_test_pick[BW_SETUP_PATH_MAX];
+
+static int test_pick(void *user, char *path, size_t n)
+{
+    (void)user;
+    snprintf(path, n, "%s", g_test_pick);
+    return g_test_pick[0] != '\0' ? BW_PICK_OK : BW_PICK_CANCELLED;
+}
+
+static void test_keys(void *user, const EidosWizardView *v)
+{
+    static const char *at;
+    static char file[BW_SETUP_PATH_MAX];
+    static int frame;
+    char step[BW_SETUP_PATH_MAX];
+    const char *end;
+    SDL_Event e;
+
+    (void)user;
+    if (at == NULL) {
+        at = getenv("EIDOS_SETUP_KEYS");
+    }
+    if (*at == '\0' || v->screen == EIDOS_WIZARD_CHECKING || v->screen == EIDOS_WIZARD_WRITING || ++frame % 50 != 0) {
+        return;
+    }
+    end = strchr(at, ',');
+    snprintf(step, sizeof step, "%.*s", end != NULL ? (int)(end - at) : (int)strlen(at), at);
+    at = end != NULL ? end + 1 : at + strlen(at);
+    memset(&e, 0, sizeof e);
+    if (strncmp(step, "pick:", 5) == 0) {
+        snprintf(g_test_pick, sizeof g_test_pick, "%s", step + 5);
+        return;
+    }
+    if (strncmp(step, "file:", 5) == 0) {
+        snprintf(file, sizeof file, "%s", step + 5);
+        e.type = SDL_EVENT_DROP_FILE;
+        e.drop.data = file;
+    } else {
+        e.type = SDL_EVENT_KEY_DOWN;
+        e.key.key = strcmp(step, "Return") == 0 ? SDLK_RETURN : strcmp(step, "Escape") == 0 ? SDLK_ESCAPE
+                    : strcmp(step, "Left") == 0 ? SDLK_LEFT : strcmp(step, "Right") == 0 ? SDLK_RIGHT
+                    : strcmp(step, "O") == 0 ? SDLK_O : SDLK_TAB;
+    }
+    (void)SDL_PushEvent(&e);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1021,6 +1100,11 @@ int eidos_firstrun(const BwSetupRequest *req, char *data_dir, size_t n,
     /* no folder was named for this run: each cartridge's data in its own */
     cfg.by_cartridge = r.source != BW_SOURCE_FLAG && r.source != BW_SOURCE_ENV;
     cfg.game = req->game;
+    if (getenv("EIDOS_SETUP_KEYS") != NULL) {
+        cfg.script = test_keys;
+        cfg.pick = test_pick;
+        cfg.shot_prefix = getenv("EIDOS_SETUP_SHOTS");
+    }
     cfg.dir_out = made_in;
     cfg.dir_len = sizeof(made_in);
     snprintf(made_in, sizeof(made_in), "%s", r.extract_dir);

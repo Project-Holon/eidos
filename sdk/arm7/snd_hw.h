@@ -119,6 +119,10 @@ void bw_sndhw_set_surround_decay(int decay);
  * interleaved stereo frames to `out` when it is non-NULL.                 */
 void bw_sndhw_mix(s16 *out, u32 frames);
 
+/* Tests' switch: 1 mixes a frame at a time always, 0 in blocks where that can be;
+ * -1 (the start): EIDOS_SND_BLOCK=0 says 1. */
+extern int bw_sndhw_frame_mix;
+
 #ifdef __cplusplus
 }
 #endif

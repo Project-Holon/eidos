@@ -63,6 +63,26 @@ int main(void)
     BW_CHECK_EQ("no line: no member", bw_trmons_find(164, 3) == NULL, 1);
     BW_CHECK_EQ("a refused line is not kept", bw_trmons_find(1, 0) == NULL, 1);
 
+    printf("the battle gimmicks' keys\n");
+    BW_CHECK_EQ("every gimmick key", line("200.0 = tera=9 dynamax=5 gigantamax=1 gimmicks=mega,tera"), 0);
+    BW_CHECK_EQ("kinds by number", line("200.1 = gimmicks=3,14"), 0);
+    BW_CHECK_EQ("none", line("200.2 = gimmicks=none"), 0);
+    BW_CHECK_EQ("a Dynamax level of 11", line("201.0 = dynamax=11"), -1);
+    BW_CHECK_EQ("a Tera type of 31", line("201.0 = tera=31"), -1);
+    BW_CHECK_EQ("an unknown gimmick", line("201.0 = gimmicks=mega,ultra"), -1);
+    BW_CHECK_EQ("kind 15", line("201.0 = gimmicks=15"), -1);
+    m = bw_trmons_find(200, 0);
+    BW_REQUIRE("200.0", m != NULL);
+    BW_CHECK_EQ("its keys", m->has, BW_TRMON_HAS_TERA | BW_TRMON_HAS_DYNAMAX | BW_TRMON_HAS_GIGANTAMAX |
+                                        BW_TRMON_HAS_GIMMICKS);
+    BW_CHECK_EQ("Tera type 9", m->tera, 9);
+    BW_CHECK_EQ("Dynamax level 5", m->dynamax, 5);
+    BW_CHECK_EQ("Gigantamax", m->gigantamax, 1);
+    BW_CHECK_EQ("Mega and Tera (kinds 1 and 4)", m->gimmicks, (1 << 0) | (1 << 3));
+    BW_CHECK_EQ("kinds 3 and 14", bw_trmons_find(200, 1)->gimmicks, (1 << 2) | (1 << 13));
+    BW_CHECK_EQ("none: the key with no kind", bw_trmons_find(200, 2)->gimmicks, 0);
+    BW_CHECK_EQ("none: the key is there", bw_trmons_find(200, 2)->has, BW_TRMON_HAS_GIMMICKS);
+
     printf("a later line wins\n");
     BW_CHECK_EQ("the same member again", line("164.1 = shiny=1"), 0);
     m = bw_trmons_find(164, 1);

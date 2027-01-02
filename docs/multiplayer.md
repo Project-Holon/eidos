@@ -15,8 +15,8 @@ game's, as in a Minecraft world opened to LAN.
 |---|---|---|
 | The relay client | `sdk/mod_net.c` | the connection, the frames of `eidos-net/1`, the mods' messages |
 | Multiplayer | `sdk/mp.c` | the lobby, the start, the grace after a drop, the pause |
-| The held game | `demo/eidos_boot.c`, `boot_mp_hold` | holds the game's thread and draws the waiting screen |
-| The lobby screen | `engine/platform/settings_ui.c`, Multiplayer tab | Host, Join, the players, your name, Start |
+| The held game | `engine/boot/hold.c`, `boot_mp_hold` | holds the game's thread and draws the waiting screen |
+| The lobby screen | `engine/platform/settings_ui/multiplayer.c` | Host, Join, the players, your name, Start |
 
 ## The port's messages
 
@@ -69,8 +69,7 @@ answered. The professor's lines that ask or repeat the answers (from
 the rest of the intro is the game's own. Without a multiplayer name the
 game asks as usual.
 
-- `stubs/ov/reimpl_ov088_func_021BC230.c` (the new-game proc; its
-  `patch_ov088` copy is written by `tools/ov088_patches.py`) decides when
+- `stubs/ov/patch_ov088_STARTMENU_NewGameIntroMain.c` (the new-game proc) decides when
   the intro starts and skips the name entry; `stubs/ov/patch_ov204_intro_cmd.c`
   shortens the professor's scenes from the game's own scenario rows;
   `sdk/mp_trainer.c` holds the decision. The hook is `mp_intro`
@@ -85,10 +84,25 @@ game asks as usual.
   game's colours
   (engine/avatar/avatar.c, "The player's 2D pictures"; drawn in
   engine/g2d/hwcompose.c and, for the one-screen card, in
-  engine/ui/recipe_menus.c). The intro's and the card's pictures are
+  engine/ui/menus/card.c). The intro's and the card's pictures are
   redrawn art: their masks are the front's where the art is the same and
   the front's rules with the card's own hand-made cuts elsewhere
   (engine/avatar/avatar_mask.c).
+- In Black 2 and White 2 the player is Nate or Rosa, and a look has a fifth
+  choice, the visor and the shoes (Outfit is Nate's jacket and Rosa's
+  sleeves).  Which dot of a picture belongs to which part stands in lists we
+  made by hand, frame by frame: every field form, the battle's backs and
+  fronts (games/bw2/avatar/).  A list holds part numbers only and is found by
+  a check number over the picture's dots, so a picture it was not made for
+  keeps the game's colours.  The World Tournament's screen and its table
+  show the player too, in the look.
+- A picture of a hero that stands for somebody else is not in the player's
+  look: the battle's front (the player is seen from the back there) and any
+  picture of the body the player does not have.  It has the game's colours,
+  or, while the console is linked with a player of the session, that
+  player's look (engine/avatar/avatar.c, look_of_scene).  Not told apart: a
+  walking figure of the player's own body that the game itself makes for
+  another player, in the Colosseum and in the Battle Subway with a friend.
 
 ## The lobby and the start (built)
 
@@ -222,6 +236,11 @@ use multiplayer for now (SPEC section 17).
   saves to the multiplayer file. Before this, Leave switched the file at
   once, and the game still running wrote its multiplayer progress into the
   player's single-player slot. Code: `bw_mp_leave_saving` in `sdk/mp.c`.
+  Leave asks first, with Stay chosen, and says what it means for this
+  player: the host ends the game for everyone, a joiner can come back with
+  the same code. A session that ends takes the question with it. Code:
+  `QUESTION_LEAVE_HOST` and `QUESTION_LEAVE_JOINER` in
+  `engine/platform/settings_ui/move.c`.
 - Restore From Your Save (a card on the Multiplayer screen): a copy of the
   save on the title's Continue card becomes a chosen game's `host.sav`, then
   that game is hosted. The player's save is only read; the game's own
@@ -258,8 +277,9 @@ use multiplayer for now (SPEC section 17).
   new one.
 - The pause screen shows the game's code again.
 - A save belongs to one game: the host keeps `<fingerprint>.sav.game`
-  (`B` or `W`), and the lobby will not start while a player plays the
-  other game than their save's.
+  (`B` or `W` and a line end), and the lobby will not start while a player
+  plays the other game than their save's. A file without the line end is from
+  0.3.0 or before, which wrote `B` for every game, and is not looked at.
 
 ## Save slots (built)
 

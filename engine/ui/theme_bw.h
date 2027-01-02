@@ -116,6 +116,8 @@ typedef struct RxDex {
     EidosUiRect s1, s2;         /* the screens                                */
 } RxDex;
 void rx_dex_geom(const EidosUiCtx *c, int open, RxDex *g);
+/* Where the open device's screen 1 or 2 is (UiThemeOps.dex_screen). */
+int rx_dex_screen(EidosUiCtx *c, int screen, EidosUiRect *r);
 /* The Pokedex's counts for the lid: SEEN and OWN as the list counts them,
  * and the share owned by the game's completion rule (part of whole). */
 void rx_dex_stats(int seen, int own, int part, int whole);
@@ -140,6 +142,7 @@ void rx_plate_status(EidosUiCtx *c, int x, int y, int w, int level, int badge);
 void rx_battle_balls(EidosUiCtx *c, int side, int x, int y, int right, const int *kinds, u32 t);
 void rx_battle_ability(EidosUiCtx *c, const UiBattleLayout *l, int side, int tw, int th, u32 t, int leaving,
                        int *tx, int *ty);
+void rx_battle_ability_flash(EidosUiCtx *c, const UiBattleLayout *l, int side, int tw, int th, u32 t, int a);
 void rx_move_info(EidosUiCtx *c, int x, int y, int w, const UiMoveInfo *m, int age);
 
 /* The kit's pieces (engine/ui/theme_bw_kit.c): every screen's surfaces. */
@@ -149,6 +152,7 @@ void rx_panel(EidosUiCtx *c, int x, int y, int w, int h, int cut, int corner, u3
 void rx_header(EidosUiCtx *c, int x, int y, int w, const char *title, const char *sub, const char *right,
                u32 accent);
 void rx_row(EidosUiCtx *c, int x, int y, int w, int h, int selected, int hover, const UiTheme *t);
+int  rx_row_label(EidosUiCtx *c, int x, int y, const char *label, int lit, int enabled, int font);
 void rx_menu_row(EidosUiCtx *c, int x, int y, int w, const char *label, const UiImage *icon, int selected,
                  int hover);
 void rx_message(EidosUiCtx *c, int x, int y, int w, const char *utf8);

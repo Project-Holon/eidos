@@ -43,6 +43,7 @@ static const char k_cs[] =
     "    }\n"
     "}\n";
 
+typedef void (APIENTRY *FlushFn)(void);
 typedef void (APIENTRY *BindTextureFn)(GLenum, GLuint);
 typedef void (APIENTRY *GetIntegervFn)(GLenum, GLint *);
 typedef void (APIENTRY *TexLevelFn)(GLenum, GLint, GLenum, GLint *);
@@ -80,7 +81,108 @@ F(BindTextureFn, glBindTexture);
 F(GetIntegervFn, glGetIntegerv);
 F(TexLevelFn, glGetTexLevelParameteriv);
 F(GetErrorFn, glGetError);
+F(PFNGLFENCESYNCPROC, glFenceSync);
+F(PFNGLCLIENTWAITSYNCPROC, glClientWaitSync);
+F(PFNGLDELETESYNCPROC, glDeleteSync);
+F(FlushFn, glFlush);
+F(PFNGLGETBUFFERPARAMETERIVPROC, glGetBufferParameteriv);
 #undef F
+
+#define GL_SYNC_GPU_COMMANDS_COMPLETE_ 0x9117u
+#define GL_TIMEOUT_EXPIRED_ 0x911Bu
+#define GL_MAP_READ_BIT_ 0x0001u
+#define GL_PIXEL_PACK_BUFFER_BINDING_ 0x88ED
+
+#define TRACK_MAX 8
+#define MAX_CACHED_READS 1u         /* the last picture stands in for a late one once, then the GPU is waited for */
+#define CACHE_AGE_NS 50000000ull    /* and only while it is recent: not another scene's, after a while unread */
+typedef struct {
+    GLuint pbo;                 /* the pixel-pack buffer this copy went into */
+    GLsync fence;               /* fence of the latest compute copy (NULL once read) */
+    unsigned char *cache;       /* CPU copy of the last completed read */
+    size_t bytes;
+    int have_cache;
+    unsigned cached_reads;      /* consecutive reads served from cache */
+    uint64_t cache_ns;          /* when the cache was read */
+} PboTrack;
+
+static PboTrack g_track[TRACK_MAX];
+
+static PboTrack *track_find(GLuint pbo)
+{
+    int i;
+
+    for (i = 0; i < TRACK_MAX; i++) {
+        if (pbo != 0 && g_track[i].pbo == pbo) {
+            return &g_track[i];
+        }
+    }
+    return NULL;
+}
+
+/* Forgets pixel-pack buffer `pbo`: its next read is mapped by the caller. */
+static void track_forget(GLuint pbo)
+{
+    PboTrack *t = track_find(pbo);
+
+    if (t != NULL) {
+        if (t->fence != NULL) {
+            p_glDeleteSync(t->fence);
+        }
+        free(t->cache);
+        memset(t, 0, sizeof *t);
+    }
+}
+
+/* Puts a fence after the compute copy into a full pixel-pack buffer and flushes it, so mapping
+ * it later never has to wait for GPU work that was only queued now. */
+static void track_fence(GLuint pbo, size_t bytes)
+{
+    PboTrack *t = track_find(pbo);
+    int i;
+
+    if (t == NULL) {
+        for (i = 0; i < TRACK_MAX; i++) {
+            if (g_track[i].pbo == 0) {
+                t = &g_track[i];
+                break;
+            }
+        }
+        if (t == NULL) {
+            return;
+        }
+        t->cache = (unsigned char *)malloc(bytes);
+        if (t->cache == NULL) {
+            return;
+        }
+        t->bytes = bytes;
+        t->have_cache = 0;
+        t->cached_reads = 0;
+        t->fence = NULL;
+        t->pbo = pbo;
+    } else if (t->bytes != bytes) {
+        unsigned char *nc = (unsigned char *)malloc(bytes);
+
+        if (nc == NULL) {
+            switch_gl_read_pbo_invalidate(pbo);
+            return;
+        }
+        free(t->cache);
+        t->cache = nc;
+        t->bytes = bytes;
+        t->have_cache = 0;
+        t->cached_reads = 0;
+    }
+    if (t->fence != NULL) {
+        p_glDeleteSync(t->fence);
+        t->fence = NULL;
+    }
+    t->fence = p_glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE_, 0);
+    p_glFlush();
+    if (t->fence == NULL) {
+        t->have_cache = 0;
+    }
+}
 
 static GLuint g_prog, g_buf, g_sampler;
 static GLint g_r, g_base, g_level;
@@ -105,6 +207,8 @@ static int start(void)
     GET(glGenSamplers); GET(glBindSampler); GET(glSamplerParameteri); GET(glActiveTexture); GET(glDispatchCompute);
     GET(glMemoryBarrier); GET(glGetFramebufferAttachmentParameteriv); GET(glBindTexture); GET(glGetIntegerv);
     GET(glGetTexLevelParameteriv); GET(glGetError);
+    GET(glFenceSync); GET(glClientWaitSync); GET(glDeleteSync); GET(glFlush);
+    GET(glGetBufferParameteriv);
 #undef GET
     sh = p_glCreateShader(GL_COMPUTE_SHADER);
     if (sh == 0) {
@@ -221,6 +325,20 @@ int switch_gl_read(uint32_t x, uint32_t y, uint32_t w, uint32_t h, unsigned pack
     p_glUniform1i(p_glGetUniformLocation(g_prog, "t"), UNIT);
     p_glDispatchCompute((w + 7u) / 8u, (h + 7u) / 8u, 1);
     p_glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT | GL_PIXEL_BUFFER_BARRIER_BIT | GL_SHADER_STORAGE_BARRIER_BIT);
+    if (pack != 0u) {
+        GLint usage = 0;
+
+        p_glGetBufferParameteriv(GL_PIXEL_PACK_BUFFER, GL_BUFFER_USAGE, &usage);
+        /* only the 2D screens' buffers (GL_STREAM_READ) take a late frame: the 3D capture's
+         * (plat_gl3d.c, GL_DYNAMIC_READ) must hold the frame it asked for */
+        if (offset == 0u && usage == GL_STREAM_READ) {
+            track_fence((GLuint)pack, bytes);
+        } else if (offset == 0u) {
+            track_forget((GLuint)pack);
+        } else {
+            switch_gl_read_pbo_invalidate(pack);
+        }
+    }
     p_glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, 0);
     if (pack == 0u) {
         void *m;
@@ -238,4 +356,69 @@ int switch_gl_read(uint32_t x, uint32_t y, uint32_t w, uint32_t h, unsigned pack
     p_glActiveTexture((GLenum)active);
     p_glUseProgram((GLuint)prog);
     return 1;
+}
+
+/* Whether the last picture may stand in for the one the GPU has not finished. */
+static int cache_usable(const PboTrack *t)
+{
+    return t->have_cache && t->cached_reads < MAX_CACHED_READS && SDL_GetTicksNS() - t->cache_ns < CACHE_AGE_NS;
+}
+
+/* Maps the bound buffer (waiting for the GPU when it must) into `dst` and the cache.  0: it could not be read. */
+static int read_through(PboTrack *t, unsigned char *dst)
+{
+    void *m = p_glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, (GLsizeiptr)t->bytes, GL_MAP_READ_BIT_);
+
+    t->have_cache = 0;
+    if (m == NULL) {
+        return 0;
+    }
+    memcpy(dst, m, t->bytes);
+    if (!p_glUnmapBuffer(GL_PIXEL_PACK_BUFFER)) {
+        return 0;
+    }
+    memcpy(t->cache, dst, t->bytes);
+    t->cache_ns = SDL_GetTicksNS();
+    t->have_cache = 1;
+    t->cached_reads = 0;
+    return 1;
+}
+
+int switch_gl_read_pbo_copy(int bytes, unsigned char *dst)
+{
+    GLint pack = 0;
+    PboTrack *t;
+
+    if (dst == NULL || bytes <= 0 || g_state != 1) {
+        return 0;
+    }
+    p_glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING_, &pack);
+    t = track_find((GLuint)pack);
+    if (t == NULL || t->bytes != (size_t)bytes) {
+        return 0;
+    }
+    if (t->fence != NULL) {
+        if (p_glClientWaitSync(t->fence, 0, 0) == GL_TIMEOUT_EXPIRED_ && cache_usable(t)) {
+            t->cached_reads++;
+            memcpy(dst, t->cache, t->bytes);
+            return 1;
+        }
+        p_glDeleteSync(t->fence);
+        t->fence = NULL;
+    }
+    return read_through(t, dst);
+}
+
+void switch_gl_read_pbo_invalidate(unsigned pack)
+{
+    PboTrack *t = track_find((GLuint)pack);
+
+    if (t != NULL) {
+        if (t->fence != NULL) {
+            p_glDeleteSync(t->fence);
+            t->fence = NULL;
+        }
+        t->have_cache = 0;
+        t->cached_reads = 0;
+    }
 }

@@ -38,6 +38,21 @@ void bw_plat_crash_context_run(void)
 #include <stdlib.h>
 #include <string.h>
 
+#include "crash_log.h"
+
+#if defined(__wasm__)
+#include "wasm_host.h"
+#endif
+
+void bw_plat_crash_folder(const char *dir, const char *about)
+{
+#if defined(__wasm__)
+    bw_host_crash_folder(dir, about);
+#else
+    bw_crash_log_folder(dir, about);
+#endif
+}
+
 #if defined(_WIN32)
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -70,14 +85,14 @@ static void bw_crash_print_addr(const char *what, uintptr_t addr)
     uintptr_t size = nt->OptionalHeader.SizeOfImage;
 
     if (addr >= base && addr < base + size) {
-        fprintf(stderr, "  %-6s 0x%08llX  (exe+0x%llX)\n", what,
+        bw_crash_log_say("  %-6s 0x%08llX  (exe+0x%llX)\n", what,
                 (unsigned long long)((uintptr_t)nt->OptionalHeader.ImageBase + (addr - base)),
                 (unsigned long long)(addr - base));
     } else if (addr >= 0x02000000u && addr < 0x08000000u) {
         /* The DS's own address range (identity-mapped in an ILP32 boot):
          * as a pc, a DS code address the data held that nothing relocated
          * to a host function. */
-        fprintf(stderr, "  %-6s 0x%08llX  (a DS address)\n", what,
+        bw_crash_log_say("  %-6s 0x%08llX  (a DS address)\n", what,
                 (unsigned long long)addr);
     } else {
         /* In a library (the system's, the graphics driver's, SDL's): its
@@ -96,10 +111,10 @@ static void bw_crash_print_addr(const char *what, uintptr_t addr)
                     name = s + 1;
                 }
             }
-            fprintf(stderr, "  %-6s 0x%08llX  (%s+0x%llX)\n", what, (unsigned long long)addr, name,
+            bw_crash_log_say("  %-6s 0x%08llX  (%s+0x%llX)\n", what, (unsigned long long)addr, name,
                     (unsigned long long)(addr - (uintptr_t)mod));
         } else {
-            fprintf(stderr, "  %-6s 0x%08llX  (outside the executable)\n", what,
+            bw_crash_log_say("  %-6s 0x%08llX  (outside the executable)\n", what,
                     (unsigned long long)addr);
         }
     }
@@ -148,19 +163,25 @@ static LONG WINAPI bw_crash_filter(EXCEPTION_POINTERS *ep)
     bw_crash_context(ep->ContextRecord, &pc, &fp);
     pc = (uintptr_t)er->ExceptionAddress;
 
-    (void)freopen("eidos_crash.log", "w", stderr);   /* a double-clicked run has no console */
-    fprintf(stderr, "CRASH: exception 0x%08lX", (unsigned long)er->ExceptionCode);
-    if (er->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && er->NumberParameters >= 2) {
-        fprintf(stderr, ", %s of host address 0x%08llX",
-                er->ExceptionInformation[0] == 1 ? "write" :
-                er->ExceptionInformation[0] == 8 ? "execute" : "read",
-                (unsigned long long)er->ExceptionInformation[1]);
+    {
+        /* (a double-clicked run has no console: the profile's crashes/
+         * holds the report too, sdk/crash_log.h) */
+        char what[160];
+        int n = snprintf(what, sizeof what, "CRASH: exception 0x%08lX", (unsigned long)er->ExceptionCode);
+
+        if (er->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && er->NumberParameters >= 2 && n > 0) {
+            snprintf(what + n, sizeof what - (size_t)n, ", %s of host address 0x%08llX",
+                     er->ExceptionInformation[0] == 1 ? "write" :
+                     er->ExceptionInformation[0] == 8 ? "execute" : "read",
+                     (unsigned long long)er->ExceptionInformation[1]);
+        }
+        fprintf(stderr, "%s\n", what);
+        (void)bw_crash_log_begin(what);
     }
-    fprintf(stderr, "\n");
     bw_plat_crash_context_run();
     bw_crash_print_addr("pc", pc);
     bw_crash_walk(fp);
-    fflush(stderr);
+    bw_crash_log_end();
     TerminateProcess(GetCurrentProcess(), 3);
     return EXCEPTION_EXECUTE_HANDLER;
 }
@@ -291,7 +312,7 @@ static void bw_crash_dump_threads(void)
                 c.ContextFlags = CONTEXT_FULL;
                 if (GetThreadContext(h, &c)) {
                     bw_crash_context(&c, &pc, &fp);
-                    fprintf(stderr, "thread %lu:\n", (unsigned long)te.th32ThreadID);
+                    bw_crash_log_say("thread %lu:\n", (unsigned long)te.th32ThreadID);
                     bw_crash_print_addr("pc", pc);
                     bw_crash_walk(fp);
                 }
@@ -328,10 +349,16 @@ static DWORD WINAPI bw_watchdog_main(LPVOID arg)
             still++;
         }
     }
-    fprintf(stderr, "WATCHDOG: no progress for %u s (at %llu)\n",
-            g_watchdog.seconds, last);
+    {
+        char what[96];
+
+        snprintf(what, sizeof what, "WATCHDOG: no progress for %u s (at %llu)", g_watchdog.seconds, last);
+        fprintf(stderr, "%s\n", what);
+        (void)bw_crash_log_begin(what);
+    }
     bw_plat_crash_context_run();
     bw_crash_dump_threads();
+    bw_crash_log_end();
     TerminateProcess(GetCurrentProcess(), 3);
     return 0;
 }
@@ -548,12 +575,82 @@ unsigned int bw_code_index(unsigned int at)
  * init, a field gimmick's callbacks): overlays share their addresses, so
  * only the call itself can say which function it means. */
 
+#include <stdarg.h>
 #include <stdint.h>
+#include <unistd.h>
 #include <kubridge.h>
+#include <psp2/io/stat.h>
+#include <psp2/kernel/processmgr.h>
+#include <psp2/vshbridge.h>
+
+#include "vita_step.h"
 
 static BwCodeResolver bw_code_resolver;
 static KuKernelExceptionHandler g_old_prefetch;
 static KuKernelExceptionHandler g_old_dabort;
+
+/* (newlib hides it from a strict C99 build) */
+extern int fileno(FILE *f);
+
+void bw_vita_step(const char *fmt, ...)
+{
+    char line[256];
+    const unsigned ms = (unsigned)(sceKernelGetProcessTimeWide() / 1000u);
+    int n = snprintf(line, sizeof line, "eidos: start %u.%03u: ", ms / 1000u, ms % 1000u);
+    va_list ap;
+
+    va_start(ap, fmt);
+    (void)vsnprintf(line + n, sizeof line - (size_t)n, fmt, ap);
+    va_end(ap);
+    fprintf(stderr, "%s\n", line);
+    (void)fsync(fileno(stderr));        /* (on the card, not in the system's cache) */
+}
+
+/* A fault that is no access or call at a DS address.  kubridge gives NULL
+ * as the handler before ours when there was none, and it runs the faulting
+ * instruction again when ours returns: returning alone made such a fault
+ * run for ever, a frozen console with no report.  The handler is taken out
+ * first, so the instruction faults once more and the system ends the
+ * program and writes its crash dump (psp2core).  One line says where, in
+ * code addresses of this build's eidos_boot.elf ("start" is its _start),
+ * written without the C library's printing, which may be what faulted. */
+static void vita_fault_unhandled(KuKernelExceptionContext *ctx, SceUInt32 type, KuKernelExceptionHandler old,
+                                 const char *what)
+{
+    extern char _start[];
+    static const char *const label[5] = { " address ", " pc ", " lr ", " status ", " start " };
+    unsigned int v[5];
+    char line[160];
+    size_t n = 0;
+    int i, q;
+
+    if (old != NULL) {
+        old(ctx);
+        return;
+    }
+    v[0] = ctx->FAR;
+    v[1] = ctx->pc;
+    v[2] = ctx->lr;
+    v[3] = ctx->FSR;
+    v[4] = (unsigned int)(uintptr_t)_start;
+    for (; *what != 0; what++) {
+        line[n++] = *what;
+    }
+    for (i = 0; i < 5; i++) {
+        const char *s;
+
+        for (s = label[i]; *s != 0; s++) {
+            line[n++] = *s;
+        }
+        for (q = 28; q >= 0; q -= 4) {
+            line[n++] = "0123456789abcdef"[(v[i] >> q) & 15u];
+        }
+    }
+    line[n++] = '\n';
+    (void)write(fileno(stderr), line, n);
+    (void)fsync(fileno(stderr));
+    kuKernelReleaseExceptionHandler(type);
+}
 
 /* ------------------------------------------------------------------ */
 /* Loads and stores at DS addresses (layer 2, docs/consoles.md)        */
@@ -793,9 +890,7 @@ static void bw_ds_access_handler(KuKernelExceptionContext *ctx)
         ctx->SPSR = it_advance(ctx->SPSR);
         return;
     }
-    if (g_old_dabort != NULL) {
-        g_old_dabort(ctx);
-    }
+    vita_fault_unhandled(ctx, KU_KERNEL_EXCEPTION_TYPE_DATA_ABORT, g_old_dabort, "eidos: vita: crash: data abort,");
 }
 
 static void bw_ds_call_handler(KuKernelExceptionContext *ctx)
@@ -817,9 +912,8 @@ static void bw_ds_call_handler(KuKernelExceptionContext *ctx)
         }
     }
     if (fn == NULL) {
-        if (g_old_prefetch != NULL) {
-            g_old_prefetch(ctx);
-        }
+        vita_fault_unhandled(ctx, KU_KERNEL_EXCEPTION_TYPE_PREFETCH_ABORT, g_old_prefetch,
+                             "eidos: vita: crash: prefetch abort,");
         return;
     }
     for (i = 0; i < nreported && reported[i] != at; i++) {
@@ -861,24 +955,143 @@ void bw_plat_crash_install(void)
 {
 }
 
+static int g_kubridge = BW_KUBRIDGE_READY;
+
+int bw_vita_kubridge(void)
+{
+    return g_kubridge;
+}
+
+/* There while kubridge is called for the first time.  On a console without
+ * the plugin, or with one too old to have the function, that call jumps to
+ * address 0 and the system ends the program (a player's crash dumps of
+ * 0.3.0), and the system has no call that tells a program beforehand
+ * whether a kernel module has a function.  A start that finds the file
+ * knows that the start before it ended in the call. */
+#define VITA_KUBRIDGE_MARK "ux0:data/eidos/kubridge_check"
+
+/* The size of a file in the log's words. */
+static void vita_file_size(const char *path, char *out, size_t size)
+{
+    SceIoStat st;
+    int r;
+
+    memset(&st, 0, sizeof st);
+    r = sceIoGetstat(path, &st);
+    if (r < 0) {
+        snprintf(out, size, "no such file (0x%08X)", (unsigned int)r);
+    } else {
+        snprintf(out, size, "%llu bytes", (unsigned long long)st.st_size);
+    }
+}
+
+/* What a taiHEN config says of kubridge, for the log: whether the file is
+ * there, each line that names kubridge with the section it stands in, and
+ * the size of the file it names.  Nothing else of the file: players share
+ * the log. */
+static void vita_config_report(const char *path)
+{
+    static const char word[] = "kubridge";
+    char line[256], section[24] = "no section", size[40];
+    FILE *f = fopen(path, "r");
+    int found = 0;
+
+    if (f == NULL) {
+        bw_vita_step("kubridge: %s: not there", path);
+        return;
+    }
+    while (fgets(line, sizeof line, f) != NULL) {
+        char *s = line + strspn(line, " \t");
+        size_t i, k, n = strcspn(s, "\r\n");
+
+        while (n > 0 && (s[n - 1] == ' ' || s[n - 1] == '\t')) {
+            n--;
+        }
+        s[n] = '\0';
+        for (i = 0; i < n; i++) {
+            s[i] = s[i] >= ' ' && s[i] < 0x7F ? s[i] : '?';
+        }
+        if (s[0] == '*') {
+            snprintf(section, sizeof section, "%.20s", s);
+        }
+        for (i = 0; i + sizeof word - 1 <= n; i++) {
+            for (k = 0; k < sizeof word - 1 && (s[i + k] | 0x20) == word[k]; k++) {
+            }
+            if (k == sizeof word - 1) {
+                found = 1;
+                vita_file_size(s, size, sizeof size);
+                bw_vita_step("kubridge: %s, %s: \"%.80s\": %s", path, section, s, size);
+                break;
+            }
+        }
+    }
+    (void)fclose(f);
+    if (!found) {
+        bw_vita_step("kubridge: %s: there, no line names kubridge", path);
+    }
+}
+
+/* 1 when the mark is on the card. */
+static int vita_mark_write(void)
+{
+    FILE *f = fopen(VITA_KUBRIDGE_MARK, "w");
+    int ok;
+
+    if (f == NULL) {
+        return 0;
+    }
+    ok = fputs("eidos is calling kubridge\n", f) >= 0 && fflush(f) == 0;
+    (void)fsync(fileno(f));
+    return fclose(f) == 0 && ok;
+}
+
+static int vita_handler_add(SceUInt32 type, KuKernelExceptionHandler fn, KuKernelExceptionHandler *old,
+                            const char *what)
+{
+    int r;
+
+    bw_vita_step("kubridge: the %s handler", what);
+    r = kuKernelRegisterExceptionHandler(type, fn, old, NULL);
+    bw_vita_step("kubridge: %s (0x%08X)", r >= 0 ? "accepted" : "refused", (unsigned int)r);
+    return r >= 0;
+}
+
 void bw_plat_crash_code_resolver(BwCodeResolver resolve)
 {
-    static int added;
+    static int tried;
 
     bw_code_resolver = resolve;
-    if (resolve != NULL && !added) {
-        added = kuKernelRegisterExceptionHandler(KU_KERNEL_EXCEPTION_TYPE_PREFETCH_ABORT,
-                                                 bw_ds_call_handler, &g_old_prefetch,
-                                                 NULL) >= 0;
-        if (added) {
-            added = kuKernelRegisterExceptionHandler(KU_KERNEL_EXCEPTION_TYPE_DATA_ABORT,
-                                                     bw_ds_access_handler, &g_old_dabort,
-                                                     NULL) >= 0;
+    if (resolve != NULL && !tried) {
+        SceUInt32 work[2] = { 0, 0 };
+        FILE *f;
+        int id;
+
+        tried = 1;
+        /* (taiHEN reads the first of the two that is there, when the console starts) */
+        vita_config_report("ux0:tai/config.txt");
+        vita_config_report("ur0:tai/config.txt");
+        bw_vita_step("kubridge: is it loaded");
+        id = _vshKernelSearchModuleByName("kubridge", work);
+        bw_vita_step("kubridge: %s (0x%08X)", id >= 0 ? "loaded" : "not in the module list", (unsigned int)id);
+        /* (the list only chooses the message's words: Vita3K has the functions without the module) */
+        if ((f = fopen(VITA_KUBRIDGE_MARK, "r")) != NULL) {
+            (void)fclose(f);
+            (void)remove(VITA_KUBRIDGE_MARK);       /* (the next start tries again) */
+            bw_vita_step("kubridge: the last start ended in the call, so it is not called now");
+            g_kubridge = id >= 0 ? BW_KUBRIDGE_OLD : BW_KUBRIDGE_MISSING;
+            return;
         }
-        if (!added) {
-            fprintf(stderr, "eidos: no kubridge, so a call to a DS code address will "
-                    "crash (install kubridge.skprx)\n");
+        if (!vita_mark_write()) {
+            bw_vita_step("kubridge: the mark file cannot be written");
         }
+        bw_vita_step("calling kubridge");
+        if (!vita_handler_add(KU_KERNEL_EXCEPTION_TYPE_PREFETCH_ABORT, bw_ds_call_handler, &g_old_prefetch,
+                              "prefetch abort")
+            || !vita_handler_add(KU_KERNEL_EXCEPTION_TYPE_DATA_ABORT, bw_ds_access_handler, &g_old_dabort,
+                                 "data abort")) {
+            g_kubridge = BW_KUBRIDGE_REFUSED;
+        }
+        (void)remove(VITA_KUBRIDGE_MARK);
     }
 }
 
@@ -895,11 +1108,17 @@ static void bw_crash_handler(int sig, siginfo_t *si, void *uc)
     (void)uc;
     /* fprintf is not async-signal-safe; the process is ending anyway and the
      * report is the point. */
-    fprintf(stderr, "CRASH: signal %d (%s) at address %p\n", sig,
-            sig == SIGSEGV ? "SIGSEGV" : sig == SIGBUS ? "SIGBUS" :
-            sig == SIGILL ? "SIGILL" : "SIGFPE", si ? si->si_addr : NULL);
+    {
+        char what[128];
+
+        snprintf(what, sizeof what, "CRASH: signal %d (%s) at address %p", sig,
+                 sig == SIGSEGV ? "SIGSEGV" : sig == SIGBUS ? "SIGBUS" :
+                 sig == SIGILL ? "SIGILL" : "SIGFPE", si ? si->si_addr : NULL);
+        fprintf(stderr, "%s\n", what);
+        (void)bw_crash_log_begin(what);
+    }
     bw_plat_crash_context_run();
-    fflush(stderr);
+    bw_crash_log_end();
     _exit(3);
 }
 
@@ -943,10 +1162,15 @@ static void *bw_watchdog_main(void *arg)
             still++;
         }
     }
-    fprintf(stderr, "WATCHDOG: no progress for %u s (at %llu)\n",
-            g_watchdog.seconds, last);
+    {
+        char what[96];
+
+        snprintf(what, sizeof what, "WATCHDOG: no progress for %u s (at %llu)", g_watchdog.seconds, last);
+        fprintf(stderr, "%s\n", what);
+        (void)bw_crash_log_begin(what);
+    }
     bw_plat_crash_context_run();
-    fflush(stderr);
+    bw_crash_log_end();
     _exit(3);
     return NULL;
 }

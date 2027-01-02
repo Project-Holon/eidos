@@ -9,6 +9,8 @@
 
 mod catalog;
 mod datamove;
+mod game;
+mod gamedata;
 mod ghdownload;
 mod launch;
 mod layout;
@@ -19,18 +21,27 @@ mod pad;
 mod profile;
 mod remote;
 mod rom;
+mod save_edit;
+mod save_layout;
 mod saves;
+mod sequel;
 mod settings;
+mod shortcut;
+mod speech;
+mod logoedge;
+mod titleart;
 mod versions;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 use tauri::{Emitter, Manager, State};
 use tauri_plugin_deep_link::DeepLinkExt;
+use tauri_plugin_dialog::DialogExt;
 
+use game::Game;
 use layout::Layout;
 use settings::Settings;
 
@@ -41,6 +52,8 @@ struct App {
     running: Arc<Mutex<HashMap<String, u32>>>,
     /// An invite link that arrived before the page asked for it.
     pending_join: Mutex<Option<String>>,
+    /// The save open in the editor, and its profile.
+    editor: Mutex<Option<(String, save_edit::Session)>>,
 }
 
 impl App {
@@ -71,6 +84,8 @@ struct Overview {
     local_build: Option<String>,
     local_ok: bool,
     running: Vec<String>,
+    /// The games each installed version, and "local", has a program for.
+    plays: BTreeMap<String, Vec<Game>>,
     launcher_version: &'static str,
     root: String,
 }
@@ -113,9 +128,16 @@ fn overview(app: State<App>) -> R<Overview> {
         .is_some_and(|d| versions::find_exe(d).is_some());
     let mut running: Vec<String> = app.running.lock().unwrap().keys().cloned().collect();
     running.sort();
+    let installed = versions::installed(&app.layout);
+    let mut plays: BTreeMap<String, Vec<Game>> =
+        installed.iter().map(|id| (id.clone(), versions::plays(id))).collect();
+    if local_ok {
+        plays.insert(versions::LOCAL.into(), versions::plays(versions::LOCAL));
+    }
     Ok(Overview {
         profiles,
-        installed: versions::installed(&app.layout),
+        installed,
+        plays,
         local_build: s.local_build.map(|p| p.to_string_lossy().into_owned()),
         local_ok,
         running,
@@ -125,10 +147,10 @@ fn overview(app: State<App>) -> R<Overview> {
 }
 
 #[tauri::command]
-fn create_profile(app: State<App>, name: String, version: String) -> R<profile::Profile> {
-    profile::create(&app.layout, &name, &version)?;
-    fit_profile(&app, &name);
-    profile::get(&app.layout, &name)
+fn create_profile(app: State<App>, name: String, game: String) -> R<profile::Profile> {
+    let made = profile::create(&app.layout, &name, &game)?;
+    fit_profile(&app, &made.name);
+    profile::get(&app.layout, &made.name)
 }
 
 /// A profile whose game and language have no ROM plays the one the library
@@ -174,6 +196,24 @@ fn set_profile_version(app: State<App>, name: String, version: String) -> R<()> 
 fn set_profile_game(app: State<App>, name: String, game: String) -> R<()> {
     app.refuse_if_running(&name)?;
     profile::set_game(&app.layout, &name, &game)
+}
+
+#[tauri::command]
+fn set_profile_layout(app: State<App>, name: String, layout: String) -> R<()> {
+    profile::set_layout(&app.layout, &name, &layout)
+}
+
+/// Puts a shortcut that starts the profile's game on the desktop; its path.
+#[tauri::command(async)]
+fn create_shortcut(app: State<App>, handle: tauri::AppHandle, name: String) -> R<String> {
+    profile::get(&app.layout, &name)?;
+    let desktop = handle.path().desktop_dir().map_err(|_| "The desktop folder cannot be found.")?;
+    // an AppImage runs from a place that is gone later: the image itself
+    let launcher = std::env::var_os("APPIMAGE")
+        .map(PathBuf::from)
+        .map_or_else(std::env::current_exe, Ok)
+        .map_err(|e| format!("The launcher's own file cannot be found: {e}"))?;
+    shortcut::create(&desktop, &launcher, &name).map(|p| p.to_string_lossy().into_owned())
 }
 
 #[tauri::command]
@@ -342,7 +382,8 @@ struct Started {
     version: String,
 }
 
-#[tauri::command]
+// (off the main thread: another game's data may have to be made first)
+#[tauri::command(async)]
 fn play(
     app: State<App>,
     handle: tauri::AppHandle,
@@ -350,32 +391,50 @@ fn play(
     join: Option<String>,
     layout: Option<String>,
 ) -> R<Started> {
-    app.refuse_if_running(&name)?;
-    fit_profile(&app, &name);
-    let p = profile::get(&app.layout, &name)?;
+    start(&app, handle, &name, join, layout, false)
+}
+
+/// Starts a profile's game. `layout`: "one" or "classic", else the profile's
+/// own choice. `alone`: the launcher has no window (a desktop shortcut) and
+/// ends with the game.
+fn start(
+    app: &App,
+    handle: tauri::AppHandle,
+    name: &str,
+    join: Option<String>,
+    layout: Option<String>,
+    alone: bool,
+) -> R<Started> {
+    app.refuse_if_running(name)?;
+    fit_profile(app, name);
+    let p = profile::get(&app.layout, name)?;
+    let game = Game::parse(&p.game).ok_or("That game is not known.")?;
     let s = app.settings();
-    let v = versions::resolve(&app.layout, s.local_build.as_deref(), &p.version)?;
+    let v = versions::resolve_game(&app.layout, s.local_build.as_deref(), &p.version, game)?;
     let join = match join {
+        Some(_) if game.sequel() => {
+            return Err(format!("Pokémon {} has no Multiplayer to join.", game.name()));
+        }
         Some(code) => Some(
             launch::parse_invite(&launch::invite_url(&code)).ok_or("That join code is not valid.")?,
         ),
         None => None,
     };
-    let layout = match layout.as_deref() {
-        None => launch::Layout::Classic,
+    let layout = match layout.as_deref().or(Some(p.layout.as_str())).filter(|l| !l.is_empty()) {
+        None => launch::Layout::One,
         Some(text) => launch::Layout::parse(text).ok_or("That screen layout is not known.")?,
     };
     // the profile's game and language: their ROM to the game, and their own
     // game data folder (English Black keeps the default one)
     let code = rom::code_for(&p.game, &p.language)
-        .ok_or("eidos does not play that language yet.")?;
+        .ok_or_else(|| format!("eidos does not play Pokémon {} in that language.", game.name()))?;
     let chosen = rom::with_code(&s.roms, &code).ok_or_else(|| {
         let have: Vec<String> = rom::playable(&s.roms).iter().map(|e| rom::describe(&e.code)).collect();
         if have.is_empty() {
             format!("This profile plays {}, and there is no ROM yet. Add one in Settings, ROMs.", rom::describe(&code))
         } else {
             format!(
-                "This profile plays {}, and your ROMs are {}. Change the profile's game or language in Profiles, or add that ROM in Settings, ROMs.",
+                "This profile plays {}, and your ROMs are {}. Change the profile's language, or add that ROM in Settings, ROMs.",
                 rom::describe(&code),
                 have.join("; ")
             )
@@ -383,25 +442,108 @@ fn play(
     })?;
     let home = game_home();
     if let Some(home) = &home {
-        let _ = rom::remember(home, Some(&chosen.path));
+        // Black 2 and White 2 have a folder of their own in the game's
+        let home = if game.sequel() { home.join("bw2") } else { home.clone() };
+        let _ = rom::remember(&home, Some(&chosen.path));
     }
     let mut data_root = p.data_root.clone();
-    if data_root.is_empty() && code != "IRBO" {
-        if let Some(home) = &home {
-            data_root = home.join(format!("extract-{code}")).to_string_lossy().into_owned();
+    if data_root.is_empty() {
+        if let Some(own) = home.as_ref().and_then(|h| datamove::own_folder(h, &code)) {
+            data_root = own.to_string_lossy().into_owned();
         }
     }
-    let dir = app.layout.profile(&name);
-    let args = launch::eidos_args(&dir, &data_root, join.as_deref(), layout);
-    let mut child = launch::spawn(&v.exe, &args).map_err(|e| format!("Could not start eidos: {e}"))?;
-    app.running.lock().unwrap().insert(name.clone(), child.id());
+    let dir = app.layout.profile(name);
+    if let Some(home) = &home {
+        make_borrowed(&v.exe, home, &s.roms, game, &mods::list_in(&dir, &p.language))?;
+    }
+    // speech: once the switch was used, said to the game each time, on or off, so
+    // what lies beside the program or stands in a profile's settings does not
+    // decide it.  Who never touched it starts the game as before.
+    let speech = (s.speech || s.speech_chosen) && speech::knows(&v.id);
+    let speech = speech.then_some(s.speech);
+    let prism = speech.filter(|&on| on).and_then(|_| speech::library(&app.layout, &v.exe));
+    let mut args = launch::eidos_args(&dir, &data_root, join.as_deref(), layout, speech);
+    if game.sequel() {
+        // (the ROM or the data folder says which game it is)
+        args.extend(launch::rom_args(&data_root, &chosen.path));
+    }
+    let log = app.layout.launcher().join("last-start.txt");
+    let mut child = launch::spawn(&v.exe, &args, prism.as_deref(), Some(&log))
+        .map_err(|e| format!("Could not start eidos: {e}"))?;
+    let began = std::time::Instant::now();
+    app.running.lock().unwrap().insert(name.to_string(), child.id());
     let running = app.running.clone();
+    let name = name.to_string();
     std::thread::spawn(move || {
-        let _ = child.wait();
+        let ended = child.wait();
         running.lock().unwrap().remove(&name);
         let _ = handle.emit("running-changed", ());
+        let failed = ended.ok().and_then(|s| launch::start_failure(s, began.elapsed(), Some(&log)));
+        let shown = handle.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false));
+        if alone && !shown {
+            match failed {
+                Some(text) => tell_and_exit(&handle, text),
+                None => handle.exit(0),
+            }
+        } else if let Some(text) = failed {
+            let _ = handle.emit("start-failed", text);
+        }
     });
     Ok(Started { version: v.id })
+}
+
+/// A mod that is on may take files from another of the player's games. eidos
+/// reads them from that game's data folder, which is made at the game's first
+/// start: made here when the player has the ROM and has not played it yet.
+fn make_borrowed(exe: &Path, home: &Path, roms: &[rom::Entry], game: Game, list: &[mods::ModInfo]) -> R<()> {
+    for group in list.iter().filter(|m| m.enabled && m.games.iter().any(|g| g == game.id())).flat_map(|m| &m.uses) {
+        if group.iter().any(|g| g == game.id()) {
+            continue;
+        }
+        let theirs: Vec<&rom::Entry> = rom::playable(roms)
+            .into_iter()
+            .filter(|e| Game::from_code(&e.code).is_some_and(|g| group.iter().any(|k| k == g.id())))
+            .collect();
+        let made = |e: &&rom::Entry| {
+            let home = if Game::from_code(&e.code).is_some_and(Game::sequel) { home.join("bw2") } else { home.to_path_buf() };
+            let dir = datamove::own_folder(&home, &e.code).unwrap_or_else(|| home.join("extract"));
+            dir.join("eidos_manifest.json").is_file()
+        };
+        if let (false, Some(e)) = (theirs.iter().any(made), theirs.first()) {
+            let out = launch::command(exe)
+                .args(["--no-window", "--rom"])
+                .arg(&e.path)
+                .output()
+                .map_err(|e| format!("Could not start eidos: {e}"))?;
+            if !out.status.success() {
+                return Err(format!(
+                    "A mod uses files of {}, and eidos could not read them from that ROM. Check it in Settings, ROMs, or turn the mod off.",
+                    rom::describe(&e.code)
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// What went wrong with a start from a shortcut, in the system's own box:
+/// there is no window to say it in.
+fn tell_and_exit(handle: &tauri::AppHandle, text: String) {
+    let h = handle.clone();
+    handle
+        .dialog()
+        .message(text)
+        .title("eidos")
+        .kind(tauri_plugin_dialog::MessageDialogKind::Error)
+        .show(move |_| h.exit(1));
+}
+
+fn show_window(handle: &tauri::AppHandle) {
+    if let Some(w) = handle.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
 }
 
 fn profile_dir(app: &App, name: &str) -> R<PathBuf> {
@@ -453,7 +595,9 @@ fn tidy_saves(app: State<App>) -> R<Vec<String>> {
     }
     let mut notes = Vec::new();
     for p in profile::list(&app.layout).map_err(|e| e.to_string())? {
-        if app.is_running(&p.name) {
+        // (the tidy step knows Black's and White's saves: it would set the
+        // others aside as unreadable)
+        if app.is_running(&p.name) || !Game::parse(&p.game).is_some_and(|g| !g.sequel()) {
             continue;
         }
         let note = oldsaves::tidy(&v.exe, &app.layout.profile(&p.name).join("saves"))?;
@@ -467,7 +611,18 @@ fn tidy_saves(app: State<App>) -> R<Vec<String>> {
 #[tauri::command]
 fn mods_list(app: State<App>, profile: String) -> R<Vec<mods::ModInfo>> {
     let p = profile::get(&app.layout, &profile)?;
-    Ok(mods::list_in(&app.layout.profile(&profile), &p.language))
+    let roms = app.settings().roms;
+    let have: Vec<&str> = rom::playable(&roms).iter().filter_map(|e| Game::from_code(&e.code)).map(Game::id).collect();
+    let mut list = mods::list_in(&app.layout.profile(&profile), &p.language);
+    for m in &mut list {
+        m.lacks = mods::lacks(&m.uses, &p.game, &have);
+    }
+    Ok(list)
+}
+
+#[tauri::command]
+fn mod_help(app: State<App>, profile: String, folder: String) -> R<String> {
+    mods::help(&profile_dir(&app, &profile)?, &folder)
 }
 
 #[tauri::command]
@@ -522,8 +677,9 @@ async fn catalog_install(app: State<'_, App>, profile: String, index: usize) -> 
 }
 
 /// Opens the user folder, or a profile's folder, mods folder or saves folder.
+/// An error names the folder, so the player can go there by hand.
 #[tauri::command]
-fn open_folder(app: State<App>, what: String, profile: Option<String>) -> R<()> {
+async fn open_folder(app: State<'_, App>, what: String, profile: Option<String>) -> R<()> {
     let path = match (what.as_str(), profile) {
         ("root", _) => app.layout.root.clone(),
         ("profile", Some(p)) => profile_dir(&app, &p)?,
@@ -537,11 +693,12 @@ fn open_folder(app: State<App>, what: String, profile: Option<String>) -> R<()> 
         "macos" => "open",
         _ => "xdg-open",
     };
-    std::process::Command::new(opener)
-        .arg(&path)
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(move || {
+        launch::open_with(opener, &path)
+            .map_err(|why| format!("Could not open {}: {why}", path.display()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 fn view(s: &Settings) -> SettingsView {
@@ -561,6 +718,16 @@ fn game_home() -> Option<PathBuf> {
     datamove::game_home(std::env::consts::OS, &|k| std::env::var(k).ok())
 }
 
+/// The library as the page shows it.
+fn rom_views(app: &App, s: &Settings) -> Vec<rom::View> {
+    let played: Vec<String> = profile::list(&app.layout)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|p| rom::code_for(&p.game, &p.language))
+        .collect();
+    rom::views(&s.roms, &played)
+}
+
 /// Saves the library and gives the game its ROM (or none).
 fn save_roms(app: &App, s: &Settings) -> R<()> {
     s.save(&app.layout.settings_file())
@@ -572,38 +739,66 @@ fn save_roms(app: &App, s: &Settings) -> R<()> {
     Ok(())
 }
 
-/// The legendary on a game's box (Reshiram on Black, Zekrom on White), its
-/// front battle sprite drawn from a ROM of that game in the library, as PNG.
-/// None when the library holds no ROM of that game: the page then shows the
-/// eidos dragon. Nothing is stored; the picture comes from the player's ROM.
+/// The Pokemon on a game's box, its front battle sprite drawn from a ROM of
+/// that game in the library, as PNG. None when the library holds no ROM of
+/// that game: the page then shows the eidos dragon. Nothing is stored; the
+/// picture comes from the player's ROM.
 #[tauri::command]
 async fn cover_art(app: State<'_, App>, game: String) -> R<Option<Vec<u8>>> {
-    let (prefix, species) = match game.as_str() {
-        "white" => ("IRA", nds::sprite::ZEKROM),
-        _ => ("IRB", nds::sprite::RESHIRAM),
-    };
-    let roms = app.settings().roms;
-    for e in roms.iter().filter(|e| e.code.starts_with(prefix)) {
-        let Ok(rom) = nds::rom::Rom::open(&e.path) else {
-            continue;
-        };
-        if let Ok(png) = nds::sprite::battle_front_png(&rom, species) {
-            return Ok(Some(png));
-        }
-    }
-    Ok(None)
+    let game = Game::parse(&game).ok_or("That game is not known.")?;
+    Ok(from_rom(&app, game, |rom| match game {
+        Game::Black => nds::sprite::battle_front(rom, nds::sprite::RESHIRAM),
+        Game::White => nds::sprite::battle_front(rom, nds::sprite::ZEKROM),
+        Game::Black2 => nds::sprite::battle_front(rom, sequel::BLACK_KYUREM),
+        Game::White2 => nds::sprite::battle_front(rom, sequel::WHITE_KYUREM),
+    })
+    .map(|i| nds::image::encode_png(&i)))
 }
 
-/// The library's ROMs of a game ("black" or "white"), the one in the
-/// wanted language first. Any file that opens will do: the pictures and
-/// names drawn from it are not the game eidos plays.
-fn roms_of(app: &App, game: &str, language: Option<char>) -> Vec<PathBuf> {
-    let prefix = if game == "white" { "IRA" } else { "IRB" };
+/// The game's logo from its ROM's title screen, as PNG.
+#[tauri::command]
+async fn logo_art(app: State<'_, App>, game: String) -> R<Option<Vec<u8>>> {
+    let game = Game::parse(&game).ok_or("That game is not known.")?;
+    Ok(from_rom(&app, game, titleart::logo).map(|i| nds::image::encode_png(&tight_crop(&logoedge::clean(&i).unwrap_or(i)))))
+}
+
+/// The game's title scene as PNG, drawn once from the ROM by the installed
+/// eidos (titleart.rs). Empty: none yet.
+#[tauri::command]
+async fn title_art(app: State<'_, App>, game: String) -> R<tauri::ipc::Response> {
+    let game = Game::parse(&game).ok_or("That game is not known.")?;
+    let s = app.settings();
+    let Some(e) = rom::playable(&s.roms).into_iter().find(|e| Game::from_code(&e.code) == Some(game)).cloned() else {
+        return Ok(tauri::ipc::Response::new(Vec::new()));
+    };
+    let layout = app.layout.clone();
+    let png = tauri::async_runtime::spawn_blocking(move || {
+        titleart::kept(&layout, &e.code).or_else(|| {
+            [profile::LATEST, versions::LOCAL]
+                .into_iter()
+                .filter_map(|id| versions::resolve_game(&layout, s.local_build.as_deref(), id, game).ok())
+                .find_map(|v| titleart::draw(&layout, &v, game, &e.code, &e.path))
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(tauri::ipc::Response::new(png.unwrap_or_default()))
+}
+
+/// A picture from the first ROM of a game that gives one.
+fn from_rom(app: &App, game: Game, draw: impl Fn(&nds::rom::Rom) -> Result<nds::image::Rgba, String>) -> Option<nds::image::Rgba> {
+    roms_of(app, game, None).iter().filter_map(|p| nds::rom::Rom::open(p).ok()).find_map(|r| draw(&r).ok())
+}
+
+/// The library's ROMs of a game, the one in the wanted language first. Any
+/// file that opens will do: the pictures and names drawn from it are not the
+/// game eidos plays.
+fn roms_of(app: &App, game: Game, language: Option<char>) -> Vec<PathBuf> {
     let mut list: Vec<rom::Entry> = app
         .settings()
         .roms
         .into_iter()
-        .filter(|e| e.code.starts_with(prefix) && e.path.is_file())
+        .filter(|e| Game::from_code(&e.code) == Some(game) && e.path.is_file())
         .collect();
     list.sort_by_key(|e| Some(e.code.chars().nth(3).unwrap_or(' ')) != language);
     list.into_iter().map(|e| e.path).collect()
@@ -626,7 +821,7 @@ fn language_letter(language: u8) -> Option<char> {
 /// Place names per ROM file, read once.
 static PLACES: Mutex<Option<HashMap<PathBuf, Arc<Vec<String>>>>> = Mutex::new(None);
 
-fn place_names(path: &Path) -> Option<Arc<Vec<String>>> {
+fn place_names(path: &Path, game: Game) -> Option<Arc<Vec<String>>> {
     if let Some(n) = PLACES
         .lock()
         .unwrap()
@@ -636,7 +831,8 @@ fn place_names(path: &Path) -> Option<Arc<Vec<String>>> {
         return Some(n.clone());
     }
     let rom = nds::rom::Rom::open(path).ok()?;
-    let names = Arc::new(nds::place::place_names(&rom).ok()?);
+    let read = if game.sequel() { sequel::place_names } else { nds::place::place_names };
+    let names = Arc::new(read(&rom).ok()?);
     PLACES
         .lock()
         .unwrap()
@@ -652,9 +848,10 @@ async fn saves(app: State<'_, App>, profile: String) -> R<Vec<saves::SaveView>> 
     let dir = profile_dir(&app, &profile)?.join("saves");
     let mut list = saves::list(&dir);
     for s in &mut list {
-        let place = roms_of(&app, s.game, language_letter(s.language))
+        let game = Game::parse(s.game).unwrap_or(Game::Black);
+        let place = roms_of(&app, game, language_letter(s.language))
             .iter()
-            .find_map(|p| place_names(p))
+            .find_map(|p| place_names(p, game))
             .and_then(|n| n.get(s.zone as usize).cloned());
         s.place = place.unwrap_or_default();
     }
@@ -669,36 +866,161 @@ fn set_current_save(app: State<App>, profile: String, slot: u32) -> R<()> {
     saves::set_current(&profile_dir(&app, &profile)?.join("saves"), slot)
 }
 
+/// Copies a save file into the profile's first free slot; the slot.
+#[tauri::command]
+fn import_save(app: State<App>, profile: String, path: String) -> R<u32> {
+    app.refuse_if_running(&profile)?;
+    let p = profile::get(&app.layout, &profile)?;
+    let game = Game::parse(&p.game).ok_or("That game is not known.")?;
+    saves::import(&app.layout.profile(&profile).join("saves"), Path::new(path.trim()), game)
+}
+
+/// Copies a save out of the profile.
+#[tauri::command]
+fn export_save(app: State<App>, profile: String, slot: u32, path: String) -> R<()> {
+    saves::export(&profile_dir(&app, &profile)?.join("saves"), slot, Path::new(path.trim()))
+}
+
+/// Whether saves can be edited (Settings, off until turned on).
+#[tauri::command]
+fn get_save_editor(app: State<App>) -> bool {
+    app.settings().save_editor
+}
+
+#[tauri::command]
+fn set_save_editor(app: State<App>, on: bool) -> R<()> {
+    let mut s = app.settings.lock().unwrap();
+    s.save_editor = on;
+    s.save(&app.layout.settings_file())
+        .map_err(|e| format!("Could not save the settings: {e}"))
+}
+
+#[derive(Serialize)]
+struct EditOpen {
+    view: save_edit::View,
+    lists: gamedata::Lists,
+}
+
+/// The game data a profile plays with: its ROM and its enabled mods.
+fn game_data(app: &App, p: &profile::Profile) -> R<gamedata::GameData> {
+    let game = Game::parse(&p.game).ok_or("That game is not known.")?;
+    let code = rom::code_for(&p.game, &p.language).ok_or("eidos does not play that language.")?;
+    let roms = app.settings().roms;
+    let entry = rom::with_code(&roms, &code).ok_or_else(|| {
+        format!("The save editor requires a ROM of {}. Add one in Settings > ROMs.", rom::describe(&code))
+    })?;
+    let dir = app.layout.profile(&p.name);
+    let layers = gamedata::layers(&dir, &dir.join("saves"), game.id());
+    gamedata::GameData::open(&entry.path, layers, mods::lang_code(&p.language))
+}
+
+/// Opens a save in the editor (save_edit.rs). Nothing is written until
+/// `edit_save`. `clock` is the player's time zone, in minutes ahead of UTC.
+#[tauri::command]
+async fn edit_open(app: State<'_, App>, profile: String, slot: u32, clock: i32) -> R<EditOpen> {
+    if !app.settings().save_editor {
+        return Err("The save editor is disabled. Enable it in Settings.".into());
+    }
+    app.refuse_if_running(&profile)?;
+    let p = profile::get(&app.layout, &profile)?;
+    let saves = app.layout.profile(&profile).join("saves");
+    if !saves::list(&saves).iter().any(|s| s.slot == slot) {
+        return Err(format!("Slot {slot} has no save."));
+    }
+    let data = Arc::new(game_data(&app, &p)?);
+    let mut session = save_edit::Session::open(&saves, &saves::slot_path(&saves, slot), data)?;
+    session.set_clock(clock);
+    let out = EditOpen { view: session.view(), lists: session.data.lists() };
+    *app.editor.lock().unwrap() = Some((profile, session));
+    Ok(out)
+}
+
+/// Runs something on the open save.
+fn with_editor<T>(app: &App, f: impl FnOnce(&mut save_edit::Session) -> R<T>) -> R<T> {
+    let mut e = app.editor.lock().unwrap();
+    f(&mut e.as_mut().ok_or("No save is open in the editor.")?.1)
+}
+
+/// Makes one change in memory and returns the save as it is then.
+#[tauri::command]
+async fn edit_change(app: State<'_, App>, change: save_edit::Change) -> R<save_edit::View> {
+    with_editor(&app, |s| {
+        s.change(&change)?;
+        Ok(s.view())
+    })
+}
+
+#[tauri::command]
+async fn edit_mon(app: State<'_, App>, at: save_edit::Place) -> R<Option<save_edit::MonView>> {
+    with_editor(&app, |s| s.mon_view(at))
+}
+
+#[tauri::command]
+async fn edit_dex(app: State<'_, App>) -> R<save_edit::DexView> {
+    with_editor(&app, |s| Ok(s.dex()))
+}
+
+#[tauri::command]
+async fn edit_dex_detail(app: State<'_, App>, species: u16) -> R<save_edit::DexDetail> {
+    with_editor(&app, |s| s.dex_detail(species))
+}
+
+/// Writes the edits: a backup first, then the save. The game must not run
+/// with the profile.
+#[tauri::command]
+async fn edit_save(app: State<'_, App>) -> R<save_edit::View> {
+    let profile = app.editor.lock().unwrap().as_ref().map(|e| e.0.clone());
+    app.refuse_if_running(&profile.unwrap_or_default())?;
+    with_editor(&app, |s| {
+        s.save()?;
+        Ok(s.view())
+    })
+}
+
+/// Closes the save; edits not saved are gone (the page asks first).
+#[tauri::command]
+fn edit_close(app: State<App>) {
+    *app.editor.lock().unwrap() = None;
+}
+
+/// A picture of the open save's game data: `icon` and `front` of a species,
+/// `item` of an item. None when the ROM and the mods have none.
+#[tauri::command]
+async fn edit_art(
+    app: State<'_, App>,
+    kind: String,
+    id: u16,
+    form: u8,
+    female: bool,
+    shiny: bool,
+    egg: bool,
+) -> R<Option<Vec<u8>>> {
+    let data = with_editor(&app, |s| Ok(s.data.clone()))?;
+    let img = match kind.as_str() {
+        "icon" => data.icon(id, form, female, egg),
+        "front" => data.front(id, form, female, shiny, egg).map(|i| square_crop(&i)),
+        _ => data.item_icon(id).map(|i| centre(&i)),
+    };
+    Ok(img.filter(|i| i.width > 0).map(|i| nds::image::encode_png(&i)))
+}
+
 /// A species' battle sprite from a ROM of the game, cut to the square
 /// around the Pokemon so it fills the card's frame. None without a ROM.
 #[tauri::command]
 async fn species_art(app: State<'_, App>, species: u16, game: String) -> R<Option<Vec<u8>>> {
-    for path in roms_of(&app, &game, None) {
-        let Ok(rom) = nds::rom::Rom::open(&path) else {
-            continue;
-        };
-        if let Ok(img) = nds::sprite::battle_front(&rom, species) {
-            return Ok(Some(nds::image::encode_png(&square_crop(&img))));
-        }
-    }
-    Ok(None)
+    let game = Game::parse(&game).ok_or("That game is not known.")?;
+    Ok(from_rom(&app, game, |rom| nds::sprite::battle_front(rom, species))
+        .map(|i| nds::image::encode_png(&square_crop(&i))))
 }
 
 /// An item's bag icon from any ROM in the library (a mod's icon). None
 /// without a ROM.
 #[tauri::command]
 async fn item_art(app: State<'_, App>, item: u16) -> R<Option<Vec<u8>>> {
-    for game in ["black", "white"] {
-        for path in roms_of(&app, game, None) {
-            let Ok(rom) = nds::rom::Rom::open(&path) else {
-                continue;
-            };
-            if let Ok(img) = nds::item::item_icon(&rom, item) {
-                return Ok(Some(nds::image::encode_png(&centre(&img))));
-            }
-        }
-    }
-    Ok(None)
+    Ok(game::GAMES
+        .into_iter()
+        .find_map(|g| from_rom(&app, g, |rom| nds::item::item_icon(rom, item)))
+        .map(|i| nds::image::encode_png(&centre(&i))))
 }
 
 #[derive(Serialize)]
@@ -713,39 +1035,29 @@ struct BadgeArt {
 /// game. None without one.
 #[tauri::command]
 async fn badge_art(app: State<'_, App>, game: String) -> R<Option<BadgeArt>> {
-    for path in roms_of(&app, &game, None) {
-        let Ok(rom) = nds::rom::Rom::open(&path) else {
-            continue;
-        };
-        if let Ok(art) = nds::badges::badge_art(&rom) {
-            let png = |v: &[nds::image::Rgba]| v.iter().map(nds::image::encode_png).collect();
-            return Ok(Some(BadgeArt {
-                badges: png(&art.badges),
-                outlines: png(&art.outlines),
-            }));
-        }
-    }
-    Ok(None)
+    let game = Game::parse(&game).ok_or("That game is not known.")?;
+    let read = if game.sequel() { sequel::badge_art } else { nds::badges::badge_art };
+    let png = |v: &[nds::image::Rgba]| v.iter().map(nds::image::encode_png).collect();
+    Ok(roms_of(&app, game, None)
+        .iter()
+        .filter_map(|p| nds::rom::Rom::open(p).ok())
+        .find_map(|rom| read(&rom).ok())
+        .map(|art| BadgeArt { badges: png(&art.badges), outlines: png(&art.outlines) }))
 }
 
-/// The player's trainer picture (Hilbert or Hilda) from a ROM of the game,
-/// cut to the figure. None without one.
+/// The player's trainer picture from a ROM of the game, cut to the figure.
+/// None without one.
 #[tauri::command]
 async fn player_art(app: State<'_, App>, game: String, female: bool) -> R<Option<Vec<u8>>> {
-    let graphic = if female {
-        nds::sprite::PLAYER_FEMALE
-    } else {
-        nds::sprite::PLAYER_MALE
-    };
-    for path in roms_of(&app, &game, None) {
-        let Ok(rom) = nds::rom::Rom::open(&path) else {
-            continue;
-        };
-        if let Ok(img) = nds::sprite::trainer_front(&rom, graphic) {
-            return Ok(Some(nds::image::encode_png(&tight_crop(&img))));
+    let game = Game::parse(&game).ok_or("That game is not known.")?;
+    Ok(from_rom(&app, game, |rom| {
+        if game.sequel() {
+            sequel::trainer_front(rom, if female { sequel::ROSA } else { sequel::NATE })
+        } else {
+            nds::sprite::trainer_front(rom, if female { nds::sprite::PLAYER_FEMALE } else { nds::sprite::PLAYER_MALE })
         }
-    }
-    Ok(None)
+    })
+    .map(|i| nds::image::encode_png(&tight_crop(&i))))
 }
 
 /// The picture cut to its opaque pixels (the whole picture when empty).
@@ -845,7 +1157,7 @@ async fn rom_library(app: State<'_, App>) -> R<Vec<rom::View>> {
         s.roms = fresh;
         save_roms(&app, &s)?;
     }
-    Ok(rom::views(&s.roms))
+    Ok(rom_views(&app, &s))
 }
 
 #[derive(Serialize)]
@@ -887,7 +1199,7 @@ async fn add_roms(app: State<'_, App>, paths: Vec<String>) -> R<RomsAdded> {
         }
     }
     save_roms(&app, &s)?;
-    Ok(RomsAdded { library: rom::views(&s.roms), added, refused })
+    Ok(RomsAdded { library: rom_views(&app, &s), added, refused })
 }
 
 /// Takes a file out of the library (the file itself stays).
@@ -896,7 +1208,7 @@ fn remove_rom(app: State<App>, path: String) -> R<Vec<rom::View>> {
     let mut s = app.settings.lock().unwrap();
     s.roms.retain(|e| e.path != Path::new(&path));
     save_roms(&app, &s)?;
-    Ok(rom::views(&s.roms))
+    Ok(rom_views(&app, &s))
 }
 
 /// A missing file found at `to`: it takes the old one's place in the list.
@@ -909,7 +1221,7 @@ async fn locate_rom(app: State<'_, App>, path: String, to: String) -> R<Vec<rom:
         None => s.roms.push(e),
     }
     save_roms(&app, &s)?;
-    Ok(rom::views(&s.roms))
+    Ok(rom_views(&app, &s))
 }
 
 #[tauri::command]
@@ -928,20 +1240,35 @@ fn save_settings(
     local_build: Option<String>,
 ) -> R<SettingsView> {
     let mut s = app.settings.lock().unwrap();
-    let repo = repo.trim();
-    s.repo = if repo.is_empty() {
-        settings::DEFAULT_REPO.to_string()
-    } else {
-        repo.to_string()
+    // Only what changed is checked: a folder that is gone since does not keep
+    // the other fields from being saved.  Nothing is saved after a mistake.
+    let repo = match repo.trim() {
+        "" => settings::DEFAULT_REPO.to_string(),
+        same if same == s.repo => same.to_string(),
+        new => settings::repo_name(new)?,
     };
-    if let Some(t) = token {
-        s.token = t.trim().to_string();
-    }
-    s.index_url = index_url.trim().to_string();
-    s.local_build = local_build
+    let index_url = match index_url.trim() {
+        same if same == s.index_url => same.to_string(),
+        new => settings::index_address(new)?,
+    };
+    let local_build = local_build
         .map(|p| p.trim().to_string())
         .filter(|p| !p.is_empty())
         .map(PathBuf::from);
+    if let Some(dir) = local_build.as_deref().filter(|_| local_build != s.local_build) {
+        if !dir.is_dir() {
+            return Err(format!("Local build: there is no folder {}.", dir.display()));
+        }
+        if versions::find_exe(dir).is_none() {
+            return Err(format!("Local build: there is no eidos in {}.", dir.display()));
+        }
+    }
+    s.repo = repo;
+    if let Some(t) = token {
+        s.token = t.trim().to_string();
+    }
+    s.index_url = index_url;
+    s.local_build = local_build;
     s.save(&app.layout.settings_file())
         .map_err(|e| format!("Could not save the settings: {e}"))?;
     Ok(view(&s))
@@ -974,6 +1301,68 @@ fn set_auto_update(app: State<App>, on: bool) -> R<()> {
         .map_err(|e| format!("Could not save the settings: {e}"))
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SpeechView {
+    /// Settings shows the switch: a screen reader runs, or it was used before.
+    shown: bool,
+    /// The switch: the game speaks through the screen reader.
+    on: bool,
+    /// The speech library was found.
+    library: bool,
+    /// Its name on this system, and the folder to put it in.
+    file: &'static str,
+    folder: String,
+}
+
+#[tauri::command(async)]
+fn get_speech(app: State<App>) -> SpeechView {
+    let s = app.settings();
+    // (the newest version's folder counts too: the game looks there itself)
+    let (exe, inside) = versions::resolve(&app.layout, s.local_build.as_deref(), profile::LATEST)
+        .map(|v| (v.exe, speech::inside(&v.id)))
+        .unwrap_or_default();
+    SpeechView {
+        shown: s.speech || s.speech_chosen || speech::screen_reader(),
+        on: s.speech,
+        library: inside || speech::library(&app.layout, &exe).is_some(),
+        file: speech::PRISM_FILE,
+        folder: app.layout.root.to_string_lossy().into_owned(),
+    }
+}
+
+#[tauri::command]
+fn set_speech(app: State<App>, on: bool) -> R<()> {
+    let mut s = app.settings.lock().unwrap();
+    s.speech = on;
+    s.speech_chosen = true;
+    s.save(&app.layout.settings_file())
+        .map_err(|e| format!("Could not save the settings: {e}"))
+}
+
+/// Whether the page moves the focus for a screen reader: the switch is on, or
+/// one runs.
+#[tauri::command(async)]
+fn speech_wanted(app: State<App>) -> bool {
+    app.settings().speech || speech::screen_reader()
+}
+
+/// Whether the Play page shows the line that leads to the speech switch: a
+/// screen reader runs, the switch is off and the line was not put away.
+#[tauri::command(async)]
+fn speech_hint(app: State<App>) -> bool {
+    let s = app.settings();
+    !s.speech && !s.speech_hint_done && speech::screen_reader()
+}
+
+#[tauri::command]
+fn dismiss_speech_hint(app: State<App>) -> R<()> {
+    let mut s = app.settings.lock().unwrap();
+    s.speech_hint_done = true;
+    s.save(&app.layout.settings_file())
+        .map_err(|e| format!("Could not save the settings: {e}"))
+}
+
 /// The invite code that arrived before the page was ready, once.
 #[tauri::command]
 fn take_pending_join(app: State<App>) -> Option<String> {
@@ -990,11 +1379,7 @@ fn handle_urls<'a>(handle: &tauri::AppHandle, urls: impl IntoIterator<Item = &'a
         *app.pending_join.lock().unwrap() = Some(code.clone());
     }
     let _ = handle.emit("invite", code);
-    if let Some(w) = handle.get_webview_window("main") {
-        let _ = w.unminimize();
-        let _ = w.show();
-        let _ = w.set_focus();
-    }
+    show_window(handle);
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -1002,7 +1387,23 @@ pub fn run() {
     tauri::Builder::default()
         // First: a second start (an invite link click) reaches this one.
         .plugin(tauri_plugin_single_instance::init(|handle, argv, _cwd| {
-            handle_urls(handle, argv.iter().map(String::as_str));
+            let wanted = shortcut::wanted(&argv);
+            let Some(name) = wanted else {
+                handle_urls(handle, argv.iter().map(String::as_str));
+                show_window(handle);
+                return;
+            };
+            if let Some(app) = handle.try_state::<App>() {
+                match start(&app, handle.clone(), &name, None, None, false) {
+                    Ok(_) => {
+                        let _ = handle.emit("running-changed", ());
+                    }
+                    Err(why) => {
+                        show_window(handle);
+                        let _ = handle.emit("start-failed", why);
+                    }
+                }
+            }
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_deep_link::init())
@@ -1028,6 +1429,7 @@ pub fn run() {
                 settings: Mutex::new(settings),
                 running: Arc::new(Mutex::new(HashMap::new())),
                 pending_join: Mutex::new(None),
+                editor: Mutex::new(None),
             });
             // Game controllers move the page's focus (#31).
             #[cfg(desktop)]
@@ -1035,6 +1437,18 @@ pub fn run() {
             // The first start through an invite link has it in its arguments.
             let args: Vec<String> = std::env::args().collect();
             handle_urls(app.handle(), args.iter().map(String::as_str));
+            // The window is hidden until here (tauri.conf.json): a start from
+            // a desktop shortcut runs the game alone.
+            match shortcut::wanted(&args) {
+                None => show_window(app.handle()),
+                Some(name) => {
+                    let handle = app.handle().clone();
+                    let state = app.state::<App>();
+                    if let Err(why) = start(&state, handle.clone(), &name, None, None, true) {
+                        tell_and_exit(&handle, why);
+                    }
+                }
+            }
             let handle = app.handle().clone();
             app.deep_link().on_open_url(move |event| {
                 let urls: Vec<String> = event.urls().iter().map(|u| u.to_string()).collect();
@@ -1051,6 +1465,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             overview,
             create_profile,
+            set_profile_layout,
+            create_shortcut,
             rename_profile,
             duplicate_profile,
             delete_profile,
@@ -1058,8 +1474,22 @@ pub fn run() {
             set_profile_data_root,
             rom_library,
             cover_art,
+            logo_art,
+            title_art,
             saves,
+            import_save,
+            export_save,
             set_current_save,
+            get_save_editor,
+            set_save_editor,
+            edit_open,
+            edit_change,
+            edit_mon,
+            edit_dex,
+            edit_dex_detail,
+            edit_save,
+            edit_close,
+            edit_art,
             species_art,
             item_art,
             badge_art,
@@ -1068,6 +1498,11 @@ pub fn run() {
             set_auto_update,
             get_pre_releases,
             set_pre_releases,
+            get_speech,
+            set_speech,
+            speech_wanted,
+            speech_hint,
+            dismiss_speech_hint,
             set_profile_language,
             set_profile_game,
             add_roms,
@@ -1079,6 +1514,7 @@ pub fn run() {
             remove_version,
             play,
             mods_list,
+            mod_help,
             mods_set_enabled,
             mods_remove,
             mods_inspect,

@@ -34,7 +34,17 @@
 
 #define SPX 64
 
-typedef struct {
+typedef struct Sp {
+    const RmBatch *b;
+    unsigned nb;
+    const char *opt;
+    RmOut *out;
+    const RmTri *ct;                    /* the card: this triangle and the next */
+    const char *groups;                 /* `group` */
+    int backone, backfill;              /* `back=one`, `back=fill` */
+    double slab;                        /* half the body's thickness, pixels */
+    int np, jlast;                      /* the parts' count; the picture's last row */
+    double foot[3];                     /* where the card stands */
     int W, H;
     unsigned col[SPX][SPX];             /* a pixel's colour, 0xRRGGBB */
     unsigned char in[SPX][SPX];         /* in the picture */
@@ -46,14 +56,10 @@ typedef struct {
     int dist[SPX][SPX];                 /* a part's pixel: its distance from the part's rim */
     double zw[SPX][SPX];                /* the whole figure's roundness at a pixel */
     double dist2[SPX][SPX];             /* (`smooth`: one pass's sums) */
-    double vb[SPX + 1][SPX + 1];        /* the back's corners: how far out behind */
-    double vf[SPX + 1][SPX + 1];        /* the front's corners: how far out in front */
     short bj[SPX][SPX], bi[SPX][SPX];   /* the back's colour of a pixel: that pixel of the picture */
     unsigned char kept[SPX][SPX];       /* a `keep` colour at the back */
-    /* `around`: where the body stands, a pixel's size, and each row's ends and middle */
-    int around, collar, ra[SPX], re[SPX], wrapn;
     double pdeep[SPX * SPX], pfwd[SPX * SPX];   /* `part`: a part's own roundness (-1: none) and how far forward */
-    double cx, cz, s;
+    double cx, cz, s;                   /* where the body stands, a pixel's size */
     int stack[SPX * SPX][2];            /* (the parts' flood fill) */
 } Sp;
 
@@ -151,58 +157,142 @@ static int group_of(const char *g, unsigned v)
     return 1000 + (int)(v & 0xFFFFFFu) % 30000;
 }
 
-void rm_sprite(const RmBatch *b, unsigned nb, const RmTex *tex, unsigned ntex, const char *opt, RmOut *out)
+/* The first pixel of the picture in colour v, by rows.  0: none has it. */
+static int pixel_of(const Sp *sp, unsigned v, int *pj, int *pc)
 {
-    const RmBatch *cb = NULL;
-    const RmTri *ct = NULL;
-    const RmTex *tx;
-    Sp *sp;
-    char sb[256], gb[512];
-    unsigned split[16], nsplit, bi, i;
-    int W, H, w, h, i0, i1, j0, j1, fx, fy, c, j, k, np = 0, jlast = -1;
-    double ua, ub, va, vb, foot[3], s, cx, cz, deep = rm_optf(opt, "deep", 0.5), whole = rm_optf(opt, "whole", 0.8);
-    const int backone = rm_opt(opt, "back", sb, sizeof sb) != NULL && strcmp(sb, "one") == 0;
-    const int backfill = backone || rm_opt(opt, "back", sb, sizeof sb) == NULL || strcmp(sb, "fill") == 0;
-    double (*zw)[SPX];
-    const char *groups = rm_opt(opt, "group", gb, sizeof gb);
+    int j, c;
 
-    /* the card: two triangles that share no corner with the rest */
-    for (bi = 0; bi < nb && ct == NULL; bi++) {
-        for (i = 0; !b[bi].bb && i + 1u < b[bi].n && ct == NULL; i++) {
-            int ok = b[bi].tex >= 0 && (unsigned)b[bi].tex < ntex && tex[b[bi].tex].rgba != NULL;
-
-            for (k = 0; k < 3 && ok; k++) {
-                ok = alone(b, nb, bi, i, b[bi].tri[i].p[k]) && alone(b, nb, bi, i, b[bi].tri[i + 1u].p[k]);
-            }
-            if (ok) {
-                cb = &b[bi];
-                ct = &b[bi].tri[i];
+    for (j = 0; j < sp->H; j++) {
+        for (c = 0; c < sp->W; c++) {
+            if (sp->in[j][c] && sp->col[j][c] == v) {
+                *pj = j;
+                *pc = c;
+                return 1;
             }
         }
     }
-    if (ct == NULL) {
-        return;
+    return 0;
+}
+
+/* The pixel of the picture in the colour that setting `name` gives.  0: not set, or no pixel has it. */
+static int pixel_opt(const Sp *sp, const char *name, int *pj, int *pc)
+{
+    char buf[16];
+    unsigned v[1];
+
+    return rm_colours(rm_opt(sp->opt, name, buf, sizeof buf), v, 1) == 1 && pixel_of(sp, v[0], pj, pc);
+}
+
+/* The neighbours of a pixel: above, below, left, right, then the corners. */
+static const int k_dy[8] = { -1, 1, 0, 0, -1, -1, 1, 1 }, k_dx[8] = { 0, 0, -1, 1, -1, 1, -1, 1 };
+
+/* Is (j, c) a pixel of the picture? */
+static int there(const Sp *sp, int j, int c)
+{
+    return j >= 0 && j < sp->H && c >= 0 && c < sp->W && sp->in[j][c];
+}
+
+/* Is (j, c) on the figure's outline? */
+static int on_rim(const Sp *sp, int j, int c)
+{
+    return !there(sp, j - 1, c) || !there(sp, j + 1, c) || !there(sp, j, c - 1) || !there(sp, j, c + 1);
+}
+
+/* sp->dist: each pixel's distance from the rim of the figure, or (`by_part`) of its own part. */
+static void rim_distance(Sp *sp, int by_part)
+{
+    int changed = 1, j, c, d;
+
+    for (j = 0; j < sp->H; j++) {
+        for (c = 0; c < sp->W; c++) {
+            sp->dist[j][c] = (by_part ? sp->part[j][c] >= 0 : sp->in[j][c]) ? 1000 : 0;
+        }
     }
-    tx = &tex[cb->tex];
+    while (changed) {
+        changed = 0;
+        for (j = 0; j < sp->H; j++) {
+            for (c = 0; c < sp->W; c++) {
+                int m = 1000;
+
+                if (sp->dist[j][c] == 0) {
+                    continue;
+                }
+                for (d = 0; d < 4; d++) {
+                    const int y = j + k_dy[d], x = c + k_dx[d];
+                    const int nd = !there(sp, y, x) || (by_part && sp->part[y][x] != sp->part[j][c]) ? 0 : sp->dist[y][x];
+
+                    m = nd < m ? nd : m;
+                }
+                if (m + 1 < sp->dist[j][c]) {
+                    sp->dist[j][c] = m + 1;
+                    changed = 1;
+                }
+            }
+        }
+    }
+}
+
+/* How round a thing is at `dist` from its rim, its middle at `dmax`: the height of a circle there, 0..1. */
+static double roundness(int dist, int dmax)
+{
+    double t = (dist - 0.5) / dmax;
+
+    t = t > 1.0 ? 1.0 : t;
+    return sqrt(1.0 - (1.0 - t) * (1.0 - t));
+}
+
+/* The card: two triangles that share no corner with the rest, sp->ct and the one after it.  Its draw, or NULL. */
+static const RmBatch *find_card(Sp *sp, const RmTex *tex, unsigned ntex)
+{
+    unsigned i, bi;
+    int k;
+    const RmBatch *cb = NULL;
+
+    for (bi = 0; bi < sp->nb && sp->ct == NULL; bi++) {
+        for (i = 0; !sp->b[bi].bb && i + 1u < sp->b[bi].n && sp->ct == NULL; i++) {
+            int ok = sp->b[bi].tex >= 0 && (unsigned)sp->b[bi].tex < ntex && tex[sp->b[bi].tex].rgba != NULL;
+
+            for (k = 0; k < 3 && ok; k++) {
+                ok = alone(sp->b, sp->nb, bi, i, sp->b[bi].tri[i].p[k]) && alone(sp->b, sp->nb, bi, i, sp->b[bi].tri[i + 1u].p[k]);
+            }
+            if (ok) {
+                cb = &sp->b[bi];
+                sp->ct = &sp->b[bi].tri[i];
+            }
+        }
+    }
+    return cb;
+}
+
+/* The part of the texture the card shows, the way it shows it (as rock/picture.c reads a card), and where the card
+ * stands.  0: no picture to make a body of. */
+static int read_picture(Sp *sp, const RmTex *tx)
+{
+    int j, k, c;
+    char sb[256];
+    unsigned split[16], nsplit;
+    int w, h, i0, i1, j0, j1, fx, fy;
+    double ua, ub, va, vb;
+
     w = tx->w;
     h = tx->h;
-    /* the part of the texture the card shows, the way it shows it (as rock.c reads a card) */
+    /* the part of the texture the card shows, the way it shows it (as rock/ reads a card) */
     {
         int vi, xmin = 0, xmax = 0, ymin = 0, ymax = 0;
         double fu, fv;
 
         for (vi = 1; vi < 6; vi++) {
-            const float *p = ct[vi / 3].p[vi % 3];
+            const float *p = sp->ct[vi / 3].p[vi % 3];
 
-            if (p[0] < ct[xmin / 3].p[xmin % 3][0]) xmin = vi;
-            if (p[0] > ct[xmax / 3].p[xmax % 3][0]) xmax = vi;
-            if (p[1] < ct[ymin / 3].p[ymin % 3][1]) ymin = vi;
-            if (p[1] > ct[ymax / 3].p[ymax % 3][1]) ymax = vi;
+            if (p[0] < sp->ct[xmin / 3].p[xmin % 3][0]) xmin = vi;
+            if (p[0] > sp->ct[xmax / 3].p[xmax % 3][0]) xmax = vi;
+            if (p[1] < sp->ct[ymin / 3].p[ymin % 3][1]) ymin = vi;
+            if (p[1] > sp->ct[ymax / 3].p[ymax % 3][1]) ymax = vi;
         }
-        ua = ct[xmin / 3].uv[xmin % 3][0];
-        ub = ct[xmax / 3].uv[xmax % 3][0];
-        va = ct[ymax / 3].uv[ymax % 3][1];
-        vb = ct[ymin / 3].uv[ymin % 3][1];
+        ua = sp->ct[xmin / 3].uv[xmin % 3][0];
+        ub = sp->ct[xmax / 3].uv[xmax % 3][0];
+        va = sp->ct[ymax / 3].uv[ymax % 3][1];
+        vb = sp->ct[ymin / 3].uv[ymin % 3][1];
         fu = floor((ua < ub ? ua : ub) + 1e-6);
         fv = floor((va < vb ? va : vb) + 1e-6);
         ua -= fu; ub -= fu; va -= fv; vb -= fv;
@@ -211,24 +301,24 @@ void rm_sprite(const RmBatch *b, unsigned nb, const RmTex *tex, unsigned ntex, c
             int lo1 = -1, lo2 = -1;
 
             for (vi = 0; vi < 6; vi++) {
-                const float *p = ct[vi / 3].p[vi % 3];
+                const float *p = sp->ct[vi / 3].p[vi % 3];
 
-                if (lo1 < 0 || p[1] < ct[lo1 / 3].p[lo1 % 3][1]) {
+                if (lo1 < 0 || p[1] < sp->ct[lo1 / 3].p[lo1 % 3][1]) {
                     lo2 = lo1;
                     lo1 = vi;
-                } else if ((lo2 < 0 || p[1] < ct[lo2 / 3].p[lo2 % 3][1])
-                           && fabs(p[0] - ct[lo1 / 3].p[lo1 % 3][0]) + fabs(p[2] - ct[lo1 / 3].p[lo1 % 3][2]) > 0.01) {
+                } else if ((lo2 < 0 || p[1] < sp->ct[lo2 / 3].p[lo2 % 3][1])
+                           && fabs(p[0] - sp->ct[lo1 / 3].p[lo1 % 3][0]) + fabs(p[2] - sp->ct[lo1 / 3].p[lo1 % 3][2]) > 0.01) {
                     lo2 = vi;
                 }
             }
             if (lo2 < 0) {
-                return;
+                return 0;
             }
             for (k = 0; k < 3; k++) {
-                foot[k] = (ct[lo1 / 3].p[lo1 % 3][k] + ct[lo2 / 3].p[lo2 % 3][k]) / 2.0;
+                sp->foot[k] = (sp->ct[lo1 / 3].p[lo1 % 3][k] + sp->ct[lo2 / 3].p[lo2 % 3][k]) / 2.0;
             }
-            s = sqrt(pow(ct[lo1 / 3].p[lo1 % 3][0] - ct[lo2 / 3].p[lo2 % 3][0], 2.0)
-                     + pow(ct[lo1 / 3].p[lo1 % 3][2] - ct[lo2 / 3].p[lo2 % 3][2], 2.0));
+            sp->s = sqrt(pow(sp->ct[lo1 / 3].p[lo1 % 3][0] - sp->ct[lo2 / 3].p[lo2 % 3][0], 2.0)
+                     + pow(sp->ct[lo1 / 3].p[lo1 % 3][2] - sp->ct[lo2 / 3].p[lo2 % 3][2], 2.0));
         }
     }
     i0 = (int)rint(ua * w); i1 = (int)rint(ub * w);
@@ -237,25 +327,16 @@ void rm_sprite(const RmBatch *b, unsigned nb, const RmTex *tex, unsigned ntex, c
     fy = j0 > j1;
     if (fx) { int t = i0; i0 = i1; i1 = t; }
     if (fy) { int t = j0; j0 = j1; j1 = t; }
-    W = i1 - i0;
-    H = j1 - j0;
-    if (W < 2 || H < 2 || W > SPX || H > SPX || i0 < 0 || j0 < 0 || i1 > w || j1 > h) {
-        return;
+    sp->W = i1 - i0;
+    sp->H = j1 - j0;
+    if (sp->W < 2 || sp->H < 2 || sp->W > SPX || sp->H > SPX || i0 < 0 || j0 < 0 || i1 > w || j1 > h) {
+        return 0;
     }
-    s /= W;                             /* a pixel, in map units */
-    sp = (Sp *)calloc(1, sizeof *sp);
-    if (sp == NULL) {
-        out->fail = 1;
-        return;
-    }
-    sp->W = W;
-    sp->H = H;
-    zw = sp->zw;
-    sp->wrapn = (int)rm_optf(opt, "wrapn", 999);
-    nsplit = rm_colours(rm_opt(opt, "split", sb, sizeof sb), split, 16);
-    for (j = 0; j < H; j++) {
-        for (c = 0; c < W; c++) {
-            const int tx0 = i0 + (fx ? W - 1 - c : c), ty0 = j0 + (fy ? H - 1 - j : j);
+    sp->s /= sp->W;                             /* a pixel, in map units */
+    nsplit = rm_colours(rm_opt(sp->opt, "split", sb, sizeof sb), split, 16);
+    for (j = 0; j < sp->H; j++) {
+        for (c = 0; c < sp->W; c++) {
+            const int tx0 = i0 + (fx ? sp->W - 1 - c : c), ty0 = j0 + (fy ? sp->H - 1 - j : j);
             const unsigned char *p = tx->rgba + ((size_t)ty0 * w + (size_t)tx0) * 4u;
             unsigned q;
 
@@ -267,19 +348,26 @@ void rm_sprite(const RmBatch *b, unsigned nb, const RmTex *tex, unsigned ntex, c
             for (q = 0; q < nsplit && sp->in[j][c]; q++) {
                 sp->line[j][c] |= split[q] == sp->col[j][c];
             }
-            jlast = sp->in[j][c] ? j : jlast;
+            sp->jlast = sp->in[j][c] ? j : sp->jlast;
         }
     }
-    /* the parts: connected patches of one group, the lines left out */
-    for (j = 0; j < H; j++) {
-        for (c = 0; c < W; c++) {
+    return 1;
+}
+
+/* The parts: connected patches of one group, the lines left out. */
+static void find_parts(Sp *sp)
+{
+    int j, c;
+
+    for (j = 0; j < sp->H; j++) {
+        for (c = 0; c < sp->W; c++) {
             int (*stack)[2] = sp->stack, ns = 0, g;
 
             if (!sp->in[j][c] || sp->line[j][c] || sp->part[j][c] >= 0) {
                 continue;
             }
-            g = group_of(groups, sp->col[j][c]);
-            sp->part[j][c] = (short)np;
+            g = group_of(sp->groups, sp->col[j][c]);
+            sp->part[j][c] = (short)sp->np;
             stack[ns][0] = j; stack[ns][1] = c; ns++;
             while (ns > 0) {
                 int y, x, d;
@@ -290,674 +378,637 @@ void rm_sprite(const RmBatch *b, unsigned nb, const RmTex *tex, unsigned ntex, c
                 for (d = 0; d < 4; d++) {
                     const int ny = y + (d == 0 ? -1 : d == 1 ? 1 : 0), nx = x + (d == 2 ? -1 : d == 3 ? 1 : 0);
 
-                    if (ny < 0 || ny >= H || nx < 0 || nx >= W || !sp->in[ny][nx] || sp->line[ny][nx] || sp->part[ny][nx] >= 0
-                        || group_of(groups, sp->col[ny][nx]) != g) {
+                    if (ny < 0 || ny >= sp->H || nx < 0 || nx >= sp->W || !sp->in[ny][nx] || sp->line[ny][nx] || sp->part[ny][nx] >= 0
+                        || group_of(sp->groups, sp->col[ny][nx]) != g) {
                         continue;
                     }
-                    sp->part[ny][nx] = (short)np;
+                    sp->part[ny][nx] = (short)sp->np;
                     stack[ns][0] = ny; stack[ns][1] = nx; ns++;
                 }
             }
-            np++;
+            sp->np++;
         }
     }
-    /* `part=ROW:COL:DEEP:FWD+..`: the part with that pixel is DEEP round by its own shape (front and back alike: a
-     * limb), and stands FWD pixels further forward (a creature's feet, its arms) */
-    {
-        char pb[256], *pp;
+}
 
-        for (k = 0; k < SPX * SPX; k++) {
-            sp->pdeep[k] = -1.0;
-            sp->pfwd[k] = 0.0;
-        }
-        if (rm_opt(opt, "part", pb, sizeof pb) != NULL) {
-            for (pp = pb; pp != NULL && *pp != '\0'; ) {
-                int pj, pc;
-                double pd, pf;
+/* `part=ROW:COL:DEEP:FWD+..`: the part with that pixel is DEEP round by its own shape (front and back alike: a limb),
+ * and stands FWD pixels further forward (a creature's feet, its arms). */
+static void part_settings(Sp *sp)
+{
+    int k;
 
-                if (sscanf(pp, "%d:%d:%lf:%lf", &pj, &pc, &pd, &pf) == 4 && pj >= 0 && pj < H && pc >= 0 && pc < W
-                    && sp->part[pj][pc] >= 0) {
-                    sp->pdeep[sp->part[pj][pc]] = pd;
-                    sp->pfwd[sp->part[pj][pc]] = pf;
-                }
-                pp = strchr(pp, '+');
-                pp = pp != NULL ? pp + 1 : NULL;
+    char pb[256], *pp;
+
+    for (k = 0; k < SPX * SPX; k++) {
+        sp->pdeep[k] = -1.0;
+        sp->pfwd[k] = 0.0;
+    }
+    if (rm_opt(sp->opt, "part", pb, sizeof pb) != NULL) {
+        for (pp = pb; pp != NULL && *pp != '\0'; ) {
+            int pj, pc;
+            double pd, pf;
+
+            if (sscanf(pp, "%d:%d:%lf:%lf", &pj, &pc, &pd, &pf) == 4 && pj >= 0 && pj < sp->H && pc >= 0 && pc < sp->W
+                && sp->part[pj][pc] >= 0) {
+                sp->pdeep[sp->part[pj][pc]] = pd;
+                sp->pfwd[sp->part[pj][pc]] = pf;
             }
+            pp = strchr(pp, '+');
+            pp = pp != NULL ? pp + 1 : NULL;
         }
     }
-    /* the whole figure round first, by its outline (`whole`): a pixel's distance from the figure's rim, on a
-     * circle; the parts stand out of that by their own shapes */
-    {
-        int (*dist)[SPX] = sp->dist, changed = 1, dmax = 1;
+}
 
-        for (j = 0; j < H; j++) {
-            for (c = 0; c < W; c++) {
-                dist[j][c] = sp->in[j][c] ? 1000 : 0;
-            }
-        }
-        while (changed) {
-            changed = 0;
-            for (j = 0; j < H; j++) {
-                for (c = 0; c < W; c++) {
-                    int d, m = 1000;
+/* The whole figure round first, by its outline (`whole`); the parts stand out of that by their own shapes. */
+static void round_figure(Sp *sp)
+{
+    const double whole = rm_optf(sp->opt, "whole", 0.8);
+    int dmax = 1, j, c;
 
-                    if (!sp->in[j][c]) {
-                        continue;
-                    }
-                    for (d = 0; d < 4; d++) {
-                        const int ny = j + (d == 0 ? -1 : d == 1 ? 1 : 0), nx = c + (d == 2 ? -1 : d == 3 ? 1 : 0);
-                        const int nd = ny < 0 || ny >= H || nx < 0 || nx >= W || !sp->in[ny][nx] ? 0 : dist[ny][nx];
-
-                        m = nd < m ? nd : m;
-                    }
-                    if (m + 1 < dist[j][c]) {
-                        dist[j][c] = m + 1;
-                        changed = 1;
-                    }
-                }
-            }
-        }
-        for (j = 0; j < H; j++) {
-            for (c = 0; c < W; c++) {
-                dmax = sp->in[j][c] && dist[j][c] > dmax ? dist[j][c] : dmax;
-            }
-        }
-        for (j = 0; j < H; j++) {
-            for (c = 0; c < W; c++) {
-                double t = (dist[j][c] - 0.5) / dmax;
-
-                t = t > 1.0 ? 1.0 : t;
-                zw[j][c] = sp->in[j][c] ? 0.5 + whole * dmax * sqrt(1.0 - (1.0 - t) * (1.0 - t)) : 0.0;
-                sp->zf[j][c] = sp->zb[j][c] = zw[j][c];
-            }
+    rim_distance(sp, 0);
+    for (j = 0; j < sp->H; j++) {
+        for (c = 0; c < sp->W; c++) {
+            dmax = sp->in[j][c] && sp->dist[j][c] > dmax ? sp->dist[j][c] : dmax;
         }
     }
-    /* each part round by its own shape: a pixel's distance from the part's rim, on a circle as wide as the part's
-     * middle is deep */
-    {
-        int (*dist)[SPX] = sp->dist, changed = 1, pt;
-
-        for (j = 0; j < H; j++) {
-            for (c = 0; c < W; c++) {
-                dist[j][c] = sp->part[j][c] >= 0 ? 1000 : 0;
-            }
+    for (j = 0; j < sp->H; j++) {
+        for (c = 0; c < sp->W; c++) {
+            sp->zw[j][c] = sp->in[j][c] ? 0.5 + whole * dmax * roundness(sp->dist[j][c], dmax) : 0.0;
+            sp->zf[j][c] = sp->zb[j][c] = sp->zw[j][c];
         }
-        while (changed) {
-            changed = 0;
-            for (j = 0; j < H; j++) {
-                for (c = 0; c < W; c++) {
-                    int d, m = 1000;
+    }
+}
 
-                    if (sp->part[j][c] < 0) {
-                        continue;
-                    }
-                    for (d = 0; d < 4; d++) {
-                        const int ny = j + (d == 0 ? -1 : d == 1 ? 1 : 0), nx = c + (d == 2 ? -1 : d == 3 ? 1 : 0);
-                        const int nd = ny < 0 || ny >= H || nx < 0 || nx >= W || sp->part[ny][nx] != sp->part[j][c] ? 0 : dist[ny][nx];
+/* The commonest colour of part `pt` (-1: of the figure, its lines left out): a pixel that has it.  0: there is none. */
+static int commonest(const Sp *sp, int pt, int *pj, int *pc)
+{
+    unsigned cnt[64], vals[64], nv = 0, best = 0, q;
+    int j, c;
 
-                        m = nd < m ? nd : m;
-                    }
-                    if (m + 1 < dist[j][c]) {
-                        dist[j][c] = m + 1;
-                        changed = 1;
-                    }
-                }
+    for (j = 0; j < sp->H; j++) {
+        for (c = 0; c < sp->W; c++) {
+            if (pt >= 0 ? sp->part[j][c] != pt : !sp->in[j][c] || sp->line[j][c]) {
+                continue;
             }
-        }
-        for (pt = 0; pt < np; pt++) {
-            int dmax = 1;
-            unsigned cnt[64], vals[64], nv = 0, best = 0, q;
-            int bj = -1, bc = -1;
-
-            for (j = 0; j < H; j++) {
-                for (c = 0; c < W; c++) {
-                    if (sp->part[j][c] == pt) {
-                        dmax = dist[j][c] > dmax ? dist[j][c] : dmax;
-                        for (q = 0; q < nv && vals[q] != sp->col[j][c]; q++) {
-                        }
-                        if (q == nv && nv < 64u) {
-                            vals[nv] = sp->col[j][c];
-                            cnt[nv++] = 0;
-                        }
-                        if (q < 64u) {
-                            cnt[q]++;
-                            if (cnt[q] > best) {
-                                best = cnt[q];
-                                bj = j;
-                                bc = c;
-                            }
-                        }
-                    }
-                }
+            for (q = 0; q < nv && vals[q] != sp->col[j][c]; q++) {
             }
-            for (j = 0; j < H; j++) {
-                for (c = 0; c < W; c++) {
-                    double t, z;
-
-                    if (sp->part[j][c] != pt) {
-                        continue;
-                    }
-                    t = (dist[j][c] - 0.5) / dmax;
-                    t = t > 1.0 ? 1.0 : t;
-                    {
-                        const int own = sp->pdeep[pt] >= 0.0;
-                        const double fwd = sp->pfwd[pt];
-
-                        z = (own ? sp->pdeep[pt] : deep) * dmax * sqrt(1.0 - (1.0 - t) * (1.0 - t));
-                        sp->zf[j][c] = zw[j][c] + z + fwd;
-                        sp->zb[j][c] = zw[j][c] + (backone && !own ? 0.0 : z) - fwd;
-                        if (sp->zf[j][c] + sp->zb[j][c] < 1.0) {
-                            sp->zb[j][c] = 1.0 - sp->zf[j][c];      /* (a column a pixel deep at least) */
-                        }
-                    }
-                    if (backfill && bj >= 0) {
-                        sp->ub[j][c][0] = sp->uf[bj][bc][0];
-                        sp->ub[j][c][1] = sp->uf[bj][bc][1];
-                    }
-                }
+            if (q == nv && nv < 64u) {
+                vals[nv] = sp->col[j][c];
+                cnt[nv++] = 0;
+            }
+            if (q < 64u && ++cnt[q] > best) {
+                best = cnt[q];
+                *pj = j;
+                *pc = c;
             }
         }
     }
-    /* `back=one`: the whole back in the figure's commonest colour (the lines' left out): a statue's stone */
-    if (backone) {
-        unsigned vals[64], cnt[64], nv = 0, best = 0, q;
-        int bj = -1, bc = -1;
+    return best > 0;
+}
 
-        for (j = 0; j < H; j++) {
-            for (c = 0; c < W; c++) {
-                if (!sp->in[j][c] || sp->line[j][c]) {
+/* Each part round by its own shape, on a circle as wide as the part's middle is deep, and its back's colour. */
+static void round_parts(Sp *sp)
+{
+    const double deep = rm_optf(sp->opt, "deep", 0.5);
+    int pt, j, c;
+
+    rim_distance(sp, 1);
+    for (pt = 0; pt < sp->np; pt++) {
+        const int own = sp->pdeep[pt] >= 0.0;
+        const double fwd = sp->pfwd[pt];
+        int dmax = 1, bj = -1, bc = -1, have;
+
+        for (j = 0; j < sp->H; j++) {
+            for (c = 0; c < sp->W; c++) {
+                dmax = sp->part[j][c] == pt && sp->dist[j][c] > dmax ? sp->dist[j][c] : dmax;
+            }
+        }
+        have = commonest(sp, pt, &bj, &bc);
+        for (j = 0; j < sp->H; j++) {
+            for (c = 0; c < sp->W; c++) {
+                double z;
+
+                if (sp->part[j][c] != pt) {
                     continue;
                 }
-                for (q = 0; q < nv && vals[q] != sp->col[j][c]; q++) {
+                z = (own ? sp->pdeep[pt] : deep) * dmax * roundness(sp->dist[j][c], dmax);
+                sp->zf[j][c] = sp->zw[j][c] + z + fwd;
+                sp->zb[j][c] = sp->zw[j][c] + (sp->backone && !own ? 0.0 : z) - fwd;
+                if (sp->zf[j][c] + sp->zb[j][c] < 1.0) {
+                    sp->zb[j][c] = 1.0 - sp->zf[j][c];          /* (a column a pixel deep at least) */
                 }
-                if (q == nv && nv < 64u) {
-                    vals[nv] = sp->col[j][c];
-                    cnt[nv++] = 0;
+                if (sp->backfill && have) {
+                    sp->ub[j][c][0] = sp->uf[bj][bc][0];
+                    sp->ub[j][c][1] = sp->uf[bj][bc][1];
                 }
-                if (q < 64u && ++cnt[q] > best) {
-                    best = cnt[q];
-                    bj = j;
-                    bc = c;
-                }
-            }
-        }
-        for (j = 0; j < H && bj >= 0; j++) {
-            for (c = 0; c < W; c++) {
-                sp->ub[j][c][0] = sp->uf[bj][bc][0];
-                sp->ub[j][c][1] = sp->uf[bj][bc][1];
             }
         }
     }
-    /* a line: a groove between the parts beside it, lower than the lowest of them */
-    for (j = 0; j < H; j++) {
-        for (c = 0; c < W; c++) {
-            int d, have = 0;
-            double m = 1e30;
+}
 
+/* `back=one`: the whole back in the figure's commonest colour (the lines' left out): a statue's stone. */
+static void one_back(Sp *sp)
+{
+    int bj, bc, j, c;
+
+    if (!sp->backone || !commonest(sp, -1, &bj, &bc)) {
+        return;
+    }
+    for (j = 0; j < sp->H; j++) {
+        for (c = 0; c < sp->W; c++) {
+            sp->ub[j][c][0] = sp->uf[bj][bc][0];
+            sp->ub[j][c][1] = sp->uf[bj][bc][1];
+        }
+    }
+}
+
+/* A line: a groove between the parts beside it.  On the figure's own round, under the parts that stand out of it; at
+ * its back, where nothing is drawn, no groove. */
+static void grooves(Sp *sp)
+{
+    int j, c, d;
+
+    for (j = 0; j < sp->H; j++) {
+        for (c = 0; c < sp->W; c++) {
             if (!sp->line[j][c]) {
                 continue;
             }
+            for (d = 0; d < 8 && sp->backfill; d++) {
+                const int y = j + k_dy[d], x = c + k_dx[d];
+
+                if (there(sp, y, x) && sp->part[y][x] >= 0) {
+                    sp->ub[j][c][0] = sp->ub[y][x][0];
+                    sp->ub[j][c][1] = sp->ub[y][x][1];
+                    break;
+                }
+            }
+            sp->zf[j][c] = sp->zw[j][c] - 0.4 > 0.5 ? sp->zw[j][c] - 0.4 : 0.5;
+            sp->zb[j][c] = sp->backone ? sp->zw[j][c] : sp->zf[j][c];
+        }
+    }
+}
+
+/* At a back of one colour: a small part with no roundness of its own, a cheek's highlight, is no dip: level with the
+ * highest beside it. */
+static void level_parts(Sp *sp)
+{
+    int j, c, d;
+
+    for (j = 0; j < sp->H; j++) {
+        for (c = 0; c < sp->W; c++) {
+            if (!sp->in[j][c] || sp->line[j][c] || sp->part[j][c] < 0 || sp->pdeep[sp->part[j][c]] >= 0.0) {
+                continue;
+            }
+            for (d = 0; d < 4; d++) {
+                const int y = j + k_dy[d], x = c + k_dx[d];
+
+                if (there(sp, y, x) && !sp->line[y][x] && sp->zb[y][x] > sp->zb[j][c]) {
+                    sp->zb[j][c] = sp->zb[y][x];
+                }
+            }
+        }
+    }
+}
+
+/* Does the line at (j, c) lie where two parts meet that are each shaped of their own (an arm and the body)? */
+static int two_meet(const Sp *sp, int j, int c)
+{
+    int d, first = -1;
+
+    for (d = 0; d < 8; d++) {
+        const int y = j + k_dy[d], x = c + k_dx[d];
+        const int q = there(sp, y, x) ? sp->part[y][x] : -1;
+
+        if (q >= 0 && sp->pdeep[q] >= 0.0) {
+            if (first >= 0 && q != first) {
+                return 1;
+            }
+            first = q;
+        }
+    }
+    return 0;
+}
+
+/* And a line that is no meeting of two such parts, an eye's ring, is drawn on the front only: at the back it is level
+ * with the highest beside it, and no crease. */
+static void level_lines(Sp *sp)
+{
+    int j, c, d;
+
+    for (j = 0; j < sp->H; j++) {
+        for (c = 0; c < sp->W; c++) {
+            if (!sp->in[j][c] || !sp->line[j][c] || two_meet(sp, j, c)) {
+                continue;
+            }
             for (d = 0; d < 8; d++) {
-                static const int dy[8] = { -1, 1, 0, 0, -1, -1, 1, 1 }, dx[8] = { 0, 0, -1, 1, -1, 1, -1, 1 };
-                const int ny = j + dy[d], nx = c + dx[d];
+                const int y = j + k_dy[d], x = c + k_dx[d];
 
-                if (ny >= 0 && ny < H && nx >= 0 && nx < W && sp->part[ny][nx] >= 0) {
-                    m = sp->zf[ny][nx] < m ? sp->zf[ny][nx] : m;
-                    if (!have && backfill) {
-                        sp->ub[j][c][0] = sp->ub[ny][nx][0];
-                        sp->ub[j][c][1] = sp->ub[ny][nx][1];
-                    }
-                    have = 1;
+                if (there(sp, y, x) && sp->zb[y][x] > sp->zb[j][c]) {
+                    sp->zb[j][c] = sp->zb[y][x];
                 }
             }
-            (void)m;
-            /* (on the figure's own round, under the parts that stand out of it; at its back, where nothing is
-             * drawn, no groove) */
-            sp->zf[j][c] = zw[j][c] - 0.4 > 0.5 ? zw[j][c] - 0.4 : 0.5;
-            sp->zb[j][c] = backone ? zw[j][c] : sp->zf[j][c];
+            sp->level[j][c] = 1;
         }
     }
-    /* `back=one`, the back's colours as the material is: `keep=RRGGBB:J0:J1+..`, a colour that is the thing's own
-     * all round in those rows (an ear's pale tip), stays on the back; `crease=RRGGBB`: where the back dips between
-     * the round of its neighbours (under the head, between an arm and the body) it is in shade */
-    if (backone) {
-        /* (a small part with no roundness of its own, a cheek's highlight, is no dip at the back: level with the
-         * highest beside it) */
-        for (j = 0; j < H; j++) {
-            for (c = 0; c < W; c++) {
-                int d;
+}
 
-                if (!sp->in[j][c] || sp->line[j][c] || sp->part[j][c] < 0 || sp->pdeep[sp->part[j][c]] >= 0.0) {
+/* `soften=RRGGBB`: the dark outline round the figure is the 2D picture's, to set it off any ground; on a body its rim
+ * takes that colour (the material's shade), the lines within the figure stay as drawn. */
+static void soften_rim(Sp *sp)
+{
+    int sj, sc, j, c;
+
+    if (!pixel_opt(sp, "soften", &sj, &sc)) {
+        return;
+    }
+    for (j = 0; j < sp->H; j++) {
+        for (c = 0; c < sp->W; c++) {
+            if (sp->in[j][c] && sp->line[j][c] && on_rim(sp, j, c)) {
+                sp->uf[j][c][0] = sp->uf[sj][sc][0];
+                sp->uf[j][c][1] = sp->uf[sj][sc][1];
+            }
+        }
+    }
+}
+
+/* `smooth=N`: the back's depth averaged with its neighbours' N times: one carved surface, not a column's step at every
+ * pixel. */
+static void smooth_back(Sp *sp)
+{
+    int j, c;
+    int pass, npass = (int)rm_optf(sp->opt, "smooth", 0);
+
+    for (pass = 0; pass < npass; pass++) {
+        double (*t2)[SPX] = sp->dist2;
+
+        for (j = 0; j < sp->H; j++) {
+            for (c = 0; c < sp->W; c++) {
+                double sum = 0.0;
+                int nn = 0, dy, dx;
+
+                t2[j][c] = sp->zb[j][c];
+                if (!sp->in[j][c]) {
                     continue;
                 }
-                for (d = 0; d < 4; d++) {
-                    const int ny = j + (d == 0 ? -1 : d == 1 ? 1 : 0), nx = c + (d == 2 ? -1 : d == 3 ? 1 : 0);
-
-                    if (ny >= 0 && ny < H && nx >= 0 && nx < W && sp->in[ny][nx] && !sp->line[ny][nx]
-                        && sp->zb[ny][nx] > sp->zb[j][c]) {
-                        sp->zb[j][c] = sp->zb[ny][nx];
-                    }
-                }
-            }
-        }
-    }
-    /* (a line that is no meeting of two parts each shaped of its own, an eye's ring, is drawn on the front only:
-     * at the back it is level with the highest beside it, and no crease) */
-    if (backone) {
-        for (j = 0; j < H; j++) {
-            for (c = 0; c < W; c++) {
-                int d, pa = -1, two = 0;
-                double hi = sp->zb[j][c];
-
-                if (!sp->in[j][c] || !sp->line[j][c]) {
-                    continue;
-                }
-                for (d = 0; d < 8; d++) {
-                    static const int dy[8] = { -1, 1, 0, 0, -1, -1, 1, 1 }, dx[8] = { 0, 0, -1, 1, -1, 1, -1, 1 };
-                    const int ny = j + dy[d], nx = c + dx[d];
-                    int q;
-
-                    if (ny < 0 || ny >= H || nx < 0 || nx >= W || !sp->in[ny][nx]) {
-                        continue;
-                    }
-                    hi = sp->zb[ny][nx] > hi ? sp->zb[ny][nx] : hi;
-                    q = sp->part[ny][nx];
-                    if (q >= 0 && sp->pdeep[q] >= 0.0) {
-                        two |= pa >= 0 && pa != q;
-                        pa = pa < 0 ? q : pa;
-                    }
-                }
-                if (!two) {
-                    sp->zb[j][c] = hi;
-                    sp->level[j][c] = 1;
-                }
-            }
-        }
-    }
-    /* `soften=RRGGBB`: the dark outline round the figure is the 2D picture's, to set it off any ground; on a body
-     * its rim takes that colour (the material's shade), the lines within the figure stay as drawn */
-    {
-        char sfb[16];
-        unsigned sfc[1];
-        int sj2 = -1, sc2 = -1;
-
-        if (rm_colours(rm_opt(opt, "soften", sfb, sizeof sfb), sfc, 1) == 1) {
-            for (j = 0; j < H && sj2 < 0; j++) {
-                for (c = 0; c < W; c++) {
-                    if (sp->in[j][c] && sp->col[j][c] == sfc[0]) {
-                        sj2 = j;
-                        sc2 = c;
-                        break;
-                    }
-                }
-            }
-        }
-        for (j = 0; j < H && sj2 >= 0; j++) {
-            for (c = 0; c < W; c++) {
-                int d, rim = 0;
-
-                for (d = 0; d < 4 && sp->in[j][c] && sp->line[j][c]; d++) {
-                    const int ny = j + (d == 0 ? -1 : d == 1 ? 1 : 0), nx = c + (d == 2 ? -1 : d == 3 ? 1 : 0);
-
-                    rim |= ny < 0 || ny >= H || nx < 0 || nx >= W || !sp->in[ny][nx];
-                }
-                if (rim) {
-                    sp->uf[j][c][0] = sp->uf[sj2][sc2][0];
-                    sp->uf[j][c][1] = sp->uf[sj2][sc2][1];
-                }
-            }
-        }
-    }
-    /* `smooth=N` (with back=one): the back's depth averaged with its neighbours' N times: one carved surface, not
-     * a column's step at every pixel */
-    if (backone) {
-        int pass, npass = (int)rm_optf(opt, "smooth", 0);
-
-        for (pass = 0; pass < npass; pass++) {
-            double (*t2)[SPX] = sp->dist2;
-
-            for (j = 0; j < H; j++) {
-                for (c = 0; c < W; c++) {
-                    double sum = 0.0;
-                    int nn = 0, dy, dx;
-
-                    t2[j][c] = sp->zb[j][c];
-                    if (!sp->in[j][c]) {
-                        continue;
-                    }
-                    for (dy = -1; dy <= 1; dy++) {
-                        for (dx = -1; dx <= 1; dx++) {
-                            if (j + dy >= 0 && j + dy < H && c + dx >= 0 && c + dx < W && sp->in[j + dy][c + dx]) {
-                                sum += sp->zb[j + dy][c + dx];
-                                nn++;
-                            }
-                        }
-                    }
-                    t2[j][c] = sum / nn;
-                }
-            }
-            for (j = 0; j < H; j++) {
-                for (c = 0; c < W; c++) {
-                    if (sp->in[j][c]) {
-                        sp->zb[j][c] = t2[j][c] > 1.0 - sp->zf[j][c] ? t2[j][c] : 1.0 - sp->zf[j][c];
-                    }
-                }
-            }
-        }
-    }
-    if (backone) {
-        char kb[256], cbuf[16], *kp;
-        unsigned crease[1];
-        int crj = -1, crc = -1;
-
-        if (rm_colours(rm_opt(opt, "crease", cbuf, sizeof cbuf), crease, 1) == 1) {
-            for (j = 0; j < H && crj < 0; j++) {
-                for (c = 0; c < W; c++) {
-                    if (sp->in[j][c] && sp->col[j][c] == crease[0]) {
-                        crj = j;
-                        crc = c;
-                        break;
-                    }
-                }
-            }
-        }
-        if (rm_opt(opt, "keep", kb, sizeof kb) != NULL) {
-            for (kp = kb; kp != NULL && *kp != '\0'; ) {
-                unsigned kc;
-                int ka, ke;
-
-                if (sscanf(kp, "%x:%d:%d", &kc, &ka, &ke) == 3) {
-                    for (j = ka < 0 ? 0 : ka; j <= ke && j < H; j++) {
-                        for (c = 0; c < W; c++) {
-                            if (sp->in[j][c] && sp->col[j][c] == kc) {
-                                sp->ub[j][c][0] = sp->uf[j][c][0];
-                                sp->ub[j][c][1] = sp->uf[j][c][1];
-                                sp->kept[j][c] = 1;
-                            }
+                for (dy = -1; dy <= 1; dy++) {
+                    for (dx = -1; dx <= 1; dx++) {
+                        if (j + dy >= 0 && j + dy < sp->H && c + dx >= 0 && c + dx < sp->W && sp->in[j + dy][c + dx]) {
+                            sum += sp->zb[j + dy][c + dx];
+                            nn++;
                         }
                     }
                 }
-                kp = strchr(kp, '+');
-                kp = kp != NULL ? kp + 1 : NULL;
+                t2[j][c] = sum / nn;
             }
         }
-        if (crj >= 0) {
-            static const int dy[4] = { -1, 1, 0, 0 }, dx[4] = { 0, 0, -1, 1 };
-
-            for (j = 0; j < H; j++) {
-                for (c = 0; c < W; c++) {
-                    int d, up = 0;
-
-                    if (!sp->in[j][c] || !sp->line[j][c] || sp->level[j][c]) {
-                        continue;           /* (a crease is between parts: on a line of the drawing) */
-                    }
-                    /* (a dip: lower than the back on both sides of it, along a row or a column) */
-                    for (d = 0; d < 4; d += 2) {
-                        const int y1 = j + dy[d], x1 = c + dx[d], y2 = j + dy[d + 1], x2 = c + dx[d + 1];
-
-                        if (y1 >= 0 && y2 < H && x1 >= 0 && x2 < W && sp->in[y1][x1] && sp->in[y2][x2]
-                            && sp->zb[y1][x1] > sp->zb[j][c] + 0.4 && sp->zb[y2][x2] > sp->zb[j][c] + 0.4) {
-                            up = 1;
-                        }
-                    }
-                    if (up) {
-                        sp->ub[j][c][0] = sp->uf[crj][crc][0];
-                        sp->ub[j][c][1] = sp->uf[crj][crc][1];
-                    }
+        for (j = 0; j < sp->H; j++) {
+            for (c = 0; c < sp->W; c++) {
+                if (sp->in[j][c]) {
+                    sp->zb[j][c] = t2[j][c] > 1.0 - sp->zf[j][c] ? t2[j][c] : 1.0 - sp->zf[j][c];
                 }
             }
         }
     }
-    /* where it stands: over the middle of the stand (the box of every triangle that is no card and no sheet on the
-     * ground), its lowest row on the card's foot */
-    {
-        double lo[2] = { 1e30, 1e30 }, hi[2] = { -1e30, -1e30 }, yg = 1e30;
+}
 
-        for (bi = 0; bi < nb; bi++) {
-            for (i = 0; !b[bi].bb && i < b[bi].n; i++) {
-                for (k = 0; k < 3; k++) {
-                    yg = b[bi].tri[i].p[k][1] < yg ? b[bi].tri[i].p[k][1] : yg;
+/* `keep=RRGGBB:J0:J1+..`: a colour that is the thing's own all round in those rows (an ear's pale tip) stays on the
+ * back. */
+static void keep_colours(Sp *sp)
+{
+    int j, c;
+    char kb[256], *kp;
+
+    if (rm_opt(sp->opt, "keep", kb, sizeof kb) != NULL) {
+        for (kp = kb; kp != NULL && *kp != '\0'; ) {
+            unsigned kc;
+            int ka, ke;
+
+            if (sscanf(kp, "%x:%d:%d", &kc, &ka, &ke) == 3) {
+                for (j = ka < 0 ? 0 : ka; j <= ke && j < sp->H; j++) {
+                    for (c = 0; c < sp->W; c++) {
+                        if (sp->in[j][c] && sp->col[j][c] == kc) {
+                            sp->ub[j][c][0] = sp->uf[j][c][0];
+                            sp->ub[j][c][1] = sp->uf[j][c][1];
+                            sp->kept[j][c] = 1;
+                        }
+                    }
+                }
+            }
+            kp = strchr(kp, '+');
+            kp = kp != NULL ? kp + 1 : NULL;
+        }
+    }
+}
+
+/* `crease=RRGGBB`: where the back dips between the round of its neighbours (under the head, between an arm and the body)
+ * it is in shade. */
+static void crease_back(Sp *sp)
+{
+    int j, c;
+    int crj, crc;
+
+    if (!pixel_opt(sp, "crease", &crj, &crc)) {
+        return;
+    }
+    for (j = 0; j < sp->H; j++) {
+        for (c = 0; c < sp->W; c++) {
+            int d, up = 0;
+
+            if (!sp->in[j][c] || !sp->line[j][c] || sp->level[j][c]) {
+                continue;           /* (a crease is between parts: on a line of the drawing) */
+            }
+            /* (a dip: lower than the back on both sides of it, along a row or a column) */
+            for (d = 0; d < 4; d += 2) {
+                const int y1 = j + k_dy[d], x1 = c + k_dx[d], y2 = j + k_dy[d + 1], x2 = c + k_dx[d + 1];
+
+                if (y1 >= 0 && y2 < sp->H && x1 >= 0 && x2 < sp->W && sp->in[y1][x1] && sp->in[y2][x2]
+                    && sp->zb[y1][x1] > sp->zb[j][c] + 0.4 && sp->zb[y2][x2] > sp->zb[j][c] + 0.4) {
+                    up = 1;
+                }
+            }
+            if (up) {
+                sp->ub[j][c][0] = sp->uf[crj][crc][0];
+                sp->ub[j][c][1] = sp->uf[crj][crc][1];
+            }
+        }
+    }
+}
+
+/* Where it stands: over the middle of the stand (the box of every triangle that is no card and no sheet on the ground),
+ * its lowest row on the card's foot. */
+static void stand_place(Sp *sp)
+{
+    unsigned i, bi;
+    int k;
+    double lo[2] = { 1e30, 1e30 }, hi[2] = { -1e30, -1e30 }, yg = 1e30;
+
+    for (bi = 0; bi < sp->nb; bi++) {
+        for (i = 0; !sp->b[bi].bb && i < sp->b[bi].n; i++) {
+            for (k = 0; k < 3; k++) {
+                yg = sp->b[bi].tri[i].p[k][1] < yg ? sp->b[bi].tri[i].p[k][1] : yg;
+            }
+        }
+    }
+    for (bi = 0; bi < sp->nb; bi++) {
+        for (i = 0; !sp->b[bi].bb && i < sp->b[bi].n; i++) {
+            const RmTri *t = &sp->b[bi].tri[i];
+            int flat = 1;
+
+            if (t == sp->ct || t == sp->ct + 1) {
+                continue;
+            }
+            for (k = 0; k < 3; k++) {
+                flat &= t->p[k][1] < yg + 0.5;
+            }
+            for (k = 0; k < 3 && !flat; k++) {
+                lo[0] = t->p[k][0] < lo[0] ? t->p[k][0] : lo[0];
+                hi[0] = t->p[k][0] > hi[0] ? t->p[k][0] : hi[0];
+                lo[1] = t->p[k][2] < lo[1] ? t->p[k][2] : lo[1];
+                hi[1] = t->p[k][2] > hi[1] ? t->p[k][2] : hi[1];
+            }
+        }
+    }
+    sp->cx = lo[0] < hi[0] ? (lo[0] + hi[0]) / 2.0 : sp->foot[0];
+    sp->cz = lo[1] < hi[1] ? (lo[1] + hi[1]) / 2.0 : sp->foot[2];
+}
+
+/* The back's colour of each pixel, as a pixel of the picture, (bj, bi): its own; `recolor=FROM:TO+..` changes a colour
+ * there (eyes, a mouth, teeth: the material). */
+static void recolor_back(Sp *sp)
+{
+    char buf[256], *s;
+    int j, c;
+
+    for (j = 0; j < sp->H; j++) {
+        for (c = 0; c < sp->W; c++) {
+            sp->bj[j][c] = (short)j;
+            sp->bi[j][c] = (short)c;
+        }
+    }
+    for (s = rm_opt(sp->opt, "recolor", buf, sizeof buf) != NULL ? buf : NULL; s != NULL && *s != '\0'; ) {
+        unsigned from, to;
+        int tj, tc;
+
+        if (sscanf(s, "%x:%x", &from, &to) == 2 && pixel_of(sp, to, &tj, &tc)) {
+            for (j = 0; j < sp->H; j++) {
+                for (c = 0; c < sp->W; c++) {
+                    if (sp->in[j][c] && sp->col[j][c] == from && !sp->kept[j][c]) {
+                        sp->bj[j][c] = (short)tj;
+                        sp->bi[j][c] = (short)tc;
+                    }
                 }
             }
         }
-        for (bi = 0; bi < nb; bi++) {
-            for (i = 0; !b[bi].bb && i < b[bi].n; i++) {
-                const RmTri *t = &b[bi].tri[i];
-                int flat = 1;
+        s = strchr(s, '+');
+        s = s != NULL ? s + 1 : NULL;
+    }
+}
 
-                if (t == ct || t == ct + 1) {
+/* The lines at the back: the rim and a meeting of two parts each shaped of their own the `soften` colour, the others
+ * the material, the back's own colour (bj -1). */
+static void lines_at_back(Sp *sp)
+{
+    int sj = -1, sc = -1, j, c;
+    const int soft = pixel_opt(sp, "soften", &sj, &sc);
+
+    for (j = 0; j < sp->H; j++) {
+        for (c = 0; c < sp->W; c++) {
+            if (!sp->in[j][c] || !sp->line[j][c]) {
+                continue;
+            }
+            if (soft && (on_rim(sp, j, c) || two_meet(sp, j, c))) {
+                sp->bj[j][c] = (short)sj;
+                sp->bi[j][c] = (short)sc;
+            } else {
+                sp->bj[j][c] = -1;
+            }
+        }
+    }
+}
+
+/*
+ * Its depth, in whole pixels: every face is square to an axis, a pixel's column.  In the middle the slab (`slab`: half
+ * the thickness) and the domes (the figure's own roundness, zw, as a share of its deepest, rounded to whole pixels: the
+ * back `dome` pixels more at most, the front `fdome`); the pixels on the outline one pixel shallower front and back (a
+ * pixel-art edge, rounded by a step).
+ */
+static void whole_depths(Sp *sp)
+{
+    const double dome = rm_optf(sp->opt, "dome", 2.0), fdome = rm_optf(sp->opt, "fdome", 0.0), low = sp->slab - 1.0;
+    double zmax = 0.5;
+    int j, c;
+
+    for (j = 0; j < sp->H; j++) {
+        for (c = 0; c < sp->W; c++) {
+            zmax = sp->in[j][c] && sp->zw[j][c] > zmax ? sp->zw[j][c] : zmax;
+        }
+    }
+    for (j = 0; j < sp->H; j++) {
+        for (c = 0; c < sp->W; c++) {
+            const double share = (sp->zw[j][c] - 0.5) / (zmax - 0.5 > 0.1 ? zmax - 0.5 : 0.1);
+            /* (in front the body's parts stand out by their own shapes, `part`, in whole pixels; a line of the
+             * drawing between them lies a pixel deeper) */
+            const double rel = sp->line[j][c] ? -1.0 : sp->zf[j][c] - sp->zw[j][c];
+            const double f = sp->slab + rint(fdome * share + rel);
+            const int rim = on_rim(sp, j, c);
+
+            if (sp->in[j][c]) {
+                sp->zf[j][c] = rim ? low : (f > low ? f : low);
+                sp->zb[j][c] = rim ? low : sp->slab + rint(dome * share);
+            }
+        }
+    }
+}
+
+/* `relief=NAME`: the front's depth drawn by hand, a digit a pixel (k_relief_*): 0 the rim's level, a pixel under the
+ * slab's front; each more a pixel further out.  A figure's parts as its maker would carve them: few levels, each part
+ * one level, no groove at a line. */
+static void relief(Sp *sp)
+{
+    int c;
+
+        char nb2[24];
+        const char *const *rl = rm_opt(sp->opt, "relief", nb2, sizeof nb2) == NULL ? NULL
+                                : strcmp(nb2, "statue") == 0 ? k_relief_statue : NULL;
+
+        for (; rl != NULL && *rl != NULL; rl++) {
+            int row = 0, first = 0, at = 0;
+
+            if (sscanf(*rl, "%d %d %n", &row, &first, &at) < 2 || row < 0 || row >= sp->H) {
+                continue;
+            }
+            for (c = first; (*rl)[at + c - first] != '\0' && c < sp->W; c++) {
+                const char ch = (*rl)[at + c - first];
+
+                if (ch >= '0' && ch <= '9' && c >= 0 && sp->in[row][c]) {
+                    sp->zf[row][c] = sp->slab - 1.0 + (ch - '0');
+                }
+            }
+        }
+}
+
+/* A side of a pixel's column, along its edge ea..eb, from za to zb. */
+static void side(const Sp *sp, const double ea[2], const double eb[2], const double n[3], double za, double zb,
+                 const double uv[2], double shade)
+{
+    const double p[4][3] = { { ea[0], ea[1], za }, { eb[0], eb[1], za }, { eb[0], eb[1], zb }, { ea[0], ea[1], zb } };
+
+    face(sp->out, sp->ct->id, sp->ct->rgb, shade, p, uv, n);
+}
+
+/* The body: a column a pixel, its front, its back and its sides. */
+static void put_columns(Sp *sp)
+{
+    int j, c;
+
+    for (j = 0; j < sp->H; j++) {
+        for (c = 0; c < sp->W; c++) {
+            const double x0 = sp->cx + (c - sp->W / 2.0) * sp->s, x1 = x0 + sp->s;
+            const double y1 = sp->foot[1] + (sp->jlast + 1 - j) * sp->s, y0 = y1 - sp->s;
+            const double zF = sp->cz + sp->zf[j][c] * sp->s, zB = sp->cz - sp->zb[j][c] * sp->s;
+            const double *ubk = sp->kept[j][c] || sp->bj[j][c] < 0 ? sp->ub[j][c] : sp->uf[sp->bj[j][c]][sp->bi[j][c]];
+            int d;
+
+            if (!sp->in[j][c]) {
+                continue;
+            }
+            {
+                const double pf[4][3] = { { x0, y1, zF }, { x1, y1, zF }, { x1, y0, zF }, { x0, y0, zF } };
+                const double pb[4][3] = { { x0, y1, zB }, { x1, y1, zB }, { x1, y0, zB }, { x0, y0, zB } };
+                const double nf[3] = { 0, 0, 1 }, nbk[3] = { 0, 0, -1 };
+
+                face(sp->out, sp->ct->id, sp->ct->rgb, 1.0, pf, sp->uf[j][c], nf);
+                face(sp->out, sp->ct->id, sp->ct->rgb, 0.92, pb, ubk, nbk);
+            }
+            /* its sides: on the outline the whole column, in the material; where a neighbour is shallower, the
+             * step, in the pixel's own colour in front and its back's colour behind */
+            for (d = 0; d < 4; d++) {
+                const int ny = j + k_dy[d], nx = c + k_dx[d];
+                const double shade = d == 0 ? 1.0 : d == 1 ? 0.72 : 0.86;
+                double n[3] = { 0, 0, 0 }, ea[2], eb[2];
+
+                ea[0] = d == 3 ? x1 : x0;       /* (the pixel's edge on that side, seen from the front) */
+                ea[1] = d == 0 ? y1 : y0;
+                eb[0] = d == 2 ? x0 : x1;
+                eb[1] = d == 1 ? y0 : y1;
+                n[0] = k_dx[d];
+                n[1] = -k_dy[d];
+                if (!there(sp, ny, nx)) {
+                    side(sp, ea, eb, n, zB, zF, sp->ub[j][c], shade);          /* (the material; a kept tip) */
                     continue;
                 }
-                for (k = 0; k < 3; k++) {
-                    flat &= t->p[k][1] < yg + 0.5;
+                /* (a block is its pixel's colour one pixel deep; under that the material) */
+                if (sp->zf[ny][nx] < sp->zf[j][c]) {
+                    side(sp, ea, eb, n, zF - sp->s, zF, sp->uf[j][c], shade);
+                    if (sp->zf[ny][nx] < sp->zf[j][c] - 1.0) {
+                        side(sp, ea, eb, n, sp->cz + sp->zf[ny][nx] * sp->s, zF - sp->s, sp->ub[j][c], shade);
+                    }
                 }
-                for (k = 0; k < 3 && !flat; k++) {
-                    lo[0] = t->p[k][0] < lo[0] ? t->p[k][0] : lo[0];
-                    hi[0] = t->p[k][0] > hi[0] ? t->p[k][0] : hi[0];
-                    lo[1] = t->p[k][2] < lo[1] ? t->p[k][2] : lo[1];
-                    hi[1] = t->p[k][2] > hi[1] ? t->p[k][2] : hi[1];
+                if (sp->zb[ny][nx] < sp->zb[j][c]) {
+                    side(sp, ea, eb, n, zB, sp->cz - sp->zb[ny][nx] * sp->s, ubk, shade * 0.95);
                 }
             }
         }
-        cx = lo[0] < hi[0] ? (lo[0] + hi[0]) / 2.0 : foot[0];
-        cz = lo[1] < hi[1] ? (lo[1] + hi[1]) / 2.0 : foot[2];
+    }
+}
+
+void rm_sprite(const RmBatch *b, unsigned nb, const RmTex *tex, unsigned ntex, const char *opt, RmOut *out)
+{
+    const RmBatch *card;
+    Sp *sp = (Sp *)calloc(1, sizeof *sp);
+    char sb[256], gb[512];
+    const char *back = rm_opt(opt, "back", sb, sizeof sb);
+
+    if (sp == NULL) {
+        out->fail = 1;
+        return;
+    }
+    sp->b = b;
+    sp->nb = nb;
+    sp->opt = opt;
+    sp->out = out;
+    sp->jlast = -1;
+    sp->groups = rm_opt(opt, "group", gb, sizeof gb);
+    sp->backone = back != NULL && strcmp(back, "one") == 0;
+    sp->backfill = sp->backone || back == NULL || strcmp(back, "fill") == 0;
+    sp->slab = rm_optf(opt, "slab", 1.5);
+    card = find_card(sp, tex, ntex);
+    if (card == NULL || !read_picture(sp, &tex[card->tex])) {
+        free(sp);
+        return;
+    }
+    /* how round the figure is, and its back's colours */
+    find_parts(sp);
+    part_settings(sp);
+    round_figure(sp);
+    round_parts(sp);
+    one_back(sp);
+    grooves(sp);
+    if (sp->backone) {
+        level_parts(sp);
+        level_lines(sp);
+    }
+    soften_rim(sp);
+    if (sp->backone) {
+        smooth_back(sp);
+        keep_colours(sp);
+        crease_back(sp);
     }
     /*
-     * The body: the sprite extruded a little (`slab`: half its thickness, in pixels), its back the same pixels seen
-     * from behind.  The front is flat: from the south it is the sprite.  The back is domed a little (`dome`:
-     * pixels more in the middle, smoothly less toward the rim, by the figure's own outline) and wears what a back
-     * has: `recolor=FROM:TO+..` changes a colour there (eyes, a mouth, teeth: the material); a line of the drawing
-     * becomes the material, but where two parts each shaped of their own meet (an arm and the body) the `soften`
-     * colour, a crease; the rim's line the `soften` colour; a `keep` colour stays (an ear's pale tip).  The sides
-     * are walls round the outline, in the back's colours.
+     * The body: the sprite extruded a little, its back the same pixels seen from behind.  The front is flat: from the
+     * south it is the sprite.  The back is domed a little, smoothly less toward the rim, by the figure's own outline,
+     * and wears what a back has: a line of the drawing becomes the material or a crease, a `keep` colour stays.  The
+     * sides are walls round the outline, in the back's colours.
      */
-    {
-        double zmax = 0.5;
-        const double slab = rm_optf(opt, "slab", 1.5), dome = rm_optf(opt, "dome", 2.0), fdome = rm_optf(opt, "fdome", 0.0);
-        char rb[256], *rp, sfb[16];
-        unsigned sfc[1];
-        int sfj = -1, sfi = -1;
-
-        /* the back's colour of each pixel, as a pixel of the picture: (bj, bi) */
-        for (j = 0; j < H; j++) {
-            for (c = 0; c < W; c++) {
-                sp->bj[j][c] = (short)j;
-                sp->bi[j][c] = (short)c;
-            }
-        }
-        if (rm_colours(rm_opt(opt, "soften", sfb, sizeof sfb), sfc, 1) == 1) {
-            for (j = 0; j < H && sfj < 0; j++) {
-                for (c = 0; c < W; c++) {
-                    if (sp->in[j][c] && sp->col[j][c] == sfc[0]) {
-                        sfj = j;
-                        sfi = c;
-                        break;
-                    }
-                }
-            }
-        }
-        if (rm_opt(opt, "recolor", rb, sizeof rb) != NULL) {
-            for (rp = rb; rp != NULL && *rp != '\0'; ) {
-                unsigned fc, tc;
-
-                if (sscanf(rp, "%x:%x", &fc, &tc) == 2) {
-                    int tj = -1, ti = -1;
-
-                    for (j = 0; j < H && tj < 0; j++) {
-                        for (c = 0; c < W; c++) {
-                            if (sp->in[j][c] && sp->col[j][c] == tc) {
-                                tj = j;
-                                ti = c;
-                                break;
-                            }
-                        }
-                    }
-                    for (j = 0; j < H && tj >= 0; j++) {
-                        for (c = 0; c < W; c++) {
-                            if (sp->in[j][c] && sp->col[j][c] == fc && !sp->kept[j][c]) {
-                                sp->bj[j][c] = (short)tj;
-                                sp->bi[j][c] = (short)ti;
-                            }
-                        }
-                    }
-                }
-                rp = strchr(rp, '+');
-                rp = rp != NULL ? rp + 1 : NULL;
-            }
-        }
-        /* the lines at the back: the material, a crease, or the rim */
-        for (j = 0; j < H; j++) {
-            for (c = 0; c < W; c++) {
-                int d, rim = 0, pa = -1, two = 0, mj = -1, mi = -1;
-
-                if (!sp->in[j][c] || !sp->line[j][c]) {
-                    continue;
-                }
-                for (d = 0; d < 8; d++) {
-                    static const int dy[8] = { -1, 1, 0, 0, -1, -1, 1, 1 }, dx[8] = { 0, 0, -1, 1, -1, 1, -1, 1 };
-                    const int ny = j + dy[d], nx = c + dx[d];
-                    int q;
-
-                    if (ny < 0 || ny >= H || nx < 0 || nx >= W || !sp->in[ny][nx]) {
-                        rim |= d < 4;
-                        continue;
-                    }
-                    q = sp->part[ny][nx];
-                    if (q >= 0) {
-                        if (mj < 0) {
-                            mj = sp->bj[ny][nx];
-                            mi = sp->bi[ny][nx];
-                        }
-                        if (sp->pdeep[q] >= 0.0) {
-                            two |= pa >= 0 && pa != q;
-                            pa = pa < 0 ? q : pa;
-                        }
-                    }
-                }
-                if ((rim || two) && sfj >= 0) {
-                    sp->bj[j][c] = (short)sfj;
-                    sp->bi[j][c] = (short)sfi;
-                } else {
-                    sp->bj[j][c] = -1;          /* (the material: the back's own colour) */
-                }
-                (void)mi;
-            }
-        }
-        /*
-         * Its depth, in whole pixels: every face is square to an axis, a pixel's column.  In the middle the slab
-         * and the domes (the figure's own roundness, zw, as a share of its deepest, rounded to whole pixels: the
-         * back `dome` pixels more at most, the front `fdome`); the pixels on the outline one pixel shallower front
-         * and back (a pixel-art edge, rounded by a step).
-         */
-        for (j = 0; j < H; j++) {
-            for (c = 0; c < W; c++) {
-                zmax = sp->in[j][c] && zw[j][c] > zmax ? zw[j][c] : zmax;
-            }
-        }
-        for (j = 0; j < H; j++) {
-            for (c = 0; c < W; c++) {
-                const double share = (zw[j][c] - 0.5) / (zmax - 0.5 > 0.1 ? zmax - 0.5 : 0.1);
-                int d, rim = 0;
-
-                if (!sp->in[j][c]) {
-                    continue;
-                }
-                for (d = 0; d < 4; d++) {
-                    const int ny = j + (d == 0 ? -1 : d == 1 ? 1 : 0), nx = c + (d == 2 ? -1 : d == 3 ? 1 : 0);
-
-                    rim |= ny < 0 || ny >= H || nx < 0 || nx >= W || !sp->in[ny][nx];
-                }
-                /* (in front the body's parts stand out by their own shapes, `part`, in whole pixels; a line of
-                 * the drawing between them lies a pixel deeper) */
-                {
-                    const double rel = sp->line[j][c] ? -1.0 : sp->zf[j][c] - zw[j][c];
-                    const double f = slab + rint(fdome * share + rel);
-
-                    sp->zf[j][c] = rim ? slab - 1.0 : (f > slab - 1.0 ? f : slab - 1.0);
-                }
-                sp->zb[j][c] = rim ? slab - 1.0 : slab + rint(dome * share);
-            }
-        }
-        /* `relief=NAME`: the front's depth drawn by hand, a digit a pixel (k_relief_*): 0 the rim's level, a pixel
-         * under the slab's front; each more a pixel further out.  A figure's parts as its maker would carve them:
-         * few levels, each part one level, no groove at a line */
-        {
-            char nb2[24];
-            const char *const *rl = rm_opt(opt, "relief", nb2, sizeof nb2) == NULL ? NULL
-                                    : strcmp(nb2, "statue") == 0 ? k_relief_statue : NULL;
-
-            for (; rl != NULL && *rl != NULL; rl++) {
-                int row = 0, first = 0, at = 0;
-
-                if (sscanf(*rl, "%d %d %n", &row, &first, &at) < 2 || row < 0 || row >= H) {
-                    continue;
-                }
-                for (c = first; (*rl)[at + c - first] != '\0' && c < W; c++) {
-                    const char ch = (*rl)[at + c - first];
-
-                    if (ch >= '0' && ch <= '9' && c >= 0 && sp->in[row][c]) {
-                        sp->zf[row][c] = slab - 1.0 + (ch - '0');
-                    }
-                }
-            }
-        }
-        for (j = 0; j < H; j++) {
-            for (c = 0; c < W; c++) {
-                const double x0 = cx + (c - W / 2.0) * s, x1 = x0 + s;
-                const double y1 = foot[1] + (jlast + 1 - j) * s, y0 = y1 - s;
-                const double zF = cz + sp->zf[j][c] * s, zB = cz - sp->zb[j][c] * s;
-                const double *ubk = sp->kept[j][c] || sp->bj[j][c] < 0 ? sp->ub[j][c] : sp->uf[sp->bj[j][c]][sp->bi[j][c]];
-                int d;
-
-                if (!sp->in[j][c]) {
-                    continue;
-                }
-                {
-                    const double pf[4][3] = { { x0, y1, zF }, { x1, y1, zF }, { x1, y0, zF }, { x0, y0, zF } };
-                    const double pb[4][3] = { { x0, y1, zB }, { x1, y1, zB }, { x1, y0, zB }, { x0, y0, zB } };
-                    const double nf[3] = { 0, 0, 1 }, nbk[3] = { 0, 0, -1 };
-
-                    face(out, ct->id, ct->rgb, 1.0, pf, sp->uf[j][c], nf);
-                    face(out, ct->id, ct->rgb, 0.92, pb, ubk, nbk);
-                }
-                /* its sides: on the outline the whole column, in the material; where a neighbour is shallower, the
-                 * step, in the pixel's own colour in front and its back's colour behind */
-                for (d = 0; d < 4; d++) {
-                    const int ny = j + (d == 0 ? -1 : d == 1 ? 1 : 0), nx = c + (d == 2 ? -1 : d == 3 ? 1 : 0);
-                    const int has = ny >= 0 && ny < H && nx >= 0 && nx < W && sp->in[ny][nx];
-                    const double shade = d == 0 ? 1.0 : d == 1 ? 0.72 : 0.86;
-                    double n[3] = { 0, 0, 0 }, ea[2], eb[2];
-
-                    if (d == 0) { ea[0] = x0; ea[1] = y1; eb[0] = x1; eb[1] = y1; n[1] = 1; }
-                    else if (d == 1) { ea[0] = x0; ea[1] = y0; eb[0] = x1; eb[1] = y0; n[1] = -1; }
-                    else if (d == 2) { ea[0] = x0; ea[1] = y0; eb[0] = x0; eb[1] = y1; n[0] = -1; }
-                    else { ea[0] = x1; ea[1] = y0; eb[0] = x1; eb[1] = y1; n[0] = 1; }
-#define WALL(za_, zb_, uv_, sh_) do { \
-        const double pw_[4][3] = { { ea[0], ea[1], (za_) }, { eb[0], eb[1], (za_) }, { eb[0], eb[1], (zb_) }, { ea[0], ea[1], (zb_) } }; \
-        face(out, ct->id, ct->rgb, (sh_), pw_, (uv_), n); \
-    } while (0)
-                    if (!has) {
-                        WALL(zB, zF, sp->ub[j][c], shade);          /* (the material; a kept tip) */
-                        continue;
-                    }
-                    /* (a block is its pixel's colour one pixel deep; under that the material) */
-                    if (sp->zf[ny][nx] < sp->zf[j][c]) {
-                        WALL(zF - s, zF, sp->uf[j][c], shade);
-                        if (sp->zf[ny][nx] < sp->zf[j][c] - 1.0) {
-                            WALL(cz + sp->zf[ny][nx] * s, zF - s, sp->ub[j][c], shade);
-                        }
-                    }
-                    if (sp->zb[ny][nx] < sp->zb[j][c]) {
-                        WALL(zB, cz - sp->zb[ny][nx] * s, ubk, shade * 0.95);
-                    }
-#undef WALL
-                }
-            }
-        }
-    }
+    stand_place(sp);
+    recolor_back(sp);
+    lines_at_back(sp);
+    whole_depths(sp);
+    relief(sp);
+    put_columns(sp);
+    rm_drop(out, sp->ct[0].id);
+    rm_drop(out, sp->ct[1].id);
     free(sp);
-    rm_drop(out, ct[0].id);
-    rm_drop(out, ct[1].id);
     if (rm_optf(opt, "stand", 1) != 0.0) {
         rm_turned(b, nb, tex, ntex, "rest=0,copies=0", out);
     }

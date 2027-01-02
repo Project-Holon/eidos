@@ -13,17 +13,9 @@
  * panel's own space.  The screens keep their place in it either way.
  */
 
+#include "mod_panel.h"
 #include "mod_panel_draw.h"
 #include "platform.h"
-
-/*
- * The model's call, as sdk/mod_panel.h declares it: whether the panel the
- * port draws has a line in it.  The header is not included here (the
- * include path carries both directories and the two files have the same
- * name), the way engine/platform/mod_panel_draw.c declares the ones it
- * needs.
- */
-extern u32 bw_mod_panel_shown_used(void);
 
 /*
  * The one-screen layout's fallback: the two screens side by side, no gap,

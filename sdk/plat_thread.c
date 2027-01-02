@@ -82,16 +82,30 @@ static DWORD WINAPI bw_thread_entry(LPVOID p)
     return 0;
 }
 
-BwThread *bw_thread_start(void (*fn)(void *arg), void *arg)
+BwThread *bw_thread_try(void (*fn)(void *arg), void *arg, int core, int prio)
 {
     BwThread *t = (BwThread *)malloc(sizeof(*t));
+
+    (void)core;
+    (void)prio;
     if (t == NULL) {
-        bw_panic("bw_thread_start", 0, "out of memory");
+        return NULL;
     }
     t->fn = fn;
     t->arg = arg;
     t->h = CreateThread(NULL, 0, bw_thread_entry, t, 0, NULL);
     if (t->h == NULL) {
+        free(t);
+        return NULL;
+    }
+    return t;
+}
+
+BwThread *bw_thread_start(void (*fn)(void *arg), void *arg)
+{
+    BwThread *t = bw_thread_try(fn, arg, -1, 0);
+
+    if (t == NULL) {
         bw_panic("bw_thread_start", 0, "CreateThread failed");
     }
     return t;
@@ -99,10 +113,7 @@ BwThread *bw_thread_start(void (*fn)(void *arg), void *arg)
 
 BwThread *bw_thread_start_beside(void (*fn)(void *arg), void *arg)
 {
-    BwThread *t = bw_thread_start(fn, arg);
-
-    SetThreadPriority(t->h, THREAD_PRIORITY_BELOW_NORMAL);
-    return t;
+    return bw_thread_start(fn, arg);
 }
 
 int bw_thread_beside(void)
@@ -145,6 +156,11 @@ void bw_thread_join(BwThread *t)
 unsigned long long bw_thread_self_id(void)
 {
     return (unsigned long long)GetCurrentThreadId() + 1ull;
+}
+
+void bw_beside_nap(unsigned ms)
+{
+    Sleep(ms);
 }
 
 unsigned bw_cpu_count(void)
@@ -362,6 +378,15 @@ void bw_cond_broadcast(BwCond *c)
     fiber_wake(c);
 }
 
+BwThread *bw_thread_try(void (*fn)(void *arg), void *arg, int core, int prio)
+{
+    (void)fn;
+    (void)arg;
+    (void)core;
+    (void)prio;
+    return NULL;                /* (a fiber would run instead of the caller, not beside it) */
+}
+
 BwThread *bw_thread_start(void (*fn)(void *arg), void *arg)
 {
     BwThread *t = (BwThread *)malloc(sizeof(*t));
@@ -497,6 +522,11 @@ void bw_thread_sleep_ns(unsigned long long ns)
     g_f[g_cur].wait = NULL;
     g_f[g_cur].until = bw_clock_ns() + (ns > 0 ? ns : 1);
     fiber_schedule();
+}
+
+void bw_beside_nap(unsigned ms)
+{
+    bw_host_sleep_ns((unsigned long long)ms * 1000000ull);      /* (the job thread's own: not a fiber's wait) */
 }
 
 unsigned bw_cpu_count(void)
@@ -717,36 +747,22 @@ static void *bw_thread_entry(void *p)
     return NULL;
 }
 
-#if defined(__vita__)
-static int g_vita_core = -1, g_vita_prio;       /* bw_vita_thread_start's, -1: the next of cores 1 and 2 */
-
-BwThread *bw_vita_thread_start(void (*fn)(void *arg), void *arg, int core, int prio)
-{
-    BwThread *t;
-
-    g_vita_core = core;
-    g_vita_prio = prio;
-    t = bw_thread_start(fn, arg);
-    g_vita_core = -1;
-    g_vita_prio = 0;
-    return t;
-}
-#endif
-
-BwThread *bw_thread_start(void (*fn)(void *arg), void *arg)
+/* (core and prio: the Vita's; a core below 0 is the next of cores 1 and 2) */
+BwThread *bw_thread_try(void (*fn)(void *arg), void *arg, int core, int prio)
 {
     BwThread *t = (BwThread *)malloc(sizeof(*t));
     if (t == NULL) {
-        bw_panic("bw_thread_start", 0, "out of memory");
+        return NULL;
     }
     t->fn = fn;
     t->arg = arg;
     t->core = 0;
-    t->prio = 0;
+    t->prio = prio;
+    (void)core;
 #if defined(__vita__)
     {
         /* (threads are started by the game's thread and, for the battle map's builder, one at a time) */
-        static unsigned started;
+        static unsigned started, turn;
 
         if (started == 0u) {
             vita_pin(0);
@@ -755,8 +771,8 @@ BwThread *bw_thread_start(void (*fn)(void *arg), void *arg)
                     vita_pin_on() ? "the starting thread on core 0, the others on cores 1 and 2" : "on any core",
                     sysconf(_SC_NPROCESSORS_ONLN));
         }
-        t->core = g_vita_core >= 0 ? (started++, g_vita_core) : 1 + (int)(started++ % 2u);
-        t->prio = g_vita_prio;
+        t->core = core >= 0 ? core : 1 + (int)(turn++ % 2u);
+        started = 1;
     }
 #endif
     {
@@ -770,7 +786,8 @@ BwThread *bw_thread_start(void (*fn)(void *arg), void *arg)
             (void)pthread_attr_setstacksize(&attr, BW_THREAD_STACK);
         }
         if (pthread_create(&t->th, made ? &attr : NULL, bw_thread_entry, t) != 0) {
-            bw_panic("bw_thread_start", 0, "pthread_create failed");
+            free(t);
+            t = NULL;
         }
         if (made) {
             (void)pthread_attr_destroy(&attr);
@@ -778,6 +795,28 @@ BwThread *bw_thread_start(void (*fn)(void *arg), void *arg)
     }
     return t;
 }
+
+static BwThread *thread_start_on(void (*fn)(void *arg), void *arg, int core, int prio)
+{
+    BwThread *t = bw_thread_try(fn, arg, core, prio);
+
+    if (t == NULL) {
+        bw_panic("bw_thread_start", 0, "pthread_create failed");
+    }
+    return t;
+}
+
+BwThread *bw_thread_start(void (*fn)(void *arg), void *arg)
+{
+    return thread_start_on(fn, arg, -1, 0);
+}
+
+#if defined(__vita__)
+BwThread *bw_vita_thread_start(void (*fn)(void *arg), void *arg, int core, int prio)
+{
+    return thread_start_on(fn, arg, core, prio);
+}
+#endif
 
 BwThread *bw_thread_start_beside(void (*fn)(void *arg), void *arg)
 {
@@ -829,6 +868,15 @@ unsigned long long bw_thread_self_id(void)
 {
     /* pthread_t is an integer or a pointer on every POSIX host built */
     return (unsigned long long)(uintptr_t)pthread_self() | 1ull << 63;
+}
+
+void bw_beside_nap(unsigned ms)
+{
+    struct timespec ts;
+
+    ts.tv_sec = (time_t)(ms / 1000u);
+    ts.tv_nsec = (long)(ms % 1000u) * 1000000l;
+    nanosleep(&ts, NULL);
 }
 
 unsigned bw_cpu_count(void)

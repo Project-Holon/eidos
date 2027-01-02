@@ -60,6 +60,7 @@ int   ov001_func_02200000(int x);
 int   ov001_func_02200010(int x);
 void *ov001_func_02200040(void);
 int   ov002_func_02300000(int x);
+int   ov002_func_02300010(int which);
 int   func_02100000(int x);
 int   func_02200000(int x);
 
@@ -188,6 +189,8 @@ int main(int argc, char **argv)
     /* Overlay 2, in the other window, calls into ov0. */
     BW_REQUIRE("load ov2", FS_LoadOverlay(0, 2));
     BW_CHECK_EQ("ov2 -> ov0", ov002_func_02300000(4), 22);
+    BW_CHECK_EQ("ov2 -> ov0, any number of arguments", ov002_func_02300010(0), 246);
+    BW_CHECK_EQ("ov2 -> ov0, a struct by value", ov002_func_02300010(1), 1185);
 
     /* Overlay 1 takes the window. */
     BW_REQUIRE("load ov1", FS_LoadOverlay(0, 1));

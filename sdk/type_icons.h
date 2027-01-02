@@ -76,6 +76,10 @@ int bw_type_ui_color(u32 type, u32 *rgb);
  * scripts then take the type's move button shade, sdk/move_anims.h). */
 int bw_type_color(u32 type, u32 *rgb);
 
+/* An added type's icon (a member of the archive of type icons, 4 x 2 tiles)
+ * with its colours 1 and 2 (BGR555): 1, or 0 when Normal's icon is shown. */
+int bw_type_icon_member(u32 type, u32 *member, u16 colors[2]);
+
 /* The added type a types.txt `name` names (`fairy`: the battle tables'
  * `type=fairy`), -1 for none. */
 int bw_type_by_name(const char *s, size_t n);

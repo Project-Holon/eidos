@@ -53,8 +53,8 @@
  *   BTLV_MCSS_IsSpriteLoaded 0x021FFD9C thumb ov094
  *   BTLV_MCSS_GetSpriteAttrFlags 0x021FFF38 thumb ov094
  *   BTLV_EFFVM_IsMultiSideResourceId 0x021FEAA0 thumb ov094
- *   BTLV_EFFVM_StartSeVolumeTweenTask 0x021FE410 thumb ov094
- *   BTLV_EFFVM_StartSePlayTask 0x021FBA64 thumb ov094
+ *   BTLV_EFFVM_StartBgmVolumeTweenTask 0x021FE410 thumb ov094
+ *   BTLV_EFFVM_StartSePlayTask 0x021F9858 thumb ov094
  *   BTLV_EFFVM_ResolveParticleKey 0x021FE38C thumb ov094
  *   BTLV_EFFVM_SetEmitterHandle 0x021FD19C thumb ov094
  *   BTLV_EFFVM_ParticleLoadTaskMain 0x021FE9BC thumb ov094
@@ -204,7 +204,7 @@ void BTLV_EFFECT_GaugeSetSideVisible(int visible, int side);
 int BTLV_MCSS_IsSpriteLoaded(void *work, int pos);
 int BTLV_MCSS_GetSpriteAttrFlags(void *work, int pos);
 int BTLV_EFFVM_IsMultiSideResourceId(int effectId);
-void BTLV_EFFVM_StartSeVolumeTweenTask(struct BtlvEffVmWork *work, int fromLevel, int toLevel, int steps);
+void BTLV_EFFVM_StartBgmVolumeTweenTask(struct BtlvEffVmWork *work, int fromLevel, int toLevel, int steps);
 
 /* sdk/move_anims.c */
 extern u32 bw_move_anim_request_script(u32 request);
@@ -296,7 +296,7 @@ void BTLV_EFFVM_StartScript(void *vm, u32 attackerPos, u32 defenderPos, u16 effe
         BG_SYS_SetPlaneVisible(2, 0);
         BG_SYS_SetPlaneVisible(3, 0);
         SET_FLAG(work, FLAG_FALLBACK_SCRIPT, 0);
-        BTLV_EFFVM_StartSeVolumeTweenTask((struct BtlvEffVmWork *)work, 0x7F000, 0x6B000, 0x14);
+        BTLV_EFFVM_StartBgmVolumeTweenTask((struct BtlvEffVmWork *)work, 0x7F000, 0x6B000, 0x14);
     } else {
         W_SCRIPTBUF(work) = (u8 *)ARC_TOOL_LoadMember(0x43, effectId - MOVE_END, heap);
         SET_FLAG(work, FLAG_FALLBACK_SCRIPT, 1);
@@ -383,9 +383,25 @@ int BTLV_EFFVM_CmdPlaySoundByName(struct ScriptVm *vm, void *work);
 extern void bw_anim_effvm_flags(const u32 *flags);
 
 #define GAME_CMDS 78u
-#define PORT_CMDS 2u                /* PlaySoundByName (78), ParticleColor (79) */
+#define PORT_CMDS 3u                /* PlaySoundByName (78), ParticleColor (79), ShowNewForm (80); BW_MOD_SCRIPT_BATTLE_PORT */
 
 int BTLV_EFFVM_CmdParticleColor(struct ScriptVm *vm, void *work);
+
+/*
+ * 80 ShowNewForm, no arguments: in a gimmick's animation the Pokemon takes
+ * its new look here (sprite and HP box, sdk/battle_gimmick.h
+ * bw_gimmick_change_now); the script's end does it where the command did
+ * not run.  In any other animation it does nothing.
+ */
+extern void bw_gimmick_change_now(void);
+extern void bw_gimmick_size_reset(void);
+
+static int CmdShowNewForm(struct ScriptVm *vm, void *work)
+{
+    (void)vm;
+    bw_gimmick_change_now();
+    return W_RESULT(work);
+}
 
 static ScriptCmdFn s_cmds[GAME_CMDS + PORT_CMDS];
 static ScriptCmdFn s_game[GAME_CMDS];   /* the game's own, for the wrappers below */
@@ -398,7 +414,7 @@ static ScriptVmParams s_params;
 #define CMD_SET_CLACT_ANIM       48
 #define CMD_FADE_CLACT_PALETTE   49
 #define CMD_RELEASE_CLACT        50
-#define CMD_WAIT_IDLE            56     /* aletheia's BTLV_EFFVM_CmdWaitFrames: waits on IsAllIdle */
+#define CMD_WAIT_IDLE            56     /* aletheia's BTLV_EFFVM_CmdWaitEffects: waits on IsAllIdle */
 #define CMD_LOAD_CLACT_FROM_POKE 69
 #define CMD_END                  77     /* BTLV_EFFVM_ReleaseScriptResources */
 
@@ -435,11 +451,13 @@ struct ScriptVm *BTLV_EFFVM_Create(void *owner, u32 heapId)
         }
         s_cmds[GAME_CMDS + 0] = BTLV_EFFVM_CmdPlaySoundByName;
         s_cmds[GAME_CMDS + 1] = BTLV_EFFVM_CmdParticleColor;
+        s_cmds[GAME_CMDS + 2] = CmdShowNewForm;
         s_params.stackCap = d_02209DCC.stackCap;
         s_params.ringCap = d_02209DCC.ringCap;
         s_params.cmds = s_cmds;
         s_params.cmdCount = d_02209DCC.cmdCount == GAME_CMDS ? GAME_CMDS + PORT_CMDS : d_02209DCC.cmdCount;
     }
+    bw_gimmick_size_reset();
     work = GFL_HEAP_Alloc((u16)heapId, WORK_SIZE, 1, d_0220AE68, 0x27D);
     W_HEAP(work) = (u16)heapId;
     W_OWNER(work) = owner;
@@ -470,6 +488,7 @@ void BTLV_EFFVM_Destroy(void *vm)
     void *work = VM_GetContext((struct ScriptVm *)vm);
 
     bw_anim_effvm_flags(0);
+    bw_gimmick_size_reset();
     BTLV_EFFVM_StopScript(vm);
     GFL_HEAP_Free(work);
     VM_Delete((struct ScriptVm *)vm);
@@ -873,6 +892,8 @@ static int clact_args(int cmd)
 
 extern void bw_anim_log_clact_slot(int slot);
 
+extern void bw_anim_clact_command(int cmd, int actor, const u8 *args);
+
 static int clact_window(struct ScriptVm *vm, void *work, int cmd)
 {
     u8 *pc = VM_PC(vm);             /* the command's first argument, the slot */
@@ -880,7 +901,9 @@ static int clact_window(struct ScriptVm *vm, void *work, int cmd)
     int *word, lent, rc;
 
     if (slot >= 0 && slot < GAME_CLACTS) {
-        return s_game[cmd](vm, work);
+        rc = s_game[cmd](vm, work);
+        bw_anim_clact_command(cmd, W_RESOURCE_AT(work, slot), pc);
+        return rc;
     }
     if (slot < 0 || slot >= GAME_CLACTS + MORE_CLACTS) {
         bw_anim_log_clact_slot(slot);
@@ -894,6 +917,7 @@ static int clact_window(struct ScriptVm *vm, void *work, int cmd)
     }
     rc = s_game[cmd](vm, work);
     s_more_clacts[slot - GAME_CLACTS] = *word;
+    bw_anim_clact_command(cmd, *word, pc);
     *word = lent;
     return rc;
 }
@@ -963,6 +987,9 @@ static void release_more(void)
 static int CmdEndMore(struct ScriptVm *vm, void *work)
 {
     release_more();
+    if (W_PENDINGBUF(work) == 0) {
+        bw_gimmick_change_now();        /* (not at the end of the Substitute's leaving, which comes first) */
+    }
     return s_game[CMD_END](vm, work);
 }
 

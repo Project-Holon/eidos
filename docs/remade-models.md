@@ -28,6 +28,14 @@ and asked the loader which models it placed. A model that only another season pl
 code places (not a map file), would be listed as not placed. The Chargestone crystals were missed this way
 once; treat the status as "not found", not as proof.
 
+## Set down on the ground
+
+`settle` in the table of `engine/world/bmap_remade.c` lowers the loose pieces of a ground model that hang over
+the floor (`engine/world/remade/mesh/settle.c`). `max=N`: by at most N units. `feet=1`: an upright piece keeps
+its top and only its lower edge comes down. `skip=A+B`: these pieces of the model stay as they are.
+`join=X0:X1:Y0:Y1:Z0:Z1+...`: what lies in one of these boxes moves as one piece. Tall grass always stays.
+`RM_SETTLE_LOG=1` names each piece and how far it moved.
+
 ## Summary
 
 | Group | Models | Remade | Stood on the floor | Checked: fine as it is | No need: whole | Set aside | Made earlier, not reviewed | Not looked at yet | Not placed by the game |
@@ -88,8 +96,8 @@ One picture that the map turns to face the camera. From a battle camera it is a 
 | `b0_00120` | 17.3 x 7.2 x 11.7 | 1 | Pokémon League | yes, 1 of 1 zones | Set aside |  | inside the Pokemon League (Elite Four room); seen in the overworld 2026-11-12: nothing that stands out |
 | `b0_00121` | 5.8 x 5.3 x 0.2 | 1 | Pokémon League | yes, 1 of 1 zones | Set aside |  | inside the Pokemon League (Elite Four room); the same |
 | `b1_00021` | 2.0 x 1.5 x 1.5 | 103 | the open-air world, Moor of Icirrus, zone 289 | yes, 2 of 3 zones | Remade | `engine/world/remade/rock.c` | open-air rock; faces: rock_faces.c (open) |
-| `b1_00054` | 2.0 x 1.5 x 1.5 | 412 | the open-air world, Desert Resort, Lostlorn Forest and 1 more | yes, 3 of 4 zones | Remade | `engine/world/remade/rock.c` | rock in water, with its ripple; faces: rock_faces.c (water) |
-| `b1_00055` | 1.0 x 0.5 x 1.0 | 315 | the open-air world, Desert Resort, Lostlorn Forest and 1 more | yes, 3 of 4 zones | Remade | `engine/world/remade/rock.c` | small rock in water, with its ripple; faces: rock_faces.c (water) |
+| `b1_00054` | 2.0 x 1.5 x 1.5 | 412 | the open-air world, Desert Resort, Lostlorn Forest and 1 more | yes, 3 of 4 zones | Remade | `engine/world/remade/rock.c` | rock in water, with its ripple and the part under the water; faces: rock_faces.c (water) |
+| `b1_00055` | 1.0 x 0.5 x 1.0 | 315 | the open-air world, Desert Resort, Lostlorn Forest and 1 more | yes, 3 of 4 zones | Remade | `engine/world/remade/rock.c` | small rock in water, with its ripple and the part under the water; faces: rock_faces.c (water) |
 | `b1_00258` | 1.0 x 0.5 x 1.0 | 95 | the open-air world, Giant Chasm, zone 136 and 2 more | yes, 2 of 5 zones | Remade | `engine/world/remade/rock.c` | small open-air rock; faces: rock_faces.c (open) |
 
 Not placed by the game (33): `b0_00048`, `b0_00049`, `b0_00051`, `b0_00052`, `b0_00055`, `b0_00056`, `b0_00069`, `b0_00070`, `b0_00088`, `b0_00096`, `b1_00103`, `b1_00159`, `b1_00167`, `b1_00265`, `b1_00266`, `b1_00267`, `b1_00268`, `b1_00269`, `b1_00270`, `b1_00271`, `b1_00272`, `b1_00273`, `b1_00274`, `b1_00275`, `b1_00276`, `b1_00277`, `b1_00278`, `b1_00279`, `b1_00280`, `b1_00281`, `b1_00282`, `b1_00283`, `b1_00284`.

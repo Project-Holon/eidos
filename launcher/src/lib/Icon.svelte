@@ -21,6 +21,10 @@
     // a character and a letter, the usual sign for languages
     translate: "M3 5.5h9M7.5 3.5v2M10 5.5c-.8 4-3.2 7.4-6.5 9.5M5.3 9c1.2 2.4 3.2 4.3 5.7 5.3M12.5 20.5l4-10 4 10M14 17h5",
     chevron: "M7 10l5 5 5-5",
+    next: "M10 7l5 5-5 5",
+    back: "M15 5l-7 7 7 7",
+    close: "M6 6l12 12M18 6L6 18",
+    help: "M9.2 9a2.9 2.9 0 1 1 4.3 2.6c-1 .5-1.5 1.1-1.5 2.2M12 17.6v.1",
   };
 
   // Icons drawn on their own grid: a 1.5 px line, solid screens 1.5 px in

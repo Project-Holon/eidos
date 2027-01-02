@@ -5,7 +5,10 @@
  * what a mod's eidos/tables/item_heal.txt gives the item (sdk/item_heal.h),
  * at most the HP the Pokemon is missing; an item with no line heals the
  * record's byte through the game's own PLIST_DEMO_RestoreHp (253, 254 and
- * 255 a quarter, a half and all).  The rest is the game's function.
+ * 255 a quarter, a half and all).  An item of a mod's
+ * eidos/tables/gimmick_items.txt (sdk/battle_gimmick.h) changes the
+ * Pokemon's Tera type, Dynamax level or Gigantamax and nothing else.  The
+ * rest is the game's function.
  *
  * symbols:
  *   POKE_TOOL_GetPartyValue       0x02017E1C  thumb
@@ -91,6 +94,15 @@ extern void POKE_TOOL_SetPartyValue(struct PokemonParam *pp, u32 paramId, PokeTo
 extern u32 POKE_TOOL_GetExpForLevel(u16 species, u16 form, u16 level);
 extern void POKE_TOOL_RecalcParam(struct PokemonParam *pp);
 extern u32 POKE_TOOL_RestorePP(struct PokemonParam *pp, u32 slot, u32 amount);
+/* sdk/mod_slot.h: a mod's hook on the function, else the function */
+extern void *bw_mod_slot_or(unsigned int region, unsigned int addr, void *fn);
+#define ARM9_REGION 0xFFFFFFFFu
+
+static u32 restore_pp(struct PokemonParam *pp, u32 slot, u32 amount)
+{
+    return ((u32 (*)(struct PokemonParam *, u32, u32))bw_mod_slot_or(ARM9_REGION, 0x0201B970u, (void *)POKE_TOOL_RestorePP))(
+        pp, slot, amount);
+}
 extern u32 GFL_HEAP_Free(void *block);
 extern void *FILE_UTIL_LoadItemRecord(u32 item, u32 which, u32 heap);
 extern u32 FILE_UTIL_GetItemRecordParam(struct ItemRecord *record, u32 prop);
@@ -102,6 +114,11 @@ int PLIST_DEMO_ApplyFriendshipItem(struct PokemonParam *mon, int friendship, int
 
 /* sdk/item_heal.c */
 extern int bw_item_heal_hp(u32 item, u32 max_hp, u32 missing, u32 *amount);
+
+/* sdk/battle_gimmick.c: a mod's gimmick_items.txt */
+extern int bw_gimmick_item(u32 item);
+extern u32 bw_gimmick_item_apply(u32 item, u32 spare);
+#define PLIST_MON_SPARE_WORD 0x72       /* sdk/battle_gimmick.h BW_GIMMICK_SPARE_WORD */
 
 /* The HP an item restores: a mod's item_heal.txt amount, else the game's
  * PLIST_DEMO_RestoreHp with the record's byte. */
@@ -123,6 +140,16 @@ int PLIST_DEMO_UseItemOnMon(void *mon, u16 item, u16 moveSlot, u16 arg, int heap
     int applicable;
     int originalStatus, status, evSpAtk, evSpDef, ignoreCap, amount;
     int evHp, hp, evAtk, maxHp, evDef, evSpeed, level, friendship, result, i;
+    if (bw_gimmick_item(item)) {
+        /* a battle gimmick's item: the Pokemon's Tera type, Dynamax level or Gigantamax */
+        u32 spare = POKE_TOOL_GetPartyValue(mon, PLIST_MON_SPARE_WORD, 0);
+        u32 after = bw_gimmick_item_apply(item, spare);
+
+        if (after != spare) {
+            POKE_TOOL_SetPartyValue(mon, PLIST_MON_SPARE_WORD, (PokeToolArg)after);
+        }
+        return after != spare;
+    }
     itemRec = FILE_UTIL_LoadItemRecord(item, 0, (u16)heap);
     if (FILE_UTIL_GetItemRecordParam(itemRec, PLIST_ITEM_USABLE_ON_PARTY) != 1) { GFL_HEAP_Free(itemRec); return changed; }
     applicable = 0;
@@ -171,10 +198,10 @@ int PLIST_DEMO_UseItemOnMon(void *mon, u16 item, u16 moveSlot, u16 arg, int heap
         applicable = 1;
     }
     if (FILE_UTIL_GetItemRecordParam(itemRec, PLIST_ITEM_RESTORES_PP_ONE)) {
-        if (POKE_TOOL_RestorePP(mon, moveSlot, FILE_UTIL_GetItemRecordParam(itemRec, PLIST_ITEM_PP_AMOUNT)) == 1) changed = 1;
+        if (restore_pp(mon, moveSlot, FILE_UTIL_GetItemRecordParam(itemRec, PLIST_ITEM_PP_AMOUNT)) == 1) changed = 1;
         applicable = 1;
     } else if (FILE_UTIL_GetItemRecordParam(itemRec, PLIST_ITEM_RESTORES_PP_ALL)) {
-        for (i = 0; i < 4; i++) if (POKE_TOOL_RestorePP(mon, i, FILE_UTIL_GetItemRecordParam(itemRec, PLIST_ITEM_PP_AMOUNT)) == 1) changed = 1;
+        for (i = 0; i < 4; i++) if (restore_pp(mon, i, FILE_UTIL_GetItemRecordParam(itemRec, PLIST_ITEM_PP_AMOUNT)) == 1) changed = 1;
         applicable = 1;
     }
     evHp = POKE_TOOL_GetPartyValue(mon, PLIST_MON_EV_HP, 0);

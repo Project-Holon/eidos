@@ -1,4 +1,4 @@
-# Consoles: the Switch and the Vita
+# Consoles: the Switch, the Vita and the PS4
 
 Status (2026-11-07): the Switch program builds (`eidos.nro`) and runs in
 Ryubing through the opening; the Vita program builds (`eidos.vpk`) and
@@ -67,6 +67,50 @@ They install inside the Ubuntu WSL distribution, so Windows stays clean.
 6. The Vita after that, with the GLES2 presenter first. Done (vitaGL,
    below): it runs in Vita3K.
 
+## Black 2 and White 2
+
+They are in the same program as Black and White ([bw2.md](bw2.md), "One program, two modules"), with one entry in the
+console's menu. What the package needs is the second module's generated C:
+
+- Switch: `host/switch/build.sh` takes it when the 64-bit host build has it
+  (`tools/build64.py --epigonoi-root`): `bw2_*.c` and `bw2.h` lie beside
+  `game_*.c` then.
+- PS4: `tools/build_ps4.py --epigonoi-root`, one package, one title.
+- Vita: its programs are compiled for ARM without the modules, so the package
+  has two, `eboot.bin` for Black and White and `bw2.bin` for Black 2 and
+  White 2, with one bubble. Changing the game ends one and starts the other
+  (`sceAppMgrLoadExec`, `engine/boot/pairs.c`), and `ux0:data/eidos/next.txt`
+  tells it which game to play. `bw2.bin` is built first (`-DEIDOS_GAME=bw2
+  -DEIDOS_ALL_GAMES=ON`, target `eidos_bw2.self`), and the package takes it with
+  `-DEIDOS_ALL_GAMES=ON -DEIDOS_VITA_BW2=<file>`. The release workflow has both
+  commands.
+
+None of these was built or played yet.
+
+### What a tester goes through
+
+Only a device can tell whether the change of the game works there: the module's
+memory is mapped a second time, and the graphics and the sound open again in
+the same window. Use saves you can lose, and send the log
+(`stderr.txt` in the eidos folder) with what you found.
+
+1. Start eidos with Black (or White) and Black 2 (or White 2) installed. The
+   title menu comes up, with sound.
+2. Choose VERSION on the title menu and go to the other pair, ten times, back
+   and forth. Each time the picture stands for a moment, goes black, and the
+   other title menu fades in. Note how long it takes the first and the tenth
+   time. Look for a white flash, a torn picture and a wrong size.
+3. After the tenth change: does the controller still work, and on a phone the
+   touch? Is there sound?
+4. Continue a save in Black 2, walk a few steps, open the X menu and save.
+   Leave to the title screen, change to Black and back, continue: you stand
+   where you saved.
+5. Fight a wild Pokémon in Black 2 after a change, and one in Black after the
+   next change. Pictures, sound, and does it end?
+6. Close eidos in Black 2 and start it again: it opens Black 2.
+7. Leave eidos in the background for a minute after a change (a phone: another
+   app; a console: its menu) and come back.
+
 ## The Switch build
 
 `host/switch/build.sh <host build dir> <wabt source> <SDL3 include dir>
@@ -122,6 +166,185 @@ and `gl_imports.c`).  The pieces:
   minimal SDL2 + Mesa program (clear, full-window quad, half-window
   viewport) drew the whole window as well.
 
+## The Switch 2 build (kaiHEN)
+
+`host/switch/build.sh` with `EIDOS_SWITCH_TARGET=switch2`, in the ounce-devkit
+image, builds `eidos.nro` for Switch 2 homebrew.
+
+### Status
+
+Experimental. Tested by one person on one Switch 2, with Pokémon White.
+
+- The overworld runs at about 60 FPS with `Settings > Display > Frame rate = Display`.
+- Battles reach about 35 FPS with original shadows. Soft shadows drop them to about 7 FPS.
+- Only the `bounds` memory mode works. The default `guard` mode crashed at launch.
+- The build steps below are for Windows.
+
+### Building `eidos.nro`
+
+All commands are for PowerShell. The examples use `C:\eidos-work`.
+
+#### 1. Install the tools
+
+```powershell
+winget install -e --id Git.Git
+winget install -e --id Python.Python.3.12
+winget install -e --id Kitware.CMake
+winget install -e --id Ninja-build.Ninja
+winget install -e --id BrechtSanders.WinLibs.POSIX.UCRT
+winget install -e --id Docker.DockerDesktop
+```
+
+Close and reopen PowerShell afterwards, then start Docker Desktop and wait until it says it is running. If the Ninja install fails, run it from a PowerShell window that is **not** running as administrator.
+
+#### 2. Get the source
+
+`aletheia` must sit beside `eidos`, at the pinned revision (see [aletheia-pin.md](aletheia-pin.md)). `core.autocrlf=false` keeps the build script's line endings correct.
+
+```powershell
+mkdir C:\eidos-work
+cd C:\eidos-work
+git clone -c core.autocrlf=false https://github.com/Project-Holon/eidos
+git clone -c core.autocrlf=false https://github.com/Project-Holon/aletheia
+git -C aletheia checkout 59ea5f706d1ffd03c8f3b027a09a344ad43175ee
+git clone -c core.autocrlf=false https://github.com/ouncebrew/ounce-devkit
+```
+
+#### 3. Build the devkit image (once)
+
+```powershell
+cd C:\eidos-work\ounce-devkit
+docker build -t ounce-devkit .
+```
+
+#### 4. Generate the game's C code
+
+No ROM is needed to build. The second command writes stand-in files for the data that would otherwise come from one.
+
+```powershell
+cd C:\eidos-work\eidos
+python tools\fetch_sdl.py --flavor mingw
+python -c "import sys; sys.path.insert(0, 'tools'); import package_release; package_release.placeholders(r'C:\eidos-work\aletheia')"
+python tools\build64.py --build-dir build64 --aletheia-root C:\eidos-work\aletheia --fetch --generate
+```
+
+**Do not run aletheia's `tools/delink.py`.** With a White ROM it rewrites `aletheia/layout`, which must stay Black's (White is converted at run time). If you already ran it:
+
+```powershell
+git -C C:\eidos-work\aletheia checkout -- layout
+```
+
+Then delete `build64`, `out-switch2` and `aletheia\build\gen`, and repeat this step.
+
+#### 5. Copy two dependencies into the repository folder
+
+Docker only sees the `eidos` folder.
+
+```powershell
+mkdir deps\sdl-include
+Copy-Item -Recurse "$env:LOCALAPPDATA\eidos\wasm\wabt-1.0.37" deps\wabt
+Copy-Item -Recurse "$env:LOCALAPPDATA\eidos\sdl\SDL3-*-mingw\x86_64-w64-mingw32\include\SDL3" deps\sdl-include\SDL3
+```
+
+#### 6. Compile
+
+```powershell
+docker run --rm -v "${PWD}:/work" -w /work -e EIDOS_SWITCH_TARGET=switch2 -e EIDOS_SWITCH_MEMCHECK=bounds ounce-devkit sh host/switch/build.sh build64/host deps/wabt deps/sdl-include out-switch2
+```
+
+The result is `out-switch2\eidos.nro`. The first build takes a long time.
+
+#### Rebuilding after changes
+
+| You changed | Run |
+| --- | --- |
+| Only `host/` | Step 6 |
+| `engine/`, `sdk/` or `stubs/` | The `build64.py` command from step 4, then step 6 |
+
+Step 6 does not regenerate the game's C code, so skipping step 4 leaves engine changes out of the `.nro`. If you add or remove `--fast`, delete `build64` and `out-switch2` first, or old files will clash at link time.
+
+### Installing and running
+
+1. Copy `eidos.nro` to `sdmc:/switch/eidos/` on the SD card.
+2. Put your `.nds` ROM in the same folder.
+3. Start kaiHEN, then open the Homebrew Menu by holding **R** while launching a game.
+4. Launch eidos. The first run extracts the game data on the console. Do not copy an `extract` folder from your PC.
+
+Saves are in `sdmc:/switch/eidos/profiles/<Black or White>/saves`. Back them up before trying a new build.
+
+### Settings
+
+Shadows default to **original** on Switch 2. Keep it there: soft shadows are far too slow in battles. A shadow setting you saved earlier is kept.
+
+For a steady picture rather than 60 FPS, set `Settings > Display > Frame rate` to **Original**.
+
+### Troubleshooting
+
+| Problem | What to check |
+| --- | --- |
+| `no SDL3 for MinGW x64` | Run `python tools\fetch_sdl.py --flavor mingw` |
+| `words_sha1... .inc` is missing, or `no region named 'twl'` | Run the second command of step 4 |
+| `multiple definition` in `out-switch2\link.log` | Delete `build64` and `out-switch2`, then repeat steps 4 and 6 |
+| Crash at launch | Build with `EIDOS_SWITCH_MEMCHECK=bounds` |
+| `called with no overlay resident` | `aletheia/layout` was changed: see step 4 |
+
+Logs are in `sdmc:/switch/eidos/stderr.txt` (the previous run's is `stderr.last.txt`), and crash reports in `profiles/<version>/crashes`.
+
+To add timing information to the log, create `sdmc:/switch/eidos/env.txt` containing:
+
+```
+EIDOS_FPS=1
+EIDOS_SLOW_LOG=1
+```
+
+## The PS4 build
+
+The PS4 takes the 64-bit route (docs/lp64.md) with guard pages, as a desktop:
+its kernel gives the 8 GiB reservation. The game is played on a PS4 Slim
+(firmware 13.52 with GoldHEN); other models and firmwares are untried. It needs
+a console that runs unsigned packages.
+
+On Ubuntu 24.04:
+
+    sudo apt install clang-18 lld-18 cmake ninja-build pkg-config patch \
+        python3-venv bison flex glslang-tools
+    python3 tools/build_ps4.py --build-dir build-ps4 --aletheia-root <aletheia>
+
+makes `build-ps4/Eidos-PS4-v<version>.pkg` (the version: `host/ps4/version.txt`).
+There is no game data in it. The first start asks for the ROM: the only `.nds`
+file at the root of a USB drive or in `/data/eidos`, where the game data,
+settings, saves and log (`stderr.txt`) also go.
+
+**What comes from other projects.** The repository has none of their code.
+`tools/fetch_ps4.py` downloads it, with fixed versions and checked hashes:
+
+| What | From | Licence | In the package |
+|---|---|---|---|
+| PS4 toolchain 0.5.4 | OpenOrbis | GPL-3.0 | its C library, start code and modules |
+| Mesa 26.0.8 (RADV, the Vulkan driver) | Mesa | MIT, mostly | yes |
+| The PS4 changes to Mesa | dsxmello/TriAevumPS4, from DolphinPS4 and dusklight-ps4 | those projects are GPL; the two added files say MIT | yes |
+| libdrm 2.4.125 | freedesktop.org | MIT | headers only |
+| OpenSSL 1.1.1f | Ubuntu 20.04 | OpenSSL | no (OpenOrbis's PkgTool loads it) |
+
+eidos is under GPL-3.0 from 0.3.1, as OpenOrbis's C library is, so the release
+has the package (`eidos-ps4.pkg`, the job `ps4` of the release workflow).
+
+The pieces, in `host/ps4/`:
+
+- **The entry** (`main.c`). The game runs on a thread with a large stack; this
+  one shows messages on the television. A PS4 program must not exit, so the
+  end is caught and OPTIONS leaves.
+- **SDL3** (`sdl3.sh`, `sdl_ps4.c`). SDL3's own sources with drivers for the
+  window, the DualShock 4 and the sound.
+- **Vulkan** (`mesa.sh`). SDL3's GPU renderer over RADV, linked in.
+- **Memory** (`vmem.c`, `malloc.c`). Direct memory behind the guard pages, and
+  a lock around musl's malloc.
+- **USB drives** (`usb.c`). Outside a program's sandbox; GoldHEN's system call
+  opens the way.
+
+What differs on the PS4 outside that folder is under `EIDOS_PS4` in the game
+module and `__PS4__` in the host.
+
 ## The Vita build
 
 The Vita takes the native 32-bit route, not wasm2c: its Cortex-A9 at 444 MHz
@@ -142,19 +365,53 @@ another library with the same file names).
   the system's own layout and enum size.
 - **The program's folder** is `ux0:data/eidos/` (extract/, extract-IRAO/
   for White, profiles/ with Black/ and White/, args.txt, env.txt,
-  stderr.txt, stdout.txt; an older version's profile/ is copied in once and left
+  stderr.txt; an older version's profile/ is copied in once and left
   there), the ROM the first `.nds` file there; the
   C heap is 160 MiB.  The package asks for the extended memory budget
   (`ATTRIBUTE2=12` in param.sfo: about 365 MiB in place of an application's
   256), which the heap beside the GPU's memory and vitaGL's pools needs.
-- **What a problem report needs.** From `ux0:data/eidos/`: `stderr.txt`,
-  `stdout.txt` and `abort.txt`, with those of the two runs before
-  (`stderr.1.txt`, `stderr.2.txt` and so on; a run after the crash does not
-  lose it), and the save in profiles/.  stderr.txt says the version, the
-  cartridge and the settings that are not the defaults.  After a crash, also
-  the system's dump (a `.psp2dmp` in `ux0:data/`) and what was on the
-  screen.  A dump and abort.txt are read with that build's own ELF
-  (`eidos_boot` in the build folder): keep it with each release.
+- **What the player installs.** The kernel plugin `kubridge.skprx`, 0.3
+  or later: in `ur0:tai/`, with the line `ur0:tai/kubridge.skprx` under
+  `*KERNEL` in `ur0:tai/config.txt`, then a restart of the console.
+  taiHEN reads `ux0:tai/config.txt` first and the `ur0:` file only when
+  that one is not there.  The game does not run without the plugin
+  (below, "Calls to DS code addresses" and the two layers).  Versions 0.1
+  and 0.2 have no exception handlers.  Without it, or with one of those,
+  the first call jumps to address 0 and the system ends the program, and
+  no system call tells a program about it beforehand.  So the program
+  writes `ux0:data/eidos/kubridge_check`
+  before that call and deletes it when both handlers have answered.  A
+  start that finds the file does not call: the system's message box says
+  what to install, stderr.txt says the same, the file is deleted and the
+  program ends (`bw_plat_crash_code_resolver`, `sdk/plat_crash.c`, and
+  `boot_vita_kubridge_ok`, `engine/boot/vita.c`).  The first start
+  crashes, the second explains it.  Before the call, stderr.txt says
+  whether the system has a module named kubridge, which of the two
+  config.txt files is there, each line of them that names kubridge with
+  its section, and the size of the file that line names (0.3.1_hotfix has
+  11,630 bytes).  An error code from kubridge gives the
+  message at once.  `libshacccg.suprx` is for the OpenGL presenter only
+  (below).
+- **The start-up log.** Every build writes a line to stderr.txt before each
+  step of the start, from the DS memory to the game's first picture:
+  `eidos: start 1.234: setup window: renderer` (the seconds since the
+  program started).  Each line is on the card before the step begins, so
+  after a crash the last line names the step that did not end
+  (`VITA_STEP`, `sdk/vita_step.h`).
+- **After a crash on a console.** A fault that is not a DS address writes
+  one line to stderr.txt (`eidos: vita: crash: data abort, address ... pc
+  ... lr ... status ... start ...`) and gives the handler back, so the
+  system ends the program and writes its dump to `ux0:data/`
+  (`psp2core-*.psp2dmp`).  Until 0.3.0 the handler only returned, and
+  kubridge ran the same instruction again for ever: a frozen console and
+  no dump.  An invalid instruction and a GPU fault are the system's alone:
+  a dump and no line.  To find the code of an address, take the
+  unstripped `eidos_boot` of the same build:
+  `arm-vita-eabi-addr2line -f -e eidos_boot (pc - start + _start)`, where
+  `_start` is its address in `arm-vita-eabi-nm eidos_boot`.  A dump is
+  read with `vita-parse-core` and the same file.  A dump holds the
+  program's memory: it is private to the player who sent it.  SDL writes
+  its own errors to `ux0:data/SDL_Log.txt`.
 - **Clocks and cores.** At start the program sets the CPU to 444 MHz (an
   application starts at 333), the bus and the GPU to 222 and the GPU's
   crossbar to 166, and says the clocks and the free memory once in
@@ -166,27 +423,6 @@ another library with the same file names).
   clocks), `EIDOS_VITA_PIN=0` (threads on any core), `EIDOS_VITA_CORES=1` or
   `2` (fewer cores counted).  None of the three is measured on a console
   yet; Vita3K shows the memory and the core count's effect, not the clocks.
-- **Speed on a console** (2026-12-08, a PCH-2000 on 3.65, Spanish White,
-  real-map battles on).  The field shows about 30 pictures a second, a battle
-  47 to 60, the game's steps at 57 to 60 a second in both.  What it took, all
-  of it under `__vita__`:
-  - three threads beside the game's: one that draws and shows a picture
-    (core 1), one for the sound (core 2), and the 2D compositor's workers
-    (`demo/eidos_boot.c`).  vitaGL wants one caller at a time, so the next
-    frame waits for the drawing thread before anything else;
-  - GPU programs for the common polygons, the battle's map and the
-    one-screen world that do less for each pixel than the general ones
-    (`plat_gl3d_es2.h`, `plat_gl3d_bd_es2.h`, `plat_gl_es2.h`);
-  - the interface drawn again only where it changed (`engine/ui/kit.c`);
-  - NEON or 32-bit forms of the geometry, the compositor and the mixer (this
-    core has no integer divide);
-  - the game's files read by kept pages of 16 KB (`sdk/fs.c`).
-  Four of them have a switch for a comparison (docs/test-switches.md).
-  `EIDOS_TEST_VITA_FAST`, a compiler define, builds the CPU ones on a
-  computer, to compare with the ordinary code.  Open: a saved game's first
-  field stands still for about 4 s.  2.6 s of it is `eidos_map_edges_fill`
-  building its blocks, the rest the map archive opened with those blocks
-  merged in (`bw_vfs_build_merged`).
 - **The presenter.** OpenGL through vitaGL when the player has extracted
   the console's shader compiler (`ur0:data/libshacccg.suprx`, or
   `ur0:data/external/`); it comes from the player's own firmware and is
@@ -205,6 +441,26 @@ another library with the same file names).
   value vglInit* returns says the resolution fell back, not that it
   failed.  It runs in Vita3K (2026-11-08): every program compiles with
   the console's own compiler and the one-screen layout shows.
+- **What the Vita does to keep time** (2026-12-27).  The game's threads run
+  on core 0.  The sound has a thread on core 2 and a picture that is late is
+  drawn and shown from core 1 beside the game's next step
+  (`engine/boot/beside.c`): vitaGL takes one caller at a time, so the next
+  frame waits for that thread first.  The interface is painted only where it
+  changed (`engine/ui/kit.c`), the presenter sends only rows that changed
+  (`send_picture`, `engine/platform/plat_gl.c`), and copies into the DS's
+  video memory do not go through the fault handler (`MIi_CpuCopy32`).  The
+  mixer, the 2D compositor, the 3D geometry and the file and language caches
+  are faster on every platform.  None of it changes a picture or a sample.
+  A player can turn each part off with a line in `ux0:data/eidos/env.txt`:
+  `EIDOS_SOUND_THREAD=0`, `EIDOS_GL_THREAD=0`, `EIDOS_UI_LIST=0`,
+  `EIDOS_GL_SEND_ALL=1`, `EIDOS_SND_BLOCK=0`, `EIDOS_G2D_FAST=0`,
+  `EIDOS_G3D_FAST=0`, `EIDOS_VITA_MEM=0`, `EIDOS_NO_FILE_PAGES=1`,
+  `EIDOS_LANG_PLAIN=1`, `EIDOS_VITA_PIN=0`; `EIDOS_VITA_PLAIN=1` is all of
+  them.  The start-up log (stderr.txt) has the lines `parts on` and `parts
+  off`.
+  The settings' Display > FPS counter (off by default) shows the pictures a
+  second at the top left of the one-screen layout; without the player's
+  shader compiler there is no such layout, and no counter.
 - **GPU 3D on the Vita** (2026-12-01, on by default; the line
   `EIDOS_VITA_GPU3D=0` in `ux0:data/eidos/env.txt` turns it off, and the
   CPU rasteriser then draws the 3D as before).  The DS's 3D engine drawn by
@@ -277,7 +533,7 @@ another library with the same file names).
   - vitaGL halves a viewport's width as an integer, so a target with an
     odd width loses its last column.  The window's size and the DS sizes
     are even.  `EIDOS_3D_ROWS` can give an odd width.
-  Until aletheia `1bbe027609` (docs/aletheia-pin.md) the Bag and the party
+  Until aletheia `ec440a717a` (docs/aletheia-pin.md) the Bag and the party
   screen stopped in Vita3K with either 3D path: PROCSYS_StepProc read the
   proc's data at its DS address in the overlay it had just loaded
   (0x021BB96C for the Bag in overlay 70, 0x021BED00 for the party in
@@ -297,19 +553,19 @@ another library with the same file names).
   renderer names it (`G3D_SNAP_BACKDROP`, sdk/battle_view.c `real_map`).
   Before that rule a Vita battle was drawn on black, with either 3D path.
   In Vita3K a battle did not get past its first lines at aletheia
-  `1bbe027609`: the battle overlay's data held function addresses that the
+  `ec440a717a`: the battle overlay's data held function addresses that the
   data registry typed as numbers (its proc data, then a table of about a
   hundred handlers), and the first call through one stopped the game.  A
   scan of every overlay for such words (a word of the data range that is a
   function's address and has no row in the overlay's relocation table)
-  counted 240 in 32 overlays.  Aletheia typed them (`329f89c88e`), and at
-  the pin `1b81d55f7b` the scan counts none in an overlay's own functions
+  counted 240 in 32 overlays.  Aletheia typed them (`94992ec984`), and at
+  the pin `b80ccc4b0c` the scan counts none in an overlay's own functions
   and a whole wild battle runs in Vita3K, from the encounter to the field
   again, with no invalid access in the emulator's log.  Two more faults of
   that battle went on the way: the gauges' OBJ VRAM base and the lower
   screen's move buttons' (33,312 and 1,024 invalid writes a battle), each
   an enum constant the port's rewrite could not see, each a byte pointer
-  on the host now (`f81b271dd7`, `1b81d55f7b`).
+  on the host now (`da326ccb56`, `b80ccc4b0c`).
 - **Real-map battles on the Vita** (2026-12-01).  The battle backdrop's renderer (the placed map
   behind a one-screen battle, `plat_gl3d.c` `backdrop_draw`) has one GLSL
   3.30 fragment shader for the map, the cloud dome and the pass drawn again
@@ -365,7 +621,7 @@ another library with the same file names).
     pictures were the same.
   It is on by default since 2026-12-03 (`EIDOS_VITA_REALMAP=0` leaves it
   out).  What is known of it there:
-  - **Memory.**  The C heap is 240 MiB (`demo/eidos_boot.c`), and vitaGL's
+  - **Memory.**  The C heap is 240 MiB (`engine/boot/vita.c`), and vitaGL's
     video memory pool 100 MiB (`engine/platform/plat_gl.c`).  In use with
     the battle's map placed, in Vita3K: Nimbasa City 61 MiB, Pinwheel
     Forest 128, Route 3 with its tall grass (2.9 million vertices) 136, of
@@ -378,11 +634,9 @@ another library with the same file names).
     does one whose map is built without its tall grass
     (`BmapScene.grass_lost`, set wherever the grass's memory is refused):
     bare ground with the grass tiles' marks is not the place.
-  - **Speed.**  47 to 60 pictures a second on a console (above).  There the
-    camera's clearance is off (the battle's trees are taken out of the scene
-    itself, `trees_out`), the tall grass is the tufts and not the hand-made
-    leaves, no model is remade, and a map of more than 300,000 vertices is
-    not used.
+  - **Speed.**  Not measured on a console.  Vita3K draws with the PC's
+    graphics card.  A scene is some 130,000 triangles a frame and more,
+    and the clearance program is long.
   - **Fog frames.**  A frame with fog, about 13 at the flash that opens a
     battle, is drawn by the CPU there, with no real map.
   - **Not seen on the Vita build yet:** the map laid again over a
@@ -507,7 +761,7 @@ and neither hands a bad read to the port.  hyle's `bench-field.sav` stands on
 a gimmick map, whose tables the pin does not list yet, so the Vita's row is a
 save in Nimbasa City.  The frame time counts the game's steps: behind by two
 frames or more, the port shows one frame in up to four (`boot_frame`,
-`demo/eidos_boot.c`), so the pictures shown a second are the run's frames
+`engine/boot/frame.c`), so the pictures shown a second are the run's frames
 with a present.
 
 ### The Switch without the bounds checks (2026-11-09)
@@ -568,3 +822,52 @@ What was wrong, each found by test:
   `main`, the code after it went on in the Switch's OpenGL (seen in an
   emulator): the sides of the wide view got the backdrop colour added to the
   3D.  It has one exit now, and the desktop's pictures did not change.
+
+### The Switch, the sun's shadows (2026-12-27)
+
+A console in handheld mode (SDL2 opens a 1920x1080 window there too), the same save outdoors, the 3D capped at 720 rows,
+`--profile 60`, pictures a second. "Before" is the desktop's way of drawing them; docked mode was not measured:
+
+| Shadows | Field, standing still, before | Field now | Wild battle outdoors, the action menu, now |
+|---|---|---|---|
+| Soft (the default elsewhere) | 6.6 | 19 to 20 | 8 to 9 |
+| Sharp | 6.8 | 20 | not measured |
+| Original | 30 | 28 to 30 | 16 to 26 |
+
+The time is the GPU's, for the sun's map and its look-ups at each pixel, and about 7 ms of the CPU's. `host/main.c` sets
+`EIDOS_LIGHT_SHADOWS` (`sun_lite`, `engine/platform/plat_sun.c`), and with it:
+
+- the sun's map is 1024 texels a side with 16 bits, not 2048 with 24;
+- a pixel takes 4 or 8 reads of four texels each (`textureGather`), not 16 or 41 of one. The shadows are the same but for
+  their edges, a little rougher;
+- Original is the default, under a key of its own in the settings file (`outdoor_shadows`). Soft and Sharp stay in the
+  settings.
+
+Every platform also draws the casters without holes with an empty shader, looks for the ground under people once a frame,
+and looks no shadow up for a pixel it does not draw. The pictures are the same.
+
+Tried on the console and left out, as they gave nothing: a small map of the highest casters to skip the lit pixels (even
+with every look-up skipped the longer shader took about 5 ms more a frame), the CPU's part on four threads, and a 720-row
+window. `glFinish` times for Soft: the sun's map 5 to 6 ms, the scene 33 (21 without the look-ups).
+
+### The Switch, battles on the real map (2026-12-27)
+
+The idea of a lower cap for these battles alone, and of no anti-aliasing there, is from PR #110. Handheld mode, stock
+clocks, Original shadows, the same wild battle outdoors, one run each (three of the default), pictures a second after the opening second:
+
+| Rows of the 3D | Anti-aliasing | Standing still | The action menu |
+|---|---|---|---|
+| 720 | 4 samples | 15 | 18 to 26 |
+| 720 | none | 20 to 21 | 17 to 31 |
+| 540 | none | 31 to 41 | 28 to 46 |
+| 480 | 4 samples | 33 to 34 | 29 to 44 |
+| 480 (the default) | none | 36 to 47 | 33 to 55 |
+| 480 (the default, the build of the branch itself, two runs) | none | 36 to 46 | 32 to 52 |
+| 360 | 4 samples | 40 to 55 | 41 to 59 |
+| 360 | none | 49 to 57 | 40 to 60 |
+| 192 | 4 samples | 55 to 59 | 42 to 59 |
+
+The branch's own build made 45 and 46 fps on average in the action menu, and 31 to 38 in the field. `host/main.c` sets
+`EIDOS_BACKDROP_ROWS=480` and `EIDOS_BACKDROP_AA=0`; the field and every other scene keep 720 rows and
+their anti-aliasing, and the interface is drawn at the window's size. 192 rows blur the sprites and the map. The Vita's
+shaders (`EIDOS_GL_BD_ES2=1`) gave nothing on this GPU.

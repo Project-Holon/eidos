@@ -1,0 +1,122 @@
+# Offsets without a name: file, the read as the source writes it, this game's (`=`: the same), what it is.
+engine/ui/assets.c	map *	=	the font's own table by character
+engine/ui/assets.c	data *	=	bytes of a NITRO file, not of the game's memory
+engine/ui/assets.c	finf *	=	bytes of a NITRO file, not of the game's memory
+engine/ui/assets.c	sign *	=	the small font's made signs, ours
+engine/ui/assets.c	has_sign *	=	the small font's made signs, ours
+engine/ui/assets_icons.c	chr *	=	bytes of a NITRO file, not of the game's memory
+engine/ui/assets_sprites.c	d *	=	bytes of a NITRO file, not of the game's memory
+engine/ui/core/frame.c	base *	=	2D engine registers
+engine/ui/core/frame.c	glb + 0x08	=	NNSG3dGlb.projMtx
+engine/ui/core/frame.c	glb + 0x4C	=	NNSG3dGlb.cameraMtx
+engine/ui/core/motion.c	base *	=	2D engine registers
+engine/ui/core/preview.c	*(void **)(gs + 0x20)	=	GameSystem.fieldMap
+engine/ui/ds_map.c	*(const u32 *)((const u8 *)actor + (sub ? 0x50 : 0x4C))	=	ClactActor.palette, the same struct
+engine/ui/ds_map.c	*(const u32 *)((const u8 *)actor + 0x60)	=	ClactActor's bits, the same struct
+engine/ui/ds_map.c	*(const u8 *const *)((const u8 *)unit + 0x04)	=	Unit.head
+engine/ui/ds_map.c	*(const u16 *)(a + 0x5C)	=	ClactActor.char_idx
+engine/ui/ds_map.c	*(const u16 *)(bmp + 4)	=	a window's bitmap: width
+engine/ui/ds_map.c	*(const u16 *)(bmp + 6)	=	a window's bitmap: height
+engine/ui/ds_map.c	c *	=	bytes of a NITRO file, not of the game's memory
+engine/ui/ds_map.c	s *	=	bytes of a NITRO file, not of the game's memory
+engine/ui/kit.c	t *	=	a sum of two pixels
+engine/ui/theme_bw_kit.c	r *	=	a colour
+engine/ui/theme_bw_kit.c	g *	=	a colour
+engine/ui/theme_bw_kit.c	b *	=	a colour
+engine/ui/theme_bw_kit.c	lb *	=	a colour
+engine/ui/tracker.c	ch *	=	bytes of a NITRO file, not of the game's memory
+engine/ui/tracker.c	sc *	=	bytes of a NITRO file, not of the game's memory
+engine/ui/tracker.c	tt *	=	bytes of a NITRO file, not of the game's memory
+engine/ui/assets_icons.c	{ UI_ARC_FMENU, 7, 1, 6, 0, 4, 4 }, /* the Bag */	{ UI_ARC_FMENU, 8, 2, 6, 0, 4, 4 },	gFieldMenuIconRes, FIELD_MENU_LoadGraphics' palette
+engine/ui/assets_icons.c	{ UI_ARC_FMENU, 8, 1, 6, 0, 4, 4 }, /* Pokemon */	{ UI_ARC_FMENU, 9, 2, 6, 0, 4, 4 },	the same
+engine/ui/assets_icons.c	rec *	=	PersonalData: Black 2 only adds to its end
+*	*(void **)(gs + 0x20)	=	GameSystem.fieldMap
+*	*(u8 **)(gs + 0x20)	=	GameSystem.fieldMap
+*	*(void **)(gs + 0x1C)	=	GameSystem.gameData
+*	*(u8 **)(gs + 0x1C)	=	GameSystem.gameData
+*	*(const u8 *const *)(gs + 0x1C)	=	GameSystem.gameData
+engine/ui/core/debug_game.c	*(u8 **)((u8 *)ui_game_system() + 0x1C)	=	GameSystem.gameData
+engine/ui/core/debug_battle.c	*(void **)((u8 *)GAME_EVENT_GetWork(ev) + 0x04)	=	ScriptedBattleArgs.btlSetup
+engine/ui/core/debug_battle.c	*(u32 *)((u8 *)GAME_EVENT_GetWork(ev) + 0x14)	=	BattleTask.isScripted
+engine/ui/core/debug_battle.c	*(void **)((u8 *)bs + 0x28)	=	BattleSetupParam's second party
+engine/ui/choice_list.c	rd16(list, 0x10	rd16(list, 0x0C	BmpMenuList.count
+engine/ui/choice_list.c	rd16(list, 0x12	rd16(list, 0x0E	BmpMenuList.rows
+engine/ui/choice_list.c	rdp(list, 0	=	BmpMenuList.items
+engine/ui/choice_list.c	rdp(items, 8 * i	=	BmpMenuListItem
+engine/ui/choice_list.c	rd32(sb, 4	=	Strbuf.magic
+engine/ui/choice_list.c	m *	=	TaskMenuWork, the same struct
+engine/ui/choice_list.c	rdp(items, 0x0C * i	=	TaskMenuItem, the same struct
+engine/ui/field/cards.c	rd16(ci, 0x66	=	Fld3dCi.sequenceId
+engine/ui/field/cards.c	rd32(ci, 0x9C	rd32(ci, 0x98	Fld3dCi.arg.pokemon.species
+engine/ui/field/cards.c	rd32(ci, 0xA0	rd32(ci, 0x9C	Fld3dCi.arg.pokemon.form
+engine/ui/field/cards.c	rd32(ci, 0xA4	rd32(ci, 0xA0	Fld3dCi.arg.pokemon.attr6E
+engine/ui/field/cards.c	rd32(ci, 0xA8	rd32(ci, 0xA4	Fld3dCi.arg.pokemon.personality: shiny
+engine/ui/field/cards.c	ev *	=	GameEvent, the same struct
+engine/ui/field/cards.c	work *	=	Fld3dCiEventWork, a line of lines.tsv
+engine/ui/field/cgear.c	ev *	=	GameEvent, the same struct
+engine/ui/field/cgear.c	rdp(work, 0x0C	=	ShortcutMenuEventWork.menu
+engine/ui/field/cgear.c	menu *	=	ShortcutMenu, the same struct
+engine/ui/field/dark.c	rdp(gs, 0x20	=	GameSystem.fieldMap
+engine/ui/field/field.c	rdp(f->gs, 0x20	=	GameSystem.fieldMap
+engine/ui/field/field.c	rd32(f->fm, 0xC0	rd32(f->fm, 0xD0	FieldMap.mainState
+engine/ui/field/field.c	rdp(f->fm, 0x24	=	FieldMap.subscreen
+engine/ui/field/field.c	rd32(f->sub, 0	=	FieldSubscreen.mode
+engine/ui/field/field.c	rd32(f->sub, 8	=	FieldSubscreen.state
+engine/ui/field/field.c	rdp(f->sub, 0x20	=	FieldSubscreen.cgear
+engine/ui/field/field.c	rd16(f->fm, 0xD8	rd16(f->fm, 0xE8	FieldMap.location.zoneId
+engine/ui/field/field.c	rd16(f.fm, 0xD8	rd16(f.fm, 0xE8	FieldMap.location.zoneId
+engine/ui/field/field.c	rd32(pn, 0x3C	rd32(pn, 0x44	FieldPlaceName.state
+engine/ui/field/field.c	rd16((const u8 *)w, 0	=	BmpWin.magic
+engine/ui/field/field.c	ev *	=	GameEvent, the same struct
+engine/ui/field/field.c	rdp(cmd, 0x20	=	ScrcmdWork.common
+engine/ui/field/field.c	rdp(work, 0	=	MenuEventWork.cmd
+engine/ui/field/field.c	rdp(work, 8	=	YesNoEventWork.menu
+engine/ui/field/field.c	rdp(common, 0x34 + 0x1C	=	ScrcmdCommonWork.menu.fieldMenu
+engine/ui/field/field.c	fmf *	=	FieldMenuFunc, the same struct
+engine/ui/field/field.c	sm *	=	ShortcutMenu, the same struct
+engine/ui/field/field.c	*(void **)((u8 *)gs + 0x20)	=	GameSystem.fieldMap
+engine/ui/field/field.c	rdp(f->panel, 0	=	CGearWork.stepFunc
+engine/ui/field/field.c	rdp(f.panel, 0	=	CGearWork.stepFunc
+engine/ui/field/field.c	panel[0x45A]	panel[0x30B]	CGearWork.commEnabled
+engine/ui/field/field.c	gear[0x45A]	gear[0x30B]	CGearWork.commEnabled
+engine/ui/field/field.c	rd16(gear, GEAR_LIGHT + 2 * kind	=	CGearWork.targetPalIndex, an element of two bytes
+engine/ui/field/menu.c	rdp(f->gs, 0x1C	=	GameSystem.gameData
+engine/ui/field/menu.c	menu *	=	FieldMenu, the same struct
+engine/ui/field/menu.c	it *	=	FieldMenuItem, the same struct
+engine/ui/field/menu.c	rd32(mf.menu, 0x0C	=	FieldMenu.state
+engine/ui/field/menu.c	rd32(mf->menu, 0x0C	=	FieldMenu.state
+engine/ui/field/weather.c	ws *	=	WeatherSys, the same struct
+engine/ui/field/weather.c	task *	=	WeatherTaskSys, the same struct
+engine/ui/field/weather.c	kind *	=	WeatherKindDef, the same struct
+engine/ui/field/weather.c	p *	=	WeatherParticle, the same struct
+engine/ui/textbox.c	bmpwin *	=	BmpWin or TalkMsgWin, the same structs
+engine/ui/textbox.c	w *	=	BmpWin or TalkMsgWin, the same structs
+engine/ui/textbox.c	bw *	=	BmpWin or TalkMsgWin, the same structs
+engine/ui/textbox.c	bmp *	=	a window's bitmap: pixels, width, height
+engine/ui/textbox.c	x *	=	a sum of pixels
+engine/ui/textbox.c	bg *	=	FieldMsgBg: the same up to 0x170
+engine/ui/textbox.c	talk *	=	TalkMsgWinSys, the same struct
+engine/ui/textbox.c	iw *	=	FieldMsgWin, the same struct
+sdk/map_edges.c	block_buffer *	=	a size in bytes, no place in memory
+sdk/zone_people.c	h *	=	MmdlHeader, the same struct
+sdk/zone_people.c	header *	=	MmdlHeader, the same struct
+sdk/map_blocks.c	m *	=	a map block's file, the same format
+sdk/map_blocks.c	f *	=	a model file or a map block's, the same format
+sdk/map_blocks.c	b *	=	a model file or a map block's, the same format
+sdk/map_blocks.c	file *	=	a map block's file, the same format
+sdk/map_blocks.c	rec *	=	a map block's file, the same format
+sdk/map_blocks.c	a *	=	a map block's file, the same format
+sdk/map_blocks.c	at_mat *	=	a map block's file, the same format
+sdk/map_blocks.c	s *	=	a map block's file, the same format
+sdk/map_blocks.c	lo *	=	a map block's file, the same format
+sdk/field_time.c	PTR(object, 8	PTR(object, 4	G3dObject.anmTbl: this game's has no magic in front
+sdk/field_time.c	PTR(anime, 4	=	G3dAnime.anmObj, the same struct
+sdk/field_time.c	H16(mmdl, 4	=	Mmdl.moveBit, the same struct
+engine/ui/core/debug_game.c	tab + i * 0x14	=	WarpDataEntry, laid out as Black's rows (names.tsv)
+sdk/map_blocks.c	src.model + 0x38	=	a map block's file, the same format
+sdk/map_blocks.c	src.model + 0x3C	=	a map block's file, the same format
+sdk/map_blocks.c	src.model + 0x2C	=	a map block's file, the same format
+sdk/map_blocks.c	src.model + 0x2C + 2 * k	=	a map block's file, the same format
+engine/ui/assets_icons.c	chr = ui_arc_member(UI_ARC_SUMMARY, (u32)member, &chr_size);	=	the member the ribbon table of this game gives
+engine/ui/assets_icons.c	pal = ui_arc_member(UI_ARC_SUMMARY, RIBBON_COLOURS, &pal_size);	=	the member in lines.tsv
+engine/ui/species.c	p *	=	PersonalData: Black 2 only adds to its end

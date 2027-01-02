@@ -1,0 +1,31 @@
+# Offsets of members this game has under other names or sizes.
+engine/access/apps_show.c	IS_INFO	=	0x4C	IntrudeSubdispWork.infoWin (ov033/intrude_subdisp_types.h)
+engine/access/menus_bag.c	W_ACTIONS	ov142/itemmenu.c	ItemMenuWork	menuActionTable	five actions, u32 each
+engine/access/menus_shop.c	T_USESBP	ov036/scrcmd_shop.c	ShopTask	shop.currency	0 money, 1 Battle Points, 2 shards
+engine/access/menus_shop.c	T_QTY	ov036/scrcmd_shop.c	ShopTask	shop.quantity	1 to 99, s16 here
+engine/access/offsets.h	AREA_ENTRIES	ov298/zukan_detail_area.c	struct Ov298AreaWork	areaEntries	the same member
+engine/access/offsets.h	AREA_INFO	ov298/zukan_detail_area.c	struct Ov298AreaWork	townInfo	the same member
+engine/access/offsets.h	AREA_KNOWN	ov298/zukan_detail_area.c	struct Ov298AreaWork	hasAreaData	the same member
+engine/access/offsets.h	AREA_MARKERS	ov298/zukan_detail_area.c	struct Ov298AreaWork	markers[0]	the same member
+engine/access/offsets.h	AREA_MODE	ov298/zukan_detail_area.c	struct Ov298AreaWork	uiMode	the same member
+engine/access/offsets.h	AREA_ORDER	ov298/zukan_detail_area.c	struct Ov298AreaWork	townOrder[0]	the same member
+engine/access/offsets.h	AREA_SEASON	ov298/zukan_detail_area.c	struct Ov298AreaWork	season	the same member
+engine/access/offsets.h	AREA_SEASONAL	ov298/zukan_detail_area.c	struct Ov298AreaWork	seasonal	the same member
+engine/access/offsets.h	AREA_TOWN	ov298/zukan_detail_area.c	struct Ov298AreaWork	selectedTown	the same member
+engine/access/offsets.h	GAUGE_SLOTS	ov168/btlv_gauge.c	struct BtlvGaugeWork	slots[0]	a slot has 0x84 bytes here
+engine/access/offsets.h	SCU_LEVEL_POKE	ov167/btlv_scu.c	struct BtlvScu	levelUpMon	the same member under its better name
+engine/access/offsets.h	SCU_LEVEL_STATS	=	0x172	BtlLevelUpResult, as in Black: the numbers behind its first u16
+engine/access/offsets.h	SCU_PLATES	ov167/btlv_scu.c	struct BtlvScu	abilityPlates[0]	the same member under its better name
+engine/access/offsets.h	TRADE_GET	ov033/fld_trade.c	FldTradeEvent	demoParam.receivedMon	the same member
+engine/access/offsets.h	TRADE_GIVE	ov033/fld_trade.c	FldTradeEvent	demoParam.sentMon	the same member
+engine/access/offsets.h	TVTC_WINDOW	ov259/local_tvt_chara.c	struct LocalTvtChara	window	the same member
+engine/access/offsets.h	TVT_CHARAS	=	0x1C	not read here (apps_rare.c)
+engine/access/offsets.h	TVT_WINDOW	=	0x5C	not read here (apps_rare.c)
+engine/access/offsets.h	TVT_WHO	=	0x88	not read here (apps_rare.c)
+engine/access/offsets.h	MCSS_SPRITE_SIZE	ov168/btlv_mcss.c	BtlvMcssSprite	sizeof	the stride of the sprites
+engine/access/offsets.h	BPS_SIZE	ov287/b_plist_main.c	struct B_PlistSlot	sizeof	the stride of the rows
+engine/access/season.c	FL_KEY	ov036/field_light.c	FieldLightKeyframe	sizeof	the stride of the keys
+engine/access/world_marks.c	EO_SIZE	ov036/field_effect.c	FieldEffectObj	sizeof	the stride of the objects
+engine/access/world_map.c	SLOT_SIZE	ov036/field_g3d_mapper.c	FieldG3dMapperSlot	sizeof	the stride of the blocks
+engine/access/world_int.h	MM_SIZE	ov012/fldmmdl_types.h	struct Mmdl	sizeof	the stride of the figures
+engine/access/world_wild.c	SPOT_STATE	=	0x25	EncountGimmickWork.spot (0x18) at 0x0D: active, needsRestore, consumed

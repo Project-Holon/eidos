@@ -173,6 +173,7 @@ typedef struct G3dSnapTex {
 typedef struct G3dBackdrop {
     u32 valid;
     float eye[3], target[3], up[3];
+    float rest_eye[3];              /* where the camera is while a command is chosen, wherever it is now */
     float fovy_sin, fovy_cos, aspect, znear, zfar;
     const void *scene;      /* a BmapScene, or NULL: only the sky colour   */
     u32 scene_gen;
@@ -191,6 +192,8 @@ typedef struct G3dBackdrop {
      * over it at all, the player's own trainer) */
 #define G3D_BACKDROP_SPRITES 32
     float poke[G3D_BACKDROP_SPRITES][4];
+    float rest[G3D_BACKDROP_SPRITES];   /* the height of each one's slot: over it, it jumps; under it, it sinks */
+    float home[G3D_BACKDROP_SPRITES][3];        /* its slot, wherever it is now */
     u32 n_poke;
     /* each one's sprite: its texture and palette as the game sets them
      * (MCSS texImage.vramAddr[0], plttBase; 0xFFFFFFFF: none): the game's
@@ -207,6 +210,16 @@ typedef struct G3dBackdrop {
     /* the spot editor (tools/spot-editor): draw only what stands in front of
      * the Pokemon, over a transparent clear, to lay over its own sprites */
     u32 front_only;
+    /* the sun or the moon in the scene's sky, behind its clouds (sdk/battle_view.c sky_disc) */
+    struct {
+        u32 cells;              /* how wide it is, in pixels of the DS's 192 lines; 0: none */
+        float dir[3];           /* toward it (battle space, one long) */
+        float cell;             /* the tangent of one such pixel */
+        float core[3], rim[3];  /* its colours */
+        float alpha;
+        u32 moon;
+    } disc;
+    u32 still_ms;           /* the time the map's animations stand at (a picture made beside the game); 0: by the clock */
 } G3dBackdrop;
 
 /* Called on the game's thread while a snapshot is built; fills `out`
@@ -228,11 +241,87 @@ int g3d_hw_snapshot_add_quad(const s32 clip[4][4], const u8 *rgba, u32 w, u32 h)
  * to the GPU once); partial says some texel's alpha lies between 0 and 255. */
 int g3d_hw_snapshot_add_quad_tiled(const s32 clip[4][4], const s32 st[4][2], const u8 *rgba, u32 w, u32 h,
                                    u64 content, int partial, const u8 rgb[3]);
+/* From a backdrop hook only: the game's polygons of this frame are left out of the snapshot (a picture the hook adds
+ * after this is all of it). */
+void g3d_hw_snapshot_drop_polygons(void);
 /* The colour of light i (0 to 3) as the game last set it (LIGHT_COLOR,
  * BGR555), and the clear colour of the snapshot being built (from a
  * backdrop hook: CLEAR_COLOR, BGR555 in bits 0 to 14). */
 u16 g3d_hw_light_color(u32 i);
 u32 g3d_hw_snapshot_clear_color(void);
+
+/* A person from the right end of the board they are drawn on: with the picture drawn it makes the body that casts their
+ * shadow (engine/platform/plat_sun.c). */
+typedef struct G3dSide {
+    u32 nth;                /* the board it is for (G3D_TAG_NTH)           */
+    const u8 *rgba;         /* the picture, its owner's until the next frame; NULL: in the texture of the board */
+    u32 content[2];         /* names the picture (not both 0; halves: the platform's files align a u64 as the game's do not) */
+    s32 tex;                /* the snapshot's: its texture of the picture, -1: the board's own */
+    s16 s, t;               /* where in the texture it starts, texels      */
+    u8 w, h;
+    u8 flip;                /* bit 0: left to right, bit 1: top to bottom  */
+} G3dSide;
+#define G3D_SIDES 64u
+#define G3D_STAND 64
+#define G3D_NO_STAND (-32768)
+
+/*
+ * The sun or the moon over the field (sdk/field_sun.c), for a renderer that
+ * draws the shadows it casts (G3D_SNAP_SUN).  `world` takes a vertex of the
+ * frame back to the map: each coordinate is a row times (clip x, clip y,
+ * clip w, 1), in units.  Clip z is not used, so the projections the field
+ * shifts in depth (FIELDMAP_Draw3dNormal) all give the same place.
+ * In a frame with a backdrop it is the light of the battle's map: no `world`,
+ * the directions and the camera in the battle's space, the lengths still in
+ * the map's units (BmapScene.place_k battle units each).
+ */
+typedef struct G3dSun {
+    u32 valid;
+    float world[3][4];
+    float dir[3];           /* toward the light as the shadows have it, one long */
+    float disc[3];          /* toward where the sun or the moon stands: for anything that shows it */
+    u32 moon;               /* 1: it is the moon */
+    float clear;            /* how much of it shows, 0..1: less in weather, and near the horizon */
+    float tint[3];          /* what a whole shadow leaves of the ground's red, green and blue */
+    float strength;         /* how much of a whole shadow there is (over 1: darker than `tint`) */
+    float lit[3];           /* what the light makes of the colours it falls on (1: as they are) */
+    float edge[4];          /* half the width of a shadow's edge at what casts it, what each unit off adds, the most of
+                             * it (units); the side of the map's squares the edge is made of, 0: smooth */
+    float faint[2];         /* what is left of the shadow far from what casts it, and how far that is */
+    float painted;          /* how much of the painted shadows stays, 0..1 */
+    float eye[3], target[3];
+    u32 n_up;               /* the people in the air (a jump): where each is drawn, on x and z, and how far up */
+    float up[8][3];
+    /* the height people stand at, tile by tile (16 units) round the player, from the tile (stand_x, stand_z) on: 1/16
+     * units, [z][x], G3D_NO_STAND where the map gives none */
+    s32 stand_x, stand_z;
+    s16 stand[G3D_STAND][G3D_STAND];
+    u32 n_side;
+    G3dSide side[G3D_SIDES];
+    /* the ball a battle's Pokemon has gone into (the polygon G3D_TAG_BALL | 1 << G3D_TAG_NTH): the game moves it over the
+     * screen alone, down to where it comes to lie; that place on the screen (its lowest point, from -1 to 1), how far it has
+     * fallen (0..1), and the sprite of the backdrop it falls beside */
+    struct { u32 on, poke; float lies[2], fallen; } ball;
+} G3dSun;
+
+/* On the game's thread, while a frame is drawn: the light of this frame's
+ * snapshot (it holds for one swap), and what the next polygons are
+ * (G3dPoly.tag; the caller sends what the game has queued before it). */
+void g3d_hw_set_sun(const G3dSun *sun);
+/* One person's picture more for the light just set; NULL: none. */
+void g3d_hw_set_sun_side(const G3dSide *side);
+/* From a backdrop hook only: the light of the snapshot being built. */
+void g3d_hw_snapshot_set_sun(const G3dSun *sun);
+/* From a backdrop hook only: `tag` for the game's polygons that carry this texture and palette (as G3dBackdrop.key), and
+ * for the quad added last. */
+void g3d_hw_snapshot_tag(u32 tex, u32 pltt, u32 tag);
+void g3d_hw_snapshot_tag_last(u32 tag);
+void g3d_hw_set_tag(u32 tag);
+u32  g3d_hw_tag(void);
+/* While it is on the game's BOX_TEST also passes a box whose
+ * shadow is in view: the box swept from the light, down to the foot of the
+ * box.  `clip` is the camera's clip matrix and dir as in G3dSun. */
+void g3d_hw_set_sun_sweep(const G3dMtx *clip, const float world[3][4], const float dir[3], int on);
 
 typedef struct G3dSnapshot {
     u32 serial;             /* g3d_hw_frame_count() when it was taken     */
@@ -257,6 +346,7 @@ typedef struct G3dSnapshot {
     G3dBackdrop backdrop;   /* what to draw behind the polygons           */
     u32 cap_serial;         /* g2d_hw_last_capture's number at the frame  */
     s32 cap_sx;             /* g3d_hw_set_cap_scale's factor at the frame */
+    G3dSun sun;             /* the field's light (valid 0: none)          */
 } G3dSnapshot;
 
 /*
@@ -300,6 +390,24 @@ int g3d_hw_wide_capture(void);
                                  * the game's own battle background where it
                                  * does not (the Vita)                    */
 
+#define G3D_SNAP_SUN     0x40u  /* the shadows of G3dSun.  No frame is marked
+                                 * with it: the field gives a light only
+                                 * where the renderer names it             */
+
+#define G3D_SNAP_SUNMAP  0x80u  /* the same in a battle on the real map: the
+                                 * battle gives a light only where the
+                                 * renderer names this too, and keeps the
+                                 * game's own shadows where it does not.  A
+                                 * renderer may take it back later, when it
+                                 * finds no memory for the pictures        */
+
+#define G3D_SNAP_SUNK    0x100u /* a battle's sprite that ends at the water,
+                                 * the snow or the sand it stands in, and
+                                 * what it does to them (docs/sunk-sprites.md).
+                                 * No frame is marked with it: the battle
+                                 * draws them so only where the renderer
+                                 * names it                                */
+
 /* The G3D_SNAP_* features the GPU renderer draws itself (its platform
  * layer says so once its shaders are up).  A frame that uses a feature
  * outside this set is marked unsupported and drawn by the CPU rasteriser. */
@@ -311,15 +419,17 @@ int g3d_hw_gpu_draws(u32 snap_mask);
  * GPU renderer draws them from the snapshot and g3d_hw_frame() goes stale.
  * Frames the snapshot marks unsupported (G3D_SNAP_*) need it back. */
 void g3d_hw_skip_raster(int on);
-#if defined(__vita__)
-/* Called before the snapshot is made again: another thread may be drawing the
- * last one (demo/eidos_boot.c). */
-extern void (*g3d_hw_before_snapshot)(void);
-#endif
 void g3d_hw_snapshot_enable(int on);
 const G3dSnapshot *g3d_hw_snapshot(void);
+/* A test's switch: non-zero runs every command by itself and copies the
+ * geometry into the snapshot (as EIDOS_G3D_FAST=0 does). */
+extern int g3d_hw_plain;
 /* The scene `scene` is about to be freed: the snapshot no longer offers it to be sent ahead (G3dBackdrop.warm). */
 void g3d_hw_backdrop_forget(const void *scene);
+/* Called on the game's thread before the snapshot is built anew and before a
+ * scene it names is forgotten: a renderer on another thread is let finish
+ * (engine/boot/beside.c).  NULL: nobody. */
+void g3d_hw_set_snapshot_wait(void (*wait)(void));
 /* Called on the game's thread when a snapshot is complete (after the
  * backdrop hook): a reader of the frame's polygons, such as the one-screen
  * battle finding where each Pokemon's sprite is.  NULL (the default): none. */

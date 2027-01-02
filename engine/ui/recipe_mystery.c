@@ -22,12 +22,17 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "game_mem.h"
+#include "game_text.h"
+#include "game_state.h"
 #include "ui.h"
 #include "kit.h"
 #include "ui_lang.h"
 #include "input.h"
 #include "textbox.h"
 #include "choice_list.h"
+#include "dex_data.h"
+#include "mystery_pages.h"
 
 #if defined(__GNUC__) || defined(__clang__)
 #define MG_WEAK __attribute__((weak))
@@ -39,9 +44,6 @@
 /* The game                                                            */
 /* ------------------------------------------------------------------ */
 
-extern void *g_ProcSys MG_WEAK;
-extern void *bw_dsref_g_ProcSys MG_WEAK;
-extern void *bw_dsref__GameSystemGlobal MG_WEAK;
 extern void ov121_MYSTERY_TaskReceive(void *task, int *state, void *arg) MG_WEAK;
 extern void ov121_MYSTERY_TaskNetAlbum(void *task, int *state, void *arg) MG_WEAK;
 extern void ov121_MYSTERY_TaskAlbum(void *task, int *state, void *arg) MG_WEAK;
@@ -52,30 +54,6 @@ extern const char *bw_mod_net_gift_title(int i) MG_WEAK;
 extern const char *bw_mod_net_gift_gifts(int i) MG_WEAK;
 extern void  bw_mod_net_gift_choose(int i) MG_WEAK;
 extern int   bw_mod_net_gift_chosen(void) MG_WEAK;
-
-/* MysteryWork (ov121/mystery.c) */
-#define W_ALBUM         0x008u  /* MysteryAlbumWork *, while the album is open */
-#define W_SAVEMENU      0x260u  /* MysteryUtilMenu *: the yes/no list        */
-#define W_DIALOG        0x270u  /* MysteryUtilDetailWindow *: the pop-up list */
-#define W_RESULTS       0x274u  /* u32[4]: the lists' answers (one per kind)  */
-#define W_TEXTBOX       0x284u  /* MysteryUtilMenuWindow *: the message      */
-#define W_TASK          0x290u  /* MysteryUtilTask *                          */
-#define W_DATA          0x3BCu  /* MysteryData *: the Card Album's cards      */
-#define W_PACKET        0x3CCu  /* MysteryPacket: the gift being received     */
-
-/* MysteryUtilTask: handler 0x00, state 0x08.  MysteryUtilDetailWindow:
- * index 0x08, count 0x0C, outIndex 0x60 (&work->dialogResult[kind]).
- * MysteryUtilMenuWindow: bmpWin 0x10.  MysteryUtilMenu: bmpWin 0x00,
- * menuList 0x10. */
-#define D_INDEX         0x08u
-#define D_COUNT         0x0Cu
-#define D_OUT           0x60u
-
-/* MysteryAlbumWork (ov121/mystery_album.c) */
-#define A_MENUWIN       0xABCu  /* MysteryUtilMenuWindow *: its question     */
-#define A_MENU          0xAC0u  /* MysteryUtilMenu *: SWAP / TRASH / BACK     */
-#define A_PAGE          0xAC8u  /* int: the page of four cards               */
-#define A_POS           0xACCu  /* u32: 0..3 the card on the page, 4 none    */
 
 /* A card (0xCC bytes; the head of a Wonder Card): the gift 0x00..0x5F
  * (an item at 0x00, a Pokemon's species at 0x1A, its form at 0x1C), the
@@ -91,86 +69,27 @@ extern int   bw_mod_net_gift_chosen(void) MG_WEAK;
 #define C_MSG           0xB2u
 #define C_KIND          0xB3u
 #define C_FLAGS         0xB4u
+#define C_GENDER        0x35u   /* 0 male, 1 female, 2 either or none       */
 #define C_SHINY         0x37u   /* 2: always shiny                          */
-#define MG_P_TEXT       0xD0u   /* the gift's text (u16[253]) in the packet */
-
-/* The Mystery Gift texts: a/0/0/2 member 80. */
-#define MG_BANK         80
-
-/* The kinds of pop-up list (MYSTERY_CreateCardMenu). */
-enum { DLG_NONE = -1, DLG_MENU = 0, DLG_RECEIVE = 1, DLG_GIFT = 2, DLG_INFO = 3 };
-#define RECEIVE_IR      2       /* GET VIA INFRARED in the receive list       */
-
-static u32 rd32(const void *p, u32 off) { return *(const u32 *)((const u8 *)p + off); }
-static u32 rd16(const void *p, u32 off) { return *(const u16 *)((const u8 *)p + off); }
-static u32 rd8(const void *p, u32 off) { return *((const u8 *)p + off); }
-static void *rdp(const void *p, u32 off) { return (void *)(uintptr_t)rd32(p, off); }
+#define C_EGG           0x5Cu
 
 /* Mystery Gift is a proc of overlay 121: of the global ProcSys when the
  * title menu starts it, of the game system's own (GameSystem: procSys
  * 0x08) when the game does.  ProcSys: current 0x08; Proc: overlayId 0x04,
  * seq 0x08, work 0x14; the work is there once MYSTERY_Create has run (seq
  * 2: main). */
-static void *mg_work_of(void *sys)
+static void *mg_work_of(const void *procsys)
 {
-    void *cur = sys != NULL ? rdp(sys, 0x08) : NULL;
+    const void *cur = ui_procsys_top(procsys);
 
-    if (cur == NULL || rd32(cur, 0x04) != 121u || rd32(cur, 0x08) != 2u) {
-        return NULL;
-    }
-    return rdp(cur, 0x14);
+    return cur != NULL && rd32(cur, PROC_SEQ) == PROC_SEQ_MAIN ? ui_proc_work(cur, 121) : NULL;
 }
 
 static void *mg_work(void)
 {
-    void *w = NULL, *gs;
+    void *w = mg_work_of(ui_root_procsys()), *gs = ui_game_system();
 
-    if (&g_ProcSys != NULL) {
-        w = mg_work_of(g_ProcSys);
-    } else if (&bw_dsref_g_ProcSys != NULL && bw_dsref_g_ProcSys != NULL) {
-        w = mg_work_of(*(void **)bw_dsref_g_ProcSys);
-    }
-    if (w == NULL && &bw_dsref__GameSystemGlobal != NULL && bw_dsref__GameSystemGlobal != NULL) {
-        gs = *(void **)bw_dsref__GameSystemGlobal;
-        w = gs != NULL ? mg_work_of(rdp(gs, 0x08)) : NULL;
-    }
-    return w;
-}
-
-/* The game's 16-bit text as UTF-8 (0xFFFF ends it; line breaks become
- * spaces; control codes are left out). */
-static void units_utf8(const u8 *u, int max_units, char *out, int cap)
-{
-    int n = 0, i;
-
-    for (i = 0; i < max_units; i++) {
-        u32 c = rd16(u, (u32)i * 2u);
-
-        if (c == 0xFFFFu || c == 0) {
-            break;
-        }
-        if (c == 0xF000u) {
-            i += 2 + (int)rd16(u, (u32)(i + 2) * 2u);
-            continue;
-        }
-        if (c == 0xFFFEu || c == 0xE000u || c == 0x000Au) {
-            c = ' ';
-        }
-        if (c < 0x80u) {
-            if (n + 1 >= cap) break;
-            out[n++] = (char)c;
-        } else if (c < 0x800u) {
-            if (n + 2 >= cap) break;
-            out[n++] = (char)(0xC0u | (c >> 6));
-            out[n++] = (char)(0x80u | (c & 0x3Fu));
-        } else {
-            if (n + 3 >= cap) break;
-            out[n++] = (char)(0xE0u | (c >> 12));
-            out[n++] = (char)(0x80u | ((c >> 6) & 0x3Fu));
-            out[n++] = (char)(0x80u | (c & 0x3Fu));
-        }
-    }
-    out[n] = '\0';
+    return w == NULL && gs != NULL ? mg_work_of(rdp(gs, GAMESYS_PROCSYS)) : w;
 }
 
 /* ------------------------------------------------------------------ */
@@ -193,9 +112,7 @@ static void units_utf8(const u8 *u, int max_units, char *out, int cap)
 
 static void mg_window(EidosUiCtx *c, int x, int y, int w, int h, const char *title, const char *right)
 {
-    if (!ui_app_window(c, "mystery", &x, &y, &w, &h)) {
-        ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 10, MG_MBODY, MG_MEDGE, 245);
-    }
+    (void)ui_window(c, "mystery", &x, &y, &w, &h, NULL);
     ui_text(c, x + 12, y + 6, title, MG_TITLE, MG_SHADOW, UI_FONT_SMALL, 1);
     if (right != NULL) {
         ui_text(c, x + w - 12 - ui_text_w(right, UI_FONT_SMALL), y + 6, right, UI_GREY, MG_SHADOW,
@@ -218,6 +135,7 @@ static int mg_tile(EidosUiCtx *c, int x, int y, int w, int h, int lit, int dim, 
     int st = 0, rr, lift;
     u32 col;
 
+    ACC_HOOK(acc_drawn_row, c->ox + x, c->oy + y, w, h, lit);
     r.x = x; r.y = y; r.w = w; r.h = h;
     if (!dim) {
         st = eidos_ui_hit(r);
@@ -242,40 +160,18 @@ static int mg_tile(EidosUiCtx *c, int x, int y, int w, int h, int lit, int dim, 
     return st;
 }
 
-typedef struct MgWrap { EidosUiCtx *c; int x, y, step, font, n, maxn; u32 color; } MgWrap;
-
-static void mg_wrap_line(void *user, const char *s, int len)
-{
-    MgWrap *w = (MgWrap *)user;
-    char tmp[200];
-
-    if (w->n >= w->maxn) {
-        return;
-    }
-    if (len > (int)sizeof tmp - 1) {
-        len = (int)sizeof tmp - 1;
-    }
-    memcpy(tmp, s, (size_t)len);
-    tmp[len] = '\0';
-    ui_text(w->c, w->x, w->y + w->n * w->step, tmp, w->color, MG_SHADOW, w->font, 1);
-    w->n++;
-}
-
 /* Wrapped text (line breaks of the game's text become spaces). */
 static int mg_wrapped(EidosUiCtx *c, int x, int y, int width, int step, int font, const char *text,
                       u32 color, int maxn)
 {
     char flat[700];
     int n = 0;
-    MgWrap w;
 
     for (; *text != '\0' && n < (int)sizeof flat - 1; text++) {
         flat[n++] = *text == '\n' ? ' ' : *text;
     }
     flat[n] = '\0';
-    w.c = c; w.x = x; w.y = y; w.step = step; w.font = font; w.n = 0; w.maxn = maxn; w.color = color;
-    ui_wrap(flat, width, font, mg_wrap_line, &w);
-    return w.n;
+    return ui_text_wrapped(c, x, y, width, step, maxn, flat, color, MG_SHADOW, font);
 }
 
 /* The game's cyan backdrop, filling the window, darkened under the
@@ -354,34 +250,13 @@ static void mg_text_lines(EidosUiCtx *c, int x, int y, const u8 *u, int max_unit
             }
             continue;
         }
-        if (ch < 0x80u) {
-            if (n < (int)sizeof line - 1) line[n++] = (char)ch;
-        } else if (ch < 0x800u) {
-            if (n < (int)sizeof line - 2) {
-                line[n++] = (char)(0xC0u | (ch >> 6));
-                line[n++] = (char)(0x80u | (ch & 0x3Fu));
-            }
-        } else if (n < (int)sizeof line - 3) {
-            line[n++] = (char)(0xE0u | (ch >> 12));
-            line[n++] = (char)(0x80u | ((ch >> 6) & 0x3Fu));
-            line[n++] = (char)(0x80u | (ch & 0x3Fu));
-        }
+        n = ui_utf8_put(line, n, (int)sizeof line, ch);
     }
 }
 
 /* ------------------------------------------------------------------ */
 /* Cards                                                               */
 /* ------------------------------------------------------------------ */
-
-typedef struct MgCard {
-    int slot;
-    const u8 *raw;
-    char title[80];
-    int kind;               /* 1 Pokemon, 2 item, 3 power                */
-    int species, form, item;
-    int picked;             /* the gift was picked up                    */
-    int year, month, day;
-} MgCard;
 
 /* The cards are kept encrypted in memory (arm9/mystery_data.c): the
  * MysteryData's buffer (0x00) of 0xA94 bytes (saveType 0x04 is 1; 0x368
@@ -419,7 +294,34 @@ static const u8 *mg_cards(void *data, int *max)
     return g_cards;
 }
 
-static int mg_card(void *data, int slot, MgCard *out)
+/* A card's own bytes, plain. */
+static void mg_read(const u8 *raw, MgCard *out)
+{
+    memset(out, 0, sizeof *out);
+    out->raw = raw;
+    (void)ui_utf8((const u16 *)(raw + C_TITLE), 37, out->title, (int)sizeof out->title, 0);
+    out->kind = (int)rd8(raw, C_KIND);
+    out->species = (int)rd16(raw, C_SPECIES);
+    out->form = (int)rd8(raw, C_FORM);
+    out->gender = (int)rd8(raw, C_GENDER);
+    out->egg = out->kind == 1 && rd8(raw, C_EGG) != 0;
+    out->shiny = rd8(raw, C_SHINY) == 2;
+    out->item = (int)rd16(raw, C_ITEM);
+    out->picked = (rd8(raw, C_FLAGS) & 2u) != 0;   /* picked up from the deliveryman */
+    /* the date the game wrote when the card came: (year << 16) |
+     * (month << 8) | day */
+    out->year = (int)rd16(raw, C_DATE + 2);
+    out->month = (int)rd8(raw, C_DATE + 1);
+    out->day = (int)rd8(raw, C_DATE);
+}
+
+void mg_gift(const void *work, MgCard *out)
+{
+    mg_read((const u8 *)work + W_PACKET, out);
+    out->picked = 0;
+}
+
+int mg_card(void *data, int slot, MgCard *out)
 {
     const u8 *raw, *all;
     int max;
@@ -432,36 +334,36 @@ static int mg_card(void *data, int slot, MgCard *out)
     if (rd8(raw, C_KIND) < 1 || rd8(raw, C_KIND) > 3) {
         return 0;
     }
-    memset(out, 0, sizeof *out);
+    mg_read(raw, out);
     out->slot = slot;
-    out->raw = raw;
-    units_utf8(raw + C_TITLE, 37, out->title, (int)sizeof out->title);
-    out->kind = (int)rd8(raw, C_KIND);
-    out->species = (int)rd16(raw, C_SPECIES);
-    out->form = (int)rd8(raw, C_FORM);
-    out->item = (int)rd16(raw, C_ITEM);
-    out->picked = (rd8(raw, C_FLAGS) & 2u) != 0;   /* picked up from the deliveryman */
-    /* the date the game wrote when the card came: (year << 16) |
-     * (month << 8) | day */
-    out->year = (int)rd16(raw, C_DATE + 2);
-    out->month = (int)rd8(raw, C_DATE + 1);
-    out->day = (int)rd8(raw, C_DATE);
     return 1;
 }
 
-static const UiImage *mg_card_icon(const MgCard *cd)
+const UiImage *mg_card_icon(const MgCard *cd)
 {
-    if (cd->kind == 1 && cd->species > 0 && cd->species < 700) {
-        return ui_mon_icon((u16)cd->species, (u8)cd->form, 0);
+    if (cd->kind == 1 && bw_dex_species_exists((u32)cd->species)) {
+        return ui_mon_icon((u16)cd->species, (u8)cd->form, cd->gender, 0);
     }
     if (cd->kind == 2 && cd->item > 0 && cd->item < 0x280) {
         return ui_item_icon((u16)cd->item);
+    }
+    if (cd->kind == 3) {
+        /* a Pass Power: the game's one picture for them (GetEntryGraphicIndex) */
+        static const UiImage *power;
+        static u32 gen;
+
+        if (power == NULL || gen != eidos_ui_data_generation()) {
+            gen = eidos_ui_data_generation();
+            ui_picture_free(power);
+            power = ui_member_cell("a/0/3/4", 12, 3, 33, 0, 0);
+        }
+        return power;
     }
     return NULL;
 }
 
 /* The card's message (a/0/0/2 member 80, 157 + index or 413 + index). */
-static const char *mg_card_message(const MgCard *cd)
+const char *mg_card_message(const MgCard *cd)
 {
     u32 idx = rd8(cd->raw, C_MSG) + ((rd8(cd->raw, C_FLAGS) & 2u) ? 413u : 157u);
 
@@ -471,7 +373,7 @@ static const char *mg_card_message(const MgCard *cd)
 static void mg_date(const MgCard *cd, char *out, int cap)
 {
     if (cd->year > 0) {
-        snprintf(out, (size_t)cap, "%02d/%02d/%04d", cd->month, cd->day, cd->year);
+        ui_date(out, (size_t)cap, (unsigned)cd->year, (unsigned)cd->month, (unsigned)cd->day, 1);
     } else {
         out[0] = '\0';
     }
@@ -659,6 +561,32 @@ static void mg_walk_list(int kind, int index, int count)
     }
 }
 
+void mg_list_go(int kind, int row, int take)
+{
+    g_target = row;
+    g_target_kind = take ? kind : 1000 + kind;
+    g_wait = 0;
+}
+
+int mg_list_going(void)
+{
+    return g_target >= 0;
+}
+
+void mg_list_step(int kind, int index, int count)
+{
+    if (g_target_kind != 1000 + kind || g_target < 0) {
+        mg_walk_list(kind, index, count);
+    } else if (g_wait > 0) {
+        g_wait--;
+    } else if (index == g_target) {
+        g_target = -1;
+    } else {
+        eidos_ui_press(index < g_target ? BW_KEY_DOWN : BW_KEY_UP, 1);
+        g_wait = 4;
+    }
+}
+
 /* The album: pages of four (0 top left, 1 top right, 2 bottom left,
  * 3 bottom right); LEFT and RIGHT cross to the next page at the edges. */
 static void mg_walk_album(int page, int pos)
@@ -701,7 +629,7 @@ static void mg_walk_album(int page, int pos)
 /* The screens                                                         */
 /* ------------------------------------------------------------------ */
 
-static const char *mg_text(u32 id)
+const char *mg_text(u32 id)
 {
     return ui_game_text(2, MG_BANK, id);
 }
@@ -796,11 +724,11 @@ static void mg_lists(EidosUiCtx *c, const EidosUiFrame *in, void *work, int kind
     void *tb = rdp(work, W_TEXTBOX);
 
     mh = kind == DLG_RECEIVE ? 120 : kind == DLG_GIFT ? 150 : 168;
-    if (mh > ch - 17 - 60) {
-        mh = ch - 17 - 60;
+    if (mh > ch - ui_bar_h(c) - 60) {
+        mh = ch - ui_bar_h(c) - 60;
     }
     mx = (cw - mw) / 2;
-    my = (ch - 17 - mh - 50) / 2;
+    my = (ch - ui_bar_h(c) - mh - 50) / 2;
     if (my < 4) {
         my = 4;
     }
@@ -933,8 +861,9 @@ static void mg_lists(EidosUiCtx *c, const EidosUiFrame *in, void *work, int kind
         g.kind = (int)rd8(pk, C_KIND);
         g.species = (int)rd16(pk, C_SPECIES);
         g.form = (int)rd8(pk, C_FORM);
+        g.gender = (int)rd8(pk, C_GENDER);
         g.item = (int)rd16(pk, C_ITEM);
-        units_utf8(pk + C_TITLE, 37, name, (int)sizeof name);
+        (void)ui_utf8((const u16 *)(pk + C_TITLE), 37, name, (int)sizeof name, 0);
         st = mg_tile(c, mx + 10, my + 26, mw - 20, 34, eidos_ui_keys_lit(), 0, &dy);
         {
             const UiImage *ic = mg_card_icon(&g);
@@ -953,22 +882,7 @@ static void mg_lists(EidosUiCtx *c, const EidosUiFrame *in, void *work, int kind
         mg_text_lines(c, mx + 18, my + 72, pk + MG_P_TEXT, 253, UI_LIGHT, (mh - 84) / 14);
     }
 
-    /* the walk: a move-only target (the keys over infrared) or a click */
-    if (g_target_kind == 1000 + kind && g_target >= 0) {
-        if (g_wait > 0) {
-            g_wait--;
-        } else if (index < g_target) {
-            eidos_ui_press(BW_KEY_DOWN, 1);
-            g_wait = 4;
-        } else if (index > g_target) {
-            eidos_ui_press(BW_KEY_UP, 1);
-            g_wait = 4;
-        } else {
-            g_target = -1;
-        }
-    } else {
-        mg_walk_list(kind, index, count);
-    }
+    mg_list_step(kind, index, count);
     mg_message(c, in, work, tb != NULL ? rdp(tb, 0x10) : NULL, rdp(work, W_SAVEMENU), mx, mw, my + mh);
 }
 
@@ -998,7 +912,7 @@ static int mg_pick_list(EidosUiCtx *c, const EidosUiFrame *in, void *work)
     mw = cw - 24 < 380 ? cw - 24 : 380;
     mh = 30 + rows * 34;
     mx = (cw - mw) / 2;
-    my = (ch - 17 - mh - 50) / 2;
+    my = (ch - ui_bar_h(c) - mh - 50) / 2;
     if (my < 4) {
         my = 4;
     }
@@ -1043,7 +957,7 @@ static int mg_pick_list(EidosUiCtx *c, const EidosUiFrame *in, void *work)
 static void mg_only_message(EidosUiCtx *c, const EidosUiFrame *in, void *work, int searching)
 {
     int cw = c->canvas->w, ch = c->canvas->h, mw = cw - 24 < 360 ? cw - 24 : 360;
-    int mx = (cw - mw) / 2, mh = 96, my = (ch - 17 - mh - 50) / 2;
+    int mx = (cw - mw) / 2, mh = 96, my = (ch - ui_bar_h(c) - mh - 50) / 2;
     void *tb = rdp(work, W_TEXTBOX);
 
     if (searching && mg_pick_list(c, in, work)) {
@@ -1068,7 +982,7 @@ static void mg_only_message(EidosUiCtx *c, const EidosUiFrame *in, void *work, i
         return;
     }
     mg_message(c, in, work, tb != NULL ? rdp(tb, 0x10) : NULL, rdp(work, W_SAVEMENU), mx, mw,
-               (ch - 17) / 2 - 20);
+               (ch - ui_bar_h(c)) / 2 - 20);
 }
 
 /* A gift arriving (MYSTERY_TaskAlbum): the game shows the gift, saves it,
@@ -1079,8 +993,8 @@ static void mg_only_message(EidosUiCtx *c, const EidosUiFrame *in, void *work, i
 static void mg_arrival(EidosUiCtx *c, const EidosUiFrame *in, void *work, int state)
 {
     int cw = c->canvas->w, ch = c->canvas->h;
-    int mw = cw - 16 < 460 ? cw - 16 : 460, mh = ch - 17 - 60 < 196 ? ch - 17 - 60 : 196;
-    int mx = (cw - mw) / 2, my = (ch - 17 - mh - 50) / 2, gw, t;
+    int mw = cw - 16 < 460 ? cw - 16 : 460, mh = ch - ui_bar_h(c) - 60 < 196 ? ch - ui_bar_h(c) - 60 : 196;
+    int mx = (cw - mw) / 2, my = (ch - ui_bar_h(c) - mh - 50) / 2, gw, t;
     const u8 *pk = (const u8 *)work + W_PACKET;
     void *tb = rdp(work, W_TEXTBOX);
     MgCard g;
@@ -1094,9 +1008,10 @@ static void mg_arrival(EidosUiCtx *c, const EidosUiFrame *in, void *work, int st
     g.kind = (int)rd8(pk, C_KIND);
     g.species = (int)rd16(pk, C_SPECIES);
     g.form = (int)rd8(pk, C_FORM);
+    g.gender = (int)rd8(pk, C_GENDER);
     g.item = (int)rd16(pk, C_ITEM);
     g.picked = 0;
-    units_utf8(pk + C_TITLE, 37, g.title, (int)sizeof g.title);
+    (void)ui_utf8((const u16 *)(pk + C_TITLE), 37, g.title, (int)sizeof g.title, 0);
     {
         /* the date the game wrote on receiving it */
         g.year = (int)rd16(pk, C_DATE + 2);
@@ -1120,9 +1035,9 @@ static void mg_arrival(EidosUiCtx *c, const EidosUiFrame *in, void *work, int st
             ui_ellipse(c, cx - rr, cy - rr, rr * 2, rr * 2, 0x000000u, k == 0 ? MG_GOLD : MG_HL, 90 - k * 25);
         }
         if (t > 20) {
-            if (g.kind == 1 && g.species > 0 && g.species < 700) {
-                ui_mon_front_draw(c, (u16)g.species, rd8(pk, C_SHINY) == 2, in->frame, mx + 10, my + 26, gw,
-                                  mh - 36);
+            if (g.kind == 1 && bw_dex_species_exists((u32)g.species)) {
+                ui_mon_front_form_draw(c, (u16)g.species, (u8)g.form, g.gender, rd8(pk, C_SHINY) == 2, in->frame, mx + 10,
+                                       my + 26, gw, mh - 36);
             } else {
                 const UiImage *ic = mg_card_icon(&g);
 
@@ -1151,8 +1066,8 @@ static void mg_arrival(EidosUiCtx *c, const EidosUiFrame *in, void *work, int st
 static void mg_album(EidosUiCtx *c, const EidosUiFrame *in, void *work, void *aw)
 {
     int cw = c->canvas->w, ch = c->canvas->h;
-    int mw = cw - 16 < 460 ? cw - 16 : 460, mh = ch - 17 - 12 < 214 ? ch - 17 - 12 : 214;
-    int mx = (cw - mw) / 2, my = (ch - 17 - mh) / 2;
+    int mw = cw - 16 < 460 ? cw - 16 : 460, mh = ch - ui_bar_h(c) - 12 < 214 ? ch - ui_bar_h(c) - 12 : 214;
+    int mx = (cw - mw) / 2, my = (ch - ui_bar_h(c) - mh) / 2;
     void *data = rdp(work, W_DATA);
     int page = (int)rd32(aw, A_PAGE), pos = (int)rd32(aw, A_POS), sel = pos < 4 ? page * 4 + pos : -1;
     int cols, rows, gw, sw, sh, i, waiting = 0, n = mg_card_count(data, &waiting);
@@ -1301,11 +1216,16 @@ static void mystery_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
             kind = (int)((out - base) / 4u);
         }
     }
-    mg_backdrop(c, in, cw, ch, aw == NULL && kind == DLG_MENU);
     if (task != NULL && &ov121_MYSTERY_TaskReceive != NULL &&
         rdp(task, 0x00) == (void *)(uintptr_t)ov121_MYSTERY_TaskReceive) {
         searching = 1;
     }
+    if (mystery_page(c, view, in, work, kind, searching,
+                     task != NULL && &ov121_MYSTERY_TaskAlbum != NULL && rdp(task, 0x00) == (void *)(uintptr_t)ov121_MYSTERY_TaskAlbum
+                         ? (int)rd32(task, 0x08) : -1)) {
+        return;
+    }
+    mg_backdrop(c, in, cw, ch, aw == NULL && kind == DLG_MENU);
     if (task != NULL && &ov121_MYSTERY_TaskAlbum != NULL &&
         rdp(task, 0x00) == (void *)(uintptr_t)ov121_MYSTERY_TaskAlbum) {
         g_target = -1;
@@ -1334,6 +1254,7 @@ static void mystery_reset(void)
     g_target = -1;
     g_target_kind = -2;
     g_wait = 0;
+    mystery_page_reset();
 }
 
 /* ------------------------------------------------------------------ */
@@ -1352,13 +1273,8 @@ static void mystery_reset(void)
  */
 static void *bc_work(void)
 {
-    void *sys = NULL, *cur, *w, *pw, *csys, *ccur;
+    void *sys = ui_root_procsys(), *cur, *w, *pw, *csys, *ccur;
 
-    if (&g_ProcSys != NULL) {
-        sys = g_ProcSys;
-    } else if (&bw_dsref_g_ProcSys != NULL && bw_dsref_g_ProcSys != NULL) {
-        sys = *(void **)bw_dsref_g_ProcSys;
-    }
     /* the match system (overlay 199, ov199/wifibattlematch_sys.c) runs its
      * screens in a proc system of its own: its work's procWork (+0x18)
      * begins with that ProcSys; the menu flow is its current proc */

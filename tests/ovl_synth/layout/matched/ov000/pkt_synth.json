@@ -46,6 +46,24 @@
    "source": "src/matched/ov/ov000_func_02200050.c",
    "isa": "thumb",
    "status": "EXACT"
+  },
+  {
+   "name": "func_02200060",
+   "address": "0x02200060",
+   "kind": "game",
+   "region": "ov000",
+   "source": "src/matched/ov/ov000_func_02200060.c",
+   "isa": "thumb",
+   "status": "EXACT"
+  },
+  {
+   "name": "func_02200070",
+   "address": "0x02200070",
+   "kind": "game",
+   "region": "ov000",
+   "source": "src/matched/ov/ov000_func_02200070.c",
+   "isa": "thumb",
+   "status": "EXACT"
   }
  ]
 }

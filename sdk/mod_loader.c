@@ -118,8 +118,10 @@
  * function").
  */
 #include "armdata.h"
+#include "battle_code.h"
 #include "mod_api.h"
 #include "mod_avatar.h"
+#include "mod_check.h"
 #include "mod_event.h"
 #include "mod_export.h"
 #include "mod_frame.h"
@@ -135,6 +137,7 @@
 #include "mod_rule.h"
 #include "mod_table.h"
 #include "mod_script.h"
+#include "mod_script_cmd.h"
 #include "mod_slot.h"
 #include "mod_state.h"
 #include "mod_strings.h"
@@ -190,6 +193,7 @@ extern const char *bw_mod_manifest_name(const void *manifest);
 extern const char *bw_mod_manifest_code(const void *manifest);
 extern const char *bw_mod_manifest_state(const void *manifest);
 extern int         bw_mod_manifest_has_api(const void *manifest);
+extern u32         bw_mod_manifest_api(const void *manifest);
 extern void        bw_mod_manifest_applied_clear(void);
 
 /*
@@ -325,6 +329,7 @@ typedef struct BwModLoaderMod {
     void         *state;       /* the state the start returned */
     int           started;     /* the start ran and returned 0 */
     u32           api;         /* the api in force for the mod */
+    u32           stated;      /* the api its manifest states; without one, the last that did not ask for it (7) */
     BwModHost     host;
     BwModServices services;
     BwModLoaderBinding bindings[BW_MOD_LOADER_BINDINGS_MAX];
@@ -339,6 +344,42 @@ typedef struct BwModLoaderMod {
 
 static BwModLoaderMod g_mods[BW_MOD_LOADER_MAX];
 static u32            g_count;      /* the loaded mods */
+
+/*
+ * Every mod folder's namespace and code slot, by its place in the mod list
+ * (bw_mod_root_at), rules-only mods included: whose battle code a table
+ * line is (sdk/battle_code.c, bw_mod_loader_owner_at).
+ */
+#define BW_MOD_LOADER_ROOTS 256
+typedef struct BwModLoaderRoot {
+    char ns[BW_MOD_LOADER_NS_MAX];
+    u32  owner;                     /* the slot + 1 of its code, 0 for none */
+} BwModLoaderRoot;
+static BwModLoaderRoot g_roots[BW_MOD_LOADER_ROOTS];
+
+/* A slot's code is gone: no mod folder's battle code goes to it. */
+static void loader_forget_owner(u32 slot)
+{
+    u32 i;
+
+    for (i = 0; i < BW_MOD_LOADER_ROOTS; i++) {
+        if (g_roots[i].owner == slot + 1u) {
+            g_roots[i].owner = 0;
+        }
+    }
+}
+
+/* The namespace and the code slot + 1 (0: none) of the mod folder at
+ * `index` of the mod list; -1 when the loader has not read it. */
+int bw_mod_loader_owner_at(u32 index, const char **ns, u32 *owner)
+{
+    if (index >= BW_MOD_LOADER_ROOTS || g_roots[index].ns[0] == '\0') {
+        return -1;
+    }
+    *ns = g_roots[index].ns;
+    *owner = g_roots[index].owner;
+    return 0;
+}
 
 /*
  * The manifest records the loader keeps: one per mod it applied.  The
@@ -592,6 +633,8 @@ static void loader_register_kind(BwModLoaderMod *m, BwModLoaderKind *k)
         return;
     }
     bw_mod_event_set_registering_state(m->state);
+    bw_mod_event_set_registering_owner(m->slot + 1u);
+    bw_mod_event_set_registering_api(m->stated);
     /* a multiplayer mod's handlers take the other players' events too */
     bw_mod_event_set_registering_remote(
         m->manifest != NULL &&
@@ -604,6 +647,8 @@ static void loader_register_kind(BwModLoaderMod *m, BwModLoaderKind *k)
         k->registered = 1;
     }
     bw_mod_event_set_registering_state(NULL);
+    bw_mod_event_set_registering_owner(0);
+    bw_mod_event_set_registering_api(0);
     bw_mod_event_set_registering_remote(0);
 }
 
@@ -845,6 +890,11 @@ static void loader_install_overrides(BwModLoaderMod *m)
         if (o == NULL || o->symbol == NULL || *o->symbol == '\0') {
             continue;
         }
+        if (m->wasm != NULL) {
+            fprintf(stderr, "eidos: mod %s: `override = %s` is for a native library: code built for wasm calls "
+                    "eidos_override\n", m->name, o->symbol);
+            continue;
+        }
         fn = library_symbol(m->library, o->symbol);
         if (fn == NULL) {
             fprintf(stderr, "eidos: mod %s: the library exports no %s\n",
@@ -922,9 +972,8 @@ static void loader_ui_text(u32 slot, const char *label, const char *base, const 
     char *buf = NULL;
     long len = -1;
     int there;
-    int n = snprintf(path, sizeof path, "%s/%s", base, rel);
 
-    if (n <= 0 || (size_t)n >= sizeof path) {
+    if (bw_mod_own_path(path, sizeof path, base, rel) != 0) {
         return;
     }
     f = fopen(path, "rb");
@@ -1013,6 +1062,10 @@ static int loader_load(u32 index)
     copy_str(m->name, sizeof(m->name), mod_label(name, label));
     copy_str(m->ns, sizeof(m->ns), ns != NULL ? ns : label);
     copy_str(m->root, sizeof(m->root), root);
+    if (index < BW_MOD_LOADER_ROOTS) {
+        copy_str(g_roots[index].ns, sizeof(g_roots[index].ns), m->ns);
+        g_roots[index].owner = 0;
+    }
     /* the mod's strings files, for its code and its rules (string_get) */
     bw_mod_strings_bind(m->ns, root);
 
@@ -1027,17 +1080,11 @@ static int loader_load(u32 index)
             const BwModRule *table =
                 (const BwModRule *)bw_mod_manifest_table_at(manifest, t);
             char path[1024];
-            int n;
 
             if (table == NULL || table->event == NULL || table->path == NULL) {
                 continue;
             }
-            if (root != NULL && *root != '\0') {
-                n = snprintf(path, sizeof path, "%s/%s", root, table->path);
-            } else {
-                n = snprintf(path, sizeof path, "%s/%s", dir_name, table->path);
-            }
-            if (n > 0 && (size_t)n < sizeof path) {
+            if (bw_mod_own_path(path, sizeof path, *root != '\0' ? root : dir_name, table->path) == 0) {
                 (void)bw_mod_table_load(m->ns, table->event, path, m->name);
             }
         }
@@ -1083,18 +1130,22 @@ static int loader_load(u32 index)
          * none, and its cells (a Nuzlocke's dead, its lock) were never
          * saved. */
         bw_mod_rule_set_cells_io(loader_cells_load, loader_cells_store);
+        m->stated = bw_mod_manifest_api(manifest);
 
         for (r = 0; r < rcount; r++) {
             const BwModRule *rule =
                 (const BwModRule *)bw_mod_manifest_rule_at(manifest, r);
 
             if (rule != NULL && rule->event != NULL && rule->path != NULL) {
+                bw_mod_event_set_registering_api(m->stated);
                 bw_mod_rule_bind_manifest(root, dir_name, rule->event,
                                          rule->path, m->ns, m->name);
+                bw_mod_event_set_registering_api(0);
             }
         }
     }
     m->api = BW_MOD_API_VERSION;
+    m->stated = bw_mod_manifest_api(manifest);
     if (code == NULL || *code == '\0') {
         /* A mod without a `code` key runs no native code; its rules and
          * its data are the manifest layer's business. */
@@ -1112,7 +1163,7 @@ static int loader_load(u32 index)
         return 0;
     }
     if (root != NULL && *root != '\0') {
-        snprintf(m->path, sizeof(m->path), "%s/%s", root, code);
+        (void)bw_mod_own_path(m->path, sizeof(m->path), root, code);
     } else {
         snprintf(m->path, sizeof(m->path), "%s", code);
     }
@@ -1159,6 +1210,9 @@ static int loader_load(u32 index)
      * built are NULL: a mod that calls one gets nothing rather than a
      * crash. */
     m->loaded = 1;
+    if (index < BW_MOD_LOADER_ROOTS) {
+        g_roots[index].owner = (u32)slot + 1u;
+    }
     m->host.api = BW_MOD_API_VERSION;
     m->host.on = g_on_table[slot];
     m->host.script = g_script_table[slot];
@@ -1274,6 +1328,9 @@ static int loader_load(u32 index)
     m->services.string_get       = bw_mod_strings_service_get;
     m->services.string_language  = bw_mod_strings_service_language;
     m->services.confirm_ask      = bw_mod_message_confirm_ask;
+    m->services.script_command   = bw_mod_script_cmd_bind;
+    m->services.slot_original    = bw_mod_slot_original;
+    bw_bc_services(&m->services);    /* battle_var .. battle_terrain_end (docs/battle-code.md) */
     /* The rules' cells: the mod's own file under its namespace. */
     bw_mod_rule_set_cells_io(loader_cells_load, loader_cells_store);
 
@@ -1292,6 +1349,8 @@ static int loader_load(u32 index)
                 "eidos: mod %s: the start entry point returned %d, so the mod "
                 "is not loaded\n", m->name, rc);
         m->loaded = 0;
+        loader_forget_owner(m->slot);
+        bw_mod_script_cmd_remove_for(m->ns);   /* (commands it bound before it refused) */
         if (m->wasm != NULL) {
             bw_mod_frame_remove_for(m->ns);
             bw_mod_net_remove_for(m->ns);
@@ -1363,6 +1422,7 @@ static void loader_stop(BwModLoaderMod *m)
                            m->overrides[i - 1].fn, m->name);
     }
     m->override_count = 0;
+    bw_mod_wasm_unhook(m->wasm);
     /* The stored code pointers that reached this mod's hook must reach the
      * game's own function again: the library is unloaded below, and a word
      * left holding the hook's address would jump into it. */
@@ -1374,6 +1434,7 @@ static void loader_stop(BwModLoaderMod *m)
      *     handler left behind after the library is unloaded would be a call
      *     into a library that is gone. */
     bw_mod_script_remove_for(m->ns);
+    bw_mod_script_cmd_remove_for(m->ns);
     if (ui_lang_mod_clear != NULL) {
         ui_lang_mod_clear(m->slot);     /* the mod's interface words */
     }
@@ -1411,6 +1472,7 @@ static void loader_stop(BwModLoaderMod *m)
     m->start = NULL;
     m->stop = NULL;
     m->loaded = 0;
+    loader_forget_owner(m->slot);
     m->binding_count = 0;
     m->kind_count = 0;
     m->script_binding_count = 0;
@@ -1450,6 +1512,9 @@ int bw_mod_loader_load_all(void)
 
     for (i = 0; i < count; i++) {
         loaded += loader_load(i);
+    }
+    for (i = 0; i < count; i++) {
+        bw_mod_check_say(bw_mod_root_at(i), bw_mod_name_at(i));
     }
     return loaded;
 }
@@ -1497,10 +1562,28 @@ int bw_mod_loader_stop(u32 index)
     return -1;
 }
 
+const char *bw_mod_loader_hooks_off(const char *name)
+{
+    u32 i;
+
+    for (i = 0; i < BW_MOD_LOADER_MAX; i++) {
+        if (g_mods[i].loaded && name != NULL && strcmp(g_mods[i].name, name) == 0) {
+            return bw_mod_wasm_hooks_off(g_mods[i].wasm);
+        }
+    }
+    return "";
+}
+
 /* How many mods are loaded. */
 u32 bw_mod_loader_count(void)
 {
     return g_count;
+}
+
+/* The port's own version, the one a mod with raw hooks pins. */
+const char *bw_mod_loader_port_version(void)
+{
+    return BW_MOD_PORT_VERSION;
 }
 
 /* The name of the loaded mod at `index`, in load order, or NULL. */
@@ -1551,6 +1634,20 @@ const char *bw_mod_loader_root_of(const char *ns)
     for (i = 0; i < BW_MOD_LOADER_MAX; i++) {
         if (g_mods[i].loaded && strcmp(g_mods[i].ns, ns) == 0) {
             return g_mods[i].root;
+        }
+    }
+    return NULL;
+}
+
+/* A started mod's state, by its namespace: what its script command
+ * handlers are handed (sdk/mod_script_cmd.c).  NULL when none is started. */
+void *bw_mod_loader_state_of(const char *ns)
+{
+    u32 i;
+
+    for (i = 0; ns != NULL && i < BW_MOD_LOADER_MAX; i++) {
+        if (g_mods[i].loaded && g_mods[i].started && strcmp(g_mods[i].ns, ns) == 0) {
+            return g_mods[i].state;
         }
     }
     return NULL;

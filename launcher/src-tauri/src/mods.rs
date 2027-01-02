@@ -12,6 +12,10 @@ use crate::profile::copy_dir;
 
 const ON: &str = "mods";
 const OFF: &str = "mods-disabled";
+/// A mod's own help page, shown on the Help page.
+const HELP: &str = "help.md";
+/// The most of it that is read.
+const HELP_MAX: u64 = 256 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -33,6 +37,14 @@ pub struct ModInfo {
     /// The oldest eidos the mod works on (its `eidos` line, `0.2.8`), "" for
     /// none. An older eidos (0.2.8 on) does not load it.
     pub eidos: String,
+    /// The games it takes files from (its `uses` line), a group for each word:
+    /// any game of a group will do.
+    pub uses: Vec<Vec<String>>,
+    /// The games of the first such group the player has no ROM of; empty when
+    /// nothing is missing. eidos does not load the mod without one.
+    pub lacks: Vec<String>,
+    /// The mod brings a help page (`help.md`).
+    pub help: bool,
 }
 
 /// A manifest's `eidos` line, as eidos reads it (sdk/vfs.c): three numbers
@@ -58,35 +70,84 @@ fn eidos_of(manifest: &str) -> String {
     out
 }
 
-/// The games a manifest's `game` line names, as eidos reads it (sdk/vfs.c,
-/// bw_mod_games_of): `black` or `white` in any case; a game code by its third
-/// letter alone (IRBO, IRBF: Black; IRAO: White), so a mod made with one
-/// language's cartridge works on the others; no line or an empty value:
-/// both; anything else: neither. The last `game` line counts.
+/// One game of a manifest's `game` or `games` line: its name in any case, or
+/// a game code by its third letter alone (IRBO, IRBF: Black; IRAO: White), so
+/// a mod made with one language's cartridge works on the others.
+fn game_named(v: &str) -> Option<&'static str> {
+    let code = v.as_bytes();
+    let letter = if code.len() == 4 && v.starts_with("ir") { code[2] } else { 0 };
+    match v {
+        _ if v == "black" || letter == b'b' => Some("black"),
+        _ if v == "white" || letter == b'a' => Some("white"),
+        _ if v == "black2" || letter == b'e' => Some("black2"),
+        _ if v == "white2" || letter == b'd' => Some("white2"),
+        _ => None,
+    }
+}
+
+/// The games a manifest names, as eidos reads it (sdk/vfs.c, read_manifest).
+/// Its `games` line is a list with blanks or commas between, and a name
+/// nobody knows is passed over. The older `game` line has one, and counts
+/// when there is no `games` line. Neither line or an empty `game`: Black and
+/// White. The last line of a kind counts.
 fn games_of(manifest: &str) -> Vec<String> {
-    let both = || vec!["black".to_string(), "white".to_string()];
-    let mut games = both();
+    let mut one = vec!["black".to_string(), "white".to_string()];
+    let mut list = None;
     for line in manifest.lines() {
         let line = line.split('#').next().unwrap_or("");
         let Some((key, value)) = line.split_once('=') else {
             continue;
         };
-        if key.trim() != "game" {
+        let v = value.trim().to_ascii_lowercase();
+        match key.trim() {
+            "game" if v.is_empty() => one = vec!["black".to_string(), "white".to_string()],
+            "game" => one = game_named(&v).map(str::to_string).into_iter().collect(),
+            "games" if !v.is_empty() => {
+                let mut games: Vec<String> = Vec::new();
+                for g in v.split(|c: char| c == ',' || c.is_whitespace()).filter_map(game_named) {
+                    if !games.iter().any(|k| k == g) {
+                        games.push(g.to_string());
+                    }
+                }
+                list = Some(games);
+            }
+            _ => {}
+        }
+    }
+    list.unwrap_or(one)
+}
+
+/// The games a manifest's `uses` line takes files from, as eidos reads it
+/// (sdk/vfs_borrow.c): `bw` and `bw2` for either game of a pair, or a game.
+fn uses_of(manifest: &str) -> Vec<Vec<String>> {
+    let mut uses = Vec::new();
+    for line in manifest.lines() {
+        let line = line.split('#').next().unwrap_or("");
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        if key.trim() != "uses" {
             continue;
         }
-        let v = value.trim().to_ascii_lowercase();
-        let code = v.as_bytes();
-        games = if v.is_empty() {
-            both()
-        } else if v == "black" || (code.len() == 4 && v.starts_with("ir") && code[2] == b'b') {
-            vec!["black".to_string()]
-        } else if v == "white" || (code.len() == 4 && v.starts_with("ir") && code[2] == b'a') {
-            vec!["white".to_string()]
-        } else {
-            Vec::new()
-        };
+        let v = value.to_ascii_lowercase();
+        uses = v
+            .split(|c: char| c == ',' || c.is_whitespace())
+            .filter_map(|w| match w {
+                "bw" => Some(vec!["black".to_string(), "white".to_string()]),
+                "bw2" => Some(vec!["black2".to_string(), "white2".to_string()]),
+                _ => game_named(w).map(|g| vec![g.to_string()]),
+            })
+            .collect();
     }
-    games
+    uses
+}
+
+/// What the mod lacks when the player plays `game` and has ROMs of `have`.
+pub fn lacks(uses: &[Vec<String>], game: &str, have: &[&str]) -> Vec<String> {
+    uses.iter()
+        .find(|group| !group.iter().any(|g| g == game || have.contains(&g.as_str())))
+        .cloned()
+        .unwrap_or_default()
 }
 
 /// What a `.bw` package holds, for the confirmation before adding it.
@@ -102,7 +163,7 @@ pub struct PackageInfo {
 /// bw_mod_lang_code), for a profile's language: "fr", "de", "it" or "es";
 /// anything else is "en" (eidos plays a Japanese cartridge's text as
 /// English for now).
-fn lang_code(language: &str) -> &'static str {
+pub fn lang_code(language: &str) -> &'static str {
     match language {
         "fr" => "fr",
         "de" => "de",
@@ -149,6 +210,9 @@ fn read_info(dir: &Path, enabled: bool, lang: &str) -> ModInfo {
         version: installed.map(|i| i.version).or_else(|| (!m.version.is_empty()).then(|| m.version.clone())),
         games: games_of(text.as_deref().unwrap_or("")),
         eidos: eidos_of(text.as_deref().unwrap_or("")),
+        uses: uses_of(text.as_deref().unwrap_or("")),
+        lacks: Vec::new(),
+        help: dir.join(HELP).is_file(),
     }
 }
 
@@ -193,6 +257,22 @@ fn check_folder(folder: &str) -> Result<(), String> {
         && !folder.contains(['/', '\\', ':'])
         && !folder.chars().any(|c| c.is_control());
     ok.then_some(()).ok_or_else(|| "That is not a mod folder name.".to_string())
+}
+
+/// A mod's help page, Markdown.
+pub fn help(profile_dir: &Path, folder: &str) -> Result<String, String> {
+    use std::io::Read;
+    check_folder(folder)?;
+    let file = [ON, OFF]
+        .iter()
+        .map(|d| profile_dir.join(d).join(folder).join(HELP))
+        .find(|f| f.is_file())
+        .ok_or("The mod has no help page.")?;
+    let mut bytes = Vec::new();
+    fs::File::open(&file)
+        .and_then(|f| f.take(HELP_MAX).read_to_end(&mut bytes))
+        .map_err(|e| format!("Could not read {}: {e}", file.display()))?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 pub fn set_enabled(profile_dir: &Path, folder: &str, enabled: bool) -> Result<(), String> {
@@ -242,9 +322,18 @@ fn folder_name(name: &str) -> String {
     }
 }
 
+/// Why a package is refused; a file that is no package has one plain sentence.
+fn refusal(e: impl ToString) -> String {
+    let e = e.to_string();
+    if e.contains("not a .bw package") {
+        return "Not a mod file (.bw).".into();
+    }
+    e
+}
+
 /// Reads a `.bw` file with the package limits, without unpacking.
 pub fn inspect_package(bw: &Path) -> Result<PackageInfo, String> {
-    let info = package::inspect(bw).map_err(|e| e.to_string())?;
+    let info = package::inspect(bw).map_err(refusal)?;
     Ok(PackageInfo {
         name: info.manifest.name,
         files: info.files.len(),
@@ -255,7 +344,7 @@ pub fn inspect_package(bw: &Path) -> Result<PackageInfo, String> {
 /// Unpacks a `.bw` into the profile's `mods/`. The folder is named after the
 /// package's file name.
 pub fn add_package(profile_dir: &Path, bw: &Path) -> Result<String, String> {
-    package::inspect(bw).map_err(|e| e.to_string())?;
+    package::inspect(bw).map_err(refusal)?;
     let stem = bw
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
@@ -348,6 +437,30 @@ pub fn add_folder(profile_dir: &Path, src: &Path) -> Result<String, String> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_mod_says_which_other_game_it_takes_from() {
+        assert!(uses_of("name = x").is_empty());
+        let bw2 = uses_of("uses = BW2  # its cities");
+        assert_eq!(bw2, [["black2", "white2"]]);
+        assert_eq!(lacks(&bw2, "black", &["black"]), ["black2", "white2"]);
+        assert!(lacks(&bw2, "black", &["black", "white2"]).is_empty());
+        assert!(lacks(&bw2, "white2", &["white2"]).is_empty());
+        let two = uses_of("uses = bw, white2");
+        assert_eq!(lacks(&two, "black2", &["black2", "white"]), ["white2"]);
+        assert!(lacks(&[], "black", &[]).is_empty());
+    }
+
+    #[test]
+    fn the_games_line_is_a_list_and_wins() {
+        assert_eq!(games_of("games = black white black2 white2"), ["black", "white", "black2", "white2"]);
+        assert_eq!(games_of("games = black2, White2, black2"), ["black2", "white2"]);
+        assert_eq!(games_of("games = IREO\ngame = black"), ["black2"]);
+        assert_eq!(games_of("game = white\n"), ["white"]);
+        assert_eq!(games_of("games = black3 white2"), ["white2"]);
+        assert!(games_of("games = black3").is_empty());
+        assert_eq!(games_of("games =\n"), ["black", "white"]);
+    }
+
     fn mod_dir(profile: &Path, sub: &str, folder: &str, name: Option<&str>) {
         let d = profile.join(sub).join(folder);
         fs::create_dir_all(&d).unwrap();
@@ -395,7 +508,9 @@ mod tests {
         assert_eq!(g("game = IRAO\n"), "white");
         assert_eq!(g("game =\n"), "black,white");
         assert_eq!(g("game = banana\n"), "");
-        assert_eq!(g("game = IREO\n"), "");
+        assert_eq!(g("game = IREO\n"), "black2");
+        assert_eq!(g("game = white2\n"), "white2");
+        assert_eq!(g("game = IRXO\n"), "");
         assert_eq!(g("game = black\ngame = white\n"), "white");
     }
 

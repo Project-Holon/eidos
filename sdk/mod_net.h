@@ -209,6 +209,12 @@ void bw_mod_net_set_port_handler(BwSessionHandler fn);
 int  bw_mod_net_link_send(u32 peer, const void *buf, u32 size);
 void bw_mod_net_set_link_handler(BwSessionHandler fn);
 
+/* The pieces of a save on its way to a player (sdk/mod_handoff.c), under their
+ * own key: no mod can send or read them. */
+#define BW_MOD_NET_SAVE_KEY "eidos:save"
+int  bw_mod_net_save_send(u32 peer, const void *buf, u32 size);
+void bw_mod_net_set_save_handler(BwSessionHandler fn);
+
 /* The host removes a player (`Q`); the player is told `E removed`. */
 int  bw_mod_net_session_remove(u32 peer);
 
@@ -274,6 +280,12 @@ u16  bw_mod_net_relay_port(void);
 void bw_mod_net_set_name(const char *name);
 const char *bw_mod_net_name(void);
 
+/* The name others see for the typed one: itself, or with none typed the name
+ * of the player's figure in a game that gives it one (bw_net_figure_name:
+ * Nate or Rosa in Black 2 and White 2).  NULL: the player has no name yet. */
+const char *bw_mod_net_shown_name(const char *typed);
+const char *bw_net_figure_name(void) __attribute__((weak));
+
 /*
  * The file the session tokens are kept in: one random token per session
  * code, so a player who comes back to a code (after a drop or a restart)
@@ -338,7 +350,7 @@ void bw_mod_net_reset(void);
 
 /*
  * The port's own session calls: the ones the port's own menu makes (the
- * Session section of the settings screen, engine/platform/settings_ui.c).
+ * Session section of the settings screen, engine/platform/settings_ui/).
  *
  * The calls in "The services table's calls" above are the ones a mod
  * reaches, and the table that carries them (sdk/mod_state.h) is frozen

@@ -3,7 +3,7 @@
  * keeps declarations
  *
  * The summary's refusal to forget a move, known to the one-screen interface
- * (engine/ui/recipe_party.c, forget_view; sdk/ui_text.c).
+ * (engine/ui/party/, forget_view; sdk/ui_text.c).
  *
  * P_STA_SKILL_ShowCantForgetMsg is what the forget-a-move page runs when
  * the move chosen is one the game does not let go (an HM move): it prints

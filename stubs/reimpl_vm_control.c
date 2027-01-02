@@ -76,7 +76,9 @@
 #include <string.h>
 
 #include "../sdk/types.h"
+#include "../sdk/game_numbers.h"
 #include "../sdk/mod_script.h"
+#include "../sdk/mod_script_cmd.h"
 
 /* sdk/mod_v6.c: the field command running, for a mod's work_get. */
 extern void *bw_mod_v6_set_field_cmd_work(void *cmd_work) __attribute__((weak));
@@ -107,6 +109,11 @@ typedef struct BwPortScriptVmParams {
     u16                      ring_cap;
     const BwPortScriptCmdFn *cmds;
     u32                      cmd_count;
+#if GAME_SCRIPT_TWO_TABLES
+    const BwPortScriptCmdFn *extra_cmds;    /* the commands from extra_start on */
+    u32                      extra_count;
+    u32                      extra_start;
+#endif
 } BwPortScriptVmParams;
 
 typedef struct BwPortScriptVm {
@@ -256,6 +263,11 @@ static int bw_vm_game_handler(void *ctx, BwModScriptCommand *cmd)
  * One command through the port's registry.  Answers the game's own
  * answer: 1 ends the frame, as the game's handler's 1 does.
  */
+/* a test's record (sdk/rate_log.c); none in a program without it */
+extern void eidos_rate_script(int vm, u32 op, u32 at) __attribute__((weak));
+extern void eidos_rate_script_wait_end(int vm) __attribute__((weak));
+extern int  eidos_rate_script_wait_fault(void) __attribute__((weak));
+
 static int bw_vm_dispatch(BwPortScriptVm *vm, u32 op)
 {
     int kind;
@@ -291,6 +303,9 @@ static int bw_vm_dispatch(BwPortScriptVm *vm, u32 op)
     memset(&view, 0, sizeof(view));
     view.opcode = (u16)op;
     view.pc = (u32)(start - bw_vm_count_origin(vm, start));
+    if (eidos_rate_script != NULL) {
+        eidos_rate_script(kind, op, view.pc);
+    }
     nargs = width;
     if (nargs > (u32)BW_MOD_SCRIPT_ARGS_MAX) {
         nargs = (u32)BW_MOD_SCRIPT_ARGS_MAX;
@@ -330,6 +345,103 @@ static int bw_vm_dispatch(BwPortScriptVm *vm, u32 op)
 }
 
 /* ------------------------------------------------------------------ */
+/* A mod's own commands (GAME_SCRIPT_CMD, _HAS; sdk/mod_script_cmd.c)   */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Each field script machine a mod's command runs in gets a number, the
+ * view's `vm`, and keeps the command it waits on: a command that answers
+ * WAIT leaves the cursor on itself and runs again next frame with `call`
+ * one higher.  Two scripts running at once are two machines, so a mod
+ * tells their calls apart.
+ */
+#define BW_PORT_CMD_VMS 8
+
+static struct {
+    void     *vm;
+    u32       id;
+    uintptr_t wait_pc;   /* the command waiting, or 0 */
+    u16       call;
+} g_cmd_vms[BW_PORT_CMD_VMS];
+
+static u32 g_cmd_vm_next = 1;
+
+static int bw_vm_cmd_slot(BwPortScriptVm *vm)
+{
+    u32 i;
+    u32 free_slot = BW_PORT_CMD_VMS;
+
+    for (i = 0; i < BW_PORT_CMD_VMS; i++) {
+        if (g_cmd_vms[i].vm == (void *)vm) {
+            return (int)i;
+        }
+        if (g_cmd_vms[i].vm == NULL && free_slot == BW_PORT_CMD_VMS) {
+            free_slot = i;
+        }
+    }
+    if (free_slot == BW_PORT_CMD_VMS) {
+        free_slot = g_cmd_vm_next % BW_PORT_CMD_VMS;   /* (the oldest goes) */
+    }
+    g_cmd_vms[free_slot].vm = (void *)vm;
+    g_cmd_vms[free_slot].id = g_cmd_vm_next++;
+    g_cmd_vms[free_slot].wait_pc = 0;
+    g_cmd_vms[free_slot].call = 0;
+    return (int)free_slot;
+}
+
+static void bw_vm_cmd_forget(BwPortScriptVm *vm)
+{
+    u32 i;
+
+    for (i = 0; i < BW_PORT_CMD_VMS; i++) {
+        if (g_cmd_vms[i].vm == (void *)vm) {
+            g_cmd_vms[i].vm = NULL;
+        }
+    }
+}
+
+/*
+ * GAME_SCRIPT_CMD or GAME_SCRIPT_HAS in the field VM, the cursor after the opcode.  The
+ * command is always stepped over first, so a command no mod binds costs
+ * nothing.  Answers 1 when the frame ends here.
+ */
+static int bw_vm_mod_command(BwPortScriptVm *vm, u32 op)
+{
+    const uintptr_t start = (uintptr_t)vm->pc - 2u;
+    void *saved_work;
+    int slot, rc;
+    u16 call;
+    u32 len;
+
+    if (op == GAME_SCRIPT_HAS) {
+        saved_work = bw_mod_v6_set_field_cmd_work != NULL ? bw_mod_v6_set_field_cmd_work(vm->user) : NULL;
+        bw_mod_script_cmd_has(vm->pc);
+        if (bw_mod_v6_set_field_cmd_work != NULL) {
+            (void)bw_mod_v6_set_field_cmd_work(saved_work);
+        }
+        vm->pc += 6;
+        return 0;
+    }
+    len = bw_vm_read_u16(vm);
+    slot = bw_vm_cmd_slot(vm);
+    call = g_cmd_vms[slot].wait_pc == start ? (u16)(g_cmd_vms[slot].call + 1u) : 0u;
+    saved_work = bw_mod_v6_set_field_cmd_work != NULL ? bw_mod_v6_set_field_cmd_work(vm->user) : NULL;
+    rc = bw_mod_script_cmd_run(vm->pc, len, g_cmd_vms[slot].id, call);
+    if (bw_mod_v6_set_field_cmd_work != NULL) {
+        (void)bw_mod_v6_set_field_cmd_work(saved_work);
+    }
+    if (rc == BW_SCRIPT_CMD_WAIT) {
+        g_cmd_vms[slot].wait_pc = start;
+        g_cmd_vms[slot].call = call;
+        vm->pc = (u8 *)start;
+        return 1;
+    }
+    g_cmd_vms[slot].wait_pc = 0;
+    vm->pc += len;
+    return rc == BW_SCRIPT_CMD_YIELD;
+}
+
+/* ------------------------------------------------------------------ */
 /* The dispatch                                                        */
 /* ------------------------------------------------------------------ */
 
@@ -339,6 +451,7 @@ static void bw_vm_stop(BwPortScriptVm *vm)
 {
     vm->state = 0;
     bw_vm_count_forget(vm);
+    bw_vm_cmd_forget(vm);
 }
 
 /*
@@ -357,11 +470,18 @@ int VM_Control(BwPortScriptVm *vm)
          * script is over.  The next script of this VM starts its count
          * again. */
         bw_vm_count_forget(vm);
+        bw_vm_cmd_forget(vm);
         return 0;
     case 2:
         wait = vm->wait;
         if (wait != 0) {
             if (wait(vm, vm->user) == 1) {
+                if (eidos_rate_script_wait_fault != NULL && eidos_rate_script_wait_fault()) {
+                    return 1;
+                }
+                if (eidos_rate_script_wait_end != NULL) {
+                    eidos_rate_script_wait_end(bw_mod_script_vm_of(vm->params.cmd_count));
+                }
                 vm->wait = 0;
                 vm->state = 1;
             }
@@ -376,7 +496,25 @@ int VM_Control(BwPortScriptVm *vm)
                 return 0;
             }
             op = bw_vm_read_u16(vm);
+            if ((op == GAME_SCRIPT_CMD || op == GAME_SCRIPT_HAS)
+                && bw_mod_script_vm_of(vm->params.cmd_count) == BW_MOD_SCRIPT_FIELD) {
+                /* a mod's own command: past the game's table, so ahead of
+                 * its bounds check */
+                if (bw_vm_mod_command(vm, op) == 1) {
+                    break;
+                }
+                continue;
+            }
             if (op >= vm->params.cmd_count) {
+#if GAME_SCRIPT_TWO_TABLES
+                if (vm->params.extra_cmds != 0 && op >= vm->params.extra_start
+                    && op < vm->params.extra_count + vm->params.extra_start) {
+                    if (vm->params.extra_cmds[op - vm->params.extra_start](vm, vm->user) == 1) {
+                        break;
+                    }
+                    continue;
+                }
+#endif
                 bw_vm_stop(vm);
                 return 0;
             }

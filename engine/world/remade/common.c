@@ -530,3 +530,53 @@ void rm_seal(const RmBatch *b, unsigned nb, RmOut *out, double shade)
 {
     rm_seal_ex(b, nb, out, shade, 0);
 }
+
+/* ---- pieces ---- */
+
+/* A corner's key and its triangle, sorted by key to find the triangles that share a corner. */
+typedef struct { long long k; unsigned t; } CornerKey;
+
+static int corner_cmp(const void *a, const void *b)
+{
+    const CornerKey *x = (const CornerKey *)a, *y = (const CornerKey *)b;
+
+    return x->k < y->k ? -1 : x->k > y->k;
+}
+
+unsigned rm_root(unsigned *par, unsigned t)
+{
+    while (par[t] != t) {
+        par[t] = par[par[t]];
+        t = par[t];
+    }
+    return t;
+}
+
+int rm_join(const RmTri **tri, unsigned n, unsigned *par)
+{
+    CornerKey *key = (CornerKey *)malloc((n * 3u + 1u) * sizeof *key);
+    unsigned i;
+
+    if (key == NULL) {
+        return 0;
+    }
+    for (i = 0; i < n; i++) {
+        par[i] = i;
+    }
+    for (i = 0; i < n * 3u; i++) {
+        const float *p = tri[i / 3u]->p[i % 3u];
+        const long long qx = (long long)floor(p[0] * 4.0 + 0.5), qy = (long long)floor(p[1] * 4.0 + 0.5),
+                        qz = (long long)floor(p[2] * 4.0 + 0.5);
+
+        key[i].k = ((qx & 0x1FFFFF) << 42) | ((qy & 0x1FFFFF) << 21) | (qz & 0x1FFFFF);
+        key[i].t = i / 3u;
+    }
+    qsort(key, (size_t)n * 3u, sizeof *key, corner_cmp);
+    for (i = 1; i < n * 3u; i++) {
+        if (key[i].k == key[i - 1].k) {
+            par[rm_root(par, key[i].t)] = rm_root(par, key[i - 1].t);
+        }
+    }
+    free(key);
+    return 1;
+}

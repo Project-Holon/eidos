@@ -27,7 +27,7 @@
  * The saved-data layer is the port's own (sdk/mod_savedata.c): the mod's own
  * data is a real file, and the clear that removes it is the real one.  The
  * port's own handler is stood in for too: the real one resets the machine
- * and starts the game again, which is the boot's work (demo/eidos_boot.c)
+ * and starts the game again, which is the boot's work (engine/boot/)
  * and not the test's.
  */
 
@@ -221,7 +221,7 @@ void bw_arm7_backup_set_path(const char *path)
 
 /*
  * The port's own handler: it is told the flags of the restart and does the
- * work where it can (the boot's frame loop, demo/eidos_boot.c).  The test's
+ * work where it can (the boot's frame loop, engine/boot/).  The test's
  * handler only remembers the flags.
  */
 static int g_handler_calls;

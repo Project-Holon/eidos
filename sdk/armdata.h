@@ -101,7 +101,7 @@ typedef struct BwDataReloc {
 typedef struct BwDataFunc {
     u32         addr;          /* as stored: Thumb functions have bit 0 set */
     BwDataFn    fn;            /* the build's function, or a trap           */
-    const char *name;          /* NULL for a trap                           */
+    const char *name;          /* NULL for a trap, and in an overlay's table */
 } BwDataFunc;
 
 typedef struct BwDataAnchor {
@@ -156,6 +156,13 @@ typedef struct BwDataImage {
      * (docs/armdata.md, "Code pointers the metadata does not list"). */
     const BwDataRange  *scan;
     u32                 scan_count;
+    /* The tables inside `scan` whose words may also be the entry of a
+     * function in an overlay window (the save block table, the game
+     * communication handlers).  Only there does the scan ask the overlays:
+     * elsewhere a pair of numbers can read as an overlay function's address
+     * (the item icon rows 0x021C, 0x021D of item 324). */
+    const BwDataRange  *ovl_scan;
+    u32                 ovl_scan_count;
 } BwDataImage;
 
 /* tools/armdata.py's output for the ARM9 static module. */

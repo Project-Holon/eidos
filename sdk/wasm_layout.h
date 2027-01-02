@@ -36,4 +36,13 @@
 #pragma pack(4)
 #endif
 
+/* No lock from the compiler's atomics in the module.  It is compiled without
+ * threads, so they become a plain load and store, while the host's threads
+ * (host/par.c) do run its code: two threads can then both hold the lock, or
+ * both wait for one that nobody holds.  bw_shared_lock (sdk/plat_thread.h)
+ * is the host's own mutex. */
+#if defined(__wasm__)
+#pragma GCC poison __sync_lock_test_and_set __sync_lock_release __sync_bool_compare_and_swap __sync_val_compare_and_swap
+#endif
+
 #endif /* BW_PORT_WASM_LAYOUT_H */

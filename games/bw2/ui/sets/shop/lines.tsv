@@ -1,0 +1,3 @@
+# Single lines that differ: file, Black's line, this game's, reason.
+engine/ui/recipe_shop.c	#define SHOP_ITEMS    40	#define SHOP_ITEMS    45	SHOP_ITEM_COUNT
+engine/ui/recipe_shop.c	extern u32   MYITEM_SAVEDATA_GetItemQuantity(void *bag, u32 item, u32 heap) SH_WEAK;	extern u16   MYITEM_SAVEDATA_GetItemCountByID(void *bag, u16 item, u16 heap) SH_WEAK;	the name and types here

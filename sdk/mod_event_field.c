@@ -37,6 +37,8 @@
  * trampoline that calls the overlay resident over the address.
  *
  * symbols:
+ *   ENCEFF_SelectEffectAndBgm            0x021CF5D8  thumb  ov021
+ *   ENCEFF_SelectEffectAndBgmForTrainer  0x021CF748  thumb  ov021
  *   EVENT_TRAINER_EYE_FindTrainer        0x021AE1FC  thumb  ov021
  *   FIELDMAP_GetZoneId                   0x02188C9C  thumb  ov021
  *   FIELD_ENCOUNT_CreateZoneWildMons     0x021A954C  thumb  ov021
@@ -44,6 +46,7 @@
  *   FIELD_PLAYER_GetPos                  0x021A3038  thumb  ov021
  *   FIELD_PLAYER_GetRideEffect           0x021A2F98  thumb  ov021
  *   SCRIPT_WORK_ReadWorkPointer          0x02159AE8  thumb  ov010
+ *   SCRIPT_WORK_ReadWorkValue            0x02159B10  thumb  ov010
  */
 #include "mod_event.h"
 #include "mod_avatar.h"
@@ -53,6 +56,7 @@
 #include "mp.h"
 
 #include <stddef.h>
+#include <stdio.h>
 #include <string.h>
 
 /* ------------------------------------------------------------------ */
@@ -177,10 +181,31 @@ extern void BMP_WIN_TransferChars(void *bmpWin) BW_PORT_WEAK;      /* 0x02045334
 extern u16 *SCRIPT_WORK_ReadWorkPointer(struct ScriptVm *vm,
                                          struct ScrcmdWork *cmdWork)
     BW_PORT_WEAK;                                        /* 0x02159AE8 */
+extern u16 SCRIPT_WORK_ReadWorkValue(struct ScriptVm *vm,
+                                     struct ScrcmdWork *cmdWork)
+    BW_PORT_WEAK;                                        /* 0x02159B10 */
 
 /* The battle setup. */
 extern void *BTL_SETUP_GetParty(struct BattleSetupParam *param, int client)
     BW_PORT_WEAK;                                        /* 0x0201313C */
+
+/* The encounter effect and the song of a battle: each reads the trainer's
+ * record or the tile the player stands on and writes its two results. */
+extern void ENCEFF_SelectEffectAndBgm(int species, int effectId,
+                                      int hasWildOpponent,
+                                      struct FieldMap *fieldMap,
+                                      u32 *outEffectKind, u16 *outBgmId)
+    BW_PORT_WEAK;                                        /* 0x021CF5D8 */
+extern void ENCEFF_SelectEffectAndBgmForTrainer(int trainerId,
+                                                struct FieldMap *fieldMap,
+                                                int *outEffectKind,
+                                                u16 *outBgmId)
+    BW_PORT_WEAK;                                        /* 0x021CF748 */
+
+/* The sound archive's records, NULL for an id it has none for. */
+struct BwPortSeqInfo;
+extern struct BwPortSeqInfo *NNS_SndArcGetSeqInfo(int entryNo)
+    BW_PORT_WEAK;                                        /* 0x02074324 */
 
 /* The roaming Pokemon, in the save's own block. */
 extern u32 MOVE_POKEMON_SAVE_GetEntryField(const struct MovePokemonEntry *entry,
@@ -537,12 +562,16 @@ BW_PORT_STATIC_ASSERT(encount_param_flags, sizeof(BwPortEncountParam) ==
  * The record holds no pointer, so its layout is the game's at every pointer
  * width and these hold at every width.
  */
+/* The game knows no "always shiny" here (it writes 1 for some scripted battles and reads only 2), so a mod's shiny
+ * one has a value of its own (stubs/ov/patch_ov021_field_encount_ability.c). */
+#define BW_ENCOUNT_SHINY 3u
+
 typedef struct BwPortEncountMon {
     u16 species;        /* 0x00 */
     u16 heldItem;       /* 0x02 */
     u8  level;          /* 0x04 */
     u8  form;           /* 0x05 */
-    u8  shinyMode;      /* 0x06: 0 the roll, 1 always shiny, 2 never */
+    u8  shinyMode;      /* 0x06: 2 never shiny, any other value the roll; BW_ENCOUNT_SHINY: the port's, shiny */
     u8  hiddenAbility;  /* 0x07 */
     u8  reserved08[8];  /* 0x08 */
     u8  forcedGender;   /* 0x10 */
@@ -558,21 +587,31 @@ BW_PORT_STATIC_ASSERT(encount_mon_size, sizeof(BwPortEncountMon) == 0x14u);
 /*
  * The head of the battle setup, copied from the game's own header
  * (aletheia src/game/arm9/btl_setup_types.h).  The port reads the
- * competitor to tell a wild battle from a trainer one; the party of the
- * opponent comes from the game's own accessor, so nothing else of the
- * record is needed.
+ * competitor to tell a wild battle from a trainer one, and bgmBattle is
+ * where the game puts the battle's song; the party of the opponent comes
+ * from the game's own accessor, so nothing else of the record is needed.
  *
  * The head holds no pointer, so its layout is the game's at every pointer
  * width and these hold at every width.
  */
 typedef struct BwPortBattleSetup {
     u32 competitor;     /* 0x00: 0 a wild battle, 1 a trainer one */
-    u32 rule;           /* 0x04 */
+    u32 rule;           /* 0x04: 0 single, 1 double, 2 triple, 3 rotation */
+    u32 situation[4];   /* 0x08: the FieldSituation, 16 bytes */
+    u16 bgmBattle;      /* 0x18: the battle's song */
+    u16 bgmWin;         /* 0x1A */
 } BwPortBattleSetup;
 
 BW_PORT_STATIC_ASSERT(setup_competitor, offsetof(BwPortBattleSetup, competitor) == 0x00u);
 BW_PORT_STATIC_ASSERT(setup_rule, offsetof(BwPortBattleSetup, rule) == 0x04u);
-BW_PORT_STATIC_ASSERT(setup_size, sizeof(BwPortBattleSetup) == 8u);
+BW_PORT_STATIC_ASSERT(setup_bgm, offsetof(BwPortBattleSetup, bgmBattle) == 0x18u);
+BW_PORT_STATIC_ASSERT(setup_size, sizeof(BwPortBattleSetup) == 0x1Cu);
+
+/* The encounters' work, copied from the game's own header (aletheia
+ * src/game/ov021/field_encount_types.h) up to the map it belongs to. */
+typedef struct BwPortFieldEncount {
+    struct FieldMap *fieldMap;      /* 0x00 */
+} BwPortFieldEncount;
 
 /* ------------------------------------------------------------------ */
 /* The port's own constants                                            */
@@ -1289,6 +1328,9 @@ static void refuse_pc_open(BwEventCall *call)
     if (SCRIPT_WORK_ReadWorkPointer != NULL) {
         resultVar = SCRIPT_WORK_ReadWorkPointer(vm, cmdWork);
     }
+    if (SCRIPT_WORK_ReadWorkValue != NULL) {
+        (void)SCRIPT_WORK_ReadWorkValue(vm, cmdWork);   /* the screen's mode: read, so the script goes on after it */
+    }
     if (resultVar != NULL) {
         *resultVar = 0u;
     }
@@ -1324,7 +1366,7 @@ static void build_encounter_wild(const BwEventCall *call, BwEventPayload *out)
         if (mons != NULL) {
             out->encounter_wild.species = mons[0].species;
             out->encounter_wild.level = mons[0].level;
-            out->encounter_wild.shiny = (mons[0].shinyMode == 1u) ? 1u : 0u;
+            out->encounter_wild.shiny = (mons[0].shinyMode == BW_ENCOUNT_SHINY) ? 1u : 0u;
             if (call->ret > 1) {
                 out->encounter_wild.species2 = mons[1].species;
                 out->encounter_wild.level2 = mons[1].level;
@@ -1351,7 +1393,7 @@ static void write_encounter_wild(const BwEventPayload *in,
         mons[0].level = in->encounter_wild.level;
     }
     if (in->encounter_wild.shiny != 0u) {
-        mons[0].shinyMode = 1u;   /* 1 is always shiny, 2 is never */
+        mons[0].shinyMode = BW_ENCOUNT_SHINY;
     }
     if (call->ret > 1) {
         if (in->encounter_wild.species2 != 0u) {
@@ -1492,6 +1534,66 @@ static void refuse_encounter_roamer(BwEventCall *call)
 }
 
 /*
+ * The song of a battle (encounter.trainer's and encounter.static's
+ * `music`).  The game picks it after the event, together with the encounter
+ * effect, and writes it into the battle's setup.  The payload shows that
+ * choice before it is made: the builders ask the game's own function, which
+ * reads and changes nothing.  A song a handler put there is kept with the
+ * place it belongs to, the setup's bgmBattle, and written when the game's
+ * own call for that place has returned.  A setup that is created anew
+ * forgets it, so a battle that never came leaves no song for another one.
+ */
+static u16        g_song_game;  /* what the payload was filled with */
+static u16        g_song;       /* what a handler chose */
+static const u16 *g_song_at;    /* the bgmBattle it is for, or NULL */
+
+static void song_choose(const char *event, const BwPortBattleSetup *setup,
+                        u16 song)
+{
+    g_song_at = NULL;
+    if (setup == NULL || song == 0u || song == g_song_game) {
+        return;         /* the game's own */
+    }
+    if (NNS_SndArcGetSeqInfo == NULL || NNS_SndArcGetSeqInfo(song) == NULL) {
+        fprintf(stderr, "eidos: %s: there is no song %u, the game's own (%u) plays\n",
+                event, (unsigned int)song, (unsigned int)g_song_game);
+        return;
+    }
+    g_song = song;
+    g_song_at = &setup->bgmBattle;
+}
+
+static void song_write(u16 *out)
+{
+    if (out != NULL && out == g_song_at) {
+        *out = g_song;
+        g_song_at = NULL;
+    }
+}
+
+/* The port's own work at the return of ENCEFF_SelectEffectAndBgm and of
+ * ENCEFF_SelectEffectAndBgmForTrainer. */
+static void apply_song_wild(const BwEventPayload *in, BwEventCall *call)
+{
+    (void)in;
+    song_write((u16 *)call->a[5]);
+}
+
+static void apply_song_trainer(const BwEventPayload *in, BwEventCall *call)
+{
+    (void)in;
+    song_write((u16 *)call->a[3]);
+}
+
+/* The port's own work at the return of BTL_SETUP_Create. */
+static void apply_song_forget(const BwEventPayload *in, BwEventCall *call)
+{
+    (void)in;
+    (void)call;
+    g_song_at = NULL;
+}
+
+/*
  * encounter.static: a battle the game sets up with a Pokemon in it.  The
  * zone is the player's own zone, the species and the level are the ones
  * of the opponent the setup holds, and the kind says whether the battle
@@ -1545,6 +1647,16 @@ static void build_encounter_static(const BwEventCall *call, BwEventPayload *out)
         out->encounter_static.level =
             (u8)POKE_TOOL_GetPartyValue(lead, BW_MON_FIELD_LEVEL, 0u);
     }
+    /* as EVENT_BATTLE_ProcScriptedBattle asks for it */
+    g_song_game = 0;
+    if (setup != NULL && call->a[1] != 0u && ENCEFF_SelectEffectAndBgm != NULL) {
+        u32 effect;
+
+        ENCEFF_SelectEffectAndBgm(out->encounter_static.species, (int)call->a[4],
+                                  setup->rule == 1u, (struct FieldMap *)call->a[1],
+                                  &effect, &g_song_game);
+    }
+    out->encounter_static.music = g_song_game;
 }
 
 /*
@@ -1552,13 +1664,15 @@ static void build_encounter_static(const BwEventCall *call, BwEventPayload *out)
  * ones of the Pokemon the battle is set up with.  The port writes the two
  * fields of the record and does not rebuild it: the personal data of the
  * new species is not recalculated, and a mod that wants that uses the
- * state calls.
+ * state calls.  A song left as it was is the game's own choice, which
+ * follows a changed species.
  */
 static void apply_encounter_static(const BwEventPayload *in, BwEventCall *call)
 {
     const BwPortBattleSetup *setup = (const BwPortBattleSetup *)call->a[2];
     struct PokemonParam *lead;
 
+    song_choose("encounter.static", setup, in->encounter_static.music);
     if (setup == NULL || POKE_TOOL_SetPartyValue == NULL) {
         return;
     }
@@ -1578,7 +1692,8 @@ static void apply_encounter_static(const BwEventPayload *in, BwEventCall *call)
 
 /*
  * encounter.trainer: a trainer battle starts.  The trainer and its
- * partner are the arguments, and the format is the game's own rule.
+ * partner are the arguments, and the format is the game's own rule.  The
+ * song is the first trainer's: the game asks for no other.
  */
 static void build_encounter_trainer(const BwEventCall *call,
                                     BwEventPayload *out)
@@ -1587,12 +1702,29 @@ static void build_encounter_trainer(const BwEventCall *call,
     u32 partnerId = (u32)call->a[3];
     u32 trainerId1 = (u32)call->a[4];
     u32 trainerId2 = (u32)call->a[5];
+    const BwPortFieldEncount *encount = (const BwPortFieldEncount *)call->a[0];
 
     memset(&out->encounter_trainer, 0, sizeof(out->encounter_trainer));
     out->encounter_trainer.trainer_id = (u16)trainerId1;
     out->encounter_trainer.partner_id =
         (u16)((partnerId != 0u) ? partnerId : trainerId2);
     out->encounter_trainer.format = encounter_format(rule, partnerId);
+    g_song_game = 0;
+    if (encount != NULL && encount->fieldMap != NULL &&
+        ENCEFF_SelectEffectAndBgmForTrainer != NULL) {
+        int effect;
+
+        ENCEFF_SelectEffectAndBgmForTrainer((int)trainerId1, encount->fieldMap,
+                                            &effect, &g_song_game);
+    }
+    out->encounter_trainer.music = g_song_game;
+}
+
+/* encounter.trainer: the song a handler changed. */
+static void apply_encounter_trainer(const BwEventPayload *in, BwEventCall *call)
+{
+    song_choose("encounter.trainer", (const BwPortBattleSetup *)call->a[1],
+                in->encounter_trainer.music);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1670,8 +1802,17 @@ static const BwEventBinding g_field_rows[] = {
       apply_encounter_static, NULL, when_encounter_static },
 
     { BW_MOD_REGION_OVL(21), 0x021AA5CCu, BW_EVENT_ENCOUNTER_TRAINER,
-      BW_EVENT_BEFORE, BW_SCOPE_ANY, 0u, 0u, build_encounter_trainer, NULL,
-      NULL, NULL }
+      BW_EVENT_BEFORE, BW_SCOPE_ANY, 0u, 0u, build_encounter_trainer,
+      apply_encounter_trainer, NULL, NULL },
+
+    { BW_MOD_REGION_ARM9, 0x02013090u, BW_EVENT_PORT, BW_EVENT_AFTER,
+      BW_SCOPE_ANY, 0u, 0u, NULL, apply_song_forget, NULL, NULL },
+
+    { BW_MOD_REGION_OVL(21), 0x021CF5D8u, BW_EVENT_PORT, BW_EVENT_AFTER,
+      BW_SCOPE_ANY, 0u, 0u, NULL, apply_song_wild, NULL, NULL },
+
+    { BW_MOD_REGION_OVL(21), 0x021CF748u, BW_EVENT_PORT, BW_EVENT_AFTER,
+      BW_SCOPE_ANY, 0u, 0u, NULL, apply_song_trainer, NULL, NULL }
 };
 
 /* The rows of this area, for the dispatch core. */

@@ -9,8 +9,9 @@
  * a name whose address a registered object owns resolving to that object;
  * every pointer word rewritten (a data target, a Thumb code target, a port
  * object) on an ILP32 host and refused, untouched, on an LP64 one; a word
- * that does not hold what the tables say; a missing image; and the reset
- * path that runs it all from bw_ds_reset.
+ * that does not hold what the tables say; a missing image; the reset path
+ * that runs it all from bw_ds_reset; and a name in a video memory bank that
+ * is mapped away when it is bound.
  *
  * `test_armdata --trap` calls the trap the generator emits for code the
  * build lacks; tests/expect_panic.cmake checks the panic (test_armdata_trap).
@@ -286,6 +287,44 @@ static int test_reset_path(void)
     return 0;
 }
 
+/* Overlay 95's data lives in video memory bank H.  Overlay 93, a battle's,
+ * and overlay 94, the nickname keyboard's, name it and load while the bank
+ * is off: the name must bind to the bytes the bank has once it is back.
+ * This is a run without the window for the banks (the Vita). */
+#define BANK_H_NAME 0x0689D6A8u
+
+static int test_bank_away(void)
+{
+    static void *ref;
+    static const BwDataName names[] = {
+        { "t_bank_h", BANK_H_NAME, &ref, BW_DATA_BIND_DS, BW_DATA_SEC_DATA, 4, 8, NULL, 0 },
+    };
+    static const BwDataImage img = { .region = "ov093", .names = names, .name_count = 1 };
+    volatile u8 *cnt_h;
+    int rc;
+
+    bw_data_install(NULL, 0);
+    bw_ds_reset();
+    BW_REQUIRE("no window in this program", !bw_ds_vram_window(BANK_H_NAME));
+    cnt_h = bw_ds_ptr(0x04000248u);
+    *cnt_h = 0x80;                              /* on, at its LCDC address */
+    *(u8 *)bw_ds_ptr(BANK_H_NAME) = 0x5A;
+    *cnt_h = 0;
+    BW_REQUIRE("the bank is away", bw_ds_try_ptr(BANK_H_NAME) == NULL);
+
+    rc = bw_data_bind(&img);
+    BW_CHECK_EQ("a name in a bank that is away", rc, BW_DATA_OK);
+    if (rc != BW_DATA_OK) {
+        printf("  %s\n", bw_data_error());
+        return 1;
+    }
+    *cnt_h = 0x80;
+    CHECK_PTR("... binds to the bank's bytes", ref, bw_ds_ptr(BANK_H_NAME));
+    BW_CHECK_EQ("... which it reads", *(u8 *)ref, 0x5A);
+    bw_ds_reset();
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     if (argc > 1 && strcmp(argv[1], "--trap") == 0) {
@@ -296,7 +335,7 @@ int main(int argc, char **argv)
     printf("pointer width %u, relocation %s\n", (unsigned)sizeof(void *),
            bw_data_relocation_supported() ? "supported" : "refused (LP64)");
     if (test_steps() != 0 || test_mismatch_and_missing() != 0
-        || test_reset_path() != 0) {
+        || test_reset_path() != 0 || test_bank_away() != 0) {
         BW_REPORT("test_armdata");
     }
     BW_REPORT("test_armdata");

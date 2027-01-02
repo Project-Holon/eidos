@@ -2,7 +2,7 @@
  * patches: src/game/ov021/scrcmd_trainer_audio_item.c SCRCMD_AddItem
  *
  * The item a script puts in the Bag, known to the one-screen interface
- * (engine/ui/recipe_field.c, sdk/ui_text.c).
+ * (engine/ui/field/, sdk/ui_text.c).
  *
  * SCRCMD_AddItem is the script command that adds an item to the Bag: the
  * shared item scripts run it before the game's "obtained" message and its

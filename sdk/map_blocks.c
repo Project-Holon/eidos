@@ -28,8 +28,9 @@
  *                                  clockwise seen from above (a turned copy's texture turns with it); ROT 4
  *                                  to 7: flipped west to east first, then turned ROT - 4 quarter turns.  The first
  *                                  g's SRC gives the new block its materials; a part of another block goes
- *                                  into the shape drawn with the same texture, and is left out where there is
- *                                  none (EIDOS_MAP_BLOCKS_LOG=1 lists each source's shapes and textures).
+ *                                  into the shape drawn with the same texture (and as see-through, where the
+ *                                  sea's bed and surface share one), and is left out where there is none
+ *                                  (EIDOS_MAP_BLOCKS_LOG=1 lists each source's shapes and textures).
  *   G ...                          as g, but the tiles keep their texture exactly as the source shows them
  *                                  (a shadow, a picture that does not repeat)
  *   c CX CZ                        the source block sits CX, CZ cells from the new one on the grid (east and
@@ -41,6 +42,30 @@
  *   o MODEL X Y Z [TURNS]          a placed object of building model MODEL at the block's own (X, Y, Z) map
  *                                  units from its middle, as the block files hold them
  *   O SRC N DX DZ                  object N of block SRC, moved DX, DZ tiles
+ *
+ * A patch is the other kind of recipe: one of the game's blocks kept whole, with triangles of its model taken
+ * out and put in (build_patch).  It starts with "p SRC", and its parts are:
+ *   x TEX  X Y Z S T  (3 corners)          the triangle with these corners goes from the shape drawn with texture
+ *                                          TEX (places in map units from the model's origin, texture
+ *                                          coordinates in texels)
+ *   t TEX  X Y Z S T CMD:WORD  (3 corners) a triangle comes to that shape; CMD:WORD is the corner's normal (21)
+ *                                          or colour (20) command and its word, in hex
+ *                                          TEX#1 is the second shape with that texture, TEX#2 the third (x too)
+ *   o MODEL X Y Z [TURNS]                  as above: one more placed object after the block's own
+ *   n TEX NEW                              what is drawn with texture TEX takes texture NEW and its palette (NEW_pl).
+ *                                          A block seen from another place's zone finds that place's textures only:
+ *                                          one of those in place of the block's own, which would stay white
+ *   d TEX                                  the shapes drawn with texture TEX are not drawn at all
+ *   B X Y Z W H D                          the model's box (the game draws a block only when its box is in view)
+ *   c, f, g, G                             as above: copies of tiles, which the block then draws besides its own, also
+ *                                          past its 32 x 32 tiles (the game's blocks do that too).  A shape that gets
+ *                                          some keeps its display list and has theirs after it, and the box grows to
+ *                                          hold them.  The tiles' ground stays the game's
+ * A patch takes a block of no tiles too ("NG": a place walked on rails).
+ *
+ * "P ARC MEMBER" in place of "p SRC" patches a model that is no block: a BMD0 with its own textures, member MEMBER of
+ * archive ARC (a scene of the 3D demo player that is a copy of a place).  Its parts are x, t, c, f, g, G and B, the
+ * tiles again from the blocks, and the rectangles count from the model's own middle.  What comes out is that file.
  */
 #include <math.h>
 #include <stdio.h>
@@ -62,6 +87,7 @@
     } while (0)
 #define TILE 16.0f
 #define MAX_SHAPES 64u
+#define RENAMES 16u                     /* parts "n" of one patch */
 
 typedef struct {
     float p[3];                         /* map units from the block's middle */
@@ -129,15 +155,15 @@ static int tris_add(BTris *t, const BVtx *v)
     return 0;
 }
 
-/* The block's member, read whole. */
-static u8 *read_block(u32 member, u32 *size)
+/* A member of an archive, read whole. */
+static u8 *read_member(const char *rel, u32 member, u32 *size)
 {
     BwArcFile arc;
     long n;
     u8 *buf = NULL;
 
     *size = 0;
-    if (bw_arc_open(&arc, "a/0/0/8") != 0) {
+    if (bw_arc_open(&arc, rel) != 0) {
         return NULL;
     }
     n = member < arc.count ? bw_arc_member_size(&arc, member) : -1;
@@ -148,6 +174,51 @@ static u8 *read_block(u32 member, u32 *size)
     bw_arc_close(&arc);
     *size = n > 0 ? (u32)n : 0u;
     return buf;
+}
+
+/*
+ * A model with its own textures ("P"), in the shape of a block: the header of section offsets, the BMD0 with only
+ * its model counted, then the textures as the section after it.  scene_file makes the file again.
+ */
+#define SCENE 0xFFFFFFFFu               /* the member's number while such a model is patched */
+#define SCENE_HEAD 16u
+static char g_scene_arc[18];
+static u32 g_scene_member;
+
+static u8 *read_scene(u32 *size)
+{
+    u32 n = 0, tex;
+    u8 *f = read_member(g_scene_arc, g_scene_member, &n), *b = NULL;
+
+    *size = 0;
+    if (f != NULL && n > 0x18u && memcmp(f, "BMD0", 4) == 0 && rd16(f + 0x0E) == 2u) {
+        tex = rd32(f + 0x14);
+        if (tex < n - 8u && memcmp(f + tex, "TEX0", 4) == 0 && (b = (u8 *)malloc(SCENE_HEAD + n)) != NULL) {
+            b[0] = 'N';
+            b[1] = 'G';
+            wr16(b + 2, 2u);
+            wr32(b + 4, SCENE_HEAD);
+            wr32(b + 8, SCENE_HEAD + tex);
+            wr32(b + 12, SCENE_HEAD + n);
+            memcpy(b + SCENE_HEAD, f, n);
+            wr16(b + SCENE_HEAD + 0x0E, 1u);
+            *size = SCENE_HEAD + n;
+        }
+    }
+    free(f);
+    return b;
+}
+
+/* The patched model as the archive holds it: one file of the model and its textures. */
+static void scene_file(u8 *b, u32 *size)
+{
+    const u32 tex = rd32(b + 8) - SCENE_HEAD, n = *size - SCENE_HEAD;
+
+    memmove(b, b + SCENE_HEAD, n);
+    wr32(b + 8, n);
+    wr16(b + 0x0E, 2u);
+    wr32(b + 0x14, tex);
+    *size = n;
 }
 
 /* The parts of a block the builder needs. */
@@ -163,6 +234,8 @@ typedef struct {
     char tex[MAX_SHAPES][17];           /* the texture each shape is drawn with ("" when none or not known) */
     u8 rep[MAX_SHAPES];                 /* which way that texture repeats: bit 0 along s, bit 1 along t (3 when
                                            not known) */
+    u8 alpha[MAX_SHAPES];               /* its material's alpha, 31 solid: the sea's bed and its surface are drawn
+                                           with one texture, and only this tells them apart */
 } BSrc;
 
 /* A NNS dictionary at `at`: its count, its records' start and size, and its names' start. */
@@ -184,19 +257,23 @@ static void shape_textures(BSrc *s)
     u32 mb = rd32(m + 8), rec, esize, names, i, at, guard = 0;
     unsigned n, k, mat = 0;
     char mat_tex[256][17];
-    u8 shape_mat[MAX_SHAPES], mat_rep[256];
+    u8 shape_mat[MAX_SHAPES], mat_rep[256], mat_alpha[256];
 
     memset(mat_tex, 0, sizeof mat_tex);
     memset(shape_mat, 0xFF, sizeof shape_mat);
     memset(mat_rep, 3, sizeof mat_rep);
+    memset(mat_alpha, 31, sizeof mat_alpha);
     memset(s->rep, 3, sizeof s->rep);
-    /* each material's TEXIMAGE_PARAM (its record + 0x14): bit 16 the texture repeats along s, bit 17 along t */
+    memset(s->alpha, 31, sizeof s->alpha);
+    /* each material's TEXIMAGE_PARAM (its record + 0x14): bit 16 the texture repeats along s, bit 17 along t;
+     * its POLYGON_ATTR (+ 0x0C): bits 16 to 20 the alpha */
     n = dict_at(m + mb, 4u, &rec, &esize, &names);
     for (i = 0; i < n && i < 256u; i++) {
         const u32 at_mat = mb + rd32(m + mb + rec + i * esize);
 
         if (s->bmd + s->model + at_mat + 0x18u <= s->size) {
             mat_rep[i] = (u8)(rd32(m + at_mat + 0x14u) >> 16 & 3u);
+            mat_alpha[i] = (u8)(rd32(m + at_mat + 0x0Cu) >> 16 & 31u);
         }
     }
     n = dict_at(m + mb, rd16(m + mb), &rec, &esize, &names);
@@ -242,23 +319,27 @@ static void shape_textures(BSrc *s)
         if (shape_mat[i] != 0xFFu) {
             memcpy(s->tex[i], mat_tex[shape_mat[i]], 17);
             s->rep[i] = mat_rep[shape_mat[i]];
+            s->alpha[i] = mat_alpha[shape_mat[i]];
         }
     }
 }
 
-static int src_open(BSrc *s, unsigned member)
+static int src_open(BSrc *s, unsigned member, int patch)
 {
     u32 i, mdl, dict, hdr, shp;
     const u8 *m;
 
     memset(s, 0, sizeof *s);
-    /* "WB": one tile plane; "GC": two (a bridge over a path), the same layout with one more section */
-    if ((s->b = read_block(member, &s->size)) == NULL || s->size < 0x40u ||
-        !((s->b[0] == 'W' && s->b[1] == 'B') || (s->b[0] == 'G' && s->b[1] == 'C'))) {
+    /* "WB": one tile plane; "GC": two (a bridge over a path), the same layout with one more section; "NG": none
+     * (a place walked on rails: the model, then the placed objects), which only a patch takes */
+    s->b = member == SCENE ? read_scene(&s->size) : read_member("a/0/0/8", member, &s->size);
+    if (s->b == NULL || s->size < 0x40u ||
+        !((s->b[0] == 'W' && s->b[1] == 'B') || (s->b[0] == 'G' && s->b[1] == 'C') ||
+          (patch && s->b[0] == 'N' && s->b[1] == 'G'))) {
         return -1;
     }
     s->nsec = rd16(s->b + 2);
-    if (s->nsec < 3u || s->nsec > 6u || 4u + 4u * (s->nsec + 1u) > s->size) {
+    if (s->nsec < (patch ? 2u : 3u) || s->nsec > 6u || 4u + 4u * (s->nsec + 1u) > s->size) {
         return -1;
     }
     for (i = 0; i <= s->nsec; i++) {
@@ -292,7 +373,8 @@ static int src_open(BSrc *s, unsigned member)
     shape_textures(s);
     if (getenv("EIDOS_MAP_BLOCKS_LOG") != NULL) {
         for (i = 0; i < s->nshapes; i++) {
-            fprintf(stderr, "map blocks: block %u shape %u: texture \"%s\"\n", member, (unsigned)i, s->tex[i]);
+            fprintf(stderr, "map blocks: block %u shape %u: texture \"%s\", alpha %u\n", member, (unsigned)i, s->tex[i],
+                    s->alpha[i]);
         }
     }
     return 0;
@@ -608,6 +690,27 @@ static int wanted(const char *tex)
     return strcmp(g_only, tex) == 0;
 }
 
+/* A triangle with no width: narrower than half a step of the model's corners (a sixteenth of a map unit).  Cutting at
+ * a tile's edge leaves such ones on the edge.  They draw nothing, but a battle takes them for ground that is not
+ * level, and left the whole shore of Route 13 where it was because of twelve of them. */
+static int is_sliver(const BVtx *a, const BVtx *b, const BVtx *c)
+{
+    float u[3], v[3], w[3], x, y, z, len = 0.0f;
+    int k;
+
+    for (k = 0; k < 3; k++) {
+        u[k] = b->p[k] - a->p[k];
+        v[k] = c->p[k] - a->p[k];
+        w[k] = c->p[k] - b->p[k];
+    }
+    x = u[1] * v[2] - u[2] * v[1];
+    y = u[2] * v[0] - u[0] * v[2];
+    z = u[0] * v[1] - u[1] * v[0];
+    len = fmaxf(u[0] * u[0] + u[1] * u[1] + u[2] * u[2],
+                fmaxf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2], w[0] * w[0] + w[1] * w[1] + w[2] * w[2]));
+    return x * x + y * y + z * z <= len / (32.0f * 32.0f);
+}
+
 /* The part being copied is a 'G': its texture is kept as the source shows it, not carried on. */
 static int g_keep;
 
@@ -712,6 +815,9 @@ static int copy_part(BTris *shapes, const int *map, unsigned nshapes, BTris *src
                 /* (a flipped copy's corners go the other way round, so its faces still face out) */
                 const BVtx *p1 = mirror ? &a[k + 1u] : &a[k], *p2 = mirror ? &a[k] : &a[k + 1u];
 
+                if (is_sliver(&a[0], p1, p2)) {
+                    continue;
+                }
                 if (tris_add(to, &a[0]) || tris_add(to, p1) || tris_add(to, p2)) {
                     return -1;
                 }
@@ -719,6 +825,46 @@ static int copy_part(BTris *shapes, const int *map, unsigned nshapes, BTris *src
         }
     }
     return 0;
+}
+
+/* A part of another block than the one that gives the materials (v: the numbers of the recipe's `g`): each of its
+ * shapes goes into the shape of `src` drawn with the same texture and as solid, else with the same texture; one with
+ * no such shape is left out. */
+static int copy_other(BTris *dst, const BSrc *src, const float *v)
+{
+    BSrc o;
+    BTris *ot;
+    int map[MAX_SHAPES], bad = 0;
+    unsigned j, sh;
+
+    if (src_open(&o, (unsigned)v[0], 0) != 0 || (ot = (BTris *)calloc(o.nshapes, sizeof *ot)) == NULL) {
+        src_close(&o);
+        return -1;
+    }
+    for (sh = 0; sh < o.nshapes && !bad; sh++) {
+        const u8 *r = o.b + o.bmd + o.rec[sh];
+
+        map[sh] = -1;
+        for (j = 0; o.tex[sh][0] != '\0' && j < src->nshapes && wanted(o.tex[sh]); j++) {
+            if (strcmp(o.tex[sh], src->tex[j]) == 0 && (map[sh] < 0 || o.alpha[sh] == src->alpha[j])) {
+                map[sh] = (int)j;
+                if (o.alpha[sh] == src->alpha[j]) {
+                    break;
+                }
+            }
+        }
+        bad = decode_dl(r + rd32(r + 8), rd32(r + 12), o.scale, &ot[sh], NULL) != 0;
+    }
+    if (!bad) {
+        bad = copy_part(dst, map, o.nshapes, ot, o.rep, (int)v[1], (int)v[2], (int)v[3], (int)v[4], (int)v[5],
+                        (int)v[6], v[7], (int)v[8]) != 0;
+    }
+    for (sh = 0; sh < o.nshapes; sh++) {
+        free(ot[sh].v);
+    }
+    free(ot);
+    src_close(&o);
+    return bad ? -1 : 0;
 }
 
 /* A shape's new display list: its state commands, then its triangles. */
@@ -819,6 +965,541 @@ static int next_num(const char **s, float *v)
     return 0;
 }
 
+/* The next word of a recipe part (a texture's name, 16 characters at most). */
+static int next_word(const char **s, char *out)
+{
+    size_t n = 0;
+
+    while (**s == ' ' || **s == '\t') {
+        (*s)++;
+    }
+    while ((*s)[n] != '\0' && (*s)[n] != ';' && (*s)[n] != ' ' && n < 17u) {
+        n++;
+    }
+    if (n == 0u || n > 16u) {
+        return -1;
+    }
+    memcpy(out, *s, n);
+    out[n] = '\0';
+    *s += n;
+    return 0;
+}
+
+/* A corner of a patch's triangle: "X Y Z S T", and "CMD:WORD" (hex) after it when `attr`. */
+static int next_corner(const char **s, BVtx *v, int attr)
+{
+    float f[5];
+    int k;
+
+    memset(v, 0, sizeof *v);
+    for (k = 0; k < 5; k++) {
+        if (next_num(s, &f[k]) != 0) {
+            return -1;
+        }
+    }
+    v->p[0] = f[0];
+    v->p[1] = f[1];
+    v->p[2] = f[2];
+    v->s = (int)lroundf(f[3] * 16.0f);
+    v->t = (int)lroundf(f[4] * 16.0f);
+    if (attr) {
+        char *end;
+
+        v->acmd = (unsigned)strtoul(*s, &end, 16);
+        if (end == *s || *end != ':' || (v->acmd != 0x20u && v->acmd != 0x21u)) {
+            return -1;
+        }
+        *s = end + 1;
+        v->aval = (u32)strtoul(*s, &end, 16);
+        if (end == *s) {
+            return -1;
+        }
+        *s = end;
+    }
+    return 0;
+}
+
+/* The same place and the same texture coordinates (a sixteenth of a map unit is the model's own step). */
+static int same_corner(const BVtx *a, const BVtx *b)
+{
+    return fabsf(a->p[0] - b->p[0]) < 0.04f && fabsf(a->p[1] - b->p[1]) < 0.04f && fabsf(a->p[2] - b->p[2]) < 0.04f &&
+           a->s == b->s && a->t == b->t;
+}
+
+/* The parts a patch copies onto its block ("g", "G"): their triangles, by the block's shapes. */
+typedef struct {
+    BTris *add;                         /* one a shape */
+    BTris *own;                         /* the block's own, read for the first part copied from it */
+} PatchCopy;
+
+static int patch_copy(PatchCopy *pc, const BSrc *src, unsigned member, const float *v)
+{
+    int map[MAX_SHAPES];
+    unsigned sh;
+
+    if (pc->add == NULL && (pc->add = (BTris *)calloc(src->nshapes, sizeof *pc->add)) == NULL) {
+        return -1;
+    }
+    if ((unsigned)v[0] != member) {
+        return copy_other(pc->add, src, v);
+    }
+    if (pc->own == NULL) {
+        if ((pc->own = (BTris *)calloc(src->nshapes, sizeof *pc->own)) == NULL) {
+            return -1;
+        }
+        for (sh = 0; sh < src->nshapes; sh++) {
+            const u8 *r = src->b + src->bmd + src->rec[sh];
+
+            if (decode_dl(r + rd32(r + 8), rd32(r + 12), src->scale, &pc->own[sh], NULL) != 0) {
+                return -1;
+            }
+        }
+    }
+    for (sh = 0; sh < src->nshapes; sh++) {
+        map[sh] = wanted(src->tex[sh]) ? (int)sh : -1;
+    }
+    return copy_part(pc->add, map, src->nshapes, pc->own, src->rep, (int)v[1], (int)v[2], (int)v[3], (int)v[4],
+                     (int)v[5], (int)v[6], v[7], (int)v[8]);
+}
+
+/* The model's box (x y z, width height depth, in map units) made to hold the copied triangles. */
+static void patch_box(const PatchCopy *pc, const BSrc *src, float *box)
+{
+    unsigned sh, i;
+    int k;
+
+    for (sh = 0; pc->add != NULL && sh < src->nshapes; sh++) {
+        for (i = 0; i < pc->add[sh].n; i++) {
+            for (k = 0; k < 3; k++) {
+                const float at = pc->add[sh].v[i].p[k], hi = fmaxf(box[k] + box[k + 3], at);
+
+                box[k] = fminf(box[k], at);
+                box[k + 3] = hi - box[k];
+            }
+        }
+    }
+}
+
+static void patch_free(PatchCopy *pc, unsigned nshapes)
+{
+    unsigned sh;
+
+    for (sh = 0; sh < nshapes; sh++) {
+        if (pc->add != NULL) {
+            free(pc->add[sh].v);
+        }
+        if (pc->own != NULL) {
+            free(pc->own[sh].v);
+        }
+    }
+    free(pc->add);
+    free(pc->own);
+}
+
+/* A patch's part "n": texture `from` is `to` in the model at m, and its palette from_pl to_pl.  The game binds the
+ * textures of a map by these names.  0, or -1 when the model has no such texture. */
+static int rename_texture(u8 *m, const char *from, const char *to)
+{
+    const u32 mb = rd32(m + 8);
+    int found = 0, pltt;
+
+    for (pltt = 0; pltt < 2; pltt++) {
+        char old[24], now[24];
+        u32 rec, esize, names;
+        unsigned n = dict_at(m + mb, rd16(m + mb + 2u * (u32)pltt), &rec, &esize, &names), i;
+
+        snprintf(old, sizeof old, "%.17s%s", from, pltt ? "_pl" : "");
+        snprintf(now, sizeof now, "%.17s%s", to, pltt ? "_pl" : "");
+        if (strlen(old) > 16u || strlen(now) > 16u) {
+            return -1;
+        }
+        for (i = 0; i < n; i++) {
+            char *name = (char *)m + mb + names + 16u * i;
+
+            if (strncmp(name, old, 16) == 0) {
+                memset(name, 0, 16);
+                memcpy(name, now, strlen(now));
+                found |= 1 << pltt;
+            }
+        }
+    }
+    return found == 3 ? 0 : -1;
+}
+
+/* The 16 bytes of a placed object: model, place, turns. */
+static void object_record(u8 *rec, const float *v)
+{
+    const u32 m = (u32)v[0];
+
+    wr32(rec, (u32)(int)lroundf(v[1] * 4096.0f));
+    wr32(rec + 4, (u32)(int)lroundf(v[2] * 4096.0f));
+    wr32(rec + 8, (u32)(int)lroundf(v[3] * 4096.0f));
+    wr16(rec + 12, (u32)v[4]);
+    wr16(rec + 14, ((m & 0xFFu) << 8) | (m >> 8));
+}
+
+/*
+ * A patch ("p SRC;..."): block SRC as the game has it, with triangles of its model taken out and put in.  Its
+ * tiles and its placed objects stay as they are, so what can be walked on does not change.  A shape no part
+ * names keeps its display list byte for byte.  A triangle to take out that the block does not hold stops the
+ * patch (the block is not the one the patch was written for), and the cell keeps the game's block.
+ */
+static int build_patch(const char *s, u8 **out, u32 *out_size)
+{
+    const int scene = *s == 'P';
+    BSrc src;
+    BTris *tris = NULL;
+    BBuf *prefix = NULL, file = { 0 }, objs = { 0 };
+    u8 *state = NULL;                   /* a shape: 0 as it is, 1 read, 2 changed */
+    float number = 0.0f, box[6];
+    unsigned member;
+    int rc = -1, box_set = 0;
+    unsigned sh;
+    PatchCopy copy = { NULL, NULL };
+    char renames[RENAMES][2][18];
+    unsigned nrenames = 0;
+
+    memset(&src, 0, sizeof src);
+    g_src_cx = g_src_cz = 0;
+    g_only[0] = '\0';
+    s++;
+    if ((scene && next_word(&s, g_scene_arc) != 0) || next_num(&s, &number) != 0) {
+        FAIL;
+    }
+    g_scene_member = (u32)number;
+    member = scene ? SCENE : (unsigned)number;
+    if (src_open(&src, member, 1) != 0) {
+        FAIL;
+    }
+    tris = (BTris *)calloc(src.nshapes, sizeof *tris);
+    prefix = (BBuf *)calloc(src.nshapes, sizeof *prefix);
+    state = (u8 *)calloc(src.nshapes, 1);
+    if (tris == NULL || prefix == NULL || state == NULL) {
+        FAIL;
+    }
+    for (;;) {
+        char op, tex[18];
+        BVtx c[3];
+        int k, done_part = 0;
+        unsigned nth;                   /* the shapes with this texture to pass over ("TEX#1": the second) */
+
+        while (*s == ' ' || *s == ';') {
+            s++;
+        }
+        if (*s == '\0') {
+            break;
+        }
+        op = *s++;
+        nth = 0;
+        if (op == 'B') {
+            for (k = 0; k < 6; k++) {
+                if (next_num(&s, &box[k]) != 0) {
+                    FAIL;
+                }
+            }
+            box_set = 1;
+            continue;
+        }
+        if (op == 'o' && !scene) {
+            float v[5] = { 0 };
+            u8 rec[16];
+
+            for (k = 0; k < 4; k++) {
+                if (next_num(&s, &v[k]) != 0) {
+                    FAIL;
+                }
+            }
+            if (*s != ';' && *s != '\0') {
+                next_num(&s, &v[4]);
+            }
+            object_record(rec, v);
+            if (buf_put(&objs, rec, sizeof rec) != 0) {
+                FAIL;
+            }
+            continue;
+        }
+        if (op == 'c' || op == 'g' || op == 'G') {
+            const int need = op == 'c' ? 2 : 7;
+            float v[9];
+
+            for (k = 0; k < need; k++) {
+                if (next_num(&s, &v[k]) != 0) {
+                    FAIL;
+                }
+            }
+            for (v[7] = v[8] = 0.0f; op != 'c' && k < 9 && *s != ';' && *s != '\0' && next_num(&s, &v[k]) == 0; k++) {
+            }
+            g_keep = op == 'G';
+            if (op == 'c') {
+                g_src_cx = (int)v[0];
+                g_src_cz = (int)v[1];
+            } else if (patch_copy(&copy, &src, member, v) != 0) {
+                FAIL;
+            }
+            continue;
+        }
+        if (op == 'f') {
+            size_t n = 0;
+
+            while (*s == ' ') {
+                s++;
+            }
+            while (s[n] != '\0' && s[n] != ';' && s[n] != ' ' && n < 17u) {
+                n++;
+            }
+            memcpy(g_only, s, n);
+            g_only[n] = '\0';
+            s += n;
+            continue;
+        }
+        if (op == 'n') {
+            if (nrenames >= RENAMES || next_word(&s, renames[nrenames][0]) != 0 ||
+                next_word(&s, renames[nrenames][1]) != 0) {
+                FAIL;
+            }
+            nrenames++;
+            continue;
+        }
+        if (op == 'd') {
+            if (next_word(&s, tex) != 0) {
+                FAIL;
+            }
+            for (sh = 0; sh < src.nshapes; sh++) {
+                const u8 *r = src.b + src.bmd + src.rec[sh];
+
+                if (strcmp(src.tex[sh], tex) != 0) {
+                    continue;
+                }
+                if (state[sh] == 0u &&
+                    decode_dl(r + rd32(r + 8), rd32(r + 12), src.scale, &tris[sh], &prefix[sh]) != 0) {
+                    FAIL;
+                }
+                tris[sh].n = 0;
+                state[sh] = 2;
+                done_part = 1;
+            }
+            if (!done_part) {
+                FAIL;
+            }
+            continue;
+        }
+        if ((op != 'x' && op != 't') || next_word(&s, tex) != 0) {
+            FAIL;
+        }
+        {
+            char *hash = strchr(tex, '#');
+
+            if (hash != NULL) {
+                nth = (unsigned)strtoul(hash + 1, NULL, 10);
+                *hash = '\0';
+            }
+        }
+        for (k = 0; k < 3; k++) {
+            if (next_corner(&s, &c[k], op == 't') != 0) {
+                FAIL;
+            }
+        }
+        for (sh = 0; sh < src.nshapes && !done_part; sh++) {
+            BTris *t = &tris[sh];
+            unsigned n, rot;
+
+            if (strcmp(src.tex[sh], tex) != 0) {
+                continue;
+            }
+            if (nth > 0u) {
+                nth--;
+                continue;
+            }
+            if (state[sh] == 0u) {
+                const u8 *r = src.b + src.bmd + src.rec[sh];
+
+                if (decode_dl(r + rd32(r + 8), rd32(r + 12), src.scale, t, &prefix[sh]) != 0) {
+                    FAIL;
+                }
+                state[sh] = 1;
+            }
+            if (op == 't') {
+                if (tris_add(t, &c[0]) != 0 || tris_add(t, &c[1]) != 0 || tris_add(t, &c[2]) != 0) {
+                    FAIL;
+                }
+                state[sh] = 2;
+                done_part = 1;
+                break;
+            }
+            for (n = 0; n + 3u <= t->n && !done_part; n += 3u) {
+                for (rot = 0; rot < 3u; rot++) {
+                    if (same_corner(&c[0], &t->v[n + rot]) && same_corner(&c[1], &t->v[n + (rot + 1u) % 3u]) &&
+                        same_corner(&c[2], &t->v[n + (rot + 2u) % 3u])) {
+                        memmove(&t->v[n], &t->v[n + 3u], (t->n - n - 3u) * sizeof t->v[0]);
+                        t->n -= 3u;
+                        state[sh] = 2;
+                        done_part = 1;
+                        break;
+                    }
+                }
+            }
+        }
+        if (!done_part) {
+            FAIL;                       /* (no shape with that texture, or it does not hold the triangle) */
+        }
+    }
+    {
+        const u8 *bmd = src.b + src.bmd;
+        const u32 nsec = src.nsec, hdr = 4u + 4u * (nsec + 1u), bmd_at = hdr;
+        u32 first = 0xFFFFFFFFu, rest_at, i;
+        u8 h[4u + 4u * 8u];
+
+        for (sh = 0; sh < src.nshapes; sh++) {
+            const u8 *r = bmd + src.rec[sh];
+            u32 at = src.rec[sh] + rd32(r + 8);
+
+            first = at < first ? at : first;
+        }
+        if (first == 0xFFFFFFFFu || first > src.sec[1] - src.sec[0]) {
+            FAIL;
+        }
+        memset(h, 0, sizeof h);
+        if (buf_put(&file, h, hdr) != 0 || buf_put(&file, bmd, first) != 0) {
+            FAIL;
+        }
+        for (sh = 0; sh <= src.nshapes; sh++) {     /* (the last turn: only the padding after the last list) */
+            const u8 *r = bmd + src.rec[sh < src.nshapes ? sh : 0u];
+            BBuf dl = { 0 };
+            u32 here, size;
+
+            while (file.n & 3u) {
+                u8 z = 0;
+
+                if (buf_put(&file, &z, 1) != 0) {
+                    FAIL;
+                }
+            }
+            if (sh == src.nshapes) {
+                break;
+            }
+            here = file.n - bmd_at;
+            if (state[sh] == 2u) {
+                if (encode_dl(&dl, &prefix[sh], &tris[sh], src.scale) != 0 || buf_put(&file, dl.p, dl.n) != 0) {
+                    free(dl.p);
+                    FAIL;
+                }
+                size = dl.n;
+                free(dl.p);
+            } else {
+                size = rd32(r + 12);
+                if (src.bmd + src.rec[sh] + rd32(r + 8) + size > src.size ||
+                    buf_put(&file, r + rd32(r + 8), size) != 0) {
+                    FAIL;
+                }
+            }
+            if (copy.add != NULL && copy.add[sh].n != 0u) {
+                const BBuf none = { 0 };
+                BBuf more = { 0 };
+
+                if ((size & 3u) != 0u || encode_dl(&more, &none, &copy.add[sh], src.scale) != 0 ||
+                    buf_put(&file, more.p, more.n) != 0) {
+                    free(more.p);
+                    FAIL;
+                }
+                size += more.n;
+                free(more.p);
+            }
+            wr32(file.p + bmd_at + src.rec[sh] + 8, here - src.rec[sh]);
+            wr32(file.p + bmd_at + src.rec[sh] + 12, size);
+        }
+        {
+            u8 *m = file.p + bmd_at;
+            u32 end = file.n - bmd_at, mdl = rd32(m + 0x10);
+            unsigned q;
+
+            for (q = 0; q < nrenames; q++) {
+                if (rename_texture(m + src.model, renames[q][0], renames[q][1]) != 0) {
+                    FAIL;
+                }
+            }
+
+            wr32(m + 8, end);                           /* the BMD0's size */
+            wr32(m + mdl + 4, end - mdl);               /* the MDL0's */
+            wr32(m + src.model, end - src.model);       /* the model's */
+            wr32(m + src.model + 16, end - src.model);  /* its (empty) inverse bind matrices: at its end */
+            if (copy.add != NULL) {
+                const float bs = (float)(int)rd32(m + src.model + 0x38) / 4096.0f;
+                int k;
+
+                for (k = 0; k < 6 && !box_set; k++) {
+                    box[k] = s16f(rd16(m + src.model + 0x2C + 2 * k)) / 4096.0f * bs;
+                }
+                patch_box(&copy, &src, box);
+                box_set = 1;
+            }
+            if (box_set) {
+                /* the model's box (the game draws a block only when its box is in view): x y z, then its
+                 * width, height and depth, in steps of the box's own scale (0x38, and one over it at 0x3C).  A box
+                 * that has grown past what 16 bits hold gets a larger scale: cut short, it would miss the view
+                 * where the block is still in sight. */
+                float bs = (float)(int)rd32(m + src.model + 0x38) / 4096.0f;
+                int k;
+
+                for (k = 0; k < 6 && bs > 0.0f; k++) {
+                    while (fabsf(box[k]) / bs * 4096.0f > 32767.0f) {
+                        bs *= 2.0f;
+                        wr32(m + src.model + 0x38, (u32)lroundf(bs * 4096.0f));
+                        wr32(m + src.model + 0x3C, (u32)lroundf(4096.0f / bs));
+                    }
+                }
+                for (k = 0; k < 6 && bs > 0.0f; k++) {
+                    wr16(m + src.model + 0x2C + 2 * k, to_fx16(box[k] / bs));
+                }
+            }
+        }
+        /* what follows the model (the tile planes, the placed objects), as it is, and the added objects at the end */
+        rest_at = file.n;
+        if (buf_put(&file, src.b + src.sec[1], src.sec[nsec] - src.sec[1]) != 0) {
+            FAIL;
+        }
+        if (objs.n > 0u) {
+            const u32 at = src.sec[nsec - 1u], cnt = rd32(src.b + at);
+
+            file.n = rest_at + (at - src.sec[1]) + 4u + 16u * cnt;
+            wr32(file.p + rest_at + (at - src.sec[1]), cnt + objs.n / 16u);
+            if (buf_put(&file, objs.p, objs.n) != 0) {
+                FAIL;
+            }
+        }
+        file.p[0] = src.b[0];
+        file.p[1] = src.b[1];
+        wr16(file.p + 2, nsec);
+        wr32(file.p + 4, bmd_at);
+        for (i = 1; i <= nsec; i++) {
+            wr32(file.p + 4u + 4u * i, i == nsec ? file.n : rest_at + (src.sec[i] - src.sec[1]));
+        }
+    }
+    *out = file.p;
+    *out_size = file.n;
+    file.p = NULL;
+    if (scene) {
+        scene_file(*out, out_size);
+    }
+    rc = 0;
+done:
+    for (sh = 0; sh < src.nshapes; sh++) {
+        if (tris != NULL) {
+            free(tris[sh].v);
+        }
+        if (prefix != NULL) {
+            free(prefix[sh].p);
+        }
+    }
+    free(tris);
+    free(prefix);
+    free(state);
+    patch_free(&copy, src.nshapes);
+    free(objs.p);
+    free(file.p);
+    src_close(&src);
+    return rc;
+}
+
 /*
  * Build the block a recipe describes.  0 and the new member's bytes in *out (the caller frees them), or -1.
  */
@@ -834,6 +1515,12 @@ int eidos_map_blocks_build(const char *recipe, u8 **out, u32 *out_size)
 
     *out = NULL;
     *out_size = 0;
+    while (*s == ' ' || *s == ';') {
+        s++;
+    }
+    if (*s == 'p' || *s == 'P') {
+        return build_patch(s, out, out_size);
+    }
     memset(&src, 0, sizeof src);
     g_src_cx = g_src_cz = 0;
     g_only[0] = '\0';
@@ -901,7 +1588,7 @@ int eidos_map_blocks_build(const char *recipe, u8 **out, u32 *out_size)
         if (op == 'g') {
             if (src_id < 0) {
                 src_id = (int)v[0];
-                if (src_open(&src, (unsigned)src_id) != 0) {
+                if (src_open(&src, (unsigned)src_id, 0) != 0) {
                     FAIL;
                 }
                 srctris = (BTris *)calloc(src.nshapes, sizeof *srctris);
@@ -929,41 +1616,7 @@ int eidos_map_blocks_build(const char *recipe, u8 **out, u32 *out_size)
                     FAIL;
                 }
             } else {
-                /* another block's part: each of its shapes goes into the first source's shape drawn with the
-                 * same texture (the new block has the first source's materials); one with no such shape is
-                 * left out */
-                BSrc o;
-                BTris *ot;
-                int map[MAX_SHAPES], bad = 0;
-                unsigned j;
-
-                if (src_open(&o, (unsigned)v[0]) != 0 || (ot = (BTris *)calloc(o.nshapes, sizeof *ot)) == NULL) {
-                    src_close(&o);
-                    FAIL;
-                }
-                for (sh = 0; sh < o.nshapes && !bad; sh++) {
-                    const u8 *r = o.b + o.bmd + o.rec[sh];
-
-                    map[sh] = -1;
-                    for (j = 0; o.tex[sh][0] != '\0' && j < src.nshapes &&
-                                wanted(o.tex[sh]); j++) {
-                        if (strcmp(o.tex[sh], src.tex[j]) == 0) {
-                            map[sh] = (int)j;
-                            break;
-                        }
-                    }
-                    bad = decode_dl(r + rd32(r + 8), rd32(r + 12), o.scale, &ot[sh], NULL) != 0;
-                }
-                if (!bad) {
-                    bad = copy_part(dst, map, o.nshapes, ot, o.rep, (int)v[1], (int)v[2], (int)v[3], (int)v[4],
-                                    (int)v[5], (int)v[6], v[7], (int)v[8]) != 0;
-                }
-                for (sh = 0; sh < o.nshapes; sh++) {
-                    free(ot[sh].v);
-                }
-                free(ot);
-                src_close(&o);
-                if (bad) {
+                if (copy_other(dst, &src, v) != 0) {
                     FAIL;
                 }
             }
@@ -971,18 +1624,12 @@ int eidos_map_blocks_build(const char *recipe, u8 **out, u32 *out_size)
             u8 rec[16];
 
             if (op == 'o') {
-                u32 m = (u32)v[0];
-
-                wr32(rec, (u32)(int)lroundf(v[1] * 4096.0f));
-                wr32(rec + 4, (u32)(int)lroundf(v[2] * 4096.0f));
-                wr32(rec + 8, (u32)(int)lroundf(v[3] * 4096.0f));
-                wr16(rec + 12, (u32)v[4]);
-                wr16(rec + 14, ((m & 0xFFu) << 8) | (m >> 8));
+                object_record(rec, v);
             } else {
                 BSrc o;
                 u32 at, cnt;
 
-                if (src_open(&o, (unsigned)v[0]) != 0) {
+                if (src_open(&o, (unsigned)v[0], 0) != 0) {
                     src_close(&o);
                     FAIL;
                 }

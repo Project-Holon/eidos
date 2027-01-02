@@ -370,6 +370,23 @@ static int channel_level(const ExChan *e)
     return bw_snd_decibel_square(e->velocity) + (e->env >> 7);
 }
 
+/* a test's record (sdk/rate_log.c); none in a program without it */
+extern void eidos_rate_voice_taken(int player, int dying) __attribute__((weak));
+
+static void voice_taken(const ExChan *e)
+{
+    int i, no;
+
+    for (i = 0; eidos_rate_voice_taken != NULL && e->track >= 0 && i < PLAYERS; i++) {
+        for (no = 0; no < 16; no++) {
+            if (g.pl[i].tracks[no] == e->track && (g.pl[i].active || g.pl[i].prepared)) {
+                eidos_rate_voice_taken(i, e->env_status == ENV_RELEASE);
+                return;
+            }
+        }
+    }
+}
+
 /* PCM may use any channel: 0-7 first, with 1 and 3 (the ones the output
  * selector and the captures can take) last among them, then the PSG and
  * noise channels.  PSG only on 8-13, noise only on 14-15 (GBATEK). */
@@ -411,6 +428,7 @@ static int alloc_channel(int type, int prio, u32 mask, int track)
     if (g.ch[best].active) {
         if (g.ch[best].prio > prio)
             return -1;
+        voice_taken(&g.ch[best]);
         free_channel(best);
     }
     memset(&g.ch[best], 0, sizeof(ExChan));

@@ -9,7 +9,7 @@
 #include "textbox.h"
 #include "ui_lang.h"
 
-/* ui.c's (touch scrolling); the tests that link the styles without the interface have none */
+/* engine/ui/core/'s (touch scrolling); the tests that link the styles without the interface have none */
 #pragma weak eidos_ui_note_scrollbar
 
 #define UI_THEME_MAX 32
@@ -82,7 +82,11 @@ void ui_theme_select(const char *id)
     for (i = 0; id != NULL && i < g_count; i++) {
         if (strcmp(g_list[i]->id, id) == 0) {
             g_active = g_list[i];
+            return;
         }
+    }
+    if (id != NULL && id[0] != '\0') {
+        fprintf(stderr, "eidos: interface style \"%s\" is not there: %s is used\n", id, g_active->name);
     }
 }
 
@@ -131,7 +135,11 @@ int ui_hints(EidosUiCtx *c, int y, int w, const char *const *pairs, int n, const
         /* the phone's controller button at the bar's right end, over
          * whatever the style drew (engine/ui/touchpad.c) */
         int bh, top = ui_bottom_bar(c, y, 17, &bh);
-        int h = (g_active->hints != NULL ? g_active->hints : ui_def_hints)(c, y, w, words, n, keys);
+        int h;
+
+        ACC_HOOK(acc_drawn_quiet, 1);
+        h = (g_active->hints != NULL ? g_active->hints : ui_def_hints)(c, y, w, words, n, keys);
+        ACC_HOOK(acc_drawn_quiet, 0);
 
         (void)ui_touchpad_hint_button(c, w - (c->ox + w >= c->canvas->w ? c->safe_r : 0) - 4, top, bh);
         return h;
@@ -166,13 +174,19 @@ void ui_scrollbar(EidosUiCtx *c, int x, int y, int h, int first, int shown, int 
 {
     (g_active->scrollbar != NULL ? g_active->scrollbar : ui_def_scrollbar)(c, x, y, h, first, shown, total, accent);
     if (eidos_ui_note_scrollbar != NULL) {
-        eidos_ui_note_scrollbar(x, y, 5, h, first, shown, total);     /* (a finger may take it: ui.c) */
+        eidos_ui_note_scrollbar(x, y, 5, h, first, shown, total);     /* (a finger may take it: engine/ui/core/) */
     }
 }
 
 void ui_row(EidosUiCtx *c, int x, int y, int w, int h, int selected, int hover, const UiTheme *t)
 {
+    ACC_HOOK(acc_drawn_row, c->ox + x, c->oy + y, w, h, selected);
     (g_active->row != NULL ? g_active->row : ui_def_row)(c, x, y, w, h, selected, hover, t);
+}
+
+int ui_row_label(EidosUiCtx *c, int x, int y, const char *label, int lit, int enabled, int font)
+{
+    return (g_active->row_label != NULL ? g_active->row_label : ui_def_row_label)(c, x, y, label, lit, enabled, font);
 }
 
 void ui_message(EidosUiCtx *c, int x, int y, int w, const char *utf8)
@@ -197,12 +211,15 @@ int ui_popup_w(const char *title, const char *text)
 
 void ui_cursor_corners(EidosUiCtx *c, int x, int y, int w, int h, u32 color)
 {
+    ACC_HOOK(acc_drawn_row, c->ox + x, c->oy + y, w, h, 1);
     (g_active->cursor_corners != NULL ? g_active->cursor_corners : ui_def_cursor_corners)(c, x, y, w, h, color);
 }
 
 void ui_speed_badge(EidosUiCtx *c, int x, int y, int centred, int factor)
 {
+    ACC_HOOK(acc_drawn_quiet, 1);
     (g_active->speed_badge != NULL ? g_active->speed_badge : ui_def_speed_badge)(c, x, y, centred, factor);
+    ACC_HOOK(acc_drawn_quiet, 0);
 }
 
 int ui_keycap(EidosUiCtx *c, int x, int y, const char *label)
@@ -245,8 +262,42 @@ void ui_key(EidosUiCtx *c, int x, int y, int w, const char *label, int selected,
     (g_active->key != NULL ? g_active->key : ui_def_key)(c, x, y, w, label, selected, accent);
 }
 
+static EidosUiRect g_dialog_box[UI_DIALOG_CHOICES];
+
+EidosUiRect ui_dialog_button(int i)
+{
+    static const EidosUiRect none;
+
+    return i >= 0 && i < UI_DIALOG_CHOICES ? g_dialog_box[i] : none;
+}
+
+void ui_dialog_box(int i, int x, int y, int w, int h)
+{
+    if (i >= 0 && i < UI_DIALOG_CHOICES) {
+        g_dialog_box[i].x = x;
+        g_dialog_box[i].y = y;
+        g_dialog_box[i].w = w;
+        g_dialog_box[i].h = h;
+    }
+}
+
+int ui_dialog_choice_w(const char *const *choices, int n, int w)
+{
+    int i;
+
+    for (i = 0; i < n; i++) {
+        const int word = ui_text_w(choices[i], UI_FONT_LARGE);
+
+        if (word > w - 14) {
+            w = word + 14;              /* (7 dots of air on each side) */
+        }
+    }
+    return w;
+}
+
 int ui_dialog(EidosUiCtx *c, int x, int y, int w, const char *msg, const char *const *choices, int n, int cur, u32 accent)
 {
+    ACC_HOOK(acc_drawn_dialog, msg, choices, n, cur);
     return (g_active->dialog != NULL ? g_active->dialog : ui_def_dialog)(c, x, y, w, msg, choices, n, cur, accent);
 }
 
@@ -302,6 +353,7 @@ void ui_gender(EidosUiCtx *c, int x, int y, int gender, int font)
 
 void ui_menu_row(EidosUiCtx *c, int x, int y, int w, const char *label, const UiImage *icon, int selected, int hover)
 {
+    ACC_HOOK(acc_drawn_row, c->ox + x, c->oy + y, w, 26, selected);
     (g_active->menu_row != NULL ? g_active->menu_row : ui_def_menu_row)(c, x, y, w, label, icon, selected, hover);
 }
 
@@ -385,20 +437,6 @@ int ui_hint_ground(EidosUiCtx *c, int x, int y, int w, int h)
     t->strip(c, y, x + w, h, 1, 0);
     ui_pop(c, 0, 0, &saved);
     return 1;
-}
-
-static char g_app_text[4][160];
-
-void ui_app_text(int slot, const char *utf8)
-{
-    if (slot >= 0 && slot < 4) {
-        snprintf(g_app_text[slot], sizeof g_app_text[slot], "%s", utf8 != NULL ? utf8 : "");
-    }
-}
-
-const char *ui_app_text_get(int slot)
-{
-    return slot >= 0 && slot < 4 ? g_app_text[slot] : "";
 }
 
 /* ------------------------------------------------------------------ */
@@ -579,26 +617,95 @@ void ui_taglog_value(EidosUiCtx *c, int right, int y, int room, const char *valu
     }
 }
 
-int ui_app_window(EidosUiCtx *c, const char *app, int *x, int *y, int *w, int *h)
+int ui_part(EidosUiCtx *c, const char *name, UiPart *p)
 {
     const UiThemeOps *t = ui_theme_active();
-    EidosUiRect r;
 
-    if (t == NULL || t->app_frame == NULL) {
+    p->light = 0;
+    p->lean = 0;
+    return t != NULL && t->app_frame != NULL && t->app_frame(c, name, p);
+}
+
+int ui_part_at(EidosUiCtx *c, const char *name, int x, int y, int w, int h)
+{
+    UiPart p = { { x, y, w, h }, 0, 0, 0, 0 };
+
+    return ui_part(c, name, &p);
+}
+
+/* Kosmos's windows and boxes (kit.h). */
+static const UiWindowLook k_dex_inner = { UI_CUT_DEF, 8, 0x0C0C0Eu, UI_DEX3, 255, NULL };
+
+const UiWindowLook ui_look_window =       { UI_CUT_DEF, 10, 0x060E1Au, 0x103C5Au, 245, NULL };
+const UiWindowLook ui_look_entry =        { UI_CUT_DEF, 6, UI_BODY, UI_EDGE2, 244, NULL };
+const UiWindowLook ui_look_party =        { UI_CUT_DEF, 9, UI_BODY, UI_NAVY2, 240, NULL };
+const UiWindowLook ui_look_shop =         { UI_CUT_DEF, 10, 0x081A33u, 0x0A4F82u, 245, NULL };
+const UiWindowLook ui_look_catch =        { UI_CUT_DEF, 9, 0x060E1Au, 0x103C5Au, 240, NULL };
+const UiWindowLook ui_look_card =         { UI_CUT_DEF, 12, 0x06281Fu, UI_CARD, 248, NULL };
+const UiWindowLook ui_look_dex =          { UI_CUT_DEF, 9, 0x0C0C0Eu, UI_DEX2, 246, &k_dex_inner };
+const UiWindowLook ui_look_unfold =       { UI_CUT_BL | UI_CUT_BR, 6, UI_BODY, UI_EDGE, 240, NULL };
+const UiWindowLook ui_look_trade_head =   { UI_CUT_DEF, 9, 0x060E1Au, 0x103C5Au, 235, NULL };
+const UiWindowLook ui_look_card_row =     { UI_CUT_DEF, 4, 0x04201Au, 0x0A4636u, 235, NULL };
+const UiWindowLook ui_look_card_case =    { UI_CUT_DEF, 5, 0x03140Fu, 0x0A4636u, 255, NULL };
+const UiWindowLook ui_look_summary_card = { UI_CUT_DEF, 6, UI_BODY2, UI_EDGE, 255, NULL };
+const UiWindowLook ui_look_dex_panel =    { UI_CUT_DEF, 6, 0x08080Au, UI_DEX2, 255, NULL };
+const UiWindowLook ui_look_pc_detail =    { UI_CUT_DEF, 6, UI_BODY, UI_EDGE, 225, NULL };
+const UiWindowLook ui_look_pc_box =       { UI_CUT_DEF, 6, UI_BODY, UI_SKY, 225, NULL };
+const UiWindowLook ui_look_press_start =  { UI_CUT_DEF, 5, UI_BODY, UI_EDGE2, 215, NULL };
+
+void ui_look_draw(EidosUiCtx *c, int x, int y, int w, int h, const UiWindowLook *look)
+{
+    for (look = look != NULL ? look : &ui_look_window; look != NULL; look = look->inner) {
+        ui_panel(c, x, y, w, h, look->cut, look->corner, look->fill, look->edge, look->a);
+        x += 2;
+        y += 2;
+        w -= 4;
+        h -= 4;
+    }
+}
+
+int ui_window(EidosUiCtx *c, const char *app, int *x, int *y, int *w, int *h, const UiWindowLook *look)
+{
+    UiPart p = { { *x, *y, *w, *h }, 0, 0, 0, 0 };
+
+    if (!ui_part(c, app, &p)) {
+        ui_look_draw(c, *x, *y, *w, *h, look);
         return 0;
     }
-    r.x = *x;
-    r.y = *y;
-    r.w = *w;
-    r.h = *h;
-    if (!t->app_frame(c, app, &r)) {
-        return 0;
-    }
-    *x = r.x;
-    *y = r.y;
-    *w = r.w;
-    *h = r.h;
+    *x = p.r.x;
+    *y = p.r.y;
+    *w = p.r.w;
+    *h = p.r.h;
     return 1;
+}
+
+int ui_box(EidosUiCtx *c, const char *name, int x, int y, int w, int h, const UiWindowLook *look)
+{
+    return ui_window(c, name, &x, &y, &w, &h, look);
+}
+
+int ui_app_frame_rows(const UiAppFrameRow *rows, unsigned n, EidosUiCtx *c, const char *app, UiPart *p, int *drawn)
+{
+    unsigned i;
+
+    for (i = 0; i < n; i++) {
+        const UiAppFrameRow *r = &rows[i];
+
+        if (r->prefix ? strncmp(app, r->app, strlen(r->app)) == 0 : strcmp(app, r->app) == 0) {
+            if (r->draw_named != NULL) {
+                *drawn = r->draw_named(c, app, p);
+            } else {
+                *drawn = r->draw != NULL && r->draw(c, p);
+            }
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int ui_card_stage(const char *app)
+{
+    return strncmp(app, "card", 4) == 0 && app[4] >= '0' && app[4] <= '5' && app[5] == '\0' ? app[4] - '0' : -1;
 }
 
 int ui_theme_active_has_frame(void)

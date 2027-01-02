@@ -1,0 +1,2 @@
+# Names this game spells in another way.
+MYITEM_SAVEDATA_GetItemQuantity	MYITEM_SAVEDATA_GetItemCountByID	the same function

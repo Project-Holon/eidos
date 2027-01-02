@@ -10,7 +10,7 @@
  * a screenshot of the DS screens, and the player can hide it from the port's
  * settings.
  *
- * The model is here; the drawing is engine/platform/mod_panel.c, and it
+ * The model is here; the drawing is engine/platform/mod_panel_draw.c, and it
  * reads the lines through the calls at the bottom of this header.  The two
  * services-table calls are bound by the loader (sdk/mod_loader.c) into every
  * mod's own table.

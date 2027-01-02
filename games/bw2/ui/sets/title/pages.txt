@@ -1,0 +1,18 @@
+# the title, its menu, the logos, the opening and the new game (ov162, ov294)
+engine/ui/title/boot.c
+engine/ui/title/title.c
+engine/ui/title/menu.c
+engine/ui/title/logo.c
+engine/ui/title/logo_edge.c
+engine/ui/title/saves.c
+engine/ui/title/style.c
+engine/ui/title/style_cards.c
+engine/ui/title/light_page.c
+engine/ui/title/version.c
+engine/ui/title/mods.c
+engine/ui/title/update.c
+engine/ui/title/prepare.c
+engine/ui/title/backdrop.c
+engine/ui/title/menu_page.c
+# what the title menu and the settings screen ask of each other
+sdk/mod_title.c

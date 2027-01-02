@@ -16,6 +16,10 @@
  * language that has none it is the game's "But it failed!".
  * With no table lines the function is the game's own.
  *
+ * One reason fewer while the player has switched Dynamax on for the move
+ * (docs/battle-gimmicks.md): the Choice item's lock, Encore and Torment
+ * end when the Dynamax starts, so they do not stop the choice.
+ *
  * The AI's switching tests (ShouldSwitchNoEffectiveMove,
  * ShouldSwitchWhileLocked, FindSwitchByTypeMatchup,
  * FindMemberResistingType, HasMoveWithAffinityVsTarget,
@@ -133,6 +137,10 @@ extern u32 WAZA_TOOL_IsDamaging(u16 move);
 extern u32 WAZA_TOOL_GetFlag(u16 move, int flag);
 extern int ITEM_IsBerry(u32 itemId);
 
+/* sdk/battle_gimmick.c: the gimmick the player switched on for the Pokemon on the move screen (0 none) */
+extern u32 bw_gimmick_ui(int pokeId);
+#define BW_GIMMICK_KIND_DYNAMAX 3   /* sdk/battle_gimmick.h BW_GIMMICK_DYNAMAX */
+
 /* sdk/battle_handlers.c */
 extern int bw_bh_move_named(int move, int named, int key, int index, int *value);
 extern int bw_bh_line_ok(u32 bank, u32 line);
@@ -156,14 +164,22 @@ static int blocked(struct BtlvMessage *outMessage, struct BtlPokeParam *mon, u32
     return 1;
 }
 
+/* sdk/mod_slot.h: a mod's hook on the function, else the function */
+extern void *bw_mod_slot_or(unsigned int region, unsigned int addr, void *fn);
+
 int BTL_CLIENT_IsMoveSelectionBlocked(void *client, struct BtlPokeParam *mon, u32 move, struct BtlvMessage *outMessage)
 {
     u32 lockedMoveId;
     u32 forcedMoveId;
     union SickCont sickCont;
+    int dynamax;
 
     if (move == BTL_MOVE_STRUGGLE) return 0;
-    if (BTL_CLIENT_IsHeldItemEffective(client, mon) && BTL_POKEPARAM_HasSick(mon, BTL_SICK_CHOICE_LOCK)) {
+    /* Dynamax switched on for this move on the move screen (docs/battle-gimmicks.md, "Dynamax's immunities"):
+     * it starts before the move, and a Choice lock, an Encore and a Torment end when it starts, so none of the
+     * three stops the choice.  (The AI's Pokemon have no choice here: 0.) */
+    dynamax = bw_gimmick_ui(BTL_POKEPARAM_GetPokeId(mon)) == BW_GIMMICK_KIND_DYNAMAX;
+    if (!dynamax && BTL_CLIENT_IsHeldItemEffective(client, mon) && BTL_POKEPARAM_HasSick(mon, BTL_SICK_CHOICE_LOCK)) {
         sickCont = BTL_POKEPARAM_GetSickContRaw(mon, BTL_SICK_CHOICE_LOCK);
         lockedMoveId = BTL_SICKCONT_GetValue(sickCont);
         if (BTL_POKEPARAM_HasMove(mon, (int)lockedMoveId) && lockedMoveId != move) {
@@ -175,7 +191,7 @@ int BTL_CLIENT_IsMoveSelectionBlocked(void *client, struct BtlPokeParam *mon, u3
             return 1;
         }
     }
-    if (BTL_POKEPARAM_HasSick(mon, BTL_SICK_ENCORE)) {
+    if (!dynamax && BTL_POKEPARAM_HasSick(mon, BTL_SICK_ENCORE)) {
         forcedMoveId = BTL_SICKCONT_GetValue(BTL_POKEPARAM_GetSickContRaw(mon, BTL_SICK_ENCORE));
         if (move != forcedMoveId) {
             if (outMessage) {
@@ -194,7 +210,7 @@ int BTL_CLIENT_IsMoveSelectionBlocked(void *client, struct BtlPokeParam *mon, u3
         }
         return 1;
     }
-    if (BTL_POKEPARAM_HasSick(mon, BTL_SICK_TORMENT) && move == BTL_POKEPARAM_GetLastSelectedMoveId(mon)) {
+    if (!dynamax && BTL_POKEPARAM_HasSick(mon, BTL_SICK_TORMENT) && move == BTL_POKEPARAM_GetLastSelectedMoveId(mon)) {
         if (outMessage) {
             BTLV_SCU_InitMessage(outMessage, BTL_STRTYPE_SET, 0x244);
             BTLV_SCU_AppendMessageArg(outMessage, BTL_POKEPARAM_GetPokeId(mon));
@@ -509,7 +525,8 @@ int BTL_CLIENT_HasMoveWithAffinityVsTarget(AiClient *client, struct BtlPokeParam
         for (i = 0; i < moveCount; i++) {
             moveId = BTL_POKEPARAM_GetMoveId(mon, (u8)i);
             if (BTL_POKEPARAM_GetMovePPChecked(mon, (u8)i) && WAZA_TOOL_IsDamaging(moveId)
-                && BTL_CLIENT_IsMoveSelectionBlocked(client, mon, moveId, 0) == 0) {
+                && ((int (*)(void *, struct BtlPokeParam *, u32, struct BtlvMessage *))bw_mod_slot_or(
+                       93u, 0x021CF5B0u, (void *)BTL_CLIENT_IsMoveSelectionBlocked))(client, mon, moveId, 0) == 0) {
                 if (ai_affinity(WAZA_TOOL_GetType(moveId), (struct BtlPokeParam *)target) >= minAffinity)
                     return 1;
             }

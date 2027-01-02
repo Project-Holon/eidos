@@ -36,18 +36,25 @@ void     bw_cond_destroy(BwCond *c);
 void     bw_cond_wait(BwCond *c, BwMutex *m);
 void     bw_cond_broadcast(BwCond *c);
 
+/* bw_thread_start for work there is another way to do: NULL when the system
+ * gives no thread.  core and prio as bw_vita_thread_start's, on the Vita alone.
+ * Not in the wasm32 build, whose threads take turns (NULL there). */
+BwThread *bw_thread_try(void (*fn)(void *arg), void *arg, int core, int prio);
 /* Start `fn(arg)` on a new host thread.                                   */
 BwThread *bw_thread_start(void (*fn)(void *arg), void *arg);
 /* Wait for the thread to return, then release the handle.                 */
 void      bw_thread_join(BwThread *t);
-/* A thread for long work beside the game (the battle map's builder), at a
- * low priority: the game's own threads get the processor first.  Joined as
- * any other.  bw_thread_beside: 1 when such a thread runs while the game
+/* A thread for long work beside the game (the battle map's builder), at the
+ * normal priority: a low one got no turn on a busy PC, and the game stood
+ * still when it needed what that thread had.  Joined as any other.
+ * bw_thread_beside: 1 when such a thread runs while the game
  * runs; 0 where the threads take turns and it would stop the game for as
  * long as it works (the wasm32 build with no job thread on the host): work
  * that is only done ahead is then not started.                            */
 BwThread *bw_thread_start_beside(void (*fn)(void *arg), void *arg);
 int       bw_thread_beside(void);
+/* Such a thread waits here for something of the game's. */
+void      bw_beside_nap(unsigned ms);
 /* The one lock that holds between every real thread that runs the
  * program's code, the wasm32 build's host threads too (the mutexes above
  * are the fibers' own there, and hold only between fibers).  For the few

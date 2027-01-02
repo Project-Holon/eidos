@@ -9,11 +9,6 @@
  * isa:      thumb
  * patches: src/game/ov088/startmenu.c STARTMENU_NewGameIntroMain
  *
- * The src/game form of stubs/ov/reimpl_ov088_func_021BC230.c (the same code, the
- * tree's names): the title menu's Settings row (docs/hooks.md,
- * "title_settings").  Written by tools/ov088_patches.py from
- * that file; a change goes into the reimpl, then this is
- * written again.
  * port hook "title_settings" (docs/hooks.md, docs/multiplayer.md): the new
  * game's intro.  In a multiplayer game the name entry opens with the
  * player's multiplayer name already typed (the name the player set on the

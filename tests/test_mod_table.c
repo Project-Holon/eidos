@@ -34,7 +34,7 @@ int main(void)
                "-3 = -7\n"
                "1 = 21\n"
                "default = 100\n");
-    write_file("tbl_bad.txt", "1 = twelve\n");
+    write_file("tbl_bad.txt", "1 = 12 songs\n");
     write_file("tbl_other.txt", "1 = 5\n");
 
     printf("loading\n");

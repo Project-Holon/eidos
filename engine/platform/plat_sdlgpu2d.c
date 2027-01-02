@@ -142,7 +142,7 @@ void sg2d_destroy(SdlGpu *s)
 
 /* A region of the staging buffer into a texture. */
 static void up(SDL_GPUCopyPass *cp, SDL_GPUTransferBuffer *tb, Uint32 offset, SDL_GPUTexture *dst,
-               int x, int y, int w, int h, int row_px)
+               int x, int y, int w, int h, int row_px, bool cycle)
 {
     SDL_GPUTextureTransferInfo src;
     SDL_GPUTextureRegion r;
@@ -159,7 +159,7 @@ static void up(SDL_GPUCopyPass *cp, SDL_GPUTransferBuffer *tb, Uint32 offset, SD
     r.w = (Uint32)w;
     r.h = (Uint32)h;
     r.d = 1;
-    SDL_UploadToGPUTexture(cp, &src, &r, false);
+    SDL_UploadToGPUTexture(cp, &src, &r, cycle);
 }
 
 /* The frame's parameters as g2d.hlsl reads them. */
@@ -239,15 +239,16 @@ static void pass(SdlGpu *s, SDL_GPUCommandBuffer *cmd, const SDL_GPUTextureSampl
     ct.texture = dst;
     ct.load_op = SDL_GPU_LOADOP_DONT_CARE;
     ct.store_op = SDL_GPU_STOREOP_STORE;
+    ct.cycle = true;
     v[U_G3M] = g3m;
     v[U_OSZ] = w;
     v[U_OSZ + 1] = h;
     rp = SDL_BeginGPURenderPass(cmd, &ct, 1, NULL);
     SDL_BindGPUGraphicsPipeline(rp, t->pipe);
     SDL_BindGPUFragmentSamplers(rp, 0, tb, 6);
-    SDL_PushGPUVertexUniformData(cmd, 0, full, sizeof full);
-    SDL_PushGPUFragmentUniformData(cmd, 0, v, sizeof(int) * U_COUNT);
-    SDL_DrawGPUPrimitives(rp, 4, 1, 0, 0);
+    sg_push_vs(s, cmd, full, sizeof full);
+    sg_push_fs(s, cmd, v, sizeof(int) * U_COUNT);
+    sg_draw(s, rp, 4, 0);
     SDL_EndGPURenderPass(rp);
 }
 
@@ -388,7 +389,7 @@ int sg2d_compose(SdlGpu *s, const G2dGpuFrame *f, unsigned char *readback, int t
         p[3] = 255;
     }
     memcpy(map + obj_off, f->obj, PIC_BYTES);
-    if (f->l3_on && !g3) {
+    if (f->l3_on && !g3 && !from2d) {     /* (the world's screens take a set colour for the 3D: g3m 3 to 5) */
         memcpy(map + l3_off, f->l3, PIC_BYTES);
     }
     for (i = 0; i < 4; i++) {
@@ -398,13 +399,13 @@ int sg2d_compose(SdlGpu *s, const G2dGpuFrame *f, unsigned char *readback, int t
     }
     SDL_UnmapGPUTransferBuffer(s->dev, t->stage);
 
-    cmd = SDL_AcquireGPUCommandBuffer(s->dev);
+    cmd = sg_cmd(s);
     if (cmd == NULL) {
         return -1;
     }
     cp = SDL_BeginGPUCopyPass(cmd);
     if (!same && f->bgv_size >= 1024u) {
-        up(cp, t->stage, vram_off, t->vram[vi], 0, 0, 1024, (int)(f->bgv_size / 1024u), 1024);
+        up(cp, t->stage, vram_off, t->vram[vi], 0, 0, 1024, (int)(f->bgv_size / 1024u), 1024, false);
     }
     if (!same && f->bgv_size % 1024u != 0u) {
         /* the last part row: its own copy, from its own aligned place */
@@ -412,19 +413,19 @@ int sg2d_compose(SdlGpu *s, const G2dGpuFrame *f, unsigned char *readback, int t
 
         if (tail % 512u == 0u) {
             up(cp, t->stage, vram_off + tail, t->vram[vi], 0, (int)(f->bgv_size / 1024u),
-               (int)(f->bgv_size % 1024u), 1, 1024);
+               (int)(f->bgv_size % 1024u), 1, 1024, false);
         }
     }
     t->vram_from[vi] = f;
     t->vram_gen[vi] = f->bgv_gen;
-    up(cp, t->stage, pal_off, t->pal, 0, 0, 256, 18, 256);
-    up(cp, t->stage, obj_off, t->obj, 0, 0, 256, 192, 256);
-    if (f->l3_on && !g3) {
-        up(cp, t->stage, l3_off, t->l3, 0, 0, 256, 192, 256);
+    up(cp, t->stage, pal_off, t->pal, 0, 0, 256, 18, 256, true);
+    up(cp, t->stage, obj_off, t->obj, 0, 0, 256, 192, 256, true);
+    if (f->l3_on && !g3 && !from2d) {
+        up(cp, t->stage, l3_off, t->l3, 0, 0, 256, 192, 256, true);
     }
     for (i = 0; i < 4; i++) {
         if (f->raster[i].enabled) {
-            up(cp, t->stage, rast_off + (Uint32)i * PIC_BYTES, t->rast, 0, i * 192, 256, 192, 256);
+            up(cp, t->stage, rast_off + (Uint32)i * PIC_BYTES, t->rast, 0, i * 192, 256, 192, 256, false);
         }
     }
     SDL_EndGPUCopyPass(cp);
@@ -467,7 +468,7 @@ int sg2d_compose(SdlGpu *s, const G2dGpuFrame *f, unsigned char *readback, int t
         }
         download(cmd, first, db);
         if (!shown) {
-            fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+            fence = sg_submit_fence(s, cmd);
             if (fence == NULL) {
                 SDL_ReleaseGPUTransferBuffer(s->dev, db);
                 return -1;
@@ -484,7 +485,7 @@ int sg2d_compose(SdlGpu *s, const G2dGpuFrame *f, unsigned char *readback, int t
         }
         /* a shown screen and a readback together: the plain readback path
          * is the only caller of either, so keep it simple and wait */
-        fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+        fence = sg_submit_fence(s, cmd);
         if (fence != NULL) {
             SDL_WaitForGPUFences(s->dev, true, &fence, 1);
             SDL_ReleaseGPUFence(s->dev, fence);
@@ -495,13 +496,13 @@ int sg2d_compose(SdlGpu *s, const G2dGpuFrame *f, unsigned char *readback, int t
             }
         }
         SDL_ReleaseGPUTransferBuffer(s->dev, db);
-        cmd = SDL_AcquireGPUCommandBuffer(s->dev);
+        cmd = sg_cmd(s);
         if (cmd == NULL) {
             return -1;
         }
     }
     if (!shown) {
-        SDL_SubmitGPUCommandBuffer(cmd);
+        sg_submit(s, cmd);
         return 0;
     }
 
@@ -514,13 +515,13 @@ int sg2d_compose(SdlGpu *s, const G2dGpuFrame *f, unsigned char *readback, int t
         ow = ow > 4096 ? 4096 : ow;
         oh = oh > 4096 ? 4096 : oh;
         if (sg_pic_target(s, &s->screen[to_screen], ow, oh) != 0) {
-            SDL_SubmitGPUCommandBuffer(cmd);
+            sg_submit(s, cmd);
             return -1;
         }
         pass(s, cmd, tb, v, 2, s->screen[to_screen].tex, ow, oh);
     }
-    /* and back to the CPU without waiting (sg2d_pixels) */
-    if (t->dl[to_screen] == NULL) {
+    /* and back to the CPU without waiting (sg2d_pixels), when something reads it */
+    if (t->dl[to_screen] == NULL && !f->unread) {
         t->dl[to_screen] = download_buffer(s);
     }
     if (t->dl_fence[to_screen] != NULL) {
@@ -529,7 +530,7 @@ int sg2d_compose(SdlGpu *s, const G2dGpuFrame *f, unsigned char *readback, int t
         t->dl_fence[to_screen] = NULL;
     }
     t->dl_full[to_screen] = 0;
-    if (t->dl[to_screen] != NULL) {
+    if (t->dl[to_screen] != NULL && !f->unread) {
         download(cmd, first, t->dl[to_screen]);
     }
     if (from2d) {
@@ -560,11 +561,11 @@ int sg2d_compose(SdlGpu *s, const G2dGpuFrame *f, unsigned char *readback, int t
             s->has_side = 1;
         }
     }
-    if (t->dl[to_screen] != NULL) {
-        t->dl_fence[to_screen] = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+    if (t->dl[to_screen] != NULL && !f->unread) {
+        t->dl_fence[to_screen] = sg_submit_fence(s, cmd);
         t->dl_full[to_screen] = t->dl_fence[to_screen] != NULL;
     } else {
-        SDL_SubmitGPUCommandBuffer(cmd);
+        sg_submit(s, cmd);
     }
     return 0;
 }

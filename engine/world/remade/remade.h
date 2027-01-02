@@ -49,6 +49,9 @@ typedef struct RmBatch {
 typedef struct RmTex {
     int w, h;
     const unsigned char *rgba;  /* w*h*4, straight alpha; NULL: not decoded     */
+    unsigned npat;              /* its pattern animation's pictures, of its own size; 0: none */
+    unsigned char *pat[8];
+    unsigned char grass;        /* 1: a layer of the tall grass, which the map builds its tufts from */
 } RmTex;
 
 /* A new triangle.  kind 1: it keeps the battle's own directions (a shadow
@@ -64,6 +67,8 @@ typedef struct RmNew {
 } RmNew;
 
 #define RM_FLAG_REST 1u         /* the model as a whole rests on the floor under it */
+#define RM_FLAG_FLOAT 2u        /* its foot is the water's surface: it is set down to the water under it */
+#define RM_FLAG_PAT 4u          /* its textures are one for each picture of the material's pattern animation */
 
 /* A copy of a triangle of the model, turned half round about the upright through (cx, cz). */
 typedef struct RmTurn {
@@ -96,18 +101,18 @@ RmBuild rm_bottles;             /* bottles.c: a standing and a lying bottle     
 RmBuild rm_disc;                /* disc.c: a round plate with rings (a warp pad) */
 RmBuild rm_gate;                /* gate.c: a cut-out picture given its depth    */
 RmBuild rm_floor;               /* floor.c: the model as it is, on the floor    */
-RmBuild rm_rock;                /* rock.c: a rock, a vase: a body of pixel-sized blocks */
+RmBuild rm_rock;                /* rock/rock.c: a rock, a vase: a body of pixel-sized blocks */
 RmBuild rm_turned;              /* turned.c: a thing alike front and back, its missing back as its front turned */
 RmBuild rm_backwall;            /* backwall.c: a flat back for a long box, in its side wall's pixels */
 RmBuild rm_plant;               /* plant.c: the potted plant: foliage a body, the pot closed */
-RmBuild rm_building;            /* building.c: a building's back wall and its roof's far slope */
-RmBuild rm_tower;               /* tower.c: a tower on a block: its north faces, back walls and undersides */
+RmBuild rm_building;            /* building/building.c: a building's back wall and its roof's far slope */
+RmBuild rm_tower;               /* tower/tower.c: a tower on a block: its north faces, back walls and undersides */
 RmBuild rm_hall;               /* hall.c: a box hall: its back wall in its sides' texture, its roof's back end, tanks on a side */
 RmBuild rm_sprite;              /* sprite.c: a picture card over a stand: a body that is the picture from the front */
 RmBuild rm_chandelier;          /* chandelier.c: a candle chandelier: a round frame, round candles, flames from any side */
 RmBuild rm_counter;           /* counter.c: a kitchen counter: its back and corner, the sink's wall, tap and stove standing up */
-RmBuild rm_box;                 /* box.c: a picture card made the upright box it shows (a games console) */
-RmBuild rm_mesh;                /* mesh.c: a map chunk's own mesh (a room), builders on boxes of it */
+RmBuild rm_box;                 /* box/box.c: a picture card made the upright box it shows (a games console) */
+RmBuild rm_mesh;                /* mesh/mesh.c: a map chunk's own mesh (a room), builders on boxes of it */
 RmBuild rm_cup;                 /* cup.c: a teacup card made a cup: body, rim, inside, handle */
 RmBuild rm_hedge;               /* hedge.c: a hollow hedge with see-through sides given a solid core */
 RmBuild rm_plate;               /* plate.c: flat floor pieces given height and sides (a switch's pad) */
@@ -115,7 +120,9 @@ RmBuild rm_candle;              /* candle.c: a candle-on-its-dish card made a di
 RmBuild rm_boardwalk;           /* boardwalk.c: a plank walkway on posts: posts to the ground on four sides, planks with a thickness */
 RmBuild rm_stake;               /* stake.c: a stake in a pond drawn as a lying card: a round post, its ring on the water */
 RmBuild rm_driftwood;           /* driftwood.c: a trunk in a pond drawn as a lying card: a lying body, its branch, its ring */
-RmBuild rm_skirt;               /* skirt.c: walkways over a pit: a wall under every walk surface's edge that ends in the air */
+RmBuild rm_bench;               /* bench.c: the wooden bench of the maps' own mesh: the faces the map left out, its legs posts */
+RmBuild rm_bush;                /* bush.c: the towns' flower hedge, made of leaves */
+RmBuild rm_skirt;             /* skirt.c: walkways over a pit: a wall under every walk surface's edge that ends in the air */
 
 /* --- helpers (common.c) --- */
 
@@ -160,5 +167,10 @@ double rm_norm(double v[3]);                                                   /
 #ifdef __cplusplus
 }
 #endif
+
+/* Pieces: triangles that share a corner, joined.  par[i] leads from triangle i to its piece's one root, which rm_root
+ * finds (and shortens the way).  rm_join joins the n triangles at their corners, to a quarter unit; 0: no memory. */
+unsigned rm_root(unsigned *par, unsigned t);
+int rm_join(const RmTri **tri, unsigned n, unsigned *par);
 
 #endif /* EIDOS_ENGINE_WORLD_REMADE_H */

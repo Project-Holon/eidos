@@ -2,8 +2,8 @@
  * engine/world/bmap.h -- the real map around the player, for the one-screen
  * layout's battle backdrop (docs/battle-backdrop.md).
  *
- * bmap_data.c builds a scene: world-space triangles with lit vertex colours,
- * RGBA textures and the sky colour.  bmap_place.c turns it into battle space
+ * map/ builds a scene: world-space triangles with lit vertex colours,
+ * RGBA textures and the sky colour.  place/ turns it into battle space
  * (the units the game's battle camera uses) once per battle.  plat_gl3d.c
  * draws it behind the game's polygons.
  */
@@ -85,6 +85,12 @@ typedef struct BmapUvAnim {
     float *m;               /* 6 floats a frame                                  */
 } BmapUvAnim;
 
+/* A pattern animation (map/pattern.c): the picture a surface shows at each frame, `rate` frames a second. */
+typedef struct BmapPatAnim {
+    unsigned frames, rate;
+    int *tex;               /* a frame: its texture in the scene                 */
+} BmapPatAnim;
+
 typedef struct BmapDraw {
     int tex;                /* index into textures, -1 untextured                */
     unsigned first, count;  /* triangles: vertices [first, first+count), 3 per tri */
@@ -99,13 +105,22 @@ typedef struct BmapDraw {
     unsigned char grass;       /* a tall-grass tuft (bmap_place): drawn again over the
                                   Pokemon it stands in front of                     */
     unsigned short uvanim;     /* 1 + its index in BmapScene.uva; 0 none            */
+    unsigned short patanim;    /* 1 + its index in BmapScene.pat; 0 none            */
     unsigned char mount;       /* 1: the surf mount (a live object): under the own Pokemon,
                                   left out while bmap_mount_hidden()                    */
     unsigned char bob;         /* 1: rises and falls by BmapScene.bob_y (a moving object
                                   of the game with its own animation)               */
     unsigned char leafy;       /* 1: hand-made grass leaves (bmap_grass): its triangles
                                   are listed leaf by leaf in BmapScene.leaf            */
+    unsigned char keep;        /* 1: a part of the ground that slopes (a beach's shore
+                                  strips): the camera's clearance leaves it whole, as it
+                                  leaves a floor (its vertices carry the tag 254)        */
     unsigned leaf0, nleaf;     /* ... its leaves there: the first, and how many       */
+    unsigned char painted;     /* 1: a shadow the map's artist painted (shadow_names.h), or one a completion made; 2: a
+                                  tree's root in its painted shadow (the see-through part); 3: leaves aloft, which cast nothing */
+    unsigned char holes;       /* 1: its picture has clear pixels (leaves, a rail, a fence)  */
+    float foot, tall;          /* tufts of loose grass: the v of the picture at the ground, and the height of a whole
+                                  v (0: none): their shadow goes by a rule of its own (plat_gl3d.c k_vcast) */
 } BmapDraw;
 
 /* One hand-made grass leaf of a placed scene (bmap_grass, research): the pass that lays the
@@ -137,6 +152,7 @@ typedef struct BmapIntro {
 typedef struct BmapScene {
     float bob_y[BMAP_BOB_MAX]; unsigned bob_n;  /* the rise of the `bob` draws at each frame of their animation
                                                    (map units; 30 frames a second, as the field plays it) */
+    int outdoors;           /* the zone's area is an outer one (the area record's innerOuter): it has a sun and a moon */
     int has_mount;          /* the player surfed: the `mount` draws, the field's place of the mount and where its
                                front pointed (map units; bmap_place moves them under the own Pokemon) */
     float mount_t[3], mount_fwd[2];
@@ -144,6 +160,10 @@ typedef struct BmapScene {
     BmapDraw *d; unsigned nd;
     BmapTexture *t; unsigned nt;
     unsigned char clear[3]; /* the light keyframe's clear (sky) colour           */
+    /* what the hour and the weather make of the map's colours: red, green and blue against plain daylight, [0] on the
+     * surfaces that face its main light, [1] on those turned away from it.  The battle's sprites take the same
+     * (engine/world/shade) */
+    float hour[2][3];
     unsigned char fog[3]; int fog_on;
     float fog_pitch, fog_yaw; /* fog_on: the zone's field camera (radians): the game fogs by depth
                                  along that camera's line of sight, so the fog is measured along it */
@@ -167,6 +187,9 @@ typedef struct BmapScene {
     int weather;              /* the weather the scene was built with (the game's weather id), -1 none */
     float fog_dist;           /* fog_on: the field camera's distance from the player (map units): fog_start +
                                  fog_dist is the depth from that camera where the fog begins */
+    float dark[4];            /* a dark cave (Flash not used): the light round the Pokemon, in battle units: its
+                                 middle (x, z), where it begins to fade and where only dark_least is left; [3] 0: none */
+    float dark_least;
     int fog_sprites;          /* the battle's own sprites (the Pokemon, the trainers) take the fog of their
                                  place (bmap_fog_at): the setting Extras > Weather haze, a weather's fog only */
     int fog_two;              /* a weather's fog: measured from the battle's own camera too, along its line of
@@ -195,7 +218,8 @@ typedef struct BmapScene {
                                units: right, up, back)                         */
     int view_set;           /* bmap_place: cam and the offsets are a battle's  */
     BmapUvAnim *uva; unsigned nuva; /* the texture-coordinate animations     */
-    unsigned sky_first, sky_count; /* the cloud dome (bmap_data.c add_clouds): vertices of v that
+    BmapPatAnim *pat; unsigned npat; /* the pattern animations               */
+    unsigned sky_first, sky_count; /* the cloud dome (map/clouds.c): vertices of v that
                                no draw holds, drawn first by the renderers' sky pass; 0 none */
     int sky_tex;            /* ... its cloud picture (the zone's own pattern)  */
     float sky_h, sky_rep;   /* ... the layer's height over the camera and one repeat of the
@@ -221,7 +245,7 @@ typedef struct BmapScene {
     unsigned n_objs;
     BmapLeaf *leaf;         /* the hand-made grass leaves (bmap_place, research); owned */
     unsigned n_leaf;
-    int grass_lost;         /* the placement had tall grass to grow and no memory for it (bmap_place.c
+    int grass_lost;         /* the placement had tall grass to grow and no memory for it (place/grass.c
                                grass_grow_fixed): the scene has none, and is not the place as it is */
     float (*bound)[4];      /* a sphere a draw (bmap_draw_bounds), or NULL: the renderer makes them; owned.
                                The battle's job makes them on its own thread (0.09 s of the frame the map
@@ -232,6 +256,8 @@ typedef struct BmapScene {
     unsigned n_mips;        /* nt when they were made */
     unsigned long long *tex_key;    /* each picture's fingerprint (its size, its wrapping, its pixels), made with the
                                mip levels; 0: none.  A renderer keeps a picture it has by this number */
+    float (*wet)[2];        /* the remade rocks that stand in water: the middle (x, z); a copy has the original's */
+    unsigned *wet_obj, n_wet;   /* ... and the number their vertices carry (BmapVertex.obj) */
     int shared;             /* a copy (bmap_copy): textures, the animations and
                                the ground index belong to the original, which
                                must outlive it                                */
@@ -245,10 +271,16 @@ typedef struct BmapScene {
     unsigned prep_nd0, prep_ntri;
 } BmapScene;
 
+/* The camera's clearance (sdk/battle_view.c, camera_clearance) leaves out the upright faces near the camera that stand
+ * between it and the battle: a face counts as upright when the height of its normal is under this.  Outdoors a
+ * hillside (0.25 to 0.7) stays: what lies under the ground showed through it as a dark wedge.  In rooms and caves the
+ * sloped faces are pillars and rocks, and go. */
+#define BMAP_STEEP(s) ((s)->outdoors ? 0.25f : 0.7f)
+
 /* A sphere around each draw of a placed scene, into out[nd][4]: its middle (x, y, z; a billboard's pivot, so it
  * holds the triangles whichever way they turn) and its radius, battle units; the radius 1e30 for a draw with no
  * vertex (never left out).  The renderers leave out a draw whose sphere is off the screen.  (In the header: the
- * renderers are linked into programs with no bmap_place.c.) */
+ * renderers are linked into programs without place/.) */
 static inline void bmap_draw_bounds(const BmapScene *s, float (*out)[4])
 {
     unsigned d, k;
@@ -409,12 +441,19 @@ unsigned bmap_tex_gen(void);
  * After bmap_set_ref, where several surfaces lie under (x, z) (a floor and
  * the wall tops, a road and a bridge), the one nearest that height. */
 float bmap_ground_y(const BmapScene *s, float x, float z);
+/* The same for what stands there: the shallows and the waves on the sand count, at the height they are drawn at.
+ * bmap_ground_shoal gives their triangles (n of nine floats; the scene frees them). */
+float bmap_stand_y(const BmapScene *s, float x, float z);
+void  bmap_ground_shoal(BmapScene *s, float (*tri)[9], unsigned n);
 void  bmap_set_ref(BmapScene *s, float y);
 /* The highest solid surface under (x, z) at height y or below (a sheet's
  * own ground); *hit 0 when there is none. */
 float bmap_ground_below(const BmapScene *s, float x, float z, float y, int *hit);
 /* The same, the floors of placed models counted too (White Forest's floor is one). */
 float bmap_floor_below(const BmapScene *s, float x, float z, float y, int *hit);
+/* The same for the feet of a Pokemon: a see-through floor (mirrored glass) counts where the map's tile is open there, at
+ * that height, and no water. */
+float bmap_feet_floor(const BmapScene *s, float x, float z, float y, int *hit);
 /* Back to no player height: the lowest surface (with a step up allowed). */
 void  bmap_clear_ref(BmapScene *s);
 
@@ -428,10 +467,13 @@ int   bmap_tile_encounter(const BmapScene *s, float x, float z);
  * bridge over a path), the one where wild Pokemon appear, else the first.  Returns 0 when it is not known (no
  * tile there, or the game's two plane tables could not be read: they come from the extract's overlay 21). */
 int   bmap_tile_height(const BmapScene *s, float x, float z, float *y);
+/* Whether the level of the tile nearest to the height y is water (the class of bmap_tile is the higher level's, as of
+ * a bridge over the sea). */
+int   bmap_water_at(const BmapScene *s, float x, float z, float y);
 /* Every height the game has for the tile under (x, z): its plane sections' (one, or two where floors lie over one
  * another), into y[0..1].  Returns their count (0: not known, as bmap_tile_height). */
 int   bmap_tile_planes(const BmapScene *s, float x, float z, float y[2]);
-#define BMAP_TILE_ENCOUNTER 0x10    /* bmap_data.c: the flag beside the class */
+#define BMAP_TILE_ENCOUNTER 0x10    /* map/walk.c: the flag beside the class */
 
 /* Black City (zone 0) and White Forest (zone 424): their buildings and
  * trees are not in their maps.  The field picks 8x8-tile blocks for an 8x8
@@ -466,6 +508,10 @@ typedef struct BmapFieldMatrix {
     unsigned nout;
     int out_cx[8], out_cz[8];
     unsigned out_block[8];
+    unsigned nswap;                     /* the areas the game shows in place of a zone's own now (Black 2's */
+    struct {                            /* ZONEDATA_GetAreaId): in this zone (0xFFFF: any) area `from` (any) is `to` */
+        unsigned short zone, from, to;
+    } swap[4];
 } BmapFieldMatrix;
 /* The next bmap_build takes its maps from this when it is the build zone's matrix (the same zone, or the zone's own
  * matrix id); NULL or none set: the zone's matrix from the files.  Taken by that build. */
@@ -486,6 +532,18 @@ void bmap_set_weather(int weather_id);
  * program that made them (its version and build): a file made by another is made again.  NULL or "": no store.
  * EIDOS_NO_REMADE_STORE=1 turns it off. */
 void bmap_set_remade_store(const char *dir, const char *stamp);
+
+/* The wide backgrounds of N's close-up (map/closeup.c, #99): 0 the Ferris Wheel, 1 the hall of N's Castle, 2 the hall
+ * in white light.  Each is made once, with the remade models (bmap_prepare), and kept in their store.  The picture
+ * holds BMAP_CLOSEUP_H rows for the DS screen's height and four times that across, its middle the DS screen's.
+ * Making one builds a map: on the map builder's thread, with no other build at work. */
+#define BMAP_CLOSEUPS 3
+#define BMAP_CLOSEUP_W 1024
+#define BMAP_CLOSEUP_H 256
+unsigned char *bmap_closeup_draw(int which);    /* RGBA, the caller's to free; NULL: it could not be made */
+int  bmap_closeup_make(int which);              /* made and kept, unless it is there; 0 when it is there after */
+int  bmap_closeup_kept(int which);
+unsigned char *bmap_closeup_load(int which);    /* the kept one, RGBA, the caller's to free; NULL: none */
 
 #ifdef __cplusplus
 }

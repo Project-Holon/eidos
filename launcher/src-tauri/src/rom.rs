@@ -1,10 +1,10 @@
-//! The player's ROMs (Settings, "ROMs"): a library of the Pokemon Black and
-//! White cartridges the player has added.  Each file is told apart by its
+//! The player's ROMs (Settings, "ROMs"): a library of the cartridges the
+//! player has added (src/game.rs has the games).  Each file is told apart by its
 //! SHA-1 against the dumps the source builds (aletheia docs/ROMS.md, the
 //! No-Intro entries): the game, its language and whether it is a good dump.
 //! The launcher remembers where each file is and copies nothing.  The game
-//! is given the English Black ROM the way it remembers its own (`rom=` in
-//! its `config.txt`): when the game data is missing or made by another
+//! of Black and White is given its ROM the way it remembers its own (`rom=`
+//! in its `config.txt`), Black 2 and White 2 get theirs as an argument: when the game data is missing or made by another
 //! version, the game makes it again from that file without asking.
 
 use std::fs;
@@ -15,27 +15,7 @@ use std::time::UNIX_EPOCH;
 use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Game {
-    Black,
-    White,
-}
-
-impl Game {
-    /// From the first three letters of the game code (the fourth is the
-    /// language).
-    fn from_code(code: &[u8]) -> Option<Game> {
-        match &code[..3] {
-            b"IRB" => Some(Game::Black),
-            b"IRA" => Some(Game::White),
-            _ => None,
-        }
-    }
-}
-
-/// Every cartridge is this size; a trimmed dump is padded with 0xFF to it.
-const CART_SIZE: u64 = 268_435_456;
+use crate::game::Game;
 
 /// A known dump: game code, SHA-1, the No-Intro name.
 struct Known {
@@ -57,6 +37,20 @@ const KNOWN: &[Known] = &[
     Known { code: b"IRAS", sha1: "4cc963ca925409ff0f12f3c417d1cbe1094bf934", name: "Pokemon - Edicion Blanca (Spain)" },
     Known { code: b"IRBJ", sha1: "4ce46933ab795fc8bfc94acb7a853206b0c20b60", name: "Pocket Monsters - Black (Japan)" },
     Known { code: b"IRAJ", sha1: "e392548c1a59e4cafd7ba7a502770369410b2358", name: "Pocket Monsters - White (Japan)" },
+    Known { code: b"IREO", sha1: "e51e6dfb8678a3d19dcd2a10691b96a569ca0abb", name: "Pokemon - Black Version 2 (USA, Europe) (NDSi Enhanced)" },
+    Known { code: b"IRDO", sha1: "b5d7490be7b415b8f1e672a53e978a9cc667e56a", name: "Pokemon - White Version 2 (USA, Europe) (NDSi Enhanced)" },
+    Known { code: b"IREF", sha1: "971ccee9a738d5d172220a45dce1e9c40e49e563", name: "Pokemon - Version Noire 2 (France) (NDSi Enhanced)" },
+    Known { code: b"IRDF", sha1: "c228793d63cf43edca3285f42a6f91abaec90247", name: "Pokemon - Version Blanche 2 (France) (NDSi Enhanced)" },
+    Known { code: b"IRED", sha1: "f43dd2e26f48163f11721bd1e3b2e6f9a73be636", name: "Pokemon - Schwarze Edition 2 (Germany) (NDSi Enhanced)" },
+    Known { code: b"IRDD", sha1: "60665d23a12a0ad4fbff75a4d4f287a9cec73b40", name: "Pokemon - Weisse Edition 2 (Germany) (NDSi Enhanced)" },
+    Known { code: b"IREI", sha1: "68ec308db75d470f3c1499cc04117fe68fb4e942", name: "Pokemon - Versione Nera 2 (Italy) (NDSi Enhanced)" },
+    Known { code: b"IRDI", sha1: "b787bdd69fa79d270d08f334b188a61e3454405e", name: "Pokemon - Versione Bianca 2 (Italy) (NDSi Enhanced)" },
+    Known { code: b"IRES", sha1: "b69a30d5f0456ad1a3a1b52a945729f686b0299b", name: "Pokemon - Edicion Negra 2 (Spain) (NDSi Enhanced)" },
+    Known { code: b"IRDS", sha1: "072749c9517f8d2a65f688b6f4ac5f30889fb559", name: "Pokemon - Edicion Blanca 2 (Spain) (NDSi Enhanced)" },
+    Known { code: b"IREJ", sha1: "c55fe4412427e63ef28186af53ec114c7fdd9a0a", name: "Pocket Monsters - Black 2 (Japan) (Rev 1) (NDSi Enhanced)" },
+    Known { code: b"IRDJ", sha1: "01666f87838c57dc0a65930a916982ad8941d8fb", name: "Pocket Monsters - White 2 (Japan) (Rev 1) (NDSi Enhanced)" },
+    Known { code: b"IREK", sha1: "19f99e4f0b7babdb98e3ece9c230c5b51d51170a", name: "Pocket Monsters - Black 2 (Korea) (NDSi Enhanced)" },
+    Known { code: b"IRDK", sha1: "3bbb5ff5c443c776b1e59ba51e8b2cd118fb776b", name: "Pocket Monsters - White 2 (Korea) (NDSi Enhanced)" },
 ];
 
 /// The language of a game code's last letter.
@@ -98,7 +92,7 @@ pub struct View {
     pub status: &'static str,
     /// The No-Intro name of a verified dump.
     pub name: Option<&'static str>,
-    /// The ROM the game is given (`for_game`).
+    /// A profile plays it.
     pub in_use: bool,
 }
 
@@ -126,7 +120,7 @@ fn hex(bytes: &[u8]) -> String {
 
 /// The SHA-1 of the file, and of it padded with 0xFF to the cartridge size
 /// when it is shorter (a trimmed dump).
-fn hashes(path: &Path) -> io::Result<(String, Option<String>)> {
+fn hashes(path: &Path, cartridge: u64) -> io::Result<(String, Option<String>)> {
     let mut f = fs::File::open(path)?;
     let mut sha = Sha1::new();
     let mut buf = vec![0u8; 1 << 20];
@@ -139,10 +133,10 @@ fn hashes(path: &Path) -> io::Result<(String, Option<String>)> {
         sha.update(&buf[..n]);
         total += n as u64;
     }
-    let padded = if total < CART_SIZE {
+    let padded = if total < cartridge {
         let mut p = sha.clone();
         buf.fill(0xFF);
-        let mut left = CART_SIZE - total;
+        let mut left = cartridge - total;
         while left > 0 {
             let n = left.min(buf.len() as u64) as usize;
             p.update(&buf[..n]);
@@ -155,23 +149,30 @@ fn hashes(path: &Path) -> io::Result<(String, Option<String>)> {
     Ok((hex(&sha.finalize()), padded))
 }
 
-/// Reads a file into a library entry: refused unless it is Pokemon Black
-/// or White.  A good trimmed dump keeps the SHA-1 of its padded form.
+const OTHER: &str = "Not a Pokémon Black, White, Black 2 or White 2 ROM.";
+
+/// Reads a file into a library entry: refused unless it is one of the games.
+/// A good trimmed dump keeps the SHA-1 of its padded form.
 pub fn read(path: &Path) -> Result<Entry, String> {
     if !path.is_file() {
-        return Err(format!("{} is not a file.", path.display()));
+        return Err("The file does not exist.".to_string());
     }
-    let code = game_code(path).map_err(|e| format!("Could not read {}: {e}", path.display()))?;
-    if Game::from_code(&code).is_none() {
-        return Err("That file is not Pokemon Black or White.".to_string());
-    }
+    let code = match game_code(path) {
+        // shorter than a cartridge's header
+        Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Err(OTHER.to_string()),
+        r => r.map_err(|e| format!("Could not read the file: {e}"))?,
+    };
+    let code = String::from_utf8_lossy(&code).into_owned();
+    let Some(game) = Game::from_code(&code) else {
+        return Err(OTHER.to_string());
+    };
     let (size, modified) = stamp(path).map_err(|e| e.to_string())?;
-    let (sha1, padded) = hashes(path).map_err(|e| format!("Could not read {}: {e}", path.display()))?;
+    let (sha1, padded) = hashes(path, game.cartridge()).map_err(|e| format!("Could not read the file: {e}"))?;
     let sha1 = match padded {
         Some(p) if KNOWN.iter().any(|k| k.sha1 == p) => p,
         _ => sha1,
     };
-    Ok(Entry { path: path.to_path_buf(), size, modified, sha1, code: String::from_utf8_lossy(&code).into_owned() })
+    Ok(Entry { path: path.to_path_buf(), size, modified, sha1, code })
 }
 
 /// The entry again if its file changed since (or is gone: None).
@@ -249,49 +250,29 @@ fn best<'a>(lib: &'a [Entry], pick: impl Fn(&Entry) -> bool) -> Option<&'a Entry
         .or_else(|| lib.iter().find(|e| pick(e) && usable(e)))
 }
 
-/// The ROM the game plays: the first good English Black dump present, else
-/// the first modified one.
+/// The ROM a plain start of the Black and White program plays: the first good
+/// English Black dump present, else the first modified one.
 pub fn for_game(lib: &[Entry]) -> Option<&Entry> {
     best(lib, |e| e.code == "IRBO")
 }
 
-/// The game code a profile plays: its game ("black" or "white", empty
-/// Black) and language ("en", "fr", "de", "it", "es"; empty English).
-/// None for a language eidos does not play yet (Japanese).
+/// The game code a profile plays: its game (`Game::id`) and language ("en",
+/// "fr", "de", "it", "es"; empty English). None for a language eidos does
+/// not play the game in.
 pub fn code_for(game: &str, language: &str) -> Option<String> {
-    let g = if game == "white" { 'A' } else { 'B' };
-    let l = match language {
-        "" | "en" => 'O',
-        "fr" => 'F',
-        "de" => 'D',
-        "it" => 'I',
-        "es" => 'S',
-        _ => return None,
-    };
-    Some(format!("IR{g}{l}"))
+    let game = Game::parse(game)?;
+    let want = if language.is_empty() { "en" } else { language };
+    let (letter, _) = game.languages().iter().find(|(_, l)| *l == want)?;
+    Some(format!("{}{letter}", game.prefix()))
 }
 
 /// The profile's game and language for a cartridge code eidos plays (the
 /// reverse of `code_for`).
 pub fn choice_of(code: &str) -> Option<(&'static str, &'static str)> {
-    let b = code.as_bytes();
-    if b.len() != 4 || &b[..2] != b"IR" {
-        return None;
-    }
-    let game = match b[2] {
-        b'B' => "black",
-        b'A' => "white",
-        _ => return None,
-    };
-    let language = match b[3] {
-        b'O' => "en",
-        b'F' => "fr",
-        b'D' => "de",
-        b'I' => "it",
-        b'S' => "es",
-        _ => return None,
-    };
-    Some((game, language))
+    let game = Game::from_code(code)?;
+    let letter = code.chars().nth(3)?;
+    let (_, language) = game.languages().iter().find(|(l, _)| *l == letter)?;
+    Some((game.id(), *language))
 }
 
 /// The dumps of the library that eidos plays (known or modified), in the
@@ -310,7 +291,7 @@ pub fn fit(lib: &[Entry], game: &str, language: &str) -> Option<(&'static str, &
     fit_in(lib, game, language, false)
 }
 
-/// `fit`, keeping the profile's game when `keep_game` (the Black and White
+/// `fit`, keeping the profile's game when `keep_game` (the games' own
 /// profiles: only their language follows the library).
 pub fn fit_in(lib: &[Entry], game: &str, language: &str, keep_game: bool) -> Option<(&'static str, &'static str)> {
     if code_for(game, language).as_deref().and_then(|c| with_code(lib, c)).is_some() {
@@ -319,7 +300,7 @@ pub fn fit_in(lib: &[Entry], game: &str, language: &str, keep_game: bool) -> Opt
     let mut codes: Vec<&str> = playable(lib).iter().map(|e| e.code.as_str()).collect();
     codes.sort_unstable();
     codes.dedup();
-    let want = if game == "white" { "white" } else { "black" };
+    let want = Game::parse(game)?.id();
     let same: Vec<&str> = codes
         .iter()
         .copied()
@@ -334,12 +315,10 @@ pub fn fit_in(lib: &[Entry], game: &str, language: &str, keep_game: bool) -> Opt
 
 /// A cartridge code as players say it: "Black, Italian".
 pub fn describe(code: &str) -> String {
-    let b = code.as_bytes();
-    if b.len() != 4 {
-        return code.to_string();
+    match Game::from_code(code) {
+        Some(g) => format!("{}, {}", g.name(), language(code.as_bytes()[3])),
+        None => code.to_string(),
     }
-    let game = if b[2] == b'A' { "White" } else { "Black" };
-    format!("{game}, {}", language(b[3]))
 }
 
 /// A dump of the cartridge `code` in the library the game plays, a known one
@@ -348,20 +327,21 @@ pub fn with_code<'a>(lib: &'a [Entry], code: &str) -> Option<&'a Entry> {
     best(lib, |e| e.code == code)
 }
 
-/// The page's view of the library, in its order.
-pub fn views(lib: &[Entry]) -> Vec<View> {
-    let playing = for_game(lib).map(|e| e.path.clone());
+/// The page's view of the library, in its order. `played`: the cartridge
+/// codes the profiles play; the file that serves one is marked.
+pub fn views(lib: &[Entry], played: &[String]) -> Vec<View> {
+    let playing: Vec<&PathBuf> = played.iter().filter_map(|c| with_code(lib, c)).map(|e| &e.path).collect();
     lib.iter()
         .map(|e| {
             let code = e.code.as_bytes();
             let k = known(e);
             View {
                 path: e.path.to_string_lossy().into_owned(),
-                game: if code.len() == 4 { Game::from_code(code) } else { None },
+                game: Game::from_code(&e.code),
                 language: if code.len() == 4 { language(code[3]) } else { "Unknown" },
                 status: status(e),
                 name: k.map(|k| k.name),
-                in_use: playing.as_ref() == Some(&e.path),
+                in_use: playing.contains(&&e.path),
             }
         })
         .collect()
@@ -426,21 +406,33 @@ mod tests {
     }
 
     #[test]
-    fn reads_black_and_white_only() {
+    fn reads_the_four_games_only() {
         let t = tempfile::tempdir().unwrap();
         let b = rom(t.path(), "b.nds", b"IRBF");
         let x = rom(t.path(), "x.nds", b"ADAE");
         let e = read(&b).unwrap();
         assert_eq!(e.code, "IRBF");
-        assert_eq!(read(&x).unwrap_err(), "That file is not Pokemon Black or White.");
+        assert_eq!(read(&x).unwrap_err(), OTHER);
+        let short = t.path().join("short.nds");
+        fs::write(&short, b"hello").unwrap();
+        assert_eq!(read(&short).unwrap_err(), OTHER);
+        let b2 = read(&whole_rom(t.path(), "b2.nds", b"IREO", 0)).unwrap();
+        let w2 = read(&whole_rom(t.path(), "w2.nds", b"IRDO", 0)).unwrap();
+        let fr = read(&whole_rom(t.path(), "f2.nds", b"IREF", 0)).unwrap();
+        let v = views(&[b2, w2, fr], &["IRDO".into()]);
+        assert_eq!(v.iter().map(|v| v.game).collect::<Vec<_>>(), [Some(Game::Black2), Some(Game::White2), Some(Game::Black2)]);
+        assert_eq!(v.iter().map(|v| v.status).collect::<Vec<_>>(), ["modified", "modified", "modified"]);
+        let jp = read(&whole_rom(t.path(), "j2.nds", b"IREJ", 0)).unwrap();
+        assert_eq!(views(&[jp], &[])[0].status, "unsupported");
+        assert_eq!(v.iter().map(|v| v.in_use).collect::<Vec<_>>(), [false, true, false]);
         assert!(read(&t.path().join("none.nds")).is_err());
-        let v = views(&[e.clone()]);
+        let v = views(&[e.clone()], &["IRBF".into()]);
         assert_eq!(v[0].game, Some(Game::Black));
         assert_eq!(v[0].language, "French");
         assert_eq!(v[0].status, "damaged");     // no header checksum: not a whole dump
         assert!(!v[0].in_use);
         fs::remove_file(&b).unwrap();
-        assert_eq!(views(&[e.clone()])[0].status, "missing");
+        assert_eq!(views(&[e.clone()], &[])[0].status, "missing");
         assert!(refresh(&e).is_none());
     }
 
@@ -464,7 +456,7 @@ mod tests {
         let short = read(&whole_rom(t.path(), "short.nds", b"IRBI", 0x100)).unwrap();
         let jp = read(&whole_rom(t.path(), "jp.nds", b"IRBJ", 0)).unwrap();
         let en = read(&whole_rom(t.path(), "en.nds", b"IRBO", 0)).unwrap();
-        let st: Vec<&str> = views(&[it.clone(), short.clone(), jp.clone()]).iter().map(|v| v.status).collect();
+        let st: Vec<&str> = views(&[it.clone(), short.clone(), jp.clone()], &[]).iter().map(|v| v.status).collect();
         assert_eq!(st, ["modified", "damaged", "unsupported"]);
         // a modified Italian Black is played, and fits a profile
         assert_eq!(with_code(&[short.clone(), it.clone()], "IRBI").map(|e| &e.path), Some(&it.path));
@@ -492,7 +484,7 @@ mod tests {
             sha1: "26ad0b9967aa279c4a266ee69f52b9b2332399a5".into(),
             code: "IRBO".into(),
         };
-        let v = views(&[e.clone()]);
+        let v = views(&[e.clone()], &["IRBO".into()]);
         assert_eq!(v[0].status, "verified");
         assert_eq!(v[0].name, Some("Pokemon - Black Version (USA, Europe)"));
         assert!(v[0].in_use);
@@ -525,6 +517,19 @@ mod tests {
         assert_eq!(fit_in(&[black_it.clone(), white_it.clone()], "white", "en", true), Some(("white", "it")));
         // two languages of the game: the player chooses
         assert_eq!(fit(&[black_it, black_fr], "black", "en"), None);
+        // the sequels: their own games, in the same languages
+        assert_eq!(code_for("black2", "en").as_deref(), Some("IREO"));
+        assert_eq!(code_for("white2", "").as_deref(), Some("IRDO"));
+        assert_eq!(code_for("black2", "fr").as_deref(), Some("IREF"));
+        assert_eq!(code_for("green", "en"), None);
+        assert_eq!(choice_of("IREO"), Some(("black2", "en")));
+        assert_eq!(choice_of("IRDS"), Some(("white2", "es")));
+        assert_eq!(choice_of("IREJ"), None);
+        assert_eq!(describe("IRDO"), "White 2, English");
+        let black2 = dump("e51e6dfb8678a3d19dcd2a10691b96a569ca0abb", "IREO");
+        assert_eq!(fit(&[black2.clone()], "black", "en"), Some(("black2", "en")));
+        assert_eq!(fit_in(&[black2.clone()], "white2", "en", true), None);
+        assert_eq!(fit_in(&[black2], "black2", "en", true), None);
         // an empty library: nothing to fit
         assert_eq!(fit(&[], "black", "en"), None);
         let _ = white_it;
@@ -538,7 +543,7 @@ mod tests {
         let dir = std::env::var("EIDOS_TEST_ROMS").expect("EIDOS_TEST_ROMS");
         let lib: Vec<Entry> = files(Path::new(&dir)).iter().filter_map(|p| read(p).ok()).collect();
         assert!(!lib.is_empty());
-        for v in views(&lib) {
+        for v in views(&lib, &[]) {
             println!("{} {:?} {} {} {}", v.path, v.game, v.language, v.status, v.in_use);
             assert_eq!(v.status, "verified");
         }

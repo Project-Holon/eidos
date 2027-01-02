@@ -223,6 +223,27 @@ int mprotect(void *addr, size_t size, int prot)
     return 0;
 }
 
+/* wasm2c's realloc with EIDOS_SWITCH_MEMCHECK=bounds (build.sh).  host/main.c
+ * grows the memory to its budget, then counts it as its first size again.  A
+ * later grow stays in that block: a realloc to a smaller size would free the
+ * rest, and a move would leave pointers behind. */
+void *eidos_grow_realloc(void *p, size_t size)
+{
+    static void *block;
+    static size_t held;
+    void *q;
+
+    if (p != NULL && p == block && size <= held) {
+        return p;
+    }
+    q = realloc(p, size);
+    if (q != NULL) {
+        block = q;
+        held = size;
+    }
+    return q;
+}
+
 int munmap(void *addr, size_t size)
 {
     int i;

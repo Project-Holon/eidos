@@ -66,6 +66,11 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import games  # noqa: E402  (the hand-kept tables of the game built)
+
+import cartridge  # noqa: E402
+
 EIDOS_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.normpath(os.path.join(EIDOS_ROOT, "..", "aletheia"))
 # Which of aletheia's trees the port compiles: "matched" (src/matched, one
@@ -77,7 +82,6 @@ SOURCE_TREE = os.environ.get("EIDOS_SOURCE_TREE", "matched")
 
 ADDR_NAME = re.compile(r"^(?:sub|func|unit)_0([0-9A-Fa-f]{7})$")
 IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-SYMBOL_ROW = re.compile(r"^\s*\*\s+([A-Za-z_][A-Za-z0-9_]*)\s+(0x[0-9A-Fa-f]{1,8})\s+(thumb|arm|data)\b(?:\s+\S+)*\s*$")
 # The leading `*` is optional: src/game/arm9/gx_load2d.c's header lost it.
 SYMBOLS_HDR = re.compile(r"^\s*\*?\s*symbols:\s*$")
 CALL = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(")
@@ -379,9 +383,9 @@ class SourceScan:
                 in_block = True
                 continue
             if in_block:
-                m = SYMBOL_ROW.match(line)
-                if m:
-                    out[m.group(1)] = (int(m.group(2), 16), m.group(3))
+                row = cartridge.symbol_row(line)
+                if row:
+                    out[row[0]] = row[1:3]
                 elif line.strip().startswith("*/") or not line.strip().startswith("*"):
                     in_block = False
         return out
@@ -562,6 +566,7 @@ VENEERS = {
     0x02072788: 0x0208970C,   # veneer_02072788 -> SND_SetMasterVolume
     0x02072920: 0x02073F3C,
 }
+VENEERS = games.table("VENEERS", VENEERS)
 
 
 def listing_veneers(root):
@@ -737,7 +742,8 @@ class Index:
             if _SOURCESCANS is None:
                 _SOURCESCANS = alcache.ParseCache("closure-sourcescan", [
                     os.path.abspath(__file__),
-                    os.path.join(os.path.dirname(os.path.abspath(__file__)), "gamecut.py")])
+                    os.path.join(os.path.dirname(os.path.abspath(__file__)), "gamecut.py"),
+                    cartridge.__file__])
             sc = self._scans[source] = _SOURCESCANS.get(
                 ("SourceScan",), text, lambda: SourceScan(text))
         return sc
@@ -912,8 +918,10 @@ class Index:
                             head = fh.read(16384)
                     except OSError:
                         continue
-                    if "symbols:" not in head:
+                    if "symbols:" not in head or cartridge.other_cartridge(head):
                         continue
+                    # A row the read cut in two is not a row.
+                    head = head[:head.rfind("\n") + 1]
                     for n, (a, k) in SourceScan._parse_symbols(head).items():
                         gsym.setdefault(n, (a, k))
         return gsym

@@ -48,6 +48,7 @@
 #include "fs.h"
 #include "overlay.h"
 #include "langmap.h"
+#include "mod_slot.h"
 #include "input.h"
 
 #define BW_OVL_MAX 1024u
@@ -396,10 +397,11 @@ BOOL FS_LoadOverlay(u32 target, u32 id)
     if (!FS_LoadOverlayInfo(&info, target, id)) {
         return FALSE;
     }
-    if (!FS_LoadOverlayImage(&info)) {
+    /* (a mod's hook on the two runs here too: sdk/mod_slot.h) */
+    if (!((BOOL (*)(BwOverlayInfo *))bw_mod_slot_or(BW_MOD_REGION_ARM9, 0x02078EB0u, (void *)FS_LoadOverlayImage))(&info)) {
         return FALSE;
     }
-    FS_StartOverlay(&info);
+    ((void (*)(BwOverlayInfo *))bw_mod_slot_or(BW_MOD_REGION_ARM9, 0x0207902Cu, (void *)FS_StartOverlay))(&info);
     if (getenv("EIDOS_OVERLAY_LOG") != NULL) {
         fprintf(stderr, "eidos: overlay %u loaded in %.1f ms\n", (unsigned)id, (double)(bw_clock_ns() - t0) / 1e6);
     }

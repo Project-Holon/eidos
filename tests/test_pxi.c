@@ -34,6 +34,7 @@ void *test_pm_bss(void);
 
 /* sdk/os_irq.c */
 u32  OS_DisableInterrupts(void);
+u32  OS_RestoreInterrupts(u32 state);
 u32  OS_EnableInterrupts(void);
 u32  OS_ResetRequestIrqMask(u32 intr);    /* sdk/os_interrupt.c */
 
@@ -287,6 +288,15 @@ static void test_rtc(void)
     RTCTime time;
 
     bw_arm7_rtc_fix_time(&t);
+
+    /* The start leaves the date and time in the block: the game's random
+     * seed is made from it before the first read of the clock (#105).       */
+    *(volatile u32 *)bw_ds_ptr(0x02FFFDE8u) = 0;
+    *(volatile u32 *)bw_ds_ptr(0x02FFFDECu) = 0;
+    bw_arm7_rtc_init();
+    BW_CHECK_EQ("rtc: date at the start", rd32(0x02FFFDE8u), 0x04011026u);
+    BW_CHECK_EQ("rtc: time at the start", rd32(0x02FFFDECu), 0x00304553u);
+
     RTC_Init();
     memset(&date, 0, sizeof date);
     memset(&time, 0, sizeof time);
@@ -394,6 +404,22 @@ static void test_card_snd(void)
     bw_arm7_snd_bind(NULL);
 }
 
+/* The microphone answers "illegal status" to a start, and not inside the call that sends it (sdk/arm7/mic.c). */
+static void test_mic(void)
+{
+    int i;
+
+    PXI_SetFifoRecvCallback(BW_PXI_TAG_MIC, recorder);
+    g_nrec = 0;
+    (void)PXI_SendWordByFifo(BW_PXI_TAG_MIC, 0x02004102u, 0);
+    (void)PXI_SendWordByFifo(BW_PXI_TAG_MIC, 0x01060000u, 0);
+    BW_CHECK_EQ("mic: no answer inside the call", g_nrec, 0);
+    for (i = 0; i < 4 && g_nrec == 0; i++)
+        (void)OS_RestoreInterrupts(OS_DisableInterrupts());
+    BW_CHECK_EQ("mic: one answer after it", g_nrec, 1);
+    BW_CHECK_EQ("mic: start refused, illegal status", g_rec[0].data, 0x0300C103u);
+}
+
 static void test_unserved_and_depth(void)
 {
     int i, ordered = 1;
@@ -449,6 +475,7 @@ int main(void)
     test_ctrdg();
     test_fs();
     test_card_snd();
+    test_mic();
     test_unserved_and_depth();
     BW_REPORT("test_pxi");
 }

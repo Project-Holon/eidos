@@ -218,6 +218,7 @@ static void add_poly(G3dGx *gx, const u32 *vi, u32 n)
     p->attr = gx->poly_attr;
     p->teximage = gx->teximage;
     p->pltt_base = gx->pltt_base;
+    p->tag = gx->tag;
     for (i = 0; i < n; i++) {
         g->idx[g->n_idx++] = vi[i];
     }
@@ -445,6 +446,9 @@ void g3d_gx_exec(G3dGx *gx, u32 op, const u32 *par)
         gx->batch_open = 0;
         gx->poly_attr = gx->poly_attr_pending;
         gx->begin_mode = par[0] & 3u;
+        if ((gx->tag & G3D_TAG_KIND) == G3D_TAG_BOARD) {
+            gx->tag += 1u << G3D_TAG_NTH;
+        }
         gx->batch_first = (gx->out != NULL) ? gx->out->n_verts : 0u;
         gx->batch_count = 0;
         gx->batch_open = 1;

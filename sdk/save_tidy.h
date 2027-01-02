@@ -13,7 +13,11 @@
  *   moves to unreadable/, under a name that says which slot it was.  It is
  *   kept, never deleted.
  * - The saves left close up in their order: the lowest goes to slot 1, the
- *   next to slot 2, and so on.  slot.txt follows the save it named.
+ *   next to slot 2, and so on.  slot.txt follows the save it named, and
+ *   names the newest save when that one is gone (the player deleted it).
+ * - slots/save1.sav is no slot's file (slot 1 is pokeblack.sav), but a
+ *   player may name a save so: it goes to slot 1 when that is free, else
+ *   to the slot after the others.
  * - games.ini is kept as games.ini.moved once its lines are in games/.
  *
  * A file is never written over: each move fails when its new name is taken
@@ -55,6 +59,8 @@ int bw_save_bytes_loadable(const u8 *image, size_t size);
  * why.  `note` (may be NULL) gets one line for the player.
  */
 int bw_saves_tidy(const char *saves, char *note, size_t note_size);
+/* How many files the last one that did something put into unreadable/. */
+int bw_saves_tidy_aside(void);
 
 /* The name a save's per-save mod files take (sdk/mod_savedata.c,
  * mods/<namespace>/<name>.bin), from the save file's path in the saves
@@ -63,6 +69,11 @@ int bw_saves_tidy(const char *saves, char *note, size_t note_size);
  * character the layer does not take becomes '_'.  0, or -1 when it does not
  * fit. */
 int bw_save_state_name(const char *rel, char *out, size_t size);
+
+/* A multiplayer game's save used the mods' files of the player's own save until it had its own.  Each mod's file that
+ * was written with the save `rel` (its save_check says so) is copied to the save's own name, where it has none.
+ * Returns how many were copied. */
+int bw_save_state_claim(const char *saves, const char *rel);
 
 #ifdef __cplusplus
 }

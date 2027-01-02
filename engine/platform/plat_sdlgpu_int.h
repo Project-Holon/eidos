@@ -43,20 +43,23 @@ typedef struct SgBuf {
     Uint32 size;
 } SgBuf;
 
-#define SG_PIPES 64
+#define SG_PIPES 128
 
 typedef struct SdlGpu {
     EidosGpu base;              /* first: the backend's head (plat_gpu.h) */
     SDL_Window *window;
     SDL_GPUDevice *dev;
     char driver[32];
+    int lost;                   /* the device is gone: nothing more goes into SDL (sg_cmd)  */
+    SDL_GPUTransferBuffer *tell;    /* tells whether the device is still there (sg_cmd)      */
+    int vsync;                  /* what set_vsync asked for last                            */
     SDL_GPUTextureFormat ds_format;
 
     /* the presenter */
     SDL_GPUShader *vs;          /* present.hlsl's: a quad in a rectangle */
     SDL_GPUGraphicsPipeline *p_present, *p_blur, *p_canvas, *p_comp3d, *p_world, *p_capture;
     SDL_GPUSampler *linear, *nearest;
-    SgPic screen[2], canvas, panel;
+    SgPic screen[2], canvas[2], panel;  /* canvas: the interface's, and the layer over it */
     SDL_GPUTexture *scene, *blur[2], *frozen;
     int scene_w, scene_h, blur_w, blur_h, blur1_w, blur1_h, frozen_w, frozen_h;
 
@@ -72,10 +75,16 @@ typedef struct SdlGpu {
     unsigned wide_serial;       /* the snapshot's cap_serial it is for    */
     float wide_map[4];
     SDL_Rect ds;                /* the DS screen's rectangle             */
-    SDL_Rect crect;             /* the canvas's rectangle, w 0: none     */
+    SDL_Rect crect[2];          /* each canvas's rectangle, w 0: none    */
     int bottom;                 /* window pixels the world leaves free   */
     int has_box;                /* the world in `box`, not the window    */
     SDL_Rect box;               /* (window pixels; ds is from its corner) */
+    /* small copies of the world over it (op_one_insets), cut from the window at half its size */
+#define SG_INSETS 3
+    int n_inset;
+    SDL_Rect inset[SG_INSETS], inset_src[SG_INSETS];
+    SDL_GPUTexture *half;
+    int half_w, half_h;
     float bd[3];                /* the backdrop beyond the DS screen     */
     float fill[2];              /* around a DS rectangle, by screen      */
     SDL_Rect prect;             /* the panel's rectangle, w 0: none      */
@@ -103,8 +112,14 @@ typedef struct SdlGpu {
     /* the 3D renderer (plat_sdlgpu3d.c) */
     int have3d, edge_mode;
     SgFb fb[3];                 /* the window's size, DS size, 2x for AA */
-    SDL_GPUShader *vs_g3d, *fs_g3d, *vs_edge, *fs_edge, *fs_fog, *vs_bd, *fs_bd, *fs_dclear;
+    SDL_GPUShader *vs_g3d, *fs_g3d, *fs_g3d_own, *vs_edge, *fs_edge, *fs_fog, *vs_bd, *fs_bd, *fs_dclear;
     SDL_GPUGraphicsPipeline *p_edge, *p_fog, *p_dclear;
+    /* ... with the shadows of the sun or the moon (plat_sun.h), and with a battle's sprites under the surface they stand
+     * on (sunk.h): NULL what is not there */
+    SDL_GPUShader *vs_g3d_sun, *fs_g3d_sun, *fs_g3d_sun_own, *fs_g3d_sunk, *fs_g3d_sunk_sun, *fs_bd_lit, *fs_disc;
+    SDL_GPUShader *vs_sun, *fs_sun, *vs_sunmap, *fs_sunmap, *vs_fx, *fs_fx;
+    SDL_GPUGraphicsPipeline *p_sun, *p_sunmap, *p_disc, *p_fx;
+    struct SgSun *sun;          /* (plat_sdlgpu3d.c) */
     Uint32 pipe_key[SG_PIPES];
     SDL_GPUGraphicsPipeline *pipe[SG_PIPES];
     int n_pipe;
@@ -114,6 +129,8 @@ typedef struct SdlGpu {
     unsigned n_gtex, cap_gtex;
     unsigned tex_serial;
     int tex_serial_valid;
+    unsigned fb0_serial;        /* snapshot already rendered into fb[0]  */
+    int fb0_valid, fb0_w, fb0_h, fb0_edge;
     SDL_GPUTransferBuffer *stage;   /* the frame's texture uploads       */
     Uint32 stage_size;
     SgBuf vbuf;                 /* the polygons' vertices                */
@@ -128,6 +145,15 @@ typedef struct SdlGpu {
 } SdlGpu;
 
 /* plat_sdlgpu.c */
+SDL_GPUCommandBuffer *sg_cmd(SdlGpu *s);
+void sg_push_vs(SdlGpu *s, SDL_GPUCommandBuffer *cmd, const void *data, Uint32 size);
+void sg_push_fs(SdlGpu *s, SDL_GPUCommandBuffer *cmd, const void *data, Uint32 size);
+void sg_push_fs_at(SdlGpu *s, SDL_GPUCommandBuffer *cmd, Uint32 slot, const void *data, Uint32 size);
+void sg_blit(SdlGpu *s, SDL_GPUCommandBuffer *cmd, const SDL_GPUBlitInfo *info);
+void sg_draw(SdlGpu *s, SDL_GPURenderPass *pass, Uint32 count, Uint32 first);
+void sg_draw_indexed(SdlGpu *s, SDL_GPURenderPass *pass, Uint32 count, Uint32 first);
+void sg_submit(SdlGpu *s, SDL_GPUCommandBuffer *cmd);
+SDL_GPUFence *sg_submit_fence(SdlGpu *s, SDL_GPUCommandBuffer *cmd);
 SDL_GPUTexture *sg_texture(SdlGpu *s, SDL_GPUTextureFormat f, int w, int h, int levels, int target);
 void sg_ensure_target(SdlGpu *s, SDL_GPUTexture **tex, int *tw, int *th, int w, int h);
 void sg_pic_set(SdlGpu *s, SgPic *p, const unsigned char *rgba, int w, int h);
@@ -152,6 +178,8 @@ int sg3d_render(SdlGpu *s, SDL_GPUCommandBuffer *cmd, int fbi, const struct G3dS
 int sg3d_render3d(SdlGpu *s, const struct G3dSnapshot *snap, int w, int h);
 int sg3d_read3d(SdlGpu *s, unsigned char *out, int w, int h);
 int sg3d_read3d_1x(SdlGpu *s, const struct G3dSnapshot *snap, unsigned char *out, int async);
+int sg3d_picture3d(SdlGpu *s, const struct G3dSnapshot *snap, int w, int h, unsigned char *out);
+void sg3d_picture_end(SdlGpu *s);
 
 /* plat_sdlgpu2d.c */
 struct G2dGpuFrame;

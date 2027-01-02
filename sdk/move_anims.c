@@ -22,6 +22,7 @@
 #include "plat_dir.h"
 #include "type_icons.h"
 #include "vfs.h"
+#include "vfs_borrow.h"
 #include "vfs_sdat.h"
 
 #define SCRIPT_ARCHIVE "a/0/6/6"
@@ -88,6 +89,15 @@ static int own_entry(void *ctx, const char *name)
     return 0;
 }
 
+/* ... and the ones it takes from another game (sdk/vfs_borrow.h). */
+static void own_borrowed(void *ctx, u32 index)
+{
+    char name[16];
+
+    snprintf(name, sizeof name, "%u", (unsigned)index);
+    (void)own_entry(ctx, name);
+}
+
 /* The scripts the mods ship, up to the move limit. */
 static void find_own_scripts(void)
 {
@@ -104,8 +114,9 @@ static void find_own_scripts(void)
         char path[1200];
 
         if (root != NULL && strlen(root) + 16 < sizeof path) {
-            sprintf(path, "%s/" SCRIPT_ARCHIVE, root);
+            (void)bw_mod_game_path(path, sizeof path, root, SCRIPT_ARCHIVE);
             (void)bw_plat_list_dir(path, own_entry, NULL);
+            bw_borrow_indices(root, SCRIPT_ARCHIVE, own_borrowed, NULL);
         }
     }
 }
@@ -208,7 +219,7 @@ static void read_tables(const char *name, int (*parse)(const char *line, char *w
         if (root == NULL || strlen(root) + strlen(name) + 20 > sizeof path) {
             continue;
         }
-        sprintf(path, "%s/eidos/tables/%s", root, name);
+        (void)bw_mod_table_path(path, sizeof path, root, name);
         if ((f = fopen(path, "rb")) == NULL) {
             continue;
         }
@@ -247,6 +258,18 @@ u32 bw_move_anim(u32 move)
         return base;                        /* the move it works like */
     }
     return 1;                               /* Pound's, not another effect */
+}
+
+int bw_move_anim_has(u32 move)
+{
+    u32 i;
+
+    for (i = 0; i < g_count; i++) {
+        if (g_lines[i].move == move) {
+            return 1;
+        }
+    }
+    return (move >= 1 && move <= BW_ANIM_LAST) || has_own_script(move);
 }
 
 u32 bw_move_anim_treated(u32 move)
@@ -392,7 +415,7 @@ int bw_anim_sound_id(const char *name)
  * work buffer, with no check of its end: the system's head 0x4C, an emitter
  * 0x9C, a particle 0x44, then the file's loader 0x20 a resource block, 8 a
  * behavior and 0x14 a texture block (arm9 PARTICLE_AllocWorkSlotN, the
- * loader SPL_EMITTER_FreeNodeToHeap).  A resource block in the file is the
+ * loader SPL_EMITTER_LoadResources).  A resource block in the file is the
  * 0x58-byte header, then the sub-blocks and behaviors its flags name.  The
  * game gives 0x4800; its largest file takes 784 of the 1012 bytes left.
  * The handles of the file's textures and palettes past the system's 64 are
@@ -630,6 +653,30 @@ u16 bw_anim_type_color(u32 type)
 
 /* A script's cell actor slot past the six the battle holds (the effect VM's
  * patch refuses it). */
+BwAnimBall bw_anim_ball[BW_ANIM_CLACTS];
+
+/* A script's command `cmd` (45 to 50, 69) on the cell actor `actor` has run; args as the script has them: slot, ... */
+void bw_anim_clact_command(int cmd, int actor, const unsigned char *args)
+{
+    BwAnimBall *b = actor >= 0 && actor < BW_ANIM_CLACTS ? &bw_anim_ball[actor] : NULL;
+    int a[5];
+
+    if (b == NULL) {
+        return;
+    }
+    if (cmd == 45 || cmd == 50 || cmd == 69) {      /* another picture, none, the ball's */
+        memset(b, 0, sizeof *b);
+        b->ball = cmd == 69;
+        return;
+    }
+    memcpy(a, args, sizeof a);
+    if (cmd == 49 && a[1] == 16 && a[2] == 16) {    /* painted: from, to */
+        b->shade = 1;
+    } else if (cmd == 46 && a[1] == 1 && a[3] > 0 && b->fall == 0) {    /* moved: mode 1 (by so much), x, y */
+        b->fall = a[3];
+    }
+}
+
 void bw_anim_log_clact_slot(int slot)
 {
     static int said;
@@ -687,8 +734,13 @@ int bw_anim_particle_free(void *buffer)
 
 static const volatile u32 *g_effvm_flags;
 
+extern void bw_held_bg_clear(void) __attribute__((weak));   /* sdk/battle_held_bg.c, in the game */
+
 void bw_anim_effvm_flags(const u32 *flags)
 {
+    if (flags == NULL && bw_held_bg_clear != NULL) {
+        bw_held_bg_clear();                 /* (the battle's view goes) */
+    }
     g_effvm_flags = flags;
 }
 

@@ -165,7 +165,7 @@ static unsigned char *st_texture(const RmTex *t)
         }
     }
     /* every other pixel takes a drawn neighbour's colour, outward step by step (it stays clear), so a smaller copy
-     * of the texture mixes a face's edge with its own colours and not with black (as rock.c fills its own) */
+     * of the texture mixes a face's edge with its own colours and not with black (as rock/ fills its own) */
     for (k = 0; k < ST_TW; k++) {
         int any = 0;
 

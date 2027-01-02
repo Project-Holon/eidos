@@ -188,12 +188,27 @@ void bw_arm7_step(void)
     g_arm7.stepping = 1;
     /* The DS's ARM7 is up before the ARM9 can wait on it.                 */
     bw_arm7_boot();
+    bw_arm7_mic_step();     /* the microphone's answer, when it is due  */
     bw_pxi_service();
     os_sync_step();
     bw_arm7_snd_step();     /* sound status and alarms, sdk/arm7/snd.h */
     bw_arm7_fs_step();      /* the save file's delayed write            */
     bw_arm7_wm_step();      /* the radio: the air, beacons, timeouts    */
     g_arm7.stepping = 0;
+}
+
+#define BW_VBLANK_COUNT_BUF 0x02FFFC3Cu
+
+/* OSi_IrqVBlank's count (arm7.h).  The ARM9 reads the word for frame
+ * deltas (the summary's moving backdrop, the Musical's animations, the
+ * link screens' countdowns) and for random seeds. */
+void bw_arm7_vblank(void)
+{
+    volatile u32 *count = (volatile u32 *)bw_ds_try_ptr(BW_VBLANK_COUNT_BUF);
+
+    if (count != NULL) {
+        *count = *count + 1u;
+    }
 }
 
 void *bw_arm7_resolve(u32 value, u32 size, void *known, u32 known_size)

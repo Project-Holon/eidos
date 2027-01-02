@@ -1,5 +1,5 @@
 /*
- * engine/platform/mod_panel.c -- the run-status panel: the port's own text
+ * engine/platform/mod_panel_draw.c -- the run-status panel: the port's own text
  * panel, drawn beside the DS screens (docs/mod-services.md, "Run-status
  * panel"; sdk/mod_panel.h).
  *
@@ -21,32 +21,14 @@
  *
  * The colours are the first-run window's (engine/platform/wizard.c): a dark
  * ground, a blue edge and a light text.
- *
- * The model's calls are declared here rather than taken from
- * sdk/mod_panel.h: the two files have the same name and the include path
- * carries both directories (sdk/mod_panel.h and engine/platform/mod_panel.h),
- * and the drawing is the port's own code, not a mod's.
  */
 
 #include <string.h>
 
 #include "font.h"
+#include "mod_panel.h"
 #include "mod_panel_draw.h"
 #include "platform.h"
-
-/* ------------------------------------------------------------------ */
-/* The model (sdk/mod_panel.c)                                         */
-/* ------------------------------------------------------------------ */
-
-/*
- * The model's calls, as sdk/mod_panel.h declares them.  The header is not
- * included here: it has the same name as this file's own header and the
- * include path carries both directories.
- */
-extern const char *bw_mod_panel_shown_line(u32 line);
-extern u32         bw_mod_panel_shown_used(void);
-extern u32         bw_mod_panel_generation(void);
-extern u32         bw_mod_panel_line_count(void);
 
 /* ------------------------------------------------------------------ */
 /* The colours                                                         */

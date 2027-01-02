@@ -218,6 +218,16 @@
       "aliases": []
     },
     {
+      "address": "0x020173F0",
+      "name": "POKE_TOOL_Create",
+      "region": "arm9",
+      "events": [],
+      "prototype": "void * POKE_TOOL_Create(unsigned short, unsigned short, unsigned long long, unsigned short)",
+      "signature": "void * (unsigned short, unsigned short, unsigned long long, unsigned short)",
+      "aletheia_name": "POKE_TOOL_Create",
+      "aliases": []
+    },
+    {
       "address": "0x02017430",
       "name": "POKE_TOOL_CreateEx",
       "region": "arm9",
@@ -230,6 +240,16 @@
       "aliases": []
     },
     {
+      "address": "0x02017588",
+      "name": "POKE_TOOL_SetupPartyParamEx",
+      "region": "arm9",
+      "events": [],
+      "prototype": "void POKE_TOOL_SetupPartyParamEx(void *, unsigned short, unsigned short, unsigned long long, unsigned int, unsigned long long)",
+      "signature": "void (void *, unsigned short, unsigned short, unsigned long long, unsigned int, unsigned long long)",
+      "aletheia_name": "POKE_TOOL_SetupPartyParamEx",
+      "aliases": []
+    },
+    {
       "address": "0x02017988",
       "name": "POKE_TOOL_ChangeForm",
       "region": "arm9",
@@ -239,6 +259,26 @@
       "prototype": "unsigned int POKE_TOOL_ChangeForm(void *, unsigned int)",
       "signature": "unsigned int (void *, unsigned int)",
       "aletheia_name": "POKE_TOOL_ChangeForm",
+      "aliases": []
+    },
+    {
+      "address": "0x02017E1C",
+      "name": "POKE_TOOL_GetPartyValue",
+      "region": "arm9",
+      "events": [],
+      "prototype": "unsigned int POKE_TOOL_GetPartyValue(void *, unsigned int, unsigned int)",
+      "signature": "unsigned int (void *, unsigned int, unsigned int)",
+      "aletheia_name": "POKE_TOOL_GetPartyValue",
+      "aliases": []
+    },
+    {
+      "address": "0x02017E40",
+      "name": "POKE_TOOL_SetPartyValue",
+      "region": "arm9",
+      "events": [],
+      "prototype": "void POKE_TOOL_SetPartyValue(void *, unsigned int, unsigned int)",
+      "signature": "void (void *, unsigned int, unsigned int)",
+      "aletheia_name": "POKE_TOOL_SetPartyValue",
       "aliases": []
     },
     {
@@ -405,6 +445,16 @@
       "prototype": "void GAME_COMM_CallKindNotify(void *, unsigned int)",
       "signature": "void (void *, unsigned int)",
       "aletheia_name": "GAME_COMM_CallKindNotify",
+      "aliases": []
+    },
+    {
+      "address": "0x0202A4B4",
+      "name": "TR_TOOL_BuildParty",
+      "region": "arm9",
+      "events": [],
+      "prototype": "void TR_TOOL_BuildParty(unsigned int, void *, unsigned short)",
+      "signature": "void (unsigned int, void *, unsigned short)",
+      "aletheia_name": "TR_TOOL_BuildParty",
       "aliases": []
     },
     {
@@ -957,10 +1007,12 @@
       "name": "MOVE_POKEMON_CreateDiveEvent",
       "region": "ov010",
       "events": [],
-      "prototype": "void * MOVE_POKEMON_CreateDiveEvent(void *, void *)",
+      "prototype": "void * MOVE_POKEMON_CreateSweetScentEvent(void *, void *)",
       "signature": "void * (void *, void *)",
-      "aletheia_name": "MOVE_POKEMON_CreateDiveEvent",
-      "aliases": []
+      "aletheia_name": "MOVE_POKEMON_CreateSweetScentEvent",
+      "aliases": [
+        "MOVE_POKEMON_CreateSweetScentEvent"
+      ]
     },
     {
       "address": "0x0215EC94",
@@ -1962,10 +2014,12 @@
       "name": "SCRCMD_POKEMON_FLD_StartSelectEvent",
       "region": "ov021",
       "events": [],
-      "prototype": "int SCRCMD_POKEMON_FLD_StartSelectEvent(void *, void *)",
+      "prototype": "int SCRCMD_POKEMON_FLD_StartNicknameEvent(void *, void *)",
       "signature": "int (void *, void *)",
-      "aletheia_name": "SCRCMD_POKEMON_FLD_StartSelectEvent",
-      "aliases": []
+      "aletheia_name": "SCRCMD_POKEMON_FLD_StartNicknameEvent",
+      "aliases": [
+        "SCRCMD_POKEMON_FLD_StartNicknameEvent"
+      ]
     },
     {
       "address": "0x021B63D4",
@@ -2028,10 +2082,12 @@
       "name": "SCRCMD_POKEMON_FLD_AddTableValueToPoints",
       "region": "ov021",
       "events": [],
-      "prototype": "int SCRCMD_POKEMON_FLD_AddTableValueToPoints(void *, void *)",
+      "prototype": "int SCRCMD_POKEMON_FLD_AddTableValueToMoney(void *, void *)",
       "signature": "int (void *, void *)",
-      "aletheia_name": "SCRCMD_POKEMON_FLD_AddTableValueToPoints",
-      "aliases": []
+      "aletheia_name": "SCRCMD_POKEMON_FLD_AddTableValueToMoney",
+      "aliases": [
+        "SCRCMD_POKEMON_FLD_AddTableValueToMoney"
+      ]
     },
     {
       "address": "0x021B7364",
@@ -2181,6 +2237,26 @@
       "prototype": "void * EVENT_NAMEIN_Create(void *, void *, void *, unsigned int, void *)",
       "signature": "void * (void *, void *, void *, unsigned int, void *)",
       "aletheia_name": "EVENT_NAMEIN_Create",
+      "aliases": []
+    },
+    {
+      "address": "0x021CF5D8",
+      "name": "ENCEFF_SelectEffectAndBgm",
+      "region": "ov021",
+      "events": [],
+      "prototype": "void ENCEFF_SelectEffectAndBgm(int, int, int, void *, void *, void *)",
+      "signature": "void (int, int, int, void *, void *, void *)",
+      "aletheia_name": "ENCEFF_SelectEffectAndBgm",
+      "aliases": []
+    },
+    {
+      "address": "0x021CF748",
+      "name": "ENCEFF_SelectEffectAndBgmForTrainer",
+      "region": "ov021",
+      "events": [],
+      "prototype": "void ENCEFF_SelectEffectAndBgmForTrainer(int, void *, void *, void *)",
+      "signature": "void (int, void *, void *, void *)",
+      "aletheia_name": "ENCEFF_SelectEffectAndBgmForTrainer",
       "aliases": []
     },
     {

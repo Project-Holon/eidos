@@ -46,6 +46,8 @@ extern "C" {
  * game is not there.  A handle is the port's own number and is never 0.
  */
 u32  bw_mod_avatar_create(u32 sprite, s16 x, s16 z, u8 dir);
+/* A pose's own animation by the game's draw status (the rod: 0 the throw, 3 the pull); -1: none. */
+void bw_mod_avatar_pose(u32 avatar, int status);
 
 /*
  * The avatar goes to a cell: the one the mod read from the other player.

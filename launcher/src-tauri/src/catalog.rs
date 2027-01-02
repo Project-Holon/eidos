@@ -100,6 +100,12 @@ pub struct Catalog {
     pub errors: Vec<CatalogError>,
 }
 
+/// The games of a mod this launcher knows; empty for a mod made only for
+/// games of a later one, which is then left out of the list.
+fn known_games(games: Vec<String>) -> Vec<String> {
+    games.into_iter().filter(|g| crate::game::GAMES.iter().any(|k| k.id() == g)).collect()
+}
+
 /// What an installed mod's `katalogos.json` holds.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Installed {
@@ -145,12 +151,16 @@ struct Marks {
     mods: Vec<Mark>,
 }
 
-#[derive(Deserialize, Default, Clone, Copy)]
+#[derive(Deserialize, Default, Clone)]
 struct Mark {
     #[serde(default)]
     unofficial: bool,
     #[serde(default)]
     official: bool,
+    /// The mod's tags as the index has them, in place of its mod.json's:
+    /// they change without a new version of the mod.
+    #[serde(default)]
+    tags: Vec<String>,
 }
 
 impl Mark {
@@ -179,7 +189,7 @@ fn read_index(agent: &ureq::Agent, url: &str) -> Result<(Index, Vec<Mark>), Stri
     // (an index whose marks do not read keeps every badge as mod.json says)
     let marks = serde_json::from_slice::<Marks>(&bytes).unwrap_or_default();
     let marks = (0..idx.mods.len())
-        .map(|i| marks.mods.get(i).copied().unwrap_or_default())
+        .map(|i| marks.mods.get(i).cloned().unwrap_or_default())
         .collect();
     Ok((idx, marks))
 }
@@ -270,8 +280,8 @@ pub fn list(index_setting: &str, cache: &Path) -> Result<Catalog, String> {
                 official: marks[i].badge(e.repo.is_some() && e.official.is_none(), j.official),
                 multiplayer: j.multiplayer.is_some(),
                 has_code: j.has_code,
-                games: j.games,
-                tags: j.tags,
+                games: known_games(j.games),
+                tags: if marks[i].tags.is_empty() { j.tags } else { marks[i].tags.clone() },
                 size: j.package.size,
                 index: i,
             }),
@@ -282,6 +292,7 @@ pub fn list(index_setting: &str, cache: &Path) -> Result<Catalog, String> {
             Err(err) => out.errors.push(CatalogError { entry: e.label(), error: err }),
         }
     }
+    out.mods.retain(|m| !m.games.is_empty());
     // official mods first, then by name
     out.mods.sort_by_key(|m| (!m.official, m.name.to_lowercase()));
     Ok(out)
@@ -337,6 +348,40 @@ mod tests {
     fn default_index() {
         assert_eq!(index_url(""), DEFAULT_INDEX);
         assert_eq!(index_url("  https://x/i.json "), "https://x/i.json");
+    }
+
+    #[test]
+    fn a_later_games_name_is_left_out() {
+        let k = |g: &[&str]| known_games(g.iter().map(|s| s.to_string()).collect());
+        assert_eq!(k(&["black", "black2", "red"]), vec!["black", "black2"]);
+        assert!(k(&["red", "blue"]).is_empty());
+    }
+
+    /// A mod for all four games is checked and installed, as `install` does with what it downloaded.
+    #[test]
+    fn a_mod_for_all_four_games_installs() {
+        let t = tempfile::tempdir().unwrap();
+        let (m, out, profile) = (t.path().join("mod"), t.path().join("out"), t.path().join("profile"));
+        fs::create_dir_all(m.join("rules")).unwrap();
+        fs::create_dir_all(&profile).unwrap();
+        fs::write(
+            m.join("eidos_mod.txt"),
+            "name = Four\ndescription = A sample rule.\ngames = black white black2 white2\nrule = battle.faint rules/a.rule\n",
+        )
+        .unwrap();
+        fs::write(
+            m.join("rules/a.rule"),
+            "language 1\nrule a on battle.faint\n    when event.side == 0\n    do message \"Fainted.\"\n",
+        )
+        .unwrap();
+        let j = katalogos::pack(&m, &katalogos::Origin::Repo("a/b".into()), "1.0.0", &out).unwrap();
+        assert_eq!(j.games, vec!["black", "white", "black2", "white2"]);
+        // (through its text, as it comes from the release)
+        let j: ModJson = serde_json::from_str(&serde_json::to_string(&j).unwrap()).unwrap();
+        let bw = out.join(PACKAGE);
+        verify(&j, &fs::read(&bw).unwrap(), None, t.path()).unwrap();
+        let info = Installed { id: j.id.clone(), version: j.version.clone() };
+        mods::install_package(&profile, &bw, &j.name, &info).unwrap();
     }
 
     /// The Official badge: an index mod unless marked unofficial, another

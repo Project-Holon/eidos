@@ -1,7 +1,7 @@
 # The ARM9 image's data on the host
 
 The boot closure (docs/boot.md, `EIDOS_BOOT=ON`) names 1138 ARM9 data
-objects at 945 addresses (aletheia commit e06766e4): tables, strings, the
+objects at 945 addresses (aletheia commit f1406b96): tables, strings, the
 SDK's state, linker constants. This document is how the port gives the
 matched code those objects with their DS initial contents, without a byte
 of the game in the repository.
@@ -115,6 +115,16 @@ checks every other word of those ranges against that list and rewrites a
 match to the host function, exactly like a listed one; a word equal to the
 entry of a function in an overlay window resolves through
 `bw_ovl_code_entry` to the one compiled overlay that has a function there.
+The overlays are asked only for words in the tables that hold such entries
+(`OVERLAY_POINTER_TABLES` in `tools/armdata.py`, `BwDataImage.ovl_scan`: the
+save block table and the game communication handlers). Without that limit
+two numbers side by side were taken for an overlay function's address:
+`item_gfx_member`'s rows for items 324 and 326 (0x021D021C, 0x02210220: the
+Bag froze on a Dubious Disc or a Razor Claw) and one row of
+`BattleRecModeTable` (0x021C001C). `EIDOS_SCAN_LOG=1` logs each word the
+scan rewrites, and each word outside the tables that equals an overlay
+function's address and is left as it is: a new table of that kind shows
+there.
 `bw_data_scanned()` counts what the scan rewrote and `eidos_boot` prints
 it. The rule is exact equality with a function entry, instruction-set bit
 included, which a number in a table is very unlikely to meet; a false match

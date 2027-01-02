@@ -54,6 +54,10 @@ typedef uint64_t __attribute__((aligned(1), may_alias)) Word;
  * (SceLibKernel) use NEON.  The overlap rules stay the ones above. */
 #include <psp2/kernel/clib.h>
 
+/* 0 (EIDOS_VITA_MEM=0, engine/boot/vita.c): plain loops in their place, and the
+ * DS's video memory a word at a time again (sdk/mi.c, sdk/asm/MIi_CpuCopy32.c). */
+int bw_vita_mem = 1;
+
 /* An address of the DS's (all below 0x40000000, the kernel's half here) is
  * reached through the data-abort handler (sdk/plat_crash.c), which reads this
  * file's Thumb loads and stores, not the system's NEON: those go by loops. */
@@ -82,7 +86,7 @@ void *memmove(void *dest, const void *src, size_t n)
     unsigned char *d = (unsigned char *)dest;
     const unsigned char *s = (const unsigned char *)src;
 
-    if (VITA_DS(dest) || VITA_DS(src)) {
+    if (VITA_DS(dest) || VITA_DS(src) || !bw_vita_mem) {
         vita_ds_copy(d, s, n);
         return dest;
     }
@@ -110,7 +114,7 @@ void *memset(void *dest, int c, size_t n)
 {
     unsigned char *d = (unsigned char *)dest;
 
-    if (n < 16u || VITA_DS(dest)) {
+    if (n < 16u || VITA_DS(dest) || !bw_vita_mem) {
         while (n-- != 0) {
             *(volatile unsigned char *)d++ = (unsigned char)c;
         }

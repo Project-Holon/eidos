@@ -1,0 +1,8 @@
+# Single lines that differ (games/bw2/ui/lines.tsv says what the columns are).
+sdk/type_icons.c	#define BUTTON_NORMAL  0xC2u            /* a/0/1/1: Normal's move button */	#define BUTTON_NORMAL  0x1D0u           /* a/0/1/1: Normal's move button */	the first of the buttons' table
+sdk/move_anims.c	#define BUTTON_NORMAL   0xC2u       /* Normal's, d_0220A5F0[0] */	#define BUTTON_NORMAL   0x1D0u      /* Normal's, d_x220A5F0[0] */	the same
+sdk/type_icons.c	if (id == 94u && &bw_dsref_ov094_d_0220A5F0 != NULL && bw_dsref_ov094_d_0220A5F0 != NULL) {	if (id == 168u && &bw_dsref_ov094_d_0220A5F0 != NULL && bw_dsref_ov094_d_0220A5F0 != NULL) {	the battle's pictures
+sdk/type_icons.c	if (id == 180u && &bw_dsref_ov180_gHallOfFameEffectArchives != NULL &&	if (id == 265u && &bw_dsref_ov180_gHallOfFameEffectArchives != NULL &&	the Hall of Fame
+sdk/type_icons.c	arc = ARC_TOOL_CreateHandle(0x53, heap);    /* a/0/8/3 (APP_ICON_GetArchiveId) */	arc = ARC_TOOL_CreateHandle(0x52, heap);    /* a/0/8/2 (APP_ICON_GetArchiveId) */	shared menu pictures
+sdk/battle_held_bg.c	#define DS_GBTLVEFF   0x0220AF20u	extern void *bw_dsref_ov168_gBtlvEff __attribute__((weak));	by its name: White 2 has it elsewhere
+sdk/battle_held_bg.c	const u32 *slot = (const u32 *)bw_ds_try_ptr(DS_GBTLVEFF);	const u32 *slot = &bw_dsref_ov168_gBtlvEff != NULL ? (const u32 *)bw_dsref_ov168_gBtlvEff : NULL;	the same

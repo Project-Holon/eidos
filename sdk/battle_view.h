@@ -16,6 +16,8 @@ extern "C" {
 
 /* Non-zero while a battle runs and its scenery is the real map. */
 int bw_battle_view_active(void);
+/* The field weather its map shows (the game's id), -1 none or no map. */
+int bw_battle_view_weather(void);
 
 /* The remade models of all the battle maps, made ahead (bmap_prepare): asked for at the title menu.
  * _offered: 1 when this build and these settings draw battles on the real map and a thread can make them beside the
@@ -25,6 +27,12 @@ int  bw_battle_prepare_offered(void);
 void bw_battle_prepare_start(void);
 int  bw_battle_prepare_state(int *done, int *total);
 void bw_battle_prepare_stop(void);
+
+/* fn(arg) on the map builder's thread beside the game: work of the interface that builds a map (engine/world/card.h).
+ * The builder makes one map at a time, so it takes its turn with the field's and the battle's builds, and a battle that
+ * starts meanwhile waits for it.  0: not now (a build is at work: ask again), or never here (no such thread).  fn says
+ * itself when it is through. */
+int bw_battle_beside(void (*fn)(void *arg), void *arg);
 
 /* Where the Pokemon at battle position `pos` (0..7, even the player's side)
  * was drawn a moment ago: box = left, top, right, bottom as shares of the

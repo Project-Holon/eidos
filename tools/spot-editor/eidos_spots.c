@@ -46,6 +46,7 @@
 #include "bmap_npc.h"
 #include "bmap_place.h"
 #include "bmap_spots.h"
+#include "bmap_views.h"
 #include "g2d.h"
 #include "hw3d.h"
 #include "kit.h"
@@ -190,8 +191,8 @@ typedef struct View3d {
     float eye[3], at[3], fsin, fcos;
 } View3d;
 
-enum { F_ALL, F_TRAINERS, F_STORY, F_LEGEND, F_WILD, F_TODO, F_CHANGED, F_COUNT };
-static const char *k_filters[F_COUNT] = { "All", "Trainers", "Story", "Legendary", "Wild", "To check", "Changed" };
+enum { F_ALL, F_TRAINERS, F_STORY, F_LEGEND, F_WILD, F_TODO, F_CHANGED, F_LOSER, F_COUNT };
+static const char *k_filters[F_COUNT] = { "All", "Trainers", "Story", "Legendary", "Wild", "To check", "Changed", "Loser hidden" };
 
 typedef struct App {
     SDL_Window *win, *glwin;
@@ -315,7 +316,7 @@ static void tree_dump(const char *path);
 #define SCENE_BALL  (SCENE_COUNT + 2)   /* the player throws a ball (wild) */
 static const ClipFrame *play_frame(void);
 
-/* The interface layer's two hooks the kit calls (engine/ui/ui.c is the
+/* The interface layer's two hooks the kit calls (engine/ui/core/ is the
  * game's): the editor does its own hit tests and has no DS keys. */
 int eidos_ui_hit(EidosUiRect r)
 {
@@ -451,6 +452,86 @@ static int by_story(const void *a, const void *b)
     return ra != rb ? (ra < rb ? -1 : 1) : (ia < ib ? -1 : ia > ib);
 }
 
+/* The places where the map hides the trainer who comes back after losing (the shot that ends the fight: eye 7.50 6.63
+ * 16.91, the trainer at x 4.24): found with the game's BMAP_SIGHT switch over every trainer and looked at in won
+ * fights, 2026-12-23.  A place marked fixed leaves the "Loser hidden" list; those are kept in loser_fixed.txt beside
+ * the spot file. */
+static const char *const k_loser_hidden[] = {
+    /* not to be seen */
+    "T387.2", "T355.2", "T201.3", "T383.2", "T383.1", "T370.5", "T341.0", "T340.0", "T340.1", "T340.2", "T153.1", "T153.2",
+    "T0.r7", "T155.9", "T155.12",
+    /* mostly or partly hidden */
+    "T197.5b", "T339.0", "T339.2", "T153.6", "T341.1", "T201.0", "T383.0",
+};
+#define N_LOSER ((int)(sizeof k_loser_hidden / sizeof k_loser_hidden[0]))
+static u8 g_loser_fixed[sizeof k_loser_hidden / sizeof k_loser_hidden[0]];
+
+static void loser_path(char *out, size_t n)
+{
+    const char *u = bmap_spots_user_path(), *slash = strrchr(u, '/'), *bs = strrchr(u, '\\');
+
+    slash = bs != NULL && (slash == NULL || bs > slash) ? bs : slash;
+    snprintf(out, n, "%.*sloser_fixed.txt", slash != NULL ? (int)(slash - u) + 1 : 0, u);
+}
+
+/* The place's number in the list, -1 when it is not on it. */
+static int loser_index(const char *id)
+{
+    int i;
+
+    for (i = 0; i < N_LOSER; i++) {
+        if (strcmp(k_loser_hidden[i], id) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void loser_read(void)
+{
+    char path[1024], line[64];
+    FILE *f;
+
+    loser_path(path, sizeof path);
+    f = fopen(path, "r");
+    if (f == NULL) {
+        return;
+    }
+    while (fgets(line, sizeof line, f) != NULL) {
+        int i;
+
+        line[strcspn(line, "\r\n")] = '\0';
+        i = loser_index(line);
+        if (i >= 0) {
+            g_loser_fixed[i] = 1;
+        }
+    }
+    fclose(f);
+}
+
+/* The place's mark turned and the marks written. */
+static void loser_mark(int k)
+{
+    char path[1024];
+    FILE *f;
+    int i;
+
+    g_loser_fixed[k] = !g_loser_fixed[k];
+    loser_path(path, sizeof path);
+    f = fopen(path, "w");
+    if (f == NULL) {
+        say("Could not save to %s", path);
+        return;
+    }
+    for (i = 0; i < N_LOSER; i++) {
+        if (g_loser_fixed[i]) {
+            fprintf(f, "%s\n", k_loser_hidden[i]);
+        }
+    }
+    fclose(f);
+    say(g_loser_fixed[k] ? "Loser marked fixed" : "Loser marked hidden");
+}
+
 static void refilter(void)
 {
     int n = bmap_spots_count(), i;
@@ -471,6 +552,7 @@ static void refilter(void)
         case F_STORY: keep = strstr(r->label, "(story)") != NULL; break;
         case F_WILD: keep = r->kind == 'A'; break;
         case F_TODO: keep = !r->ok; break;
+        case F_LOSER: k = loser_index(r->id); keep = k >= 0 && !g_loser_fixed[k]; break;
         case F_CHANGED:
             /* any of its views changed, or a view added */
             keep = bmap_spots_view_count(i) > 1;
@@ -649,14 +731,14 @@ static void undo(void)
 }
 
 /* The placement on show into the row as a fixed spot. */
-/* The row's checked mark turned (b: its first view).  A wild area on Auto is checked with the search it shows
- * now, the one by the player, and keeps it (BmapSpot.auto_near): a row checked before that search kept the one
- * before it, and the mark alone would send this row back to it. */
+/* The row's checked mark turned (b: its first view).  A row on Auto is checked with the search it shows now, the
+ * one with the second look, and keeps it (BmapSpot.auto_near): a row checked before that search kept the one before
+ * it, and the mark alone would send this row back to it. */
 static void mark_checked(BmapSpot *b)
 {
     b->ok = !b->ok;
-    if (b->ok && b->kind != 'T' && b->mode == BMAP_SPOT_AUTO) {
-        b->auto_near = 1;
+    if (b->ok && b->mode == BMAP_SPOT_AUTO) {
+        b->auto_near = 2;
     }
 }
 
@@ -690,7 +772,7 @@ static void set_mode(int m)
         r->angle = -1.0f;
     }
     r->mode = m;
-    r->auto_near = m == BMAP_SPOT_AUTO;     /* (Auto chosen now is the search by the player, checked or not) */
+    r->auto_near = m == BMAP_SPOT_AUTO ? 2 : 0;     /* (Auto chosen now is the search of today, checked or not) */
     save_now();
 }
 
@@ -706,14 +788,27 @@ static void scene_drop(BmapScene *s, int *have)
     }
 }
 
-/* The spot and the build centre for the row and the test player. */
-static void current_spec(BmapPlaceSpec *sp)
+/* the measured views ask the map which side of the waterline a place is on */
+static int water_at(const void *map, float x, float z, float y)
 {
-    bmap_spots_spec(cur(), A.tx, A.tz, deg_to_facing((float)A.tf), sp);
-    sp->doubles = A.doubles;
+    return bmap_water_at((const BmapScene *)map, x, z, y);
 }
 
 static int row_height(const BmapSpot *r, float *y);
+
+/* The spot and the build centre for the row and the test player. */
+static void current_spec(BmapPlaceSpec *sp)
+{
+    float y = 0.0f;
+
+    bmap_spots_spec(cur(), A.tx, A.tz, deg_to_facing((float)A.tf), sp);
+    sp->doubles = A.doubles;
+    if (A.doubles == 0) {               /* (as the game does: sdk/battle_view.c, job_spec) */
+        const int has = A.have_base && row_height(cur(), &y);
+
+        (void)bmap_views_apply(cur(), A.tx, has, y, A.tz, deg_to_facing((float)A.tf), A.have_base ? water_at : NULL, &A.base, sp);
+    }
+}
 
 /* The lift of the zone's gimmick the test player stands on at the row's height (a trainer's row: the trainer's
  * storey), and that height: 0 for none.  The base scene shows that lift there (bmap_set_rider). */
@@ -908,7 +1003,7 @@ static float floor_y(float x, float z)
     return g;
 }
 
-/* A point of the map in the placed scene's battle space (bmap_place.c). */
+/* A point of the map in the placed scene's battle space (engine/world/place/place.c). */
 static void map_to_battle(const BmapScene *s, float mx, float my, float mz, float out[3])
 {
     float ca = cosf(s->place_a), sa = sinf(s->place_a), k = s->place_k;
@@ -965,7 +1060,7 @@ static void place_all(void)
         static BmapPlaceSpec last;
         static int have_last;
         BmapPlaceSpec ga = sp, gb = last;
-        float w[4];
+        float w[5];
 
         memset(&ga.cam, 0, sizeof ga.cam); memset(&gb.cam, 0, sizeof gb.cam);
         memset(&ga.intro, 0, sizeof ga.intro); memset(&gb.intro, 0, sizeof gb.intro);
@@ -977,7 +1072,7 @@ static void place_all(void)
         ga.has_ally = gb.has_ally = 0;
         if (A.have_placed && A.have_prep && !prep_new && have_last && memcmp(&ga, &gb, sizeof ga) == 0
             && (bmap_place_where(&A.prep, &sp, w), w[0] == A.placed.place_x && w[1] == A.placed.place_z
-                && w[2] == A.placed.place_a && w[3] == A.placed.place_k)) {
+                && w[2] == A.placed.place_a && w[3] == A.placed.place_k && w[4] == A.placed.foe_dz)) {
             bmap_place_views(&A.placed, &sp);
         } else {
             scene_drop(&A.placed, &A.have_placed);
@@ -3527,6 +3622,18 @@ static void draw_top(int LW, int IW)
             save_now();
             refilter();
         }
+        {
+            const int k = loser_index(b->id);
+
+            if (k >= 0) {
+                rx -= chip_w("Mark loser fixed") + U(8);
+                if (button(rx, U(15), chip_w("Mark loser fixed"), U(30), g_loser_fixed[k] ? "Loser fixed" : "Mark loser fixed",
+                           g_loser_fixed[k])) {
+                    loser_mark(k);
+                    refilter();
+                }
+            }
+        }
     }
     /* the Progress sheet: every place in story order, checked out of all */
     rx -= chip_w("Progress") + U(8);
@@ -3657,6 +3764,10 @@ static void draw_places(int x0, int y0, int w0, int h0)
             if (chip(fx, y, k_filters[i], A.filter == i)) {
                 A.filter = i;
                 A.scroll = 0;
+                if (i == F_LOSER && !A.show_tr) {
+                    A.show_tr = 1;          /* (the command camera's view shows where the loser stands) */
+                    A.battle[0].dirty = A.battle[1].dirty = 1;
+                }
                 refilter();
             }
             fx += bw + U(6);
@@ -4259,7 +4370,7 @@ static void draw_inspector(int x0, int y0, int w0, int h0)
         if (chip(bx, y, "Back to auto", 0)) {
             remember();
             r->mode = BMAP_SPOT_AUTO;
-            r->auto_near = 1;           /* (as set_mode) */
+            r->auto_near = 2;           /* (as set_mode) */
             r->foe_level = 1;
             memset(&r->intro, 0, sizeof r->intro);
             r->intro.zoom = 1.0f;
@@ -5330,7 +5441,7 @@ static void preview_in_game(int play)
     }
     /* a preview skips to the battle; a battle to play shows its encounter
      * from the start */
-    /* the battle alone: no logos, no title, no field (engine/ui/ui.c) */
+    /* the battle alone: no logos, no title, no field (engine/ui/core/) */
     _putenv_s("EIDOS_BATTLE_ONLY", "1");
     _putenv_s("BW_SAVE_DIR", tmp);
     {
@@ -5724,6 +5835,8 @@ static int auto_report(const char *file)
     return 0;
 }
 
+int spots_views_report(const char *file);       /* spots_views.c: --check-views FILE */
+
 static void usage(void)
 {
     printf("usage: eidos_spots [--data-root PATH] [--place ID] [--shot PATH]\n");
@@ -5779,7 +5892,7 @@ int main(int argc, char **argv)
     BwSetupRequest setup;
     char data_root[BW_SETUP_PATH_MAX];
     int check_floors = 0;
-    const char *check_auto = NULL;
+    const char *check_auto = NULL, *check_views = NULL;
     const char *place = NULL, *shot = NULL, *script = NULL;
     int status = 0, i, win_w, win_h;
 
@@ -5812,6 +5925,8 @@ int main(int argc, char **argv)
             check_floors = 2;
         } else if (strcmp(argv[i], "--check-auto") == 0 && i + 1 < argc) {
             check_auto = argv[++i];
+        } else if (strcmp(argv[i], "--check-views") == 0 && i + 1 < argc) {
+            check_views = argv[++i];
         } else {
             usage();
             return 2;
@@ -5829,6 +5944,9 @@ int main(int argc, char **argv)
     }
     if (check_auto != NULL) {
         return auto_report(check_auto);
+    }
+    if (check_views != NULL) {
+        return spots_views_report(check_views);
     }
     {
         /* the edits beside the game's settings: the game reads them too */
@@ -5911,6 +6029,7 @@ int main(int argc, char **argv)
             A.standin_h = wh;
         }
     }
+    loser_read();
     refilter();
     last_place_read();
     if (place == NULL && g_last_place[0] != '\0') {

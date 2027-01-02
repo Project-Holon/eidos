@@ -89,6 +89,9 @@ struct EventWork;
 #define BW_PORT_WEAK
 #endif
 
+/* The game's random draw: 0 up to range - 1 (gfl_use.c). */
+extern u32 GFL_USE_GetRandom(u32 range) BW_PORT_WEAK;   /* 0x020056EC */
+
 /* The game data and the party of the running game. */
 extern void *GAME_DATA_GetMyParty(const struct GameData *gameData)
     BW_PORT_WEAK;                                        /* 0x02012934 */
@@ -114,7 +117,7 @@ extern u32 POKE_TOOL_IsShinyOtIdPersonality(u32 otId, u32 personality)
     BW_PORT_WEAK;                                        /* 0x02017ED8 */
 
 /* The species' level-up table (src/game/arm9/poke_personal.c). */
-extern void POKE_PERSONAL_LoadDataDirect(u32 species, int form, void *dst)
+extern void POKE_PERSONAL_LoadLevelUpMoves(u32 species, int form, void *dst)
     BW_PORT_WEAK;                                        /* 0x0201ADD0 */
 
 /* The boxes. */
@@ -569,7 +572,9 @@ typedef struct BwPortBoxTask {
     u8              boxLimit; /* 0x15 */
     u8              cursorSlot;/* 0x16 */
     u8              heldSlot; /* 0x17 */
-    u8              pad18[8]; /* 0x18 */
+    u8              handMode; /* 0x18 */
+    u8              prevBox;  /* 0x19: the first box of the list of boxes */
+    u8              pad1A[6]; /* 0x1A */
     u8              pad20[2]; /* 0x20 */
     int             pickedSlot;/* 0x24 */
     int             state;    /* 0x28 */
@@ -1041,6 +1046,16 @@ static u32 script_operand(uintptr_t vm, const void *work, u32 index)
     return script_work_value(common->scriptWork, common->gameData, id);
 }
 
+/* A refused script command: its operands count as read, so the script goes on after them. */
+static void script_operands_skip(const BwEventCall *call, u32 count)
+{
+    BwPortScriptVm *machine = (BwPortScriptVm *)call->a[0];
+
+    if (machine != NULL && machine->pc != NULL) {
+        machine->pc += count * 2u;
+    }
+}
+
 /*
  * The move a Pokemon learns at its level, read out of the species' own
  * level-up table the way the game reads it (src/game/arm9/poke_tool.c,
@@ -1058,13 +1073,13 @@ static u16 level_up_move(struct PokemonParam *mon, const u32 *tableIndex)
     u32 i;
 
     if (mon == NULL || POKE_TOOL_GetPartyValue == NULL ||
-        POKE_PERSONAL_LoadDataDirect == NULL) {
+        POKE_PERSONAL_LoadLevelUpMoves == NULL) {
         return 0u;
     }
     species = POKE_TOOL_GetPartyValue(mon, BW_PORT_FIELD_SPECIES, 0u);
     form = POKE_TOOL_GetPartyValue(mon, BW_PORT_FIELD_FORM, 0u);
     level = POKE_TOOL_GetPartyValue(mon, BW_PORT_FIELD_LEVEL, 0u);
-    POKE_PERSONAL_LoadDataDirect(species, (int)form, table);
+    POKE_PERSONAL_LoadLevelUpMoves(species, (int)form, table);
     index = (tableIndex != NULL) ? *tableIndex : 0u;
     for (i = index; i < BW_PORT_LEARNSET_SIZE / sizeof(BwPortLevelUpMove); i++) {
         if (table[i].move == 0xFFFFu && table[i].level == 0xFFFFu) {
@@ -1197,6 +1212,8 @@ static u8 evolve_method(u32 mode, const u32 *methodOut)
  *
  * The shiny flag is a request (1 forces a shiny Pokemon, 0 leaves the
  * roll), and the roll is the caller's: the port does not repeat it here.
+ * The shiny mode reads BW_SHINY_ROLL, and a change to it does nothing here:
+ * the personality was rolled already.
  * The nature is rolled inside the call as well (GFL_USE_GetRandom(0x19)
  * in POKE_TOOL_SetupBoxParamEx), so the payload carries the document's
  * sentinel 0xFF, "leave the roll".
@@ -1209,6 +1226,7 @@ static void build_mon_create(const BwEventCall *call, BwEventPayload *out)
     out->mon_create.personality = (u32)call->a[4];
     out->mon_create.shiny = 0u;
     out->mon_create.nature = 0xFFu;
+    out->mon_create.shiny_mode = (u8)BW_SHINY_ROLL;
 }
 
 /*
@@ -1226,6 +1244,12 @@ static void build_mon_create(const BwEventCall *call, BwEventPayload *out)
  * creation call, and the payload carries the document's sentinel 0xFF,
  * "leave the roll".
  */
+static u8 personal_shiny_mode(const BwEventCall *call)
+{
+    /* the game's modes are 0, 1 and 2; any other value leaves the roll, as 2 does */
+    return call->a[5] <= 2u ? (u8)call->a[5] : (u8)BW_SHINY_ROLL;
+}
+
 static void build_mon_create_personal(const BwEventCall *call,
                                       BwEventPayload *out)
 {
@@ -1235,6 +1259,8 @@ static void build_mon_create_personal(const BwEventCall *call,
     out->mon_create.personality = 0u;
     out->mon_create.shiny = (call->a[5] == 1u) ? 1u : 0u;
     out->mon_create.nature = 0xFFu;
+    out->mon_create.shiny_mode = personal_shiny_mode(call);
+    out->mon_create.shiny_odds = 0u;
 }
 
 /*
@@ -1253,14 +1279,62 @@ static void apply_mon_create(const BwEventPayload *in, BwEventCall *call)
  * game's own forced-shiny mode is the call's last argument (1 forces a
  * shiny Pokemon through the id key, 0 forces a dull one and 2 leaves the
  * roll), so the applier writes that argument.  A handler that leaves the
- * flag at 0 leaves the roll as the caller asked for it.
+ * flag at 0 leaves the roll as the caller asked for it, unless it changed
+ * the shiny mode: BW_SHINY_ROLL over a lock (mode 0) lifts the lock.
  */
+/*
+ * The odds a handler set: 1 in N, the game's own roll included.  The game
+ * rolls 1 in 8192 after this, so the port's draw hits with the chance
+ * (8192 - N) / (8191 * N), which is (8192 / N - 1) / 8191: a miss here and
+ * the game's roll together come to exactly 1 in N.  It draws from the game's
+ * own random source, as the roll does; 0 and 8192 or more draw nothing.
+ */
+static int shiny_odds_hit(u16 n)
+{
+    if (n == 0u || n >= 8192u || GFL_USE_GetRandom == NULL) {
+        return 0;
+    }
+    return GFL_USE_GetRandom(8191u * (u32)n) < 8192u - (u32)n;
+}
+
+static int g_shiny_asked;       /* a handler asked for a shiny one at the roll that is running */
+
+/* sdk/mon_form.c */
+extern u32 bw_mon_shiny_personality(u32 ot_id, u32 personality);
+
 static void apply_mon_create_personal(const BwEventPayload *in,
                                       BwEventCall *call)
 {
+    g_shiny_asked = 0;
     if (in->mon_create.shiny == 1u) {
+        g_shiny_asked = call->a[5] != 1u;
+        call->a[5] = 1u;
+        return;
+    }
+    if (in->mon_create.shiny_mode <= 2u
+        && in->mon_create.shiny_mode != personal_shiny_mode(call)) {
+        call->a[5] = in->mon_create.shiny_mode;    /* a lock lifted, or a mode a mod chose */
+    }
+    if (personal_shiny_mode(call) == (u8)BW_SHINY_ROLL && shiny_odds_hit(in->mon_create.shiny_odds)) {
+        g_shiny_asked = 1;
         call->a[5] = 1u;
     }
+}
+
+/* The personality the game rolled for it, as one that stays shiny in grass too. */
+static int when_shiny_asked(const BwEventCall *call)
+{
+    const int asked = g_shiny_asked;
+
+    (void)call;
+    g_shiny_asked = 0;
+    return asked;
+}
+
+static void keep_shiny(const BwEventPayload *in, BwEventCall *call)
+{
+    (void)in;
+    call->ret = (s64)bw_mon_shiny_personality((u32)call->a[0], (u32)call->ret);
 }
 
 /*
@@ -1271,10 +1345,52 @@ static void apply_mon_create_personal(const BwEventPayload *in,
  * or into a box.
  *
  * The caught Pokemon is the screen's own record, and the box it went to is
- * the one the screen found free when the party was full.  The free slot
- * inside that box is not named by the call, so the payload's slot reads 0
- * for a Pokemon that went into a box.
+ * the one the screen found free when the party was full.  The slot inside
+ * that box is not named by the call: the box is asked for the Pokemon after
+ * it is stored.
  */
+/* The screen is at its store step: that call puts the caught Pokemon away and moves on, so the step is noted before it
+ * (a port row) and the event fires after it. */
+static int g_catch_storing;
+
+/* The slot of box `box` that holds a copy of `mon` (its personality and its species), 0 when none does. */
+static u8 stored_box_slot(void *game_data, u32 box, struct PokemonParam *mon)
+{
+    const u32 personality = POKE_TOOL_GetPartyValue(mon, 0x00u, 0u);
+    const u32 species = POKE_TOOL_GetPartyValue(mon, BW_PORT_FIELD_SPECIES, 0u);
+    u32 slot;
+
+    for (slot = 0; game_data != NULL && BOX_SAVEDATA_GetPokemon != NULL && slot < 30u; slot++) {
+        struct BoxPokemon *p = BOX_SAVEDATA_GetPokemon((struct GameData *)game_data, box, slot);
+
+        if (p != NULL && POKE_TOOL_GetBoxValue(p, 0x00u, 0u) == personality &&
+            POKE_TOOL_GetBoxValue(p, BW_PORT_FIELD_SPECIES, 0u) == species) {
+            return (u8)slot;
+        }
+    }
+    return 0u;
+}
+
+static void note_catch_store(const BwEventPayload *in, BwEventCall *call)
+{
+    const u32 *seq = (const u32 *)call->a[1];
+    const BwPortBattleReturnWork *work =
+        (const BwPortBattleReturnWork *)call->a[3];
+
+    (void)in;
+    g_catch_storing = seq != NULL && work != NULL && *seq == 3u &&
+                      work->caughtMon != NULL;
+}
+
+static int when_catch_stored(const BwEventCall *call)
+{
+    const u32 *seq = (const u32 *)call->a[1];
+    const int stored = g_catch_storing && seq != NULL && *seq == 4u;    /* (a sub-screen still open: not yet) */
+
+    g_catch_storing = 0;
+    return stored;
+}
+
 static void build_mon_receive_catch(const BwEventCall *call,
                                     BwEventPayload *out)
 {
@@ -1282,15 +1398,14 @@ static void build_mon_receive_catch(const BwEventCall *call,
         (const BwPortBattleReturnArgs *)call->a[2];
     const BwPortBattleReturnWork *work =
         (const BwPortBattleReturnWork *)call->a[3];
-    const u32 *seq = (const u32 *)call->a[1];
     struct PokemonParam *mon;
     struct Party *party;
     u32 count;
 
     memset(&out->mon_receive, 0, sizeof(out->mon_receive));
     out->mon_receive.source = (u8)BW_RECEIVE_CATCH;
-    if (seq == NULL || work == NULL || *seq != 3u) {
-        return;     /* another step of the screen: nothing was stored yet */
+    if (work == NULL) {
+        return;
     }
     mon = (struct PokemonParam *)work->caughtMon;
     if (mon == NULL) {
@@ -1311,6 +1426,8 @@ static void build_mon_receive_catch(const BwEventCall *call,
         out->mon_receive.to_box = 1u;
         out->mon_receive.mon.place = (u8)BW_MON_BOX;
         out->mon_receive.mon.box = (u8)work->boxNo;
+        out->mon_receive.mon.slot = stored_box_slot(args != NULL ? args->gameData : NULL,
+                                                    work->boxNo, mon);
     } else {
         party = party_of(args != NULL ? args->gameData : NULL);
         count = party_size(party);
@@ -2159,6 +2276,7 @@ static void build_move_learn_script(const BwEventCall *call,
  */
 static void refuse_move_learn_script(BwEventCall *call)
 {
+    script_operands_skip(call, 3u);     /* the member, the slot, the move */
     call->ret = 0;
 }
 
@@ -2214,18 +2332,18 @@ static void build_mon_release(const BwEventCall *call, BwEventPayload *out)
     const BwPortBoxTask *task = (const BwPortBoxTask *)call->a[0];
     u32 box = (u32)call->a[1];
     u32 slot = (u32)call->a[2];
-    void *gameData;
+    void *boxSave;
 
     memset(&out->mon_release, 0, sizeof(out->mon_release));
     if (task == NULL || task->params == NULL) {
         return;
     }
-    gameData = task->params->gameData;
+    boxSave = task->params->boxSave;
     if (slot < BW_PORT_BOX_PARTY_BASE) {
         struct BoxPokemon *boxMon = NULL;
 
-        if (gameData != NULL && BOX_SAVEDATA_GetPokemon != NULL) {
-            boxMon = BOX_SAVEDATA_GetPokemon((struct GameData *)gameData,
+        if (boxSave != NULL && BOX_SAVEDATA_GetPokemon != NULL) {
+            boxMon = BOX_SAVEDATA_GetPokemon((struct GameData *)boxSave,
                                              box, slot);
         }
         mon_ref(&out->mon_release.mon, (u8)BW_MON_BOX, 0u, (u8)box,
@@ -2267,42 +2385,117 @@ static void refuse_mon_release(BwEventCall *call)
  * The payload names the Pokemon where it is now (in the party) and the box
  * slot it moves into.
  */
+/* The move the box screen is carrying out, or NULL. */
+static const BwPortBoxMove *box_move(const BwPortBoxTask *task)
+{
+    const BwPortBoxMove *move;
+
+    if (task == NULL || task->params == NULL || task->work == NULL ||
+        task->work->seq.entry == NULL) {
+        return NULL;
+    }
+    move = (const BwPortBoxMove *)task->work->seq.entry;
+    return move->a == 0xFFu ? NULL : move;      /* (0xFF: none) */
+}
+
+static struct BoxPokemon *box_mon(const BwPortBoxTask *task, u32 box, u32 slot)
+{
+    return task->params->boxSave != NULL && BOX_SAVEDATA_GetPokemon != NULL
+        ? BOX_SAVEDATA_GetPokemon((struct GameData *)task->params->boxSave, box, slot) : NULL;
+}
+
+static int box_slot_full(const BwPortBoxTask *task, u32 box, u32 slot)
+{
+    struct BoxPokemon *mon = box_mon(task, box, slot);
+
+    return mon != NULL && POKE_TOOL_GetBoxValue != NULL &&
+           POKE_TOOL_GetBoxValue(mon, BW_PORT_FIELD_SPECIES, 0u) != 0u;
+}
+
+/* The party Pokemon a move puts into a box: its position, the box and the slot.  0: the move deposits none. */
+static int box_move_deposit(const BwPortBoxTask *task, u32 *pos, u32 *box, u32 *slot)
+{
+    const BwPortBoxMove *move = box_move(task);
+
+    if (move == NULL) {
+        return 0;
+    }
+    if (move->b >= BW_PORT_BOX_LISTED_BASE) {
+        /* onto a box of the list: its first empty slot */
+        if (move->a < BW_PORT_BOX_PARTY_BASE) {
+            return 0;
+        }
+        *pos = move->a - BW_PORT_BOX_PARTY_BASE;
+        *box = move->b - BW_PORT_BOX_LISTED_BASE + task->prevBox;
+        *box -= *box >= task->boxLimit ? task->boxLimit : 0u;
+        for (*slot = 0u; *slot < BW_PORT_BOX_PARTY_BASE && box_slot_full(task, *box, *slot); ++*slot) {
+        }
+        return 1;
+    }
+    if (move->a >= BW_PORT_BOX_PARTY_BASE && move->b < BW_PORT_BOX_PARTY_BASE) {
+        *pos = move->a - BW_PORT_BOX_PARTY_BASE;
+        *box = task->curBox;
+        *slot = move->b;
+        return 1;
+    }
+    if (move->a < BW_PORT_BOX_PARTY_BASE && move->b >= BW_PORT_BOX_PARTY_BASE &&
+        move->b - BW_PORT_BOX_PARTY_BASE < party_size(task->params->party)) {
+        /* a box Pokemon onto a party member: the two change places */
+        *pos = move->b - BW_PORT_BOX_PARTY_BASE;
+        *box = task->heldSlot;
+        *slot = move->a;
+        return 1;
+    }
+    return 0;
+}
+
+/* The box Pokemon a move puts into the party.  0: the move withdraws none. */
+static int box_move_withdraw(const BwPortBoxTask *task, u32 *box, u32 *slot)
+{
+    const BwPortBoxMove *move = box_move(task);
+
+    if (move == NULL || move->b >= BW_PORT_BOX_LISTED_BASE) {
+        return 0;
+    }
+    if (move->a < BW_PORT_BOX_PARTY_BASE && move->b >= BW_PORT_BOX_PARTY_BASE) {
+        *box = task->heldSlot;      /* the box it was picked up in: another one may be open by now */
+        *slot = move->a;
+        return 1;
+    }
+    if (move->a >= BW_PORT_BOX_PARTY_BASE && move->b < BW_PORT_BOX_PARTY_BASE &&
+        box_slot_full(task, task->curBox, move->b)) {
+        *box = task->curBox;        /* a party member onto a box Pokemon: the two change places */
+        *slot = move->b;
+        return 1;
+    }
+    return 0;
+}
+
+static int when_box_deposit(const BwEventCall *call)
+{
+    u32 pos, box, slot;
+
+    return box_move_deposit((const BwPortBoxTask *)call->a[0], &pos, &box, &slot);
+}
+
+static int when_box_withdraw(const BwEventCall *call)
+{
+    u32 box, slot;
+
+    return box_move_withdraw((const BwPortBoxTask *)call->a[0], &box, &slot);
+}
+
 static void build_box_deposit(const BwEventCall *call, BwEventPayload *out)
 {
     const BwPortBoxTask *task = (const BwPortBoxTask *)call->a[0];
-    const BwPortBoxMove *move;
-    struct PokemonParam *mon;
-    u32 from;
-    u32 to;
-    u32 box;
-    u32 slot;
+    u32 pos, box, slot;
 
     memset(&out->box_deposit, 0, sizeof(out->box_deposit));
-    if (task == NULL || task->work == NULL || task->work->seq.entry == NULL) {
+    if (!box_move_deposit(task, &pos, &box, &slot)) {
         return;
     }
-    move = (const BwPortBoxMove *)task->work->seq.entry;
-    from = move->a;
-    to = move->b;
-    if (to >= BW_PORT_BOX_LISTED_BASE) {
-        /* A move into a box of its own: the Pokemon is the held slot and
-         * it goes into that box at the slot the move names. */
-        from = task->heldSlot;
-        box = to - BW_PORT_BOX_LISTED_BASE;
-        slot = move->a;
-    } else if (from >= BW_PORT_BOX_PARTY_BASE && to < BW_PORT_BOX_PARTY_BASE) {
-        box = task->curBox;
-        slot = to;
-    } else {
-        return;     /* not a deposit */
-    }
-    if (from < BW_PORT_BOX_PARTY_BASE) {
-        return;     /* the held Pokemon is in a box: nothing is deposited */
-    }
-    mon = party_member(task->params != NULL ? task->params->party : NULL,
-                       from - BW_PORT_BOX_PARTY_BASE);
-    mon_ref(&out->box_deposit.mon, (u8)BW_MON_PARTY, 0u, 0u,
-            (u8)(from - BW_PORT_BOX_PARTY_BASE), mon);
+    mon_ref(&out->box_deposit.mon, (u8)BW_MON_PARTY, 0u, 0u, (u8)pos,
+            party_member(task->params->party, pos));
     out->box_deposit.box = (u8)box;
     out->box_deposit.slot = (u8)slot;
 }
@@ -2315,33 +2508,16 @@ static void build_box_deposit(const BwEventCall *call, BwEventPayload *out)
 static void build_box_withdraw(const BwEventCall *call, BwEventPayload *out)
 {
     const BwPortBoxTask *task = (const BwPortBoxTask *)call->a[0];
-    const BwPortBoxMove *move;
-    struct BoxPokemon *boxMon = NULL;
-    void *gameData;
-    u32 from;
-    u32 to;
+    u32 box, slot;
 
     memset(&out->box_withdraw, 0, sizeof(out->box_withdraw));
-    if (task == NULL || task->work == NULL || task->work->seq.entry == NULL ||
-        task->params == NULL) {
+    if (!box_move_withdraw(task, &box, &slot)) {
         return;
     }
-    move = (const BwPortBoxMove *)task->work->seq.entry;
-    from = move->a;
-    to = move->b;
-    if (from >= BW_PORT_BOX_PARTY_BASE || to < BW_PORT_BOX_PARTY_BASE ||
-        to >= BW_PORT_BOX_LISTED_BASE) {
-        return;     /* not a withdrawal */
-    }
-    gameData = task->params->gameData;
-    if (gameData != NULL && BOX_SAVEDATA_GetPokemon != NULL) {
-        boxMon = BOX_SAVEDATA_GetPokemon((struct GameData *)gameData,
-                                         task->curBox, from);
-    }
-    mon_ref(&out->box_withdraw.mon, (u8)BW_MON_BOX, 0u, task->curBox,
-            (u8)from, boxMon);
-    out->box_withdraw.box = task->curBox;
-    out->box_withdraw.slot = (u8)from;
+    mon_ref(&out->box_withdraw.mon, (u8)BW_MON_BOX, 0u, (u8)box, (u8)slot,
+            box_mon(task, box, slot));
+    out->box_withdraw.box = (u8)box;
+    out->box_withdraw.slot = (u8)slot;
 }
 
 /*
@@ -2354,6 +2530,63 @@ static void build_box_withdraw(const BwEventCall *call, BwEventPayload *out)
 static void refuse_box_move(BwEventCall *call)
 {
     call->ret = 0;
+}
+
+/*
+ * The same three events from the one-screen PC's own box program
+ * (engine/ui/pc_box.c), which moves and releases through the save's
+ * functions and not through BOX2_MAIN_UpdateBoxSlots or
+ * BOX2_MAIN_ClearSlot: the payloads the rows above build, made from the
+ * places it names.  Each returns 1 when a handler refused the change.
+ */
+int bw_mod_event_box_deposit(void *party, u32 party_pos, u32 box, u32 slot)
+{
+    BwEventPayload p;
+
+    memset(&p, 0, sizeof(p));
+    mon_ref(&p.box_deposit.mon, (u8)BW_MON_PARTY, 0u, 0u, (u8)party_pos,
+            party_member((struct Party *)party, party_pos));
+    p.box_deposit.box = (u8)box;
+    p.box_deposit.slot = (u8)slot;
+    return bw_mod_event_fire(BW_EVENT_BOX_DEPOSIT, &p);
+}
+
+int bw_mod_event_box_withdraw(void *box_save, u32 box, u32 slot)
+{
+    BwEventPayload p;
+
+    memset(&p, 0, sizeof(p));
+    mon_ref(&p.box_withdraw.mon, (u8)BW_MON_BOX, 0u, (u8)box, (u8)slot,
+            box_save != NULL && BOX_SAVEDATA_GetPokemon != NULL
+                ? BOX_SAVEDATA_GetPokemon((struct GameData *)box_save, box, slot) : NULL);
+    p.box_withdraw.box = (u8)box;
+    p.box_withdraw.slot = (u8)slot;
+    return bw_mod_event_fire(BW_EVENT_BOX_WITHDRAW, &p);
+}
+
+/* slot: a box slot of `box`, or BW_PORT_BOX_PARTY_BASE + a party position */
+int bw_mod_event_box_release(void *box_save, void *party, u32 box, u32 slot)
+{
+    BwEventPayload p;
+
+    memset(&p, 0, sizeof(p));
+    if (slot < BW_PORT_BOX_PARTY_BASE) {
+        struct BoxPokemon *boxMon = box_save != NULL && BOX_SAVEDATA_GetPokemon != NULL
+            ? BOX_SAVEDATA_GetPokemon((struct GameData *)box_save, box, slot) : NULL;
+
+        mon_ref(&p.mon_release.mon, (u8)BW_MON_BOX, 0u, (u8)box, (u8)slot, boxMon);
+        if (boxMon != NULL && POKE_TOOL_GetBoxValue != NULL) {
+            p.mon_release.species = (u16)POKE_TOOL_GetBoxValue(boxMon, BW_PORT_FIELD_SPECIES, 0u);
+        }
+    } else {
+        struct PokemonParam *mon = party_member((struct Party *)party, slot - BW_PORT_BOX_PARTY_BASE);
+
+        mon_ref(&p.mon_release.mon, (u8)BW_MON_PARTY, 0u, 0u, (u8)(slot - BW_PORT_BOX_PARTY_BASE), mon);
+        if (mon != NULL) {
+            p.mon_release.species = (u16)POKE_TOOL_GetPartyValue(mon, BW_PORT_FIELD_SPECIES, 0u);
+        }
+    }
+    return bw_mod_event_fire(BW_EVENT_MON_RELEASE, &p);
 }
 
 /*
@@ -2494,6 +2727,7 @@ static void build_trade_ingame(const BwEventCall *call, BwEventPayload *out)
  */
 static void refuse_trade_ingame(BwEventCall *call)
 {
+    script_operands_skip(call, 2u);     /* the trade, the party position */
     call->ret = 1;
 }
 
@@ -2550,8 +2784,15 @@ static const BwEventBinding g_mon_rows[] = {
       BW_SCOPE_ANY, 0u, 0u, build_mon_create_personal, apply_mon_create_personal,
       NULL, NULL },
 
+    { BW_MOD_REGION_ARM9, 0x020186C8u, BW_EVENT_PORT, BW_EVENT_AFTER,
+      BW_SCOPE_ANY, 0u, 0u, NULL, keep_shiny, NULL, when_shiny_asked },
+
+    { BW_MOD_REGION_OVL(92), 0x021B9614u, BW_EVENT_PORT, BW_EVENT_BEFORE,
+      BW_SCOPE_ANY, 0u, 0u, NULL, note_catch_store, NULL, NULL },
+
     { BW_MOD_REGION_OVL(92), 0x021B9614u, BW_EVENT_MON_RECEIVE, BW_EVENT_AFTER,
-      BW_SCOPE_ANY, 0u, 0u, build_mon_receive_catch, NULL, NULL, NULL },
+      BW_SCOPE_ANY, 0u, 0u, build_mon_receive_catch, NULL, NULL,
+      when_catch_stored },
 
     { BW_MOD_REGION_OVL(10), 0x0215C510u, BW_EVENT_MON_RECEIVE, BW_EVENT_AFTER,
       BW_SCOPE_ANY, 0u, 0u, build_mon_receive_party, NULL, NULL, NULL },
@@ -2620,11 +2861,12 @@ static const BwEventBinding g_mon_rows[] = {
       build_mon_release, NULL, refuse_mon_release, NULL },
 
     { BW_MOD_REGION_OVL(170), 0x021DD530u, BW_EVENT_BOX_DEPOSIT, BW_EVENT_BEFORE,
-      BW_SCOPE_ANY, 0u, 0u, build_box_deposit, NULL, refuse_box_move, NULL },
+      BW_SCOPE_ANY, 0u, 0u, build_box_deposit, NULL, refuse_box_move,
+      when_box_deposit },
 
     { BW_MOD_REGION_OVL(170), 0x021DD530u, BW_EVENT_BOX_WITHDRAW,
       BW_EVENT_BEFORE, BW_SCOPE_ANY, 0u, 0u, build_box_withdraw, NULL,
-      refuse_box_move, NULL },
+      refuse_box_move, when_box_withdraw },
 
     { BW_MOD_REGION_ARM9, 0x0201AB8Cu, BW_EVENT_PARTY_SWAP, BW_EVENT_BEFORE,
       BW_SCOPE_OUTSIDE, BW_MOD_REGION_OVL(170), 0x021DD530u,

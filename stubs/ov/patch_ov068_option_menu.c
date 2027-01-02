@@ -1,7 +1,7 @@
 /*
  * patches: src/game/ov068/option_menu.c OPTION_MENU_UpdateList OPTION_MENU_DrawList OPTION_MENU_ExitList
  *
- * The port's own settings in the game's Options screen (docs/settings-design.md).
+ * The port's own settings in the game's Options screen (docs/archive/settings-design.md).
  *
  * What this file owns
  * -------------------
@@ -260,7 +260,7 @@ extern u32 PRINTSYS_MeasureWidestLine(struct Strbuf *text, struct GfFont *font, 
 /* The port's settings (engine/platform/settings.h), spelled out: the
  * overlay link header declares what the file itself does not. */
 extern int eidos_settings_get(int id);
-/* The one-screen layout (engine/ui/recipe_menus.c): the page on show, read
+/* The one-screen layout (engine/ui/menus/): the page on show, read
  * by its tabs, and the page a tab click asks for (-1: none), taken here at
  * the screen's next step as one page change. */
 extern int eidos_ui_opt_page;
@@ -281,6 +281,7 @@ extern int eidos_settings_commit(void);
 #define OPT_UI_THEME            20
 #define OPT_FAST_MODE           22
 #define OPT_FAST_SPEED          23
+#define OPT_FAST_SOUND          24
 
 /* ------------------------------------------------------------------ */
 /* The pages                                                           */
@@ -305,14 +306,14 @@ typedef struct PortRow {
                                  * named stepper, the setting's value the name's place (min 0, max count - 1).
                                  * Three words side by side have 48 pixels each here, and STACKED, ORIGINAL,
                                  * SEAMLESS and HARMONIA are wider: such a row shows one word between the arrows */
-    const char *names[3];
-    int values[3];
+    const char *names[4];
+    int values[4];
     int min, max, step;         /* ROW_STEP */
     const char *zero;           /* ROW_STEP: the name of 0, or NULL */
     const char *unit;           /* ROW_STEP: "X" or "%" */
 } PortRow;
 
-/* A row's label is the setting's name in the title menu's Settings (engine/platform/settings_ui.c
+/* A row's label is the setting's name in the title menu's Settings (engine/platform/settings_ui/
  * k_option_labels), in capitals as this screen writes: one name a setting, on both screens. */
 static const PortRow k_display_rows[] = {
     { "WINDOW MODE", "",
@@ -338,8 +339,12 @@ static const PortRow k_controls_rows[] = {
       0, 0, 0, 0, 0 },
     { "FAST-FORWARD SPEED", "",
       /* (a stepper: this label reaches the first choice's marker, and a stepper's arrow starts 6 pixels on) */
-      OPT_FAST_SPEED, ROW_STEP, 3, { "2X", "4X", "MAX" }, { 0, 1, 2 },
-      0, 2, 1, 0, 0 },
+      OPT_FAST_SPEED, ROW_STEP, 4, { "2X", "3X", "4X", "MAX" }, { 0, 1, 2, 3 },
+      0, 3, 1, 0, 0 },
+    { "FAST-FORWARD SOUND", "Normal: music and sound play at 1x.\nWaiting for sounds slows the game to 1x.",
+      /* (a stepper too, as the speed's row above it) */
+      OPT_FAST_SOUND, ROW_STEP, 2, { "NORMAL", "SPED UP" }, { 0, 1 },
+      0, 1, 1, 0, 0 },
 };
 
 static const PortRow k_sound_rows[] = {

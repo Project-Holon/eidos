@@ -88,6 +88,9 @@ static int          g_ready;        /* bw_os_reset has run                  */
 static u32          g_if;           /* the latch (lock)                     */
 static u32          g_if_mirror;    /* what the IF register last showed     */
 static int          g_dispatching;
+extern void eidos_field_refresh_wake(void) __attribute__((weak));
+extern const struct EidosRefresh *eidos_field_refresh_asked(void) __attribute__((weak));   /* sdk/field_time.h */
+
 static BwOsHaltHook g_halt_hook;    /* lock */
 static void        *g_halt_user;
 
@@ -289,6 +292,17 @@ void OS_Halt(void)
         BwOsHaltHook hook;
         void *user;
 
+        /* A picture between two ticks: no time passes for the game, so the
+         * other processor and the alarms do not go on either. */
+        if (g_halt_hook != NULL && eidos_field_refresh_asked != NULL && eidos_field_refresh_asked() != NULL) {
+            if (!bw_os_frame_delegate(g_halt_hook, g_halt_user)) {
+                g_halt_hook(g_halt_user);
+                bw_os_frame_done();
+            }
+            eidos_field_refresh_wake();
+            continue;
+        }
+
         /* The other processor runs while this one is halted: a reply the
          * ARM9 waits for is produced here. */
         bw_os_cpu_step();
@@ -308,6 +322,7 @@ void OS_Halt(void)
         bw_os_unlock();
         if (!bw_os_frame_delegate(hook, user)) {
             hook(user);             /* time passes */
+            bw_os_frame_done();
         }
     }
     mirror_if();

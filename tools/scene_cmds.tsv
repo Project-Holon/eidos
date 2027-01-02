@@ -80,7 +80,7 @@ c	76	SCRCMD_BufferPlayerName	b
 c	77	SCRCMD_BufferItemName	bv
 c	78	SCRCMD_BufferItemNameWithCount	bvvb
 c	79	SCRCMD_BufferItemNameAlt	bv
-c	80	SCRCMD_BufferConvertedEntryName	bv
+c	80	SCRCMD_BufferMachineMoveName	bv
 c	81	SCRCMD_BufferGroupEntryName	bv
 c	82	SCRCMD_BufferShortEntryName	bv
 c	83	SCRCMD_BufferPartyMonSpeciesName	bv
@@ -96,8 +96,8 @@ c	92	SCRCMD_BufferNumber	bvv
 c	93	SCRCMD_MUSICAL_BufferString	bbv
 c	94	SCRCMD_BufferGroupedEntryName	bv
 c	95	SCRCMD_BufferByteEntryNameA	bv
-c	96	SCRCMD_BufferSignedEntryName	bv
-c	97	SCRCMD_BufferMapEntryNameA	bv
+c	96	SCRCMD_BufferPassPowerName	bv
+c	97	SCRCMD_BufferTrainerClassName	bv
 c	98	SCRCMD_BufferMapEntryNameB	bv
 c	99	SCRCMD_BufferByteEntryNameB	bv
 c	100	SCRCMD_FLDMMDL_StartMmdlAnime	vw
@@ -107,7 +107,7 @@ c	103	SCRCMD_FLDMMDL_GetMmdlGridPos	vpp
 c	104	SCRCMD_FLDMMDL_GetPlayerGridPos	pp
 c	105	SCRCMD_FLDMMDL_AddMmdl	vvvvvv
 c	106	SCRCMD_FLDMMDL_GetMmdlEventFlag	vp
-c	107	SCRCMD_FLDMMDL_AddPartyFollowerMmdl	v
+c	107	SCRCMD_FLDMMDL_AddNpcMmdl	v
 c	108	SCRCMD_FLDMMDL_DeleteMmdl	v
 c	109	SCRCMD_FLDMMDL_InitMmdlGridPosition	vvvvv
 c	110	SCRCMD_FLDMMDL_GetPlayerDir	p
@@ -119,7 +119,7 @@ c	115	SCRCMD_FLDMMDL_ChangeMmdlMoveCode	vv
 c	116	SCRCMD_FLDMMDL_TurnTargetMmdlToPlayer	
 c	117	SCRCMD_FLDMMDL_StartPlayerFormChangeAndWait	h
 c	118	SCRCMD_FLDMMDL_StartPlayerPosOffsetTween	vvvv
-c	119	SCRCMD_FLDMMDL_TurnPlayerToFrontEvent	
+c	119	SCRCMD_FLDMMDL_TurnPlayerToPosEventDir	
 c	120	SCRCMD_FLDMMDL_GetPlayerForm	p
 c	121	SCRCMD_FLDMMDL_GetMmdlParam	vvp
 c	122	SCRCMD_FLDMMDL_StartMmdlRailSlipDown	v
@@ -147,7 +147,7 @@ c	143	-
 c	144	-	
 c	145	-	
 c	146	SCRCMD_ClassifyTrainer	vp
-c	147	SCRCMD_GetTrainerBattleParam	vp
+c	147	SCRCMD_GetTrainerGiftItem	vp
 c	148	SCRCMD_StartTrainerBattleWithMon	vvvv
 c	149	SCRCMD_WORK_CmdSetTrainerDefeatedFlag	v
 c	150	SCRCMD_WORK_CmdClearTrainerDefeatedFlag	v
@@ -261,7 +261,7 @@ c	257	SCRCMD_PROC_CheckMonHpNotFullOrEgg	pv
 c	258	SCRCMD_PROC_CheckMonIsEgg	pv
 c	259	SCRCMD_PROC_GetPartyCount	pv
 c	260	SCRCMD_PROC_HealParty	
-c	261	SCRCMD_POKEMON_FLD_StartSelectEvent	pvv
+c	261	SCRCMD_POKEMON_FLD_StartNicknameEvent	pvv
 c	262	SCRCMD_POKEMON_FLD_StartEggHatch	p
 c	263	SCRCMD_POKEMON_FLD_SelectPartyMon	ppv
 c	264	SCRCMD_PROC_CountMonMoves	pv
@@ -288,7 +288,7 @@ c	284	SCRCMD_PROC_SetRotomFormMove	vvv
 c	285	SCRCMD_POKEMON_FLD_StoreMonRecord	v
 c	286	SCRCMD_POKEMON_FLD_StorePartySpeciesRecord	v
 c	287	SCRCMD_POKEMON_FLD_RegisterRecordSpecies	vp
-c	288	SCRCMD_POKEMON_FLD_StoreMonName	vv
+c	288	SCRCMD_POKEMON_FLD_StoreMonSnapshot	vv
 c	289	SCRCMD_PROC_GetBoxMonCount	pv
 c	290	SCRCMD_PROC_AddMonToBoxSimple	pvvv
 c	291	SCRCMD_PROC_AddMonToBoxDetailed	pvvvvvvvv
@@ -336,10 +336,10 @@ c	332	SCRCMD_PROC_FreeScriptUserWork
 c	333	SCRCMD_PROC_FLD_CallShortcutEvent	vp
 c	334	SCRCMD_PROC_CallBagScreen	vpp
 c	335	SCRCMD_PROC_FLD_CallOv170Event	pv
-c	336	SCRCMD_PROC_CallGtsNegotiation	p
+c	336	SCRCMD_PROC_CallMailBox	p
 c	337	SCRCMD_PROC_CallModeScreen	vv
 c	338	SCRCMD_PROC_FLD_CallOv219Event	
-c	339	SCRCMD_PROC_CallWordScreen	p
+c	339	SCRCMD_PROC_CallStarterScreen	p
 c	340	SCRCMD_PROC_CallSubEvent	vv
 c	341	SCRCMD_PROC_CallValueScreen	v
 c	342	SCRCMD_PROC_FLD_SetGameClearEventAndEnd	v
@@ -495,7 +495,7 @@ c	491	SCRCMD_WORK_CmdSetConnectGridPos	vvvv
 c	492	SCRCMD_WORK_CmdSetNpcGridPos	vvvvv
 c	493	SYMBOL_MAP_ScrCmdStartPmsInput	vppp
 c	494	SCRCMD_POKEMON_FLD_HandleMysteryGift	vp
-c	495	SCRCMD_MUSICAL_WifiListCommand	vp
+c	495	SCRCMD_MUSICAL_DreamWorldItemCommand	vp
 c	496	SCRCMD_PALPARK_SetBeacon	vv
 c	497	SCRCMD_PALPARK_ClearExpiredGPower	pp
 c	498	SCRCMD_PALPARK_CallGPowerFlashEvent	
@@ -521,9 +521,9 @@ c	517	SCRCMD_TRIALHOUSE_GetSaveState	p
 c	518	SCRCMD_TRIALHOUSE_StartSaveEvent	v
 c	519	SCRCMD_TRIALHOUSE_StartAward	vv
 c	520	SCRCMD_TRIALHOUSE_GetClearFlags	p
-c	521	SCRCMD_CheckWifiListFlags	vvvp
-c	522	SCRCMD_WifiListOperation	vvvp
-c	523	SCRCMD_SetWifiFriendNameWord	vv
+c	521	SCRCMD_CheckDreamWorldAccount	vvvp
+c	522	SCRCMD_DreamWorldDecorOperation	vvvp
+c	523	SCRCMD_SetDreamWorldDecorNameWord	vv
 c	524	SCRCMD_CheckPmsWordPair	vvvp
 c	525	SCRCMD_GetBirthdayMessageIds	vppp
 c	526	SCRCMD_POKEMON_FLD_CheckTableItemInBag	vp
@@ -560,15 +560,15 @@ c	556	SCRCMD_SYMBOL_MoveObjectEntryToPairedBand	vp
 c	557	SCRCMD_SYMBOL_SetObjectPokemonWord	vv
 c	558	SCRCMD_SYMBOL_ApplyLinkRecord	
 c	559	SCRCMD_SYMBOL_StartViewEvent	vp
-c	560	SCRCMD_SYMBOL_SelectObjectEntry	v
+c	560	SCRCMD_SYMBOL_RemoveObjectEntry	v
 c	561	SCRCMD_PROC_FLD_StoreRandomUniqueEntry	p
 c	562	SCRCMD_WORK_CmdLookupTable	vp
 c	563	SCRCMD_PROC_LookupTableValue	vp
 c	564	SCRCMD_POKEMON_FLD_GetDailyGift	vp
 c	565	SCRCMD_POKEMON_FLD_GetDailyGiftIndex	p
-c	566	SCRCMD_POKEMON_FLD_GetMonTypeForTm	pv
+c	566	SCRCMD_POKEMON_FLD_GetMonHiddenPowerType	pv
 c	567	SCRCMD_POKEMON_FLD_GetMonIvStat	vvp
-c	568	SCRCMD_POKEMON_FLD_GetRandomBagPocketValue	p
+c	568	SCRCMD_POKEMON_FLD_GetRandomMachineMove	p
 c	569	SCRCMD_StartCountOtherOtIdsTask	p
 c	570	SCRCMD_AddTrainerRecordValue	vv
 c	571	SCRCMD_GetTrainerRecordValue	vp
@@ -582,15 +582,15 @@ c	578	SCRCMD_POKEMON_FLD_RegisterStoredName	vv
 c	579	SCRCMD_MSGWIN_CmdBgWinMsgFont	hh
 c	580	SCRCMD_PROC_FLD_CallGameManual	p
 c	581	SCRCMD_POKEMON_FLD_ControlLegendMon	vp
-c	582	SCRCMD_HasPlayerLanguage	p
+c	582	SCRCMD_HasPlayerNation	p
 c	583	SCRCMD_FLDMMDL_StartMmdlDropIn	vvvv
 c	584	SCRCMD_FadeOutPlayBgmWithFade	hh
 c	585	SCRCMD_POKEMON_FLD_RegisterTableValueNumber	vvvv
-c	586	SCRCMD_POKEMON_FLD_AddTableValueToPoints	vv
+c	586	SCRCMD_POKEMON_FLD_AddTableValueToMoney	vv
 c	587	SCRCMD_ResumeZoneBgmWithFade	h
 c	588	SCRCMD_FLDMMDL_CheckPlayerFormModel	p
 c	589	SCRCMD_PlayPerapVoice	vv
-c	590	TRCARD_SYS_ScrCmdSetRecordFlag36	
+c	590	TRCARD_SYS_ScrCmdSetTimeEffectPending	
 c	591	TRCARD_SYS_ScrCmdStartFieldProc	
 c	592	TRCARD_SYS_ScrCmdRunScriptTask	
 c	593	SCRCMD_PROC_GetDaycareMonGenderKindIfFirst	pvv

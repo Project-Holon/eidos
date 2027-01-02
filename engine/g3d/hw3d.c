@@ -134,8 +134,11 @@
  * WHAT THE FRAME HONOURS.  DISP3DCNT bit 0 (texturing; off draws every
  * polygon untextured), bit 1 (toon or highlight for polygon mode 2, with
  * the TOON_TABLE registers), bit 2 with ALPHA_TEST_REF (the alpha test),
- * bit 3 (alpha blending; off draws a translucent polygon opaque, [AP] for
- * the texture's own alpha, which still blends), bit 4 (anti-aliasing,
+ * bit 3 (alpha blending; off keeps a translucent pixel's own colour where
+ * it lands over a drawn pixel and merges only its alpha, the larger of the
+ * two; over the clear plane's alpha 0 it is written as it is either way,
+ * so the 2D engine still blends it by its alpha; [AP] the GPU renderers
+ * blend the colour over a drawn pixel whatever the bit), bit 4 (anti-aliasing,
  * raster.c's approximation), bit 5 with EDGE_COLOR (edge marking), bit 7
  * with bit 6, bits 8-11, FOG_COLOR, FOG_OFFSET and FOG_TABLE (fog), bit 14
  * with CLRIMAGE_OFFSET (the rear-plane bitmap: colour from texture slot 2,
@@ -172,8 +175,9 @@
  * here goes through bw_io_read32 / bw_io_write32.
  */
 
-#if defined(__ARM_NEON)
+#if defined(__ARM_NEON) && defined(__vita__)
 #include <arm_neon.h>
+#define HW3D_NEON 1
 #endif
 #include <stdint.h>
 #include <stdio.h>
@@ -285,6 +289,24 @@ static int badmtx_on(void)
         on = getenv("EIDOS_G3D_BADMTX") != NULL;
     }
     return on;
+}
+
+/* The ways of a whole list and of the write ports (list_fast, gx_port): off with
+ * EIDOS_G3D_FAST=0, or g3d_hw_plain (a test's), and with the switches that log
+ * each command, which they do not do. */
+int g3d_hw_plain;
+
+static int hw3d_plain(void)
+{
+    static int off = -1;
+
+    if (off < 0) {
+        const char *v = getenv("EIDOS_G3D_FAST");
+
+        off = (v != NULL && v[0] == '0') || badmtx_on() || hw3d_env(HW3D_ENV_G3D_MTX) != NULL
+              || hw3d_env(HW3D_ENV_G3D_OPS) != NULL;
+    }
+    return off || g3d_hw_plain;
 }
 
 static unsigned long long g_ring[64];   /* the last FIFO words (EIDOS_G3D_BADMTX) */
@@ -513,6 +535,89 @@ static u32 box_clip(s64 (*out)[4], s64 (*in)[4], u32 n, int axis, int sgn)
  * no face and reads as outside; the public description of the hardware
  * test is face clipping, and that case is not pinned down by it.
  */
+static struct {
+    int on;
+    float delta[3];             /* clip x, y and w... of one unit along the shadow */
+    float delta_z;
+    float up[4];                /* the world's height of a clip place (G3dSun.world, row 1) */
+    float rise;                 /* dir[1] */
+} g_sweep;
+static u32 g_sweep_added, g_sweep_tests;
+
+void g3d_hw_set_sun_sweep(const G3dMtx *clip, const float world[3][4], const float dir[3], int on)
+{
+    u32 i;
+
+    g_sweep.on = on && dir[1] > 0.1f;
+    if (!g_sweep.on) {
+        return;
+    }
+    for (i = 0; i < 4u; i++) {
+        const float d = -(dir[0] * (float)clip->m[i] + dir[1] * (float)clip->m[4u + i] + dir[2] * (float)clip->m[8u + i]);
+
+        if (i == 2u) {
+            g_sweep.delta_z = d;
+        } else {
+            g_sweep.delta[i == 3u ? 2u : i] = d;
+        }
+    }
+    for (i = 0; i < 4u; i++) {
+        g_sweep.up[i] = world[1][i];
+    }
+    g_sweep.rise = dir[1];
+}
+
+static int box_face_in(s64 (*c)[4], const u8 *f)
+{
+    s64 a[BOX_MAXV][4], b[BOX_MAXV][4];
+    u32 n = 4, axis, i;
+
+    for (i = 0; i < 4u; i++) {
+        memcpy(a[i], c[f[i]], sizeof(a[0]));
+    }
+    for (axis = 0; axis < 3u && n > 0; axis++) {
+        n = box_clip(b, a, n, (int)axis, 1);
+        n = box_clip(a, b, n, (int)axis, -1);
+    }
+    return n > 0;
+}
+
+/* The box's corners c, out of view: is any of its shadow in view?  The box moved along the light until its top is at
+ * the height of its foot: the faces it passes through on the way are its shadow's hull. */
+static int box_shadow_in(s64 (*c)[4])
+{
+    /* the moved box is corners 8 to 15; an edge and the same edge moved make a face each */
+    static const u8 faces[18][4] = {
+        { 8, 9, 11, 10 }, { 12, 14, 15, 13 }, { 8, 12, 13, 9 }, { 10, 11, 15, 14 }, { 8, 10, 14, 12 }, { 9, 13, 15, 11 },
+        { 0, 1, 9, 8 }, { 2, 3, 11, 10 }, { 4, 5, 13, 12 }, { 6, 7, 15, 14 },
+        { 0, 2, 10, 8 }, { 1, 3, 11, 9 }, { 4, 6, 14, 12 }, { 5, 7, 15, 13 },
+        { 0, 4, 12, 8 }, { 1, 5, 13, 9 }, { 2, 6, 14, 10 }, { 3, 7, 15, 11 },
+    };
+    float lo = 0.0f, hi = 0.0f, len;
+    u32 i;
+
+    for (i = 0; i < 8u; i++) {
+        const float y = (g_sweep.up[0] * (float)c[i][0] + g_sweep.up[1] * (float)c[i][1]
+                         + g_sweep.up[2] * (float)c[i][3]) / 4096.0f + g_sweep.up[3];
+
+        lo = i == 0u || y < lo ? y : lo;
+        hi = i == 0u || y > hi ? y : hi;
+    }
+    len = (hi - lo) / g_sweep.rise;
+    for (i = 0; i < 8u; i++) {
+        c[8u + i][0] = c[i][0] + (s64)(g_sweep.delta[0] * len);
+        c[8u + i][1] = c[i][1] + (s64)(g_sweep.delta[1] * len);
+        c[8u + i][2] = c[i][2] + (s64)(g_sweep.delta_z * len);
+        c[8u + i][3] = c[i][3] + (s64)(g_sweep.delta[2] * len);
+    }
+    for (i = 0; i < 18u; i++) {
+        if (box_face_in(c, faces[i])) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static void box_test(const u32 *par)
 {
     static const u8 faces[6][4] = {
@@ -522,7 +627,7 @@ static void box_test(const u32 *par)
     const G3dMtx *clip = g3d_mtx_stack_clip(&g_hw.gx.mtx);
     fx32 bx = sx16(par[0]), by = sx16(par[0] >> 16), bz = sx16(par[1]);
     fx32 bw = sx16(par[1] >> 16), bh = sx16(par[2]), bd = sx16(par[2] >> 16);
-    s64 c[8][4];
+    s64 c[16][4];               /* (8 to 15: box_shadow_in's) */
     u32 i, f;
 
     for (i = 0; i < 8u; i++) {
@@ -545,6 +650,13 @@ static void box_test(const u32 *par)
         }
         if (n > 0) {
             g_hw.box_result = 1;
+        }
+    }
+    if (g_sweep.on && g_hw.gx.tag != 0u) {      /* (only while the field draws its own things) */
+        g_sweep_tests++;
+        if (!g_hw.box_result && box_shadow_in(c)) {
+            g_hw.box_result = 1;
+            g_sweep_added++;
         }
     }
 }
@@ -609,16 +721,9 @@ typedef struct TexStore {
     u64 hash;
     int ok;
     G3dTexture tex;
-#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
-    u32 tp, gen, look;          /* what `hash` was made at (store_same) */
+    u32 tp, gen, look;          /* what `hash` was made at (decode_vram_texture) */
     u32 pal_use;                /* the palette's bytes it reads */
-#endif
 } TexStore;
-
-#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
-extern unsigned bw_vram_gen;
-static u32 store_round;
-#endif
 
 static TexStore *g_store;
 static u32 g_n_store, g_cap_store;
@@ -657,6 +762,14 @@ static void store_clear(void)
  * texture depends on (the shared decoder draws the player in the look).
  * Weak: the 3D module's own tests link without it. */
 extern u32 avatar_version(void) __attribute__((weak));
+/* sdk/battle_shade.h: light and shade on the battle's sprites, whose sheets
+ * are 256 x 128 of 16 colours.  _look: what the picture depends on besides
+ * its bytes, 0 when it is the game's own drawing; _paint: the last picture
+ * asked about, drawn over its decoded colours; _wants: 0 while no sheet can
+ * be shaded, so _look needs not be asked. */
+extern int eidos_shade_wants(void) __attribute__((weak));
+extern u64 eidos_shade_look(u32 key_tex, u32 key_pal, const u8 *texel, const G3dGeom *geom) __attribute__((weak));
+extern void eidos_shade_paint(const u8 *texel, const u8 *pal, u8 *rgba) __attribute__((weak));
 
 /* engine/g2d/hwcompose.c: the last display capture.  Weak: the 3D
  * module's own tests link without the 2D one. */
@@ -711,16 +824,15 @@ static void mark_capture(G3dSnapTex *t, u32 tp)
     t->cap_y = (s16)((rel / 2u) / cw);
 }
 
-#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
-/* Four 32-bit hashes side by side over VRAM where it lies: hash_bytes takes
- * 64-bit products, and a copy of the bytes, which this core is slow at. */
+/* Four 32-bit hashes side by side over VRAM where it lies: no copy of the bytes
+ * to hash, and no 64-bit product, which a 32-bit core is slow at. */
 typedef struct TexSig {
     u32 h[4];
 } TexSig;
 
 static void sig_slot(TexSig *sg, int kind, u32 space, u32 off, u32 n)
 {
-#if defined(__ARM_NEON)
+#if defined(HW3D_NEON)
     uint32x4_t h = vld1q_u32(sg->h);
     const uint32x4_t mul = vdupq_n_u32(0x9E3779B1u);
 #endif
@@ -752,7 +864,7 @@ static void sig_slot(TexSig *sg, int kind, u32 space, u32 off, u32 n)
                 }
                 q = tail;
             }
-#if defined(__ARM_NEON)
+#if defined(HW3D_NEON)
             if ((k & 63u) == 0u && p != NULL) {
                 __builtin_prefetch(p + k + 128u);
             }
@@ -773,7 +885,7 @@ static void sig_slot(TexSig *sg, int kind, u32 space, u32 off, u32 n)
         off += take;
         n -= take;
     }
-#if defined(__ARM_NEON)
+#if defined(HW3D_NEON)
     vst1q_u32(sg->h, h);
 #endif
 }
@@ -812,7 +924,28 @@ static u32 comp_pal_use(const u8 *idx, u32 blocks, u32 most)
     top = top * 4u + 8u;
     return top < most ? top : most;
 }
-#endif
+
+/* EIDOS_TEX_CHECK (decode_vram_texture): the textures held for unchanged that were not. */
+static int tex_check(void)
+{
+    static int on = -1;
+
+    if (on < 0) {
+        on = getenv("EIDOS_TEX_CHECK") != NULL;
+    }
+    return on;
+}
+
+static void tex_check_count(int bad)
+{
+    static unsigned long n, n_bad;
+
+    n++;
+    n_bad += bad != 0;
+    if ((bad && n_bad <= 20u) || n % 20000u == 0u) {
+        fprintf(stderr, "eidos: textures with no VRAMCNT change: %lu looked at, %lu changed\n", n, n_bad);
+    }
+}
 
 static int decode_vram_texture(G3dTexture *out, u32 tp, u32 pltt, u32 key_tex,
                                u32 key_pal, u64 *hash_out)
@@ -825,15 +958,18 @@ static int decode_vram_texture(G3dTexture *out, u32 tp, u32 pltt, u32 key_tex,
     u8 *texel, *pal = NULL;
     u64 hash;
     u32 i;
-    int rc;
+    int rc, shade;
 
-#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
     /*
-     * A texture bank is only written while it is not one (VRAMCNT maps it to
-     * the CPU and back): with no VRAMCNT change since a texture's bytes were
-     * hashed they are the same bytes, and fetching and hashing every texture
-     * of every frame is most of a snapshot's time.  One in eight is checked
-     * all the same, in turn: a change this misses shows eight frames late.
+     * A texture whose bytes hash as they did is the stored one, with no copy of
+     * them made.  Where the DS's video memory is not at its own addresses (the
+     * Vita), not even the hash is needed while no VRAMCNT change was seen since
+     * it was made: a bank is reached there through bw_ds_try_ptr alone, which
+     * has no address for one that serves as a texture and sees a VRAMCNT change
+     * before it answers.  (Where the game writes the memory at its own address
+     * a write between two changes can go unseen, so the hash is always made.)
+     * EIDOS_TEX_CHECK=1 makes it all the same and counts what would have been
+     * missed.
      */
     const u32 look = avatar_version != NULL ? avatar_version() : 0u;
     u32 poff_s = (pltt & 0x1FFFu) << (fmt == G3D_TEXFMT_PAL4 ? 3 : 4), pal_use;
@@ -841,12 +977,20 @@ static int decode_vram_texture(G3dTexture *out, u32 tp, u32 pltt, u32 key_tex,
     poff_s %= PAL_SPACE;
     pal_use = pbytes < PAL_SPACE - poff_s ? pbytes : PAL_SPACE - poff_s;
 
+    shade = eidos_shade_look != NULL && eidos_shade_paint != NULL && fmt == G3D_TEXFMT_PAL16 && w == 256u && h == 128u
+            && (eidos_shade_wants == NULL || eidos_shade_wants());
     (void)bw_vram_slot(BW_VSLOT_TEX, 0, NULL);      /* (a change the tables have not seen) */
     for (i = 0; i < g_n_store; i++) {
         TexStore *s = &g_store[i];
 
         if (s->key_tex == key_tex && s->key_pal == key_pal) {
-            if (s->ok && s->tp == tp && s->gen == bw_vram_gen && s->look == look && ((i + store_round) & 7u) != 0) {
+            const int same = s->ok && s->tp == tp && s->gen == bw_vram_gen && s->look == look;
+
+            if (shade) {
+                break;                   /* (the light on it can change with its bytes as they are: asked below) */
+            }
+
+            if (same && !hw3d_plain() && !bw_ds_vram_window(0x06800000u) && !tex_check()) {
                 *hash_out = s->hash;
                 *out = s->tex;           /* borrowed */
                 return 0;
@@ -856,6 +1000,9 @@ static int decode_vram_texture(G3dTexture *out, u32 tp, u32 pltt, u32 key_tex,
             s->look = look;
             if (s->ok) {
                 hash = tex_sig(tp, bytes, poff_s, s->pal_use, look);
+                if (same && tex_check()) {
+                    tex_check_count(hash != s->hash);
+                }
                 if (hash == s->hash) {
                     *hash_out = hash;
                     *out = s->tex;       /* borrowed */
@@ -865,7 +1012,6 @@ static int decode_vram_texture(G3dTexture *out, u32 tp, u32 pltt, u32 key_tex,
             break;
         }
     }
-#endif
     texel = (u8 *)malloc(bytes ? bytes : 1u);
     if (texel == NULL) {
         return -1;
@@ -897,20 +1043,16 @@ static int decode_vram_texture(G3dTexture *out, u32 tp, u32 pltt, u32 key_tex,
     }
     /* what the decode depends on: the bytes and the format bits, and the
      * player's look (a picture of the player is recoloured when decoded) */
-#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
     if (fmt == G3D_TEXFMT_COMP) {
         pal_use = comp_pal_use(texel + bytes / 6u * 4u, bytes / 6u, pal_use);
     }
     hash = tex_sig(tp, bytes, poff_s, pal_use, look);
-#else
-    hash = hash_bytes(texel, bytes, 0xCBF29CE484222325ull ^ tp);
-    if (pal != NULL) {
-        hash = hash_bytes(pal, pbytes, hash);
+    if (shade) {
+        const u64 lit = eidos_shade_look(key_tex, key_pal, texel, &g_hw.geom);
+
+        shade = lit != 0u;
+        hash ^= lit;
     }
-    if (avatar_version != NULL) {
-        hash ^= (u64)avatar_version() * 0x9E3779B97F4A7C15ull;
-    }
-#endif
     *hash_out = hash;
     for (i = 0; i < g_n_store; i++) {
         TexStore *s = &g_store[i];
@@ -924,12 +1066,16 @@ static int decode_vram_texture(G3dTexture *out, u32 tp, u32 pltt, u32 key_tex,
             }
             g3d_texture_free(&s->tex);   /* changed: decode again */
             memset(&s->tex, 0, sizeof(s->tex));
+            s->tp = tp;
+            s->gen = bw_vram_gen;
+            s->look = look;
             rc = g3d_texture_decode(&s->tex, fmt, w, h, texel, bytes, pal,
                                     pbytes, (int)((tp >> 29) & 1u));
+            if (rc == 0 && shade) {
+                eidos_shade_paint(texel, pal, s->tex.rgba);
+            }
             s->hash = hash;
-#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
             s->pal_use = pal_use;
-#endif
             s->ok = rc == 0;
             *out = s->tex;
             free(texel);
@@ -955,12 +1101,16 @@ static int decode_vram_texture(G3dTexture *out, u32 tp, u32 pltt, u32 key_tex,
         memset(s, 0, sizeof(*s));
         s->key_tex = key_tex;
         s->key_pal = key_pal;
+        s->tp = tp;
+        s->gen = bw_vram_gen;
+        s->look = look;
         s->hash = hash;
-#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
         s->pal_use = pal_use;
-#endif
         rc = g3d_texture_decode(&s->tex, fmt, w, h, texel, bytes, pal, pbytes,
                                 (int)((tp >> 29) & 1u));
+        if (rc == 0 && shade) {
+            eidos_shade_paint(texel, pal, s->tex.rgba);
+        }
         s->ok = rc == 0;
         *out = s->tex;
     }
@@ -1023,9 +1173,6 @@ static void cache_clear(void)
         }
     }
     g_hw.n_cache = 0;
-#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
-    store_round++;
-#endif
     if (g_n_store > TEX_STORE_MAX) {
         store_clear();     /* between frames: nothing borrows from it now */
     }
@@ -1142,8 +1289,18 @@ static int g_snap_on;
 static int g_snap_valid;
 static u32 g_snap_cap_ptex;
 
+static void (*g_snap_wait)(void);
+
+void g3d_hw_set_snapshot_wait(void (*wait)(void))
+{
+    g_snap_wait = wait;
+}
+
 void g3d_hw_backdrop_forget(const void *scene)
 {
+    if (g_snap_wait != NULL) {
+        g_snap_wait();
+    }
     if (g_snap.backdrop.warm == scene) {
         g_snap.backdrop.warm = NULL;
     }
@@ -1282,6 +1439,7 @@ static int add_quad(const s32 clip[4][4], const s32 st[4][2], const u8 *rgba, u3
     p->attr = (31u << 16) | (1u << 7) | (1u << 6);
     p->teximage = teximage;             /* (only its repeat bits count: the picture is the snapshot's own) */
     p->pltt_base = 0;
+    p->tag = 0;
     s->poly_tex[s->n_polys] = (s32)s->n_tex;
     s->n_verts += 4u;
     s->n_idx += 4u;
@@ -1304,6 +1462,12 @@ int g3d_hw_snapshot_add_quad_tiled(const s32 clip[4][4], const s32 st[4][2], con
     return add_quad(clip, st, rgba, w, h, (1u << 16) | (1u << 17), 1, content, partial, rgb);
 }
 
+void g3d_hw_snapshot_drop_polygons(void)
+{
+    /* (their pictures stay the snapshot's, for the next frame that uses them) */
+    g_snap.n_polys = g_snap.n_idx = g_snap.n_verts = 0;
+}
+
 u16 g3d_hw_light_color(u32 i)
 {
     return i < 4u ? g_hw.light.color[i] : 0u;
@@ -1314,14 +1478,196 @@ u32 g3d_hw_snapshot_clear_color(void)
     return g_snap.clear_color;
 }
 
+static G3dSun g_sun;            /* the frame's light, for the next snapshot */
+
+void g3d_hw_set_sun(const G3dSun *sun)
+{
+    if (sun != NULL) {
+        g_sun = *sun;
+    } else {
+        g_sun.valid = 0;
+    }
+}
+
+void g3d_hw_set_sun_side(const G3dSide *side)
+{
+    if (side == NULL) {
+        g_sun.n_side = 0;
+    } else if (g_sun.n_side < G3D_SIDES) {
+        g_sun.side[g_sun.n_side++] = *side;
+    }
+}
+
+/* The people's pictures as the light sees them, as textures of the snapshot: the frame before's where they are the same. */
+static void add_sides(G3dSnapshot *s)
+{
+    u32 i, q;
+
+    for (i = 0; i < s->sun.n_side; i++) {
+        G3dSide *a = &s->sun.side[i];
+        const size_t bytes = (size_t)a->w * a->h * 4u;
+        const u64 content = (u64)a->content[1] << 32 | a->content[0];
+        G3dSnapTex *tx;
+
+        a->tex = -1;
+        if (a->rgba == NULL) {
+            continue;
+        }
+        for (q = 0; q < i; q++) {
+            if (s->sun.side[q].rgba != NULL && s->sun.side[q].content[0] == a->content[0]
+                && s->sun.side[q].content[1] == a->content[1]) {
+                break;
+            }
+        }
+        if (q < i) {
+            a->tex = s->sun.side[q].tex;
+        } else if (snap_grow((void **)&s->tex, &s->cap_tex, s->n_tex + 1u, sizeof(*s->tex)) == 0) {
+            tx = &s->tex[s->n_tex];
+            for (q = 0; q < g_snap_n_pool; q++) {
+                if (g_snap_pool[q].rgba != NULL && g_snap_pool[q].content == content && g_snap_pool[q].w == a->w
+                    && g_snap_pool[q].h == a->h) {
+                    break;
+                }
+            }
+            if (q < g_snap_n_pool) {
+                *tx = g_snap_pool[q];
+                g_snap_pool[q].rgba = NULL;
+            } else {
+                memset(tx, 0, sizeof *tx);
+                tx->rgba = (u8 *)malloc(bytes);
+                if (tx->rgba != NULL) {
+                    memcpy(tx->rgba, a->rgba, bytes);
+                    tx->w = a->w;
+                    tx->h = a->h;
+                    tx->content = content;
+                }
+            }
+            if (tx->rgba != NULL) {
+                a->tex = (s32)s->n_tex++;
+            }
+        }
+        if (a->tex < 0) {
+            a->nth = 0;                 /* (no memory: the picture drawn does) */
+        }
+    }
+    for (i = 0; i < s->sun.n_side; i++) {
+        s->sun.side[i].rgba = NULL;
+    }
+}
+
+void g3d_hw_snapshot_set_sun(const G3dSun *sun)
+{
+    g_snap.sun = *sun;
+}
+
+void g3d_hw_snapshot_tag(u32 tex, u32 pltt, u32 tag)
+{
+    u32 i;
+
+    for (i = 0; i < g_snap.n_polys; i++) {
+        G3dPoly *p = &g_snap.polys[i];
+
+        if ((p->teximage & 0xFFFFu) == (tex >> 3 & 0xFFFFu) && (p->pltt_base == pltt >> 4 || p->pltt_base == pltt >> 3)) {
+            p->tag = tag;
+        }
+    }
+}
+
+void g3d_hw_snapshot_tag_last(u32 tag)
+{
+    if (g_snap.n_polys != 0u) {
+        g_snap.polys[g_snap.n_polys - 1u].tag = tag;
+    }
+}
+
+void g3d_hw_set_tag(u32 tag)
+{
+    g_hw.gx.tag = tag;
+}
+
+u32 g3d_hw_tag(void)
+{
+    return g_hw.gx.tag;
+}
+
+/* The painted shadows of a frame whose shadows the renderer draws: only a see-through one is a shadow laid over the
+ * map (a material of that name that is opaque is part of the model), and it is thinned to sun->painted of itself. */
+static void thin_painted(G3dSnapshot *s)
+{
+    u32 i;
+
+    for (i = 0; i < s->n_polys; i++) {
+        G3dPoly *p = &s->polys[i];
+        const u32 fmt = G3D_TEX_FORMAT(p->teximage), a5 = G3D_ATTR_ALPHA(p->attr);
+
+        if ((p->tag & G3D_TAG_PAINTED) != 0u && (a5 < 31u || fmt == G3D_TEXFMT_A3I5 || fmt == G3D_TEXFMT_A5I3)) {
+            const u32 left = (u32)((float)a5 * s->sun.painted + 0.5f);
+
+            p->attr = (p->attr & ~((u32)0x1F << 16)) | left << 16;
+        }
+    }
+}
+
+/* EIDOS_SUN_TRACE=1: once a second, the frame's polygons of each kind. */
+static void sun_trace(const G3dSnapshot *s)
+{
+    static int on = -1;
+    static u32 frames;
+    u32 n[16] = { 0 }, painted = 0, i;
+
+    if (on < 0) {
+        on = getenv("EIDOS_SUN_TRACE") != NULL;
+    }
+    if (on && ++frames % 60u == 0) {
+        for (i = 0; i < s->n_polys; i++) {
+            n[s->polys[i].tag & G3D_TAG_KIND]++;
+            painted += (s->polys[i].tag & G3D_TAG_PAINTED) != 0u;
+        }
+        fprintf(stderr, "sun: polygons %u: other %u map %u objects %u boards %u ground %u effects %u, painted %u;"
+                " box tests %u, added for their shadow %u\n", s->n_polys, n[0], n[G3D_TAG_MAP], n[G3D_TAG_OBJECT],
+                n[G3D_TAG_BOARD], n[G3D_TAG_GROUND], n[G3D_TAG_EFFECT], painted, g_sweep_tests, g_sweep_added);
+    }
+    g_sweep_tests = g_sweep_added = 0;
+}
+
+/* What a frame uses that the GPU renderer cannot draw (G3D_SNAP_*). */
+static u32 snap_unsupported(u32 d3, const G3dTarget *t, u32 unsup)
+{
+    u32 u = 0;
+
+    if (d3 & 0x0020u) {
+        u |= G3D_SNAP_EDGE;
+    }
+    if (d3 & 0x0080u) {
+        u |= G3D_SNAP_FOG;
+    }
+    if (d3 & 0x4000u) {
+        u |= G3D_SNAP_REARBMP;
+    }
+    if (unsup & G3D_HW_UNSUP_SHADOW) {
+        u |= G3D_SNAP_SHADOW;
+    }
+    if (t->wbuffer) {
+        u |= G3D_SNAP_WBUF;
+    }
+    return u & ~g_gpu_features;
+}
+
 static void build_snapshot(u32 d3, u32 cc, u32 cd, const G3dTarget *t,
                            u32 unsup)
 {
     G3dSnapshot *s = &g_snap;
     const G3dGeom *g = &g_hw.geom;
     const u8 **seen = NULL;
+    const u32 unsupported = snap_unsupported(d3, t, unsup);
+    /* a frame the rasteriser will not draw (render_frame): the snapshot takes the
+     * geometry's arrays and gives its own for the next frame, with no copy */
+    const int hand = g_skip_raster && !g_tr.on && unsupported == 0u && !hw3d_plain();
     u32 n_seen = 0, cap_seen = 0, i;
 
+    if (g_snap_wait != NULL) {
+        g_snap_wait();
+    }
     g_snap_valid = 0;
     s->n_verts = s->n_idx = s->n_polys = 0;
     /* Last frame's copies are kept for this one: a texture whose source is
@@ -1353,61 +1699,29 @@ static void build_snapshot(u32 d3, u32 cc, u32 cd, const G3dTarget *t,
         || snap_grow((void **)&s->poly_tex, &g_snap_cap_ptex, g->n_polys, sizeof(*s->poly_tex)) != 0) {
         return;
     }
-#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
-    /* (a frame the rasteriser will not draw: the vertices change hands; the
-     * polygons at the end, lookup reads them) */
-    int hand_polys = 0;
-
-    if (g_skip_raster && !g_tr.on
-        && ((((d3 & 0x0020u) ? G3D_SNAP_EDGE : 0u) | ((d3 & 0x0080u) ? G3D_SNAP_FOG : 0u)
-             | ((d3 & 0x4000u) ? G3D_SNAP_REARBMP : 0u) | ((unsup & G3D_HW_UNSUP_SHADOW) ? G3D_SNAP_SHADOW : 0u)
-             | (t->wbuffer ? G3D_SNAP_WBUF : 0u)) & ~g_gpu_features) == 0u) {
-        G3dGeom *own = &g_hw.geom;
-        G3dVertex *v = s->verts;
-        u32 *ix = s->idx, cap;
-
-        hand_polys = 1;
-        s->verts = own->verts;      own->verts = v;
-        cap = s->cap_verts;         s->cap_verts = own->cap_verts;      own->cap_verts = cap;
-        s->idx = own->idx;          own->idx = ix;
-        cap = s->cap_idx;           s->cap_idx = own->cap_idx;          own->cap_idx = cap;
-    } else {
-#endif
-    if (g->n_verts > 0) {
+    if (!hand && g->n_verts > 0) {
         memcpy(s->verts, g->verts, (size_t)g->n_verts * sizeof(*s->verts));
     }
-    if (g->n_idx > 0) {
+    if (!hand && g->n_idx > 0) {
         memcpy(s->idx, g->idx, (size_t)g->n_idx * sizeof(*s->idx));
     }
-#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
-    }
-#endif
-    if (g->n_polys > 0
-#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
-        && !hand_polys
-#endif
-        ) {
+    if (!hand && g->n_polys > 0) {
         memcpy(s->polys, g->polys, (size_t)g->n_polys * sizeof(*s->polys));
     }
     s->n_verts = g->n_verts;
     s->n_idx = g->n_idx;
     s->n_polys = g->n_polys;
     for (i = 0; i < g->n_polys; i++) {
-#if defined(__vita__)
-        /* (the last polygon's texture again, as most are; and no clock read
-         * twice a polygon) */
+        /* (the last polygon's texture again, as most are) */
         if (i > 0 && g->polys[i].teximage == g->polys[i - 1u].teximage
             && g->polys[i].pltt_base == g->polys[i - 1u].pltt_base) {
             s->poly_tex[i] = s->poly_tex[i - 1u];
             continue;
         }
-        const G3dTexture *tx = lookup(NULL, i);
-#else
         unsigned long long tt = eidos_prof_begin();
         const G3dTexture *tx = lookup(NULL, i);
 
         eidos_prof_end(EIDOS_PROF_TEXDEC, tt);
-#endif
         s32 slot = -1;
 
         if (tx != NULL && tx->rgba != NULL && tx->width > 0 && tx->height > 0) {
@@ -1482,25 +1796,30 @@ static void build_snapshot(u32 d3, u32 cc, u32 cd, const G3dTarget *t,
     }
     free(seen);
     for (i = 0; i < g->n_polys; i++) {
-#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
         if (i > 0 && s->poly_tex[i] == s->poly_tex[i - 1u] && g->polys[i].teximage == g->polys[i - 1u].teximage) {
             continue;           /* (the same answer) */
         }
-#endif
         if (s->poly_tex[i] >= 0) {
             mark_capture(&s->tex[s->poly_tex[i]], g->polys[i].teximage);
         }
     }
-#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
-    if (hand_polys) {
+    if (hand) {
         G3dGeom *own = &g_hw.geom;
+        G3dVertex *v = s->verts;
         G3dPoly *pp = s->polys;
-        const u32 cap = s->cap_polys;
+        u32 *ix = s->idx, cap;
 
+        s->verts = own->verts;          own->verts = v;
+        cap = s->cap_verts;             s->cap_verts = own->cap_verts;      own->cap_verts = cap;
+        s->idx = own->idx;              own->idx = ix;
+        cap = s->cap_idx;               s->cap_idx = own->cap_idx;          own->cap_idx = cap;
         s->polys = own->polys;          own->polys = pp;
-        s->cap_polys = own->cap_polys;  own->cap_polys = cap;
+        cap = s->cap_polys;             s->cap_polys = own->cap_polys;      own->cap_polys = cap;
     }
-#endif
+    s->sun = g_sun;
+    if (s->sun.valid) {
+        add_sides(s);
+    }
     s->cap_serial = g2d_hw_last_capture != NULL ? g2d_hw_last_capture(NULL, NULL, NULL, NULL) : 0u;
     s->cap_sx = g_cap_sx;
     g_cap_sx = 0x1000;
@@ -1526,23 +1845,12 @@ static void build_snapshot(u32 d3, u32 cc, u32 cd, const G3dTarget *t,
         s->fog_table[i] = (u8)((bw_io_read16(G3D_HW_FOG_TABLE + (i & ~1u))
                                 >> ((i & 1u) * 8u)) & 0x7Fu);
     }
-    s->unsupported = 0;
-    if (d3 & 0x0020u) {
-        s->unsupported |= G3D_SNAP_EDGE;
+    s->unsupported = unsupported;
+    g_sun.valid = 0;
+    if (s->sun.valid) {
+        thin_painted(s);
+        sun_trace(s);
     }
-    if (d3 & 0x0080u) {
-        s->unsupported |= G3D_SNAP_FOG;
-    }
-    if (d3 & 0x4000u) {
-        s->unsupported |= G3D_SNAP_REARBMP;
-    }
-    if (unsup & G3D_HW_UNSUP_SHADOW) {
-        s->unsupported |= G3D_SNAP_SHADOW;
-    }
-    if (t->wbuffer) {
-        s->unsupported |= G3D_SNAP_WBUF;
-    }
-    s->unsupported &= ~g_gpu_features;
     memset(&s->backdrop, 0, sizeof(s->backdrop));
     if (g_backdrop_hook != NULL) {
         g_backdrop_hook(&s->backdrop);
@@ -1553,10 +1861,6 @@ static void build_snapshot(u32 d3, u32 cc, u32 cd, const G3dTarget *t,
     g_snap_valid = 1;
 }
 
-#if defined(__vita__)
-void (*g3d_hw_before_snapshot)(void);
-#endif
-
 static void render_frame(void)
 {
     G3dTarget *t = &g_hw.front;
@@ -1565,11 +1869,6 @@ static void render_frame(void)
     u32 cd = bw_io_read16(G3D_HW_CLEAR_DEPTH) & 0x7FFFu;
     u32 unsup = 0, i;
 
-#if defined(__vita__)
-    if (g3d_hw_before_snapshot != NULL) {
-        g3d_hw_before_snapshot();
-    }
-#endif
     if (t->rgba != NULL && t->width != G3D_SCREEN_W * g_scale) {
         g3d_target_free(t);   /* the scale changed */
     }
@@ -1607,14 +1906,17 @@ static void render_frame(void)
     }
     t->toon = g_hw.toon;
     t->highlight = (d3 >> 1) & 1u;
+    /* Alpha blending off (bit 3 clear) leaves a translucent polygon
+     * translucent: it is sorted and drawn as one, its alpha reaches the
+     * frame (and the 2D engine's blend with the layers under the 3D), and
+     * only its colour is not mixed with what it lands on (raster.c,
+     * put_pixel).  The summary's Pokemon shadow (alpha 2, #89) is one. */
+    t->no_blend = (d3 & 8u) ? 0u : 1u;
 
     for (i = 0; i < g_hw.geom.n_polys; i++) {
         G3dPoly *p = &g_hw.geom.polys[i];
         if (G3D_ATTR_MODE(p->attr) == G3D_POLY_MODE_SHADOW) {
             unsup |= G3D_HW_UNSUP_SHADOW;
-        }
-        if (!(d3 & 8u) && G3D_ATTR_ALPHA(p->attr) != 0) {
-            p->attr |= (u32)0x1F << 16;
         }
     }
 
@@ -2041,12 +2343,12 @@ static void exec_cmd(u32 op, const u32 *par)
         }
         break;
     }
-    case 0x21:      /* NORMAL: the lighting equation under a lit polygon */
+    case 0x21:      /* NORMAL: the lighting equation.  With no light on it
+                     * leaves the emission colour, as on the DS: the mask of
+                     * a dark cave has a grey diffuse colour and is black. */
         run_cmd(op, par, n);
-        if (G3D_ATTR_LIGHTS(g_hw.gx.poly_attr) != 0) {
-            set_color(g3d_light_normal(&g_hw.light, &st->vec, par[0],
-                                       G3D_ATTR_LIGHTS(g_hw.gx.poly_attr)));
-        }
+        set_color(g3d_light_normal(&g_hw.light, &st->vec, par[0],
+                                   G3D_ATTR_LIGHTS(g_hw.gx.poly_attr)));
         break;
     case 0x30:      /* DIF_AMB, bit 15: the diffuse colour is the vertex's */
         if (g3d_light_dif_amb(&g_hw.light, par[0])) {
@@ -2149,7 +2451,6 @@ static void fifo_word(u32 w)
     }
 }
 
-#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
 /*
  * A list's whole packets, run from the list itself: the answers of fifo_word
  * over each word, without its copy of the parameters and the test switches'
@@ -2157,7 +2458,7 @@ static void fifo_word(u32 w)
  * Returns the words taken; the rest (a packet that goes on in the next list)
  * are fifo_word's.  The viewport is folded into the vertices before whatever
  * else runs and at the end (adjust_viewport, which starts at the first vertex
- * it has not seen).
+ * it has not seen).  tests/test_g3dhw.c runs random lists both ways.
  */
 
 /* END_VTXS (gx.c, close_batch), with the room looked at once; 0: not done
@@ -2192,6 +2493,7 @@ static int end_fast(G3dGx *gx, G3dGeom *g)
         p->attr = gx->poly_attr;
         p->teximage = gx->teximage;
         p->pltt_base = gx->pltt_base;
+        p->tag = gx->tag;
         switch (mode) {
         case G3D_PRIM_TRIANGLES:
             f = base + i * 3u;
@@ -2230,7 +2532,7 @@ static int end_fast(G3dGx *gx, G3dGeom *g)
 }
 
 /* A line of memory asked for before it is read, or written. */
-#if defined(__vita__)
+#if defined(__vita__)     /* (its core does not fetch ahead by itself) */
 #define LINE_READ(p) __builtin_prefetch(p, 0)
 #define LINE_WRITE(p) __asm__ volatile(".arch_extension mp\n\tpldw [%0]" : : "r"(p))
 #else
@@ -2304,7 +2606,7 @@ static u32 list_fast(const u32 *w, u32 n)
 
                 g3d_gx_exec(gx, op, par);
                 p += 1u;
-                if (lights != 0) {
+                {                       /* (with no light on too: exec_cmd's NORMAL) */
                     const u32 v = par[0] & 0x3FFFFFFFu, h = (v * 2654435761u) >> 26;
 
                     if (lit[h].gen != gen || lit[h].par != v) {
@@ -2408,7 +2710,7 @@ static u32 list_fast(const u32 *w, u32 n)
                 v->ox = x;
                 v->oy = y;
                 v->oz = z;
-#if defined(__ARM_NEON)
+#if defined(HW3D_NEON)
                 {
                     /* g3d_mtx_xform, two of the four sums at a time */
                     const int32x4_t c0 = vld1q_s32((const int32_t *)clip->m);
@@ -2440,7 +2742,6 @@ static u32 list_fast(const u32 *w, u32 n)
     adjust_viewport();
     return at;
 }
-#endif
 
 /* A direct port: the address names the opcode, each store is one parameter
  * (a zero-parameter command takes one store of any value). */
@@ -2544,14 +2845,12 @@ static void access_hook(u32 addr, int sync)
     }
 }
 
-#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
 /*
  * access_hook for a write port, without the search for hooks at each store
  * (no register of the window has one) and without GXSTAT and RAM_COUNT worked
  * out after each command: whoever reads them comes through access_hook, which
  * publishes them first (as g3d_hw_fifo_send does for a list).
  */
-extern void *(*bw_ds_gx_port)(u32 addr);
 static u8 *g_gx_io;             /* the register file's GXFIFO */
 
 static void *gx_port(u32 addr)
@@ -2559,6 +2858,10 @@ static void *gx_port(u32 addr)
     const u32 a = addr & ~3u, p = g_hw.pending;
     u8 *const to = g_gx_io + (addr - G3D_HW_GXFIFO);
 
+    if (hw3d_plain()) {
+        access_hook(addr, 0);
+        return to;
+    }
     if (p != 0u && p < G3D_HW_GXSTAT) {
         const u32 v = bw_rd32(g_gx_io + (p - G3D_HW_GXFIFO));
 
@@ -2579,7 +2882,6 @@ static void *gx_port(u32 addr)
     bw_wr32(to - (addr & 3u), G3D_HW_SENTINEL);
     return to;
 }
-#endif
 
 /* ------------------------------------------------------------------ */
 /* Public                                                              */
@@ -2609,10 +2911,8 @@ void g3d_hw_reset(void)
     g_hw.ready = 1;
 
     bw_io_access_hook(G3D_HW_GXFIFO, G3D_HW_WINDOW_END, access_hook);
-#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
     g_gx_io = (u8 *)bw_io(G3D_HW_GXFIFO);
     bw_ds_gx_port = gx_port;
-#endif
     publish_stat();
     publish_ram_count();
 }
@@ -2651,13 +2951,7 @@ void g3d_hw_fifo_send(const void *src, u32 bytes)
     {
         /* the profiler's geometry phase: a whole list (a clock read around
          * each command cost as much as the command) */
-#if defined(__vita__)
-        /* (a short one takes less than the clock's two reads) */
-        const int timed = bytes >= 256u;
-        unsigned long long t0 = timed ? eidos_prof_begin() : 0;
-#else
         unsigned long long t0 = eidos_prof_begin();
-#endif
         /* GXSTAT and RAM_COUNT once for the whole list, not after each
          * command: the game does not run between the list's commands, and
          * a read of either through the access hook publishes them first
@@ -2666,8 +2960,7 @@ void g3d_hw_fifo_send(const void *src, u32 bytes)
 
         g_hw.in_list = 1;
         i = 0;
-#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
-        if (!g_tr.on && ((uintptr_t)p & 3u) == 0) {
+        if (!g_tr.on && !hw3d_plain() && ((uintptr_t)p & 3u) == 0) {
             while (g_hw.in_packet && i + 4u <= bytes) {
                 fifo_word(bw_rd32(p + i));
                 i += 4u;
@@ -2676,7 +2969,6 @@ void g3d_hw_fifo_send(const void *src, u32 bytes)
                 i += list_fast((const u32 *)(const void *)(p + i), (bytes - i) / 4u) * 4u;
             }
         }
-#endif
         for (; i + 4u <= bytes; i += 4u) {
             fifo_word(bw_rd32(p + i));
         }
@@ -2685,13 +2977,7 @@ void g3d_hw_fifo_send(const void *src, u32 bytes)
             publish_stat();
             publish_ram_count();
         }
-#if defined(__vita__)
-        if (timed) {
-            eidos_prof_end(EIDOS_PROF_GEOM, t0);
-        }
-#else
         eidos_prof_end(EIDOS_PROF_GEOM, t0);
-#endif
     }
 }
 

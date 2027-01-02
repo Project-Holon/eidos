@@ -202,6 +202,58 @@ def route4_e18():
     return route4_e(34, 24, 8)
 
 
+def route13_east(cz):
+    """The south side's rock and beach (block 272, columns 4..11, rows 16..23) turned to face east, down the cell's
+    columns 24..31.  The game's own east-facing cliffs squeeze their texture (a repeat every 11 map units: the
+    field's camera never sees them from the side); a battle does, and copies of them were streaks."""
+    return ["c 0 %d" % cz] + ["G 272 4 16 12 24 24 %d 0 3" % z for z in ((0, 8) if cz == 0 else (0, 8, 16, 24))]
+
+
+def route13_hill():
+    """Route 13, the hill north of the beach (22,5).  The game modelled the west half of the block only: past it a
+    battle saw the sky through a hole in the sea, and the hill cut open.  The hill goes on to column 24 and ends there
+    with a corner, its beach round it."""
+    r = ["c 0 0"]
+    for sx, w, dx in ((0, 12, 0), (0, 12, 12)):
+        r += ["g 272 %d 0 %d 14 %d 0" % (sx, sx + w, dx), "G 272 %d 14 %d 32 %d 14" % (sx, sx + w, dx)]
+    r += route13_east(0)
+    r += ["G 272 0 17 1 18 24 17", "G 272 0 18 1 24 24 18"]     # sand and shore under the corner of the bank
+    r += ["G 272 4 20 5 21 25 20", "G 272 4 21 11 32 25 21", "G 272 0 24 1 32 24 24"]
+    r += ["c -1 1", "G 86 24 12 25 13 24 16"]                   # the corner of the bank: the game's own (block 86)
+    r += ["G 86 24 13 31 15 25 18", "G 86 25 15 31 16 26 20"]   # and of the shore
+    r += ["c 0 0", "G 272 4 17 6 24 25 16 0 3"]
+    return r
+
+
+def route13_forest(cz):
+    """The filler forest north of that hill, (22,4) and (22,3): it ends at the same column, with the same coast."""
+    return route13_east(5 - cz) + ["c 0 0", "g 104 0 0 24 32 0 0"]
+
+
+def route13_sea():
+    """The open sea (23,6) without the three hedges the game's makers left standing on it."""
+    return ["c 0 0", "g 271 0 0 32 32 0 0"]
+
+
+# What is seen past a gate.  Behind it lies a town whose blocks have textures of their own, and the route does not load
+# them: they stay white.  From the route's zone alone the block takes the route's textures in place of its own ("n"),
+# loses what the route has nothing like ("d"), or is the filler forest, with grass where the gate's house stands.
+# note, cell, the route's zone, recipe
+GATES = [
+    ("Route 9, Opelucid City's road behind the gate", (12, 5), 348, "p 75;n c8_michi02b michi02b"),
+    ("Route 11, the same road from the east", (13, 5), 365, "p 77;n c8_michi02b michi02b"),
+    ("Route 10, the same road from the north", (13, 4), 355, "p 76;n c8_michi02b michi02b"),
+    ("Route 1, Route 17's currents", (22, 23), 317, "p 23;d sea_nagare01;d nagare_iwa.1;d sea_asase02"),
+    ("Route 2, Accumula Town behind the gate: the route's own ground goes on over it", (23, 20), 319,
+     "p 6;" + ";".join("g 6 30 0 32 32 %d 0 1" % x for x in range(32, 48, 2))),
+    ("Route 3, Nacrene City behind the gate: the same", (21, 18), 321,
+     "p 15;" + ";".join("g 15 0 0 2 32 %d 0 1" % x for x in range(-16, 0, 2))),
+    ("Route 5, Nimbasa City behind the gate: forest round the gate's house", (12, 13), 329, "g 104 0 0 32 18 0 0;g 104 6 18 32 28 6 18;g 104 0 28 32 32 0 28;f grass01ax;g 104 0 18 6 28 0 18"),
+    ("Route 5, the forest south of that", (12, 14), 329, "g 104 0 0 32 32 0 0"),
+    ("Route 16, Nimbasa City from the east", (13, 13), 383, "g 104 0 0 32 18 0 0;g 104 0 18 24 32 0 18;f grass01ax;g 104 24 18 32 32 24 18"),
+    ("Route 16, the forest south of that", (13, 14), 383, "g 104 0 0 32 32 0 0"),
+]
+
 # name, cell of the overworld's grid, replaces one of the game's filler blocks there, recipe
 TABLE = [
     ("route4_nw", (11, 16), False, route4_nw),
@@ -221,6 +273,10 @@ TABLE = [
     ("route15_w", (17, 13), False, route15_w),
     ("route15_s", (17, 14), False, route15_top),
     ("route16_e", (16, 13), False, route16_e),
+    ("route13_hill", (22, 5), True, route13_hill),
+    ("route13_n1", (22, 4), True, lambda: route13_forest(4)),
+    ("route13_n2", (22, 3), True, lambda: route13_forest(3)),
+    ("route13_sea", (23, 6), True, route13_sea),
 ]
 NOTES = {
     "route4_nw": "Route 4, west of the hut: the plateau, the raised road and the rock's end, then sand",
@@ -240,6 +296,10 @@ NOTES = {
     "route15_w": "Route 15, west: the mountain along the border goes on",
     "route15_s": "Route 15, west: the mountain's top",
     "route16_e": "Route 16, east: the mountain along the border goes on",
+    "route13_hill": "Route 13, the hill north of the beach: it ends with a corner and its beach (the game left it cut open)",
+    "route13_n1": "Route 13, the forest behind that hill, to the same coast",
+    "route13_n2": "Route 13, the same, further north",
+    "route13_sea": "Route 13, the open sea without the three hedges left on it",
 }
 
 
@@ -256,6 +316,12 @@ def c_rows():
         out.append("    { 0, %d, %d, %d," % (cx, cz, 1 if repl else 0))
         for i, p in enumerate(parts):
             out.append('      "%s"%s' % (p, " }," if i == len(parts) - 1 else ""))
+    for note, (cx, cz), zone, text in GATES:
+        out += ["    /* %s */" % note, "    { 0, %d, %d, 1," % (cx, cz)]
+        while text:
+            n = len(text) if len(text) <= 96 else text.rfind(";", 0, 96) + 1
+            out.append('      "%s"%s' % (text[:n], ", %d }," % zone if n == len(text) else ""))
+            text = text[n:]
     return "\n".join(out) + "\n"
 
 

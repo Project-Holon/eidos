@@ -16,7 +16,8 @@
  * item-gone event (eidos's event variable 0x100, for symbiosis; one more
  * variable in that event's frame, read by no game handler).  CheckSickImmunity
  * tests the Pokemon's types with BTL_POKEPARAM_HasType, so a third type a
- * move added counts (sdk/battle_moves.c).
+ * move added counts (sdk/battle_moves.c), and a Dynamaxed Pokemon cannot
+ * get Disable, Encore or Torment (sdk/battle_gimmick.h).
  *
  * CheckNoGuardHit asks BTL_SERVER_FLOW_GetFrontPosOfPoke whether a Pokemon
  * stands at a front position, the same test the game's
@@ -27,6 +28,9 @@
  * docs/test-switches.md): a battle that is no link battle uses items with
  * the Wonder Launcher's rules (bagMode 1, which only a link battle has),
  * so the Ability Urge's effect can be tested.  Off, it is the game's.
+ *
+ * symbols:
+ *   BTLV_EFFECT_SetVisibilityMode  0x021F8884  thumb  ov094
  */
 
 typedef unsigned char u8;
@@ -161,7 +165,11 @@ extern void BTL_SERVER_FLOW_PushBagModePositions(BtlServerFlow *flow);
 
 /* sdk/battle_handlers.c */
 extern int bw_bh_ability_is(int ability, int builtin);
+/* sdk/battle_gimmick.c */
+extern int bw_gimmick_dynamaxed(int pokeId);
+extern int bw_gimmick_dyn_no_sick(u32 sickId);
 extern int bw_bh_test_launcher_item(void);
+extern void BTLV_EFFECT_SetVisibilityMode(int mode);
 
 static int has_ability(struct BtlPokeParam *poke, int builtin)
 {
@@ -250,6 +258,8 @@ int BTL_SERVER_FLOW_CheckSickImmunity(BtlServerFlow *flow, struct BtlPokeParam *
 {
     (void)sickCont;
     if (BTL_POKEPARAM_HasSick(target, sickId) && mode != 2) return 1;
+    /* Dynamax (sdk/battle_gimmick.h): the move or ability fails */
+    if (bw_gimmick_dyn_no_sick((u32)sickId) && bw_gimmick_dynamaxed(BTL_POKEPARAM_GetPokeId(target))) return 3;
     if (sickId < 6 && BTL_POKEPARAM_GetMajorStatusIndex(target) && mode == 0) return 3;
     if (BTL_SERVER_FLOW_GetEffectiveWeather(flow) == 1 && sickId == 3) return 3;
     /* (BTL_POKEPARAM_HasType: the pair and a third type a move added,
@@ -323,7 +333,8 @@ int BTL_SERVER_FLOW_ItemEffectTriggerEntryEvent(BtlServerFlow *flow, struct BtlP
 
 /* Before the turn's choices: the points each side gets for the Wonder
  * Launcher (bagMode 1).  With the test switch EIDOS_DEBUG_LAUNCHER on, any
- * battle takes the launcher's rules from its first turn. */
+ * battle takes the launcher's rules from its first turn, and its commands
+ * and their graphics (BTLV_INPUT_GetMessageBoxMode) are those of one. */
 int BTL_SERVER_FLOW_RunBagModeSetup(BtlServerFlow *flow)
 {
     int result = 0;
@@ -331,6 +342,7 @@ int BTL_SERVER_FLOW_RunBagModeSetup(BtlServerFlow *flow)
 
     if (bw_bh_test_launcher_item() != 0) {
         flow->bagMode = 1;
+        BTLV_EFFECT_SetVisibilityMode(1);
     }
     out[0] = 0;
     out[1] = 0;

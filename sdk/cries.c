@@ -9,11 +9,20 @@
  *
  *     <species>[.<form>] = <wave archive>
  *
- * The wave archive is one of the game's cries (a species' number) or one a
- * mod adds to the sound archive.  A form with no line of its own takes its
- * species' line.  A later mod's line wins.  A species with no line keeps
- * the game's number, and an added one with none plays no cry (an empty
- * slot, whatever its number).
+ * The wave archive is a number, one of the game's cries (a species' number),
+ * or a name: `<mod>:<name>` for one a mod adds to the sound archive, its
+ * name in the archive for one of the game's (sdk/vfs_sdat.h, "Naming").  A
+ * name that is not there leaves its line out.  A form with no line of its
+ * own takes its species' line.  A later mod's line wins.  A species with no
+ * line keeps the game's number, and an added one with none plays no cry (an
+ * empty slot, whatever its number).
+ *
+ * The game reads a cry's whole file into a buffer of 0x5C30 bytes without a
+ * look at its size (PM_VOICE_LoadWave), the size of its largest cry, and
+ * divides by the rate and timer of its wave.  A file larger than that, or
+ * without such a wave, would write past the buffer or stop the program: the
+ * species plays the game's cry for it instead, or none when it has none, with
+ * a line in the log.
  *
  * Starting a cry whose wave did not load stops a voice that holds no
  * channel: the game's PM_VOICE_Stop then stops channel "0", a read at
@@ -26,8 +35,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "game_numbers.h"
 #include "types.h"
 #include "vfs.h"
+#include "vfs_sdat.h"
 
 #if defined(__GNUC__) || defined(__clang__)
 #define GAME_FN __attribute__((weak))
@@ -48,15 +59,46 @@ static Cry *g_cries;
 static u32 g_count, g_cap;
 static int g_loaded;
 
-static void cry_line(const char *path, u32 line, const char *text)
+/* The wave archives' names, opened for the first line that gives one. */
+typedef struct Names {
+    struct BwSoundNames *list;
+    int opened;
+} Names;
+
+/* A line's value: a number, or a name's.  0 when no wave archive has it. */
+static int wave_of(const char *value, Names *names, unsigned *wave)
+{
+    int id;
+
+    if (value[strspn(value, "0123456789")] == '\0') {
+        const unsigned long v = strtoul(value, NULL, 10);
+
+        *wave = v > 0xFFFFu ? 0x10000u : (unsigned)v;
+        return 1;
+    }
+    if (!names->opened) {
+        names->opened = 1;
+        names->list = bw_vfs_sound_names_open(BW_SDATM_WAVARC);
+    }
+    id = bw_vfs_sound_names_find(names->list, value);
+    *wave = (unsigned)id;
+    return id >= 0;
+}
+
+static void cry_line(const char *path, u32 line, const char *text, Names *names)
 {
     unsigned species, form = 0, wave;
     int n = 0;
     u32 i;
 
-    if ((sscanf(text, "%u.%u = %u %n", &species, &form, &wave, &n) != 3 || text[n] != '\0')
-        && (form = 0, n = 0, sscanf(text, "%u = %u %n", &species, &wave, &n) != 2 || text[n] != '\0')) {
+    if ((sscanf(text, "%u.%u = %n", &species, &form, &n) != 2 || n == 0 || text[n] == '\0')
+        && (form = 0, n = 0, sscanf(text, "%u = %n", &species, &n) != 1 || n == 0 || text[n] == '\0')) {
         fprintf(stderr, "eidos: %s:%u: expected `<species>[.<form>] = <wave archive>`\n", path, (unsigned)line);
+        return;
+    }
+    if (!wave_of(text + n, names, &wave)) {
+        fprintf(stderr, "eidos: %s:%u: %s: there is no wave archive of this name, the line is left out\n", path,
+                (unsigned)line, text + n);
         return;
     }
     if (species == 0 || species > 0xFFFFu || form > 0xFFFFu || wave > 0xFFFFu) {
@@ -87,6 +129,7 @@ static void cry_line(const char *path, u32 line, const char *text)
 
 static void load(void)
 {
+    Names names = { NULL, 0 };
     u32 m;
 
     g_loaded = 1;
@@ -100,7 +143,7 @@ static void load(void)
         if (root == NULL || strlen(root) + 32 > sizeof path) {
             continue;
         }
-        sprintf(path, "%s/eidos/tables/cries.txt", root);
+        (void)bw_mod_table_path(path, sizeof path, root, "cries.txt");
         if ((f = fopen(path, "rb")) == NULL) {
             continue;
         }
@@ -119,17 +162,67 @@ static void load(void)
                 *--e = '\0';
             }
             if (*s != '\0') {
-                cry_line(path, n, s);
+                cry_line(path, n, s, &names);
             }
         }
         fclose(f);
     }
+    bw_vfs_sound_names_close(names.list);
+}
+
+/* ------------------------------------------------------------------ */
+/* A cry the game can hold                                             */
+/* ------------------------------------------------------------------ */
+
+struct NNSSndArcWaveArcInfo;
+
+extern struct NNSSndArcWaveArcInfo *NNS_SndArcGetWaveArcInfo(int entryNo) GAME_FN;
+extern u32 NNS_SndArcGetFileSize(u32 fileId) GAME_FN;
+extern int NNS_SndArcReadFile(u32 fileId, void *dst, int length, u32 offset) GAME_FN;
+
+#define SWAR_HEAD   0x40u       /* a wave archive's head, up to wave 0's offset */
+#define WAVE_HEAD   12u
+
+static u8 g_told[0x10000 / 8];  /* the wave archives the log has named */
+
+/* Whether the wave archive can be played as a cry; one that is not there
+ * is the game's own case (no cry). */
+static int cry_plays(u32 wave)
+{
+    const u32 *info;
+    u32 fid, size, head[SWAR_HEAD / 4];     /* [2] the file size, [14] the count, [15] wave 0 */
+    u16 rate[2];
+    const char *why = NULL;
+
+    if (NNS_SndArcGetWaveArcInfo == NULL || (info = (const u32 *)(const void *)NNS_SndArcGetWaveArcInfo((int)wave)) == NULL) {
+        return 1;
+    }
+    fid = *info & 0xFFFFFFu;            /* (the record: a 24-bit file id, 8 flags) */
+    size = NNS_SndArcGetFileSize(fid);
+    if (size > BW_SDATM_CRY_BYTES) {
+        why = "it is too large";
+    } else if (size < SWAR_HEAD || NNS_SndArcReadFile(fid, head, sizeof head, 0) != (int)sizeof head
+               || head[2] > size || head[14] == 0 || head[15] > head[2] || head[2] - head[15] < WAVE_HEAD
+               || NNS_SndArcReadFile(fid, rate, sizeof rate, head[15] + 2) != (int)sizeof rate
+               || rate[0] == 0 || rate[1] == 0) {
+        why = "it holds no whole wave with a rate";
+    }
+    if (why == NULL) {
+        return 1;
+    }
+    if ((g_told[(wave & 0xFFFFu) / 8] & 1u << wave % 8) == 0) {
+        g_told[(wave & 0xFFFFu) / 8] |= (u8)(1u << wave % 8);
+        fprintf(stderr, "eidos: wave archive %u, %u bytes, cannot be a cry: %s (the game holds one wave, %u bytes at most); "
+                        "it is not played\n", (unsigned)wave, (unsigned)size, why, (unsigned)BW_SDATM_CRY_BYTES);
+    }
+    return 0;
 }
 
 /* The mod list changed (sdk/bw_limits.c): read again when next asked. */
 void bw_cries_forget(void)
 {
     g_loaded = 0;
+    memset(g_told, 0, sizeof g_told);
 }
 
 static int lookup(u32 species, u32 form, u32 *wave)
@@ -149,32 +242,55 @@ static int lookup(u32 species, u32 form, u32 *wave)
 /* The game's two functions                                            */
 /* ------------------------------------------------------------------ */
 
-#define GAME_CRY_LAST 649u      /* the game's last species with a cry of its own number */
-#define NO_CRY_SLOT   651u      /* an empty wave archive slot */
+#ifdef GAME_CRY_FORMS
+extern void *GAME_CRY_FORMS;        /* { species, form, wave archive }, u16 each */
+#endif
+
+/* The cry of a species without a line. */
+static u32 game_cry(u32 species, u32 form)
+{
+    /* the game's: the species' own number, and a form's (Shaymin's Sky
+     * Forme 650, in Black and White the only one) */
+#ifdef GAME_CRY_FORMS
+    const u16 *row = (const u16 *)GAME_CRY_FORMS;
+    u32 i;
+
+    for (i = 0; i < GAME_CRY_FORM_ROWS; i++, row += 3) {
+        if (row[0] == species && row[1] == form) {
+            return row[2];
+        }
+    }
+#else
+    if (species == 492 && form == 1) {
+        return 650;
+    }
+#endif
+#ifdef GAME_FIRST_ACTOR
+    if (species >= GAME_FIRST_ACTOR && species <= GAME_CRY_ACTOR_LAST) {
+        return species;
+    }
+#endif
+    /* an added species with no line plays no cry: wave archive 651 (691 in
+     * Black 2 and White 2), past the game's cries.  The archive's slots from
+     * there to 999 hold nothing, and the merge appends a mod's wave archives
+     * past the game's (sdk/vfs_sdat.h), so it stays empty; the species' own
+     * number would reach the game's music and sound effect waves (1000 on)
+     * and mods' waves. */
+    return species > GAME_SPECIES_LAST ? GAME_CRY_EMPTY : species;
+}
 
 void PM_VOICE_GetCryIndex(u32 species, u32 form, u32 *cryIndex)
 {
     if (!g_loaded) {
         load();
     }
-    if (lookup(species, form, cryIndex) || (form != 0 && lookup(species, 0, cryIndex))) {
+    if ((lookup(species, form, cryIndex) || (form != 0 && lookup(species, 0, cryIndex))) && cry_plays(*cryIndex)) {
         return;
     }
-    /* the game's: the species' own number, Shaymin's Sky Forme 650 */
-    if (species == 492 && form == 1) {
-        *cryIndex = 650;
-        return;
+    *cryIndex = game_cry(species, form);
+    if (!cry_plays(*cryIndex)) {
+        *cryIndex = GAME_CRY_EMPTY;
     }
-    /* an added species with no line plays no cry: wave archive 651, past
-     * the game's cries.  The archive's slots 651..999 hold nothing, and the
-     * merge appends a mod's wave archives past the game's 1986 (sdk/
-     * vfs_sdat.h), so 651 stays empty; the species' own number would reach
-     * the game's music and sound effect waves (1000..1985) and mods' waves. */
-    if (species > GAME_CRY_LAST) {
-        *cryIndex = NO_CRY_SLOT;
-        return;
-    }
-    *cryIndex = species;
 }
 
 struct PmVoice;

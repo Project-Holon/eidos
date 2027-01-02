@@ -4,7 +4,7 @@ Everything past the boot's ARM9 code lives in overlays: 237 files the game
 copies, one at a time per window, into fixed RAM windows. The title path alone
 loads eight of them (ov009, ov010, ov011, ov013, ov017, ov228 during the boot,
 ov088 for the save check and the title menu, ov179 for the opening cinematic;
-`docs/title-closure.md`). This document is how the port compiles a set of
+`docs/archive/title-closure.md`). This document is how the port compiles a set of
 overlays into one host executable and loads them the way the DS does.
 
 Pieces:
@@ -91,6 +91,13 @@ to types every host passes alike (every pointer, data or function, is
 has another normalised prototype panics in the trampoline instead of being
 called through the wrong type; a prototype that cannot be normalised (a
 struct by value, a float, `...`) makes a trampoline that only panics.
+
+An overlay's call does not take such a trampoline when exactly one compiled
+overlay defines a function of that name at the address
+(`Link.direct_name`): the calling overlay's forced header names that
+definition, and the C compiler passes the arguments. Nothing checks there
+that the overlay is resident. A call from a source outside the overlays still
+takes the trampoline.
 
 Five trampolines have a C library function's name: the game's own socket
 layer (GameSpy's `gsplatformsocket.c`, overlay 9) defines `connect`, `recv`,
@@ -280,7 +287,7 @@ eidos_boot"):
 3. bootlink's generator reads `ovl_dispatch.c` and `ovl_arm9_stubs.c` as
    port sources (`EIDOS_OVERLAY_SHIMS`): the trampolines' plain names are
    defined, not open.
-4. `demo/eidos_boot.c` installs the set (`bw_ovl_install(&bw_ovl_set_boot,
+4. `engine/boot/run.c` installs the set (`bw_ovl_install(&bw_ovl_set_boot,
    0)`) before the first reset.
 
 ## How far the boot runs

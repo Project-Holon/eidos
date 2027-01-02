@@ -21,6 +21,10 @@ cmake_minimum_required(VERSION 3.16)
 project(eidos_host C)
 
 set(EIDOS_WASM_MODULE "" CACHE FILEPATH "the stage one module (eidos_boot.wasm)")
+# The program's other module (host/main.c, "The modules"): Black 2 and
+# White 2, in the same program.  Without it the program plays Black and
+# White, or whatever the one module is.
+set(EIDOS_WASM_MODULE_BW2 "" CACHE FILEPATH "Black 2 and White 2's stage one module (eidos_bw2.wasm), empty for none")
 set(WABT_ROOT "" CACHE PATH "wabt's source tree (its wasm2c/ runtime)")
 set(WASM2C "" CACHE FILEPATH "wasm2c")
 set(WASM_OPT "" CACHE FILEPATH "binaryen's wasm-opt")
@@ -39,7 +43,11 @@ option(EIDOS_HOST_WINDOWED "Windows: a windowed program with no console (a relea
 option(EIDOS_HOST_BOUNDS_CHECKS "explicit bounds checks and a fixed memory budget (consoles)" OFF)
 set(EIDOS_HOST_MEMORY_MB 512 CACHE STRING "the module's memory budget with EIDOS_HOST_BOUNDS_CHECKS (MiB)")
 
-foreach(_v EIDOS_WASM_MODULE WASM2C WASM_OPT)
+set(_need EIDOS_WASM_MODULE WASM2C WASM_OPT)
+if(EIDOS_WASM_MODULE_BW2)
+    list(APPEND _need EIDOS_WASM_MODULE_BW2)
+endif()
+foreach(_v ${_need})
     if(NOT EXISTS "${${_v}}")
         message(FATAL_ERROR "${_v}: nothing at '${${_v}}'")
     endif()
@@ -79,41 +87,61 @@ if(EIDOS_HOST_FPCAST)
 else()
     set(_eidos_fpcast)
 endif()
-add_custom_command(
-    OUTPUT ${CMAKE_BINARY_DIR}/game.opt.wasm
-    COMMAND ${WASM_OPT} ${EIDOS_WASM_MODULE} ${_eidos_fpcast} ${EIDOS_HOST_OPT} -g
-            -o ${CMAKE_BINARY_DIR}/game.opt.wasm
-    DEPENDS ${EIDOS_WASM_MODULE}
-    COMMENT "wasm-opt --fpcast-emu ${EIDOS_HOST_OPT}")
+# Then wasm2c, its one patch (tools/wasm2c_patch.py: a call to a DS code
+# address), and the table's wrappers in files of their own
+# (tools/wasm2c_split.py).  Each module's names start with its own (game,
+# bw2), and host/module.c gives the host its functions.
+set(_parts)                             # every module's C, and the host's part for it
+set(_mods)                              # every module, optimised
+function(eidos_host_module name wasm)
+    set(_mod "${CMAKE_BINARY_DIR}/${name}.opt.wasm")
+    add_custom_command(
+        OUTPUT ${_mod}
+        COMMAND ${WASM_OPT} ${wasm} ${_eidos_fpcast} ${EIDOS_HOST_OPT} -g -o ${_mod}
+        DEPENDS ${wasm}
+        COMMENT "wasm-opt --fpcast-emu ${EIDOS_HOST_OPT} (${name})")
+    set(_own)
+    math(EXPR _last "${EIDOS_HOST_PARTS} - 1")
+    foreach(_i RANGE 0 ${_last})
+        list(APPEND _own ${CMAKE_BINARY_DIR}/${name}_${_i}.c)
+    endforeach()
+    math(EXPR _last "${EIDOS_HOST_WRAPS} - 1")
+    foreach(_i RANGE 0 ${_last})
+        list(APPEND _own ${CMAKE_BINARY_DIR}/${name}_w${_i}.c)
+    endforeach()
+    add_custom_command(
+        OUTPUT ${_own} ${CMAKE_BINARY_DIR}/${name}.h ${CMAKE_BINARY_DIR}/${name}-impl.h
+        COMMAND ${WASM2C} ${_mod} -n ${name} --num-outputs=${EIDOS_HOST_PARTS}
+                -o ${CMAKE_BINARY_DIR}/${name}.c
+        COMMAND ${Python3_EXECUTABLE} ${_root}/tools/wasm2c_patch.py
+                ${CMAKE_BINARY_DIR}/${name}-impl.h
+        COMMAND ${Python3_EXECUTABLE} ${_root}/tools/wasm2c_split.py
+                ${CMAKE_BINARY_DIR} ${EIDOS_HOST_WRAPS} ${name}
+        DEPENDS ${_mod} ${_root}/tools/wasm2c_patch.py ${_root}/tools/wasm2c_split.py
+        COMMENT "wasm2c (${name})")
+    # host/module.c once for this module: a copy, for a source file has one
+    # set of definitions in a target
+    configure_file(${CMAKE_CURRENT_SOURCE_DIR}/module.c ${CMAKE_BINARY_DIR}/module_${name}.c COPYONLY)
+    set_source_files_properties(${CMAKE_BINARY_DIR}/module_${name}.c PROPERTIES
+        COMPILE_DEFINITIONS "HOST_MODULE=${name};HOST_MODULE_HEADER=\"${name}.h\""
+        OBJECT_DEPENDS ${CMAKE_BINARY_DIR}/${name}.h)
+    set(_parts ${_parts} ${_own} ${CMAKE_BINARY_DIR}/module_${name}.c PARENT_SCOPE)
+    set(_mods ${_mods} ${_mod} PARENT_SCOPE)
+endfunction()
+eidos_host_module(game ${EIDOS_WASM_MODULE})
+set(_also)
+if(EIDOS_WASM_MODULE_BW2)
+    eidos_host_module(bw2 ${EIDOS_WASM_MODULE_BW2})
+    set(_also --also ${CMAKE_BINARY_DIR}/bw2.opt.wasm)
+endif()
 set(_mod "${CMAKE_BINARY_DIR}/game.opt.wasm")
-set(_parts)
-math(EXPR _last "${EIDOS_HOST_PARTS} - 1")
-foreach(_i RANGE 0 ${_last})
-    list(APPEND _parts ${CMAKE_BINARY_DIR}/game_${_i}.c)
-endforeach()
-math(EXPR _last "${EIDOS_HOST_WRAPS} - 1")
-foreach(_i RANGE 0 ${_last})
-    list(APPEND _parts ${CMAKE_BINARY_DIR}/game_w${_i}.c)
-endforeach()
-# Then its one patch (tools/wasm2c_patch.py: a call to a DS code address), and
-# the table's wrappers in files of their own (tools/wasm2c_split.py).
-add_custom_command(
-    OUTPUT ${_parts} ${CMAKE_BINARY_DIR}/game.h ${CMAKE_BINARY_DIR}/game-impl.h
-    COMMAND ${WASM2C} ${_mod} -n game --num-outputs=${EIDOS_HOST_PARTS}
-            -o ${CMAKE_BINARY_DIR}/game.c
-    COMMAND ${Python3_EXECUTABLE} ${_root}/tools/wasm2c_patch.py
-            ${CMAKE_BINARY_DIR}/game-impl.h
-    COMMAND ${Python3_EXECUTABLE} ${_root}/tools/wasm2c_split.py
-            ${CMAKE_BINARY_DIR} ${EIDOS_HOST_WRAPS}
-    DEPENDS ${_mod} ${_root}/tools/wasm2c_patch.py ${_root}/tools/wasm2c_split.py
-    COMMENT "wasm2c")
 
-# The OpenGL imports, from the module's own list of them.
+# The OpenGL imports, from the modules' own lists of them.
 add_custom_command(
     OUTPUT ${CMAKE_BINARY_DIR}/gl_names.txt
     COMMAND ${Python3_EXECUTABLE} ${_root}/tools/wasm_imports.py ${_mod} env gl
-            -o ${CMAKE_BINARY_DIR}/gl_names.txt
-    DEPENDS ${_mod} ${_root}/tools/wasm_imports.py)
+            ${_also} -o ${CMAKE_BINARY_DIR}/gl_names.txt
+    DEPENDS ${_mods} ${_root}/tools/wasm_imports.py)
 add_custom_command(
     OUTPUT ${CMAKE_BINARY_DIR}/gl_imports.c
     COMMAND ${Python3_EXECUTABLE} ${_root}/tools/wasm_gl_imports.py
@@ -121,8 +149,15 @@ add_custom_command(
             -o ${CMAKE_BINARY_DIR}/gl_imports.c
     DEPENDS ${CMAKE_BINARY_DIR}/gl_names.txt ${_root}/tools/wasm_gl_imports.py)
 
+# The numbers for the light on the battle's Pokemon, as C.
+add_custom_command(
+    OUTPUT ${CMAKE_BINARY_DIR}/sun_words.c
+    COMMAND ${Python3_EXECUTABLE} ${_root}/tools/sun_data.py ${_root}/assets/battle-sun.dat ${CMAKE_BINARY_DIR}/sun_words.c
+    DEPENDS ${_root}/assets/battle-sun.dat ${_root}/tools/sun_data.py)
+
 set(_host_sources
     ${_parts}
+    ${CMAKE_BINARY_DIR}/sun_words.c
     ${CMAKE_BINARY_DIR}/gl_imports.c
     ${WABT_ROOT}/wasm2c/wasm-rt-impl.c
     ${WABT_ROOT}/wasm2c/wasm-rt-mem-impl.c
@@ -134,10 +169,16 @@ set(_host_sources
     ${CMAKE_CURRENT_SOURCE_DIR}/wasi.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdl.c
     ${CMAKE_CURRENT_SOURCE_DIR}/sdl_gpu.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/speech.c
     ${_root}/install/picker.c
     ${_root}/install/location.c
     ${_root}/sdk/plat_save.c
-    ${_root}/sdk/plat_dir.c)
+    ${_root}/sdk/plat_dir.c
+    ${_root}/sdk/crash_log.c
+    ${_root}/sdk/discord_ipc.c)
+set(EIDOS_DISCORD_APP_ID "" CACHE STRING "The Discord application id for the player's status, empty for none")
+set_property(SOURCE ${_root}/sdk/discord_ipc.c APPEND PROPERTY
+    COMPILE_DEFINITIONS "EIDOS_DISCORD_APP_ID=\"${EIDOS_DISCORD_APP_ID}\"")
 if(ANDROID OR IOS)
     # the ROM dialog on phones
     list(APPEND _host_sources ${CMAKE_CURRENT_SOURCE_DIR}/pick_mobile.c)
@@ -181,6 +222,9 @@ target_include_directories(eidos PRIVATE
     ${_root}/sdk
     ${WABT_ROOT}/wasm2c
     ${_sdl_include})
+if(EIDOS_WASM_MODULE_BW2)
+    target_compile_definitions(eidos PRIVATE HOST_TWO_MODULES=1)
+endif()
 if(ANDROID OR IOS)
     target_compile_definitions(eidos PRIVATE HOST_GLES=1)
 endif()
@@ -258,7 +302,7 @@ if(WIN32)
             COMMAND ${EIDOS_HOST_WINDRES} --preprocessor=${CMAKE_C_COMPILER}
                     --preprocessor-arg=-E --preprocessor-arg=-xc
                     --preprocessor-arg=-DRC_INVOKED -O coff -i ${_root}/assets/eidos.rc -o ${_icon_obj}
-            DEPENDS ${_root}/assets/eidos.rc
+            DEPENDS ${_root}/assets/eidos.rc ${_root}/assets/eidos.manifest
             WORKING_DIRECTORY ${_root}/assets
             VERBATIM)
         target_sources(eidos PRIVATE ${_icon_obj})

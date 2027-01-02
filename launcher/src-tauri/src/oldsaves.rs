@@ -12,9 +12,8 @@
 
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
-use crate::versions;
+use crate::{launch, versions};
 
 /// The file the game leaves in the old saves folder once they are copied.
 const COPIED: &str = "copied-to-profiles.txt";
@@ -75,7 +74,7 @@ pub fn tidy(exe: &Path, saves: &Path) -> Result<String, String> {
     if !saves.is_dir() {
         return Ok(String::new());
     }
-    let out = Command::new(exe)
+    let out = launch::command(exe)
         .arg("--tidy-saves")
         .arg(saves)
         .output()
@@ -95,7 +94,7 @@ pub fn tidy(exe: &Path, saves: &Path) -> Result<String, String> {
 
 /// Runs the game's import and returns its line.
 pub fn import(exe: &Path) -> Result<String, String> {
-    let out = Command::new(exe)
+    let out = launch::command(exe)
         .arg("--import-old-saves")
         .output()
         .map_err(|e| format!("Could not start eidos to import the old saves: {e}"))?;

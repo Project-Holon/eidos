@@ -11,7 +11,7 @@
  * settings are, and which of the saved-data folders on the disk belong to a
  * mod that is no longer installed -- and it holds the state behind those
  * answers.  It draws nothing: the screen (engine/platform/mod_options_proc.c
- * and the screen's own model, engine/platform/settings_ui.c) draws what this
+ * and the screen's own model, engine/platform/settings_ui/) draws what this
  * file answers.
  *
  * The rules the model lives by
@@ -179,8 +179,8 @@ int bw_mod_menu_running_at(u32 index);
 int bw_mod_menu_present_at(u32 index);
 
 /* 0 when the mod works on the game that is loaded.  Else the game it is made
- * for (BW_MOD_GAME_BLACK or BW_MOD_GAME_WHITE, sdk/vfs.h), or -1 when its
- * `game` line names neither: the mod stays in the list and the port does not
+ * for (BW_MOD_GAME_* bits, sdk/vfs.h), or -1 when its `games` or `game` line
+ * names none this eidos knows: the mod stays in the list and the port does not
  * load it, whatever its switch says. */
 int bw_mod_menu_needs_game_at(u32 index);
 
@@ -188,9 +188,24 @@ int bw_mod_menu_needs_game_at(u32 index);
  * newer than this one, else NULL: the port does not load it either. */
 const char *bw_mod_menu_needs_eidos_at(u32 index);
 
+/* The games (BW_MOD_GAME_* bits) one of which the mod takes files from, when
+ * the player has added none of them, else 0: the port does not load it then
+ * (sdk/vfs_borrow.h). */
+int bw_mod_menu_needs_rom_at(u32 index);
+
 /* 1 when the port does not load the mod whatever its switch says (made for
  * the other game, or for a newer eidos). */
 int bw_mod_menu_unavailable_at(u32 index);
+
+/* The parts of a mod for the loaded game that do not work in it
+ * (BW_MOD_PART_*, sdk/mod_check.h): the mod is not loaded then.  0 in Black
+ * and White. */
+unsigned int bw_mod_menu_parts_off_at(u32 index);
+
+/* Why the mod at `index` does not run, or which functions of the game it could
+ * not hook, as two English lines for ui_tr.  0: nothing to say, 2: the second
+ * line is names, not words (engine/platform/settings_ui/text.c). */
+int eidos_settings_mod_note(unsigned int index, const char *l[2]);
 
 /* A line of the mod's manifest for a mod list: what 0 its `description`
  * (`description.<lang>` for the game's language first), 1 its `author`, 2
@@ -198,7 +213,7 @@ int bw_mod_menu_unavailable_at(u32 index);
 const char *bw_mod_menu_about_at(u32 index, int what);
 
 /* The game's own mod manager (the MODS button of the title menu,
- * engine/ui/recipe_title.c) is offered: the start option --mods.  A game
+ * engine/ui/title/) is offered: the start option --mods.  A game
  * the desktop launcher starts does not pass it (the launcher manages the
  * mods there); a phone or a console always does (host/main.c). */
 void bw_mod_menu_set_manager(int on);

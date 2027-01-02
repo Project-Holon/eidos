@@ -19,6 +19,9 @@
  * - The checks a mod sent are kept for the session and sent again after
  *   each join (metaxy ignores a check it has), so a check made while the
  *   connection was down is never lost.
+ *
+ * symbols:
+ *   FIELD_PLAYER_GetObjCodeOfFormCode    0x021A31A4  thumb  ov021
  */
 
 #include <stdio.h>
@@ -33,6 +36,7 @@
 #include "plat_thread.h"
 #include "mod_avatar.h"
 #include "mod_context.h"
+#include "mp.h"
 
 /* sdk/save_games.c (weak: the world tests link without it) */
 extern void bw_games_world_code(const char *code) __attribute__((weak));
@@ -78,6 +82,7 @@ static u32  g_ap_ticket;          /* the ap_link answered by L */
 static u32  g_ticket;
 static u32  g_out_id;             /* our F message ids */
 static int  g_was_open;
+static int  g_ap_linked;        /* this session's Archipelago room answered */
 static u32 *g_checks;             /* the checks of this session */
 static u32  g_check_count;
 static u32  g_self;               /* our player number in the world */
@@ -681,10 +686,11 @@ int bw_mod_ap_send(const char *json, u32 size)
  * does not say which hero another player plays.
  */
 #define PEERS_MAX     16
-#define AVATAR_SPRITE 1u
+extern int FIELD_PLAYER_GetObjCodeOfFormCode(int sex, int form) __attribute__((weak));
+#define AVATAR_SPRITE (FIELD_PLAYER_GetObjCodeOfFormCode != NULL ? (u32)FIELD_PLAYER_GetObjCodeOfFormCode(0, 0) : 1u)
 
 /* engine/avatar/avatar.h (weak: the tests link without the engine) */
-extern u32 avatar_field_code(const u8 look_bytes[5]) __attribute__((weak));
+extern u32 avatar_field_code(const u8 look_bytes[AVATAR_LOOK_BYTES]) __attribute__((weak));
 #define TILE_FRAMES   8u
 
 typedef struct WorldPeer {
@@ -715,7 +721,7 @@ static void peer_show(u32 n)
     if (w->avatar == 0) {
         /* a world's players send no look: the game's own colours, not
          * this player's (a private code with no look) */
-        static const u8 plain[5] = { 0, 0, 0, 0, 0 };
+        static const u8 plain[AVATAR_LOOK_BYTES] = { 0 };
 
         w->avatar = bw_mod_avatar_create(avatar_field_code != NULL ? avatar_field_code(plain) : AVATAR_SPRITE,
                                          (s16)w->x, (s16)w->z, (u8)w->dir);
@@ -935,6 +941,9 @@ void bw_mod_world_frame(void)
         if (m->event == BW_EVENT_WORLD && m->kind == BW_WORLD_JOINED) {
             g_self = m->player;
         }
+        if (m->event == BW_EVENT_AP && m->kind == BW_AP_LINKED) {
+            g_ap_linked = 1;
+        }
         if (m->event == BW_EVENT_WORLD && m->kind == BW_WORLD_GENERATED && bw_games_world_code != NULL) {
             /* "<code> <owner key>": the new game's save lists the world's
              * code under Your games (sdk/save_games.h) */
@@ -985,10 +994,16 @@ void bw_mod_world_frame(void)
         BwEventPayload p;
 
         g_was_open = 0;
+        g_ap_linked = 0;
         memset(&p, 0, sizeof(p));
         p.world.kind = BW_WORLD_CLOSED;
         (void)bw_mod_event_fire(BW_EVENT_WORLD, &p);
     }
+}
+
+int bw_mod_world_session(void)
+{
+    return !g_was_open ? BW_WORLD_NONE : g_ap_linked ? BW_WORLD_ARCHIPELAGO : BW_WORLD_OPEN;
 }
 
 /* For the tests: hand the reader's hook a frame as if metaxy sent it. */

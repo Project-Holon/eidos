@@ -213,7 +213,22 @@ int main(void)
     BW_CHECK_EQ("a Black code of another language names Black", bw_mod_games_of("IRBF", 4), BW_MOD_GAME_BLACK);
     BW_CHECK_EQ("a White code names White", bw_mod_games_of("IRAO", 4), BW_MOD_GAME_WHITE);
     BW_CHECK_EQ("another word names neither", bw_mod_games_of("banana", 6), 0);
-    BW_CHECK_EQ("nor does a code of another game", bw_mod_games_of("IREO", 4), 0);
+    BW_CHECK_EQ("a Black 2 code names Black 2", bw_mod_games_of("IREO", 4), BW_MOD_GAME_BLACK2);
+    BW_CHECK_EQ("a White 2 code names White 2", bw_mod_games_of("IRDJ", 4), BW_MOD_GAME_WHITE2);
+    BW_CHECK_EQ("black2 names Black 2", bw_mod_games_of("black2", 6), BW_MOD_GAME_BLACK2);
+    BW_CHECK_EQ("nor does a code of another game", bw_mod_games_of("CPUE", 4), 0);
+    BW_CHECK_EQ("the start of a name is not the name", bw_mod_games_of("blac", 4), 0);
+    BW_CHECK_EQ("a list, with blanks", bw_mod_games_list("black white  Black2 white2", 26),
+                BW_MOD_GAME_BW | BW_MOD_GAME_BW2);
+    BW_CHECK_EQ("a list, with commas", bw_mod_games_list("white2,black", 12), BW_MOD_GAME_WHITE2 | BW_MOD_GAME_BLACK);
+    BW_CHECK_EQ("a name not known is passed over", bw_mod_games_list("black9, white", 13), BW_MOD_GAME_WHITE);
+    BW_CHECK_EQ("a list of names not known", bw_mod_games_list("black9", 6), 0);
+    write_file(T_A "/eidos_mod.txt", "name = A\ngames = black2 white2\ngame = black2\n");
+    BW_CHECK_EQ("the list wins over the game line after it", bw_mod_games_at(T_A), BW_MOD_GAME_BW2);
+    write_file(T_A "/eidos_mod.txt", "name = A\ngame = black\ngames = black, black2\n");
+    BW_CHECK_EQ("and over the one before it", bw_mod_games_at(T_A), BW_MOD_GAME_BLACK | BW_MOD_GAME_BLACK2);
+    write_file(T_A "/eidos_mod.txt", "name = A\ngame = black2\ngames =\n");
+    BW_CHECK_EQ("an empty list is no list", bw_mod_games_at(T_A), BW_MOD_GAME_BLACK2);
     write_file(T_A "/eidos_mod.txt", "name = A\ngame = white\n");
     write_file(T_B "/eidos_mod.txt", "name = B\ngame = IRBF\n");
     write_file(T_C "/eidos_mod.txt", "name = C\n");
@@ -258,6 +273,62 @@ int main(void)
     BW_CHECK_EQ("on White the White mod is added", bw_add_mod_root(T_A), 0);
     BW_CHECK_EQ("and the Black mod is refused", bw_add_mod_root(T_B), -1);
     bw_set_mod_root("");
+
+    /* A mod's folder for Black 2 and White 2 (games/bw2): in Black it is not
+     * looked at, in Black 2 the game's files come from it alone and eidos's
+     * own files from it where it has them. */
+    write_file(T_C "/eidos_mod.txt", "name = C\ngames = black white black2 white2\n");
+    BW_MKDIR(T_C "/games");
+    BW_MKDIR(T_C "/games/bw2");
+    write_file(T_C "/shared.txt", "root");
+    write_file(T_C "/only_base.txt", "root");
+    write_file(T_C "/games/bw2/shared.txt", "bw2");
+    bw_set_data_root(T_BASE);
+    BW_CHECK_EQ("the mod for all is added", bw_add_mod_root(T_C), 0);
+    BW_CHECK_EQ("White reads the root's file", bw_data_path(path, sizeof(path), "shared.txt"), 0);
+    BW_CHECK_EQ("the root's", file_is(path, "root"), 1);
+    bw_set_mod_root("");
+    {
+        static const char head[16] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 'I', 'R', 'E', 'O' };
+        FILE *fp = fopen(T_ROOT "/header.bin", "wb");
+
+        BW_REQUIRE("Black 2's header is written", fp != NULL && fwrite(head, 1, sizeof head, fp) == sizeof head);
+        fclose(fp);
+    }
+    bw_set_data_root(T_BASE);
+    BW_CHECK_EQ("the header says Black 2", bw_mod_game_loaded(), BW_MOD_GAME_BLACK2);
+    write_file(T_A "/eidos_mod.txt", "name = A\n");
+    BW_CHECK_EQ("a mod with neither line is Black's and White's", bw_add_mod_root(T_A), -1);
+    BW_CHECK_EQ("the mod for all is added in Black 2", bw_add_mod_root(T_C), 0);
+    BW_CHECK_EQ("the game's file", bw_data_path(path, sizeof(path), "shared.txt"), 0);
+    BW_CHECK_EQ("is the folder's", file_is(path, "bw2"), 1);
+    BW_CHECK_EQ("a file at the root alone", bw_data_path(path, sizeof(path), "only_base.txt"), 0);
+    BW_CHECK_EQ("does not reach the game", file_is(path, "b"), 1);
+    BW_CHECK_EQ("eidos's own file", bw_mod_own_path(path, sizeof(path), T_C, "shared.txt"), 0);
+    BW_CHECK_EQ("is the folder's too", file_is(path, "bw2"), 1);
+    BW_CHECK_EQ("and one at the root alone", bw_mod_own_path(path, sizeof(path), T_C, "only_base.txt"), 0);
+    BW_CHECK_EQ("is read there", file_is(path, "root"), 1);
+    BW_CHECK_EQ("a table of eidos's", bw_mod_table_path(path, sizeof(path), T_C, "balls.txt"), 0);
+    BW_CHECK_EQ("is the folder's or none", strcmp(path, T_C "/games/bw2/eidos/tables/balls.txt"), 0);
+    bw_set_mod_root("");
+    remove(T_C "/games/bw2/shared.txt");
+    BW_RMDIR(T_C "/games/bw2");
+    BW_CHECK_EQ("without the folder the mod is added", bw_add_mod_root(T_C), 0);
+    BW_CHECK_EQ("its table", bw_mod_table_path(path, sizeof(path), T_C, "balls.txt"), 0);
+    BW_CHECK_EQ("is not the root's: that is Black's", strcmp(path, T_C "/games/bw2/eidos/tables/balls.txt"), 0);
+    BW_CHECK_EQ("the game's file", bw_data_path(path, sizeof(path), "shared.txt"), 0);
+    BW_CHECK_EQ("is not the root's either", file_is(path, "root"), 0);
+    bw_set_mod_root("");
+    write_file(T_C "/eidos_mod.txt", "name = C\ngames = black2 white2\n");
+    BW_CHECK_EQ("a mod for Black 2 and White 2 alone", bw_add_mod_root(T_C), 0);
+    BW_CHECK_EQ("its table", bw_mod_table_path(path, sizeof(path), T_C, "balls.txt"), 0);
+    BW_CHECK_EQ("is the root's", strcmp(path, T_C "/eidos/tables/balls.txt"), 0);
+    BW_CHECK_EQ("the game's file", bw_data_path(path, sizeof(path), "shared.txt"), 0);
+    BW_CHECK_EQ("is the root's", file_is(path, "root"), 1);
+    bw_set_mod_root("");
+    BW_RMDIR(T_C "/games");
+    remove(T_C "/shared.txt");
+    remove(T_C "/only_base.txt");
     remove(T_ROOT "/header.bin");
 
     clean_tree();

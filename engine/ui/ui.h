@@ -1,6 +1,6 @@
 /*
  * engine/ui/ui.h -- the one-screen layout: scenes, recipes, the interface
- * layer and the mouse (docs/unified-view-plan.md, docs/ui-kit.md).
+ * layer and the mouse (docs/archive/unified-view-plan.md, docs/ui-kit.md).
  *
  * What it is
  * ----------
@@ -49,6 +49,7 @@
 #ifndef EIDOS_UI_H
 #define EIDOS_UI_H
 
+#include <string.h>
 #include "types.h"
 
 #ifdef __cplusplus
@@ -64,13 +65,51 @@ typedef struct EidosUiCanvas {
     int k;                  /* window pixels per canvas pixel              */
     u8 *rgba;               /* w * h * 4, R G B A, premultiplied: no       */
     u32 generation;         /* bumped when the picture changed             */
-#if defined(__vita__)
-    u32 from;               /* the rows y0 up to y1 are all that changed   */
-    int y0, y1;             /* since that generation                       */
-#endif
+    int sub;                /* the buffer's pixels a canvas pixel, each way:
+                               1 (or 0), or more with a theme that draws
+                               finer (engine/ui/fine.h); rgba then has
+                               w * sub x h * sub pixels                     */
+    u32 from;               /* the generation this picture differs from only */
+    int y0, y1;             /* ... in the buffer's rows y0 up to y1 (ui_keep_prev) */
 } EidosUiCanvas;
 
-/* The interface scale for a window: max(1, min(floor(h / 270), floor(w / 360))). */
+static inline int ui_canvas_sub(const EidosUiCanvas *cv) { return cv->sub > 1 ? cv->sub : 1; }
+/* The buffer's size in pixels. */
+static inline int ui_canvas_pw(const EidosUiCanvas *cv) { return cv->w * ui_canvas_sub(cv); }
+static inline int ui_canvas_ph(const EidosUiCanvas *cv) { return cv->h * ui_canvas_sub(cv); }
+/* Whether the n pixels at p are all opaque, sixteen at a time: a whole window is asked every frame. */
+static inline int ui_all_opaque(const u8 *p, size_t n)
+{
+    unsigned long long v[8], all;
+    int i;
+
+    for (; n >= 16u; n -= 16u, p += 64) {
+        memcpy(v, p, sizeof v);
+        all = v[0];
+        for (i = 1; i < 8; i++) {
+            all &= v[i];
+        }
+        if ((all & 0xFF000000FF000000ull) != 0xFF000000FF000000ull) {
+            return 0;
+        }
+    }
+    for (; n > 0u; n--, p += 4) {
+        if (p[3] != 255u) {
+            return 0;
+        }
+    }
+    return 1;
+}
+/* The first pixel of canvas pixel (x, y). */
+static inline u8 *ui_canvas_at(const EidosUiCanvas *cv, int x, int y)
+{
+    const size_t s = (size_t)ui_canvas_sub(cv);
+
+    return cv->rgba + ((size_t)y * s * ((size_t)cv->w * s) + (size_t)x * s) * 4u;
+}
+
+/* The interface scale for a window: max(1, min(floor(h / 270), floor(w / 360))).
+ * With a theme that draws finer it is the largest that leaves 640 x 360. */
 int eidos_ui_scale(int win_w, int win_h);
 
 /* ------------------------------------------------------------------ */
@@ -80,6 +119,7 @@ int eidos_ui_scale(int win_w, int win_h);
 #define EIDOS_VIEW_FALLBACK  0  /* the two DS screens side by side        */
 #define EIDOS_VIEW_WORLD     1  /* one DS screen fills the window          */
 
+#define EIDOS_VIEW_INSETS 3
 typedef struct EidosUiView {
     int mode;               /* EIDOS_VIEW_*                                */
     int world_screen;       /* WORLD: 0 top, 1 bottom: the screen shown    */
@@ -97,11 +137,17 @@ typedef struct EidosUiView {
     float zoom;             /* 1.0: the DS's own vertical view             */
     int ds_only;            /* non-zero: nothing of the 3D shows outside the
                                DS screen's rectangle (the sides stay black),
-                               for scenes drawn for the DS's own frame      */
+                               for scenes drawn for the DS's own frame;
+                               2: the 3D is widened, and the screen's 2D
+                               ground goes on under it to the window's
+                               sides, row by row                            */
     int blur;               /* non-zero: the world is blurred and dimmed;
                                after eidos_ui_frame, how much: 1..16 as it
                                eases in and out
                                (behind a modal)                            */
+    int sharp;              /* with blur: a page of the theme's stands over
+                               the world as a modal does (the game's fades,
+                               the way back), the world is shown as it is   */
     int lower_only;         /* non-zero: an app that shows the lower screen
                                alone (the upper one is off on purpose): its
                                fades are read from the lower screen       */
@@ -138,6 +184,11 @@ typedef struct EidosUiView {
                                move's effect background in BG3) continue
                                past the DS screen's left and right edges, as
                                their maps wrap, instead of the 3D's ground */
+    int cover_2d;           /* non-zero: the world screen's 2D is drawn
+                               larger, so that the DS screen's width fills
+                               the window's (its top and bottom are cut): a
+                               move's effect background with nothing past
+                               the DS screen's sides                      */
     int dark;              /* how far the game has faded the world's
                                screen to black, 0..16 (filled by
                                eidos_ui_frame): the kept picture fades with
@@ -158,6 +209,20 @@ typedef struct EidosUiView {
                                what is round it.  box_w 0: no box.  For a
                                scene whose picture is one part of a screen
                                the interface lays out (the Musical's stage) */
+    int side;               /* WORLD without a box: canvas dots the world
+                               stands right of the window's middle (a panel
+                               covers one side); eases, and back when no
+                               recipe asks for it.  eidos_ui_frame makes a
+                               box of it that goes on past the window      */
+    int down;               /* the same, dots it stands lower: the strip
+                               over it is black, for a page's top bar to
+                               cover                                       */
+    int n_inset;            /* WORLD: small copies of the world's picture,
+                               over it and under the interface (the title's
+                               scene behind the style chooser's pages): the
+                               part src_* of the window (window pixels, wholly
+                               inside it) in the rectangle x, y, w, h        */
+    struct { int x, y, w, h, src_x, src_y, src_w, src_h; } inset[EIDOS_VIEW_INSETS];
     int cap_mix;            /* 0..16: how much of the game's screen capture
                                (the old picture a door blends out over the
                                new world) covers the world; the kept wide
@@ -228,10 +293,39 @@ void eidos_ui_set_enabled(int on);
 void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
                     const EidosUiCanvas **canvas);
 
+/*
+ * The battle gimmick's control in the two-screen layouts, where the layer
+ * does not run and the game draws its own move menu (engine/ui/
+ * engine/ui/battle/; the port paints the icon and reads the keys).  Returns 1
+ * while that menu is up for a Pokemon that can use a gimmick, with the kind
+ * the control shows (sdk/battle_gimmick.h), whether it is on, and the
+ * battle's rule (0 single, 1 double, 2 triple, 3 rotation).  `press`: the
+ * control was pressed.
+ */
+int eidos_ui_ds_gimmick(int press, u32 *kind, int *on, int *rule);
+
+/*
+ * The steady parts of a frame whose canvas has the game's text size (engine/ui/core/
+ * steady_over): the Dowsing Machine's card asks to be drawn at the
+ * interface's own scale (its picture, a DS screen's), and the layer draws
+ * it with eidos_ui_dowsing_card_draw (engine/ui/field/).
+ */
+struct EidosUiCtx;
+void eidos_ui_steady_card(const u8 *pic);
+const struct EidosUiCanvas *eidos_ui_over(void);    /* this frame's second canvas, NULL: none (engine/ui/core/ steady_over) */
+void eidos_ui_dowsing_card_draw(struct EidosUiCtx *c, const u8 *pic);
+
 /* From a recipe's match: this frame's canvas takes the DS screen's own
  * scale (the window's height over 192), so text the recipe shows in the
  * game's letters is as big as the game shows it (engine/ui/textbox.c). */
 void eidos_ui_want_ds_scale(void);
+/* From a match: this frame's canvas keeps the interface's usual scale, the
+ * recipe's round_scale left out (a theme's page of 640 x 360).  Only from a
+ * recipe's match, each frame, while the theme draws its page. */
+void eidos_ui_want_own_scale(void);
+/* From a match, each frame: a page that draws at the window's own pixels
+ * (fine.h), for a theme that is not drawn so as a whole. */
+void eidos_ui_want_fine(void);
 /* The same, but the canvas keeps at least `rows` rows (a scene that shows
  * the game's lower screen as a sheet beside its text needs 216): the
  * largest whole scale that leaves them. */
@@ -239,6 +333,11 @@ void eidos_ui_want_ds_scale_rows(int rows);
 /* The same with the columns the layout needs beside the screen: the scale
  * is the largest whole one whose canvas is `rows` high and `cols` wide. */
 void eidos_ui_want_ds_scale_size(int rows, int cols);
+/* From a recipe's match: `fits` says whether the page has the room it needs
+ * on a canvas (its size and what the system covers; nothing is drawn).
+ * While it says 0 the canvas takes the next smaller scale, so nothing of
+ * the page is cut off.  A page that fits keeps its scale. */
+void eidos_ui_want_fit(int (*fits)(struct EidosUiCtx *c));
 
 /* The style chooser's preview: the real game on a save kept in memory
  * (sdk/save_slots.h, bw_slots_try_begin).  State: 0 none, 1 going in, 2 in
@@ -258,17 +357,15 @@ int  eidos_ui_quiet(void);
 /* The fast forward factor of this frame (eidos_platform_fast_forward):
  * above 1 the interface shows it in a badge at the top right. */
 void eidos_ui_set_speed(int speed);
-#if defined(__vita__)
-extern int eidos_ui_nodraw;     /* kit.h */
-#endif
 /* The chooser's cards are the player's own: while the preview stands on the
  * battle's command menu the game takes one picture of its window for the
  * style on show (once a preview, each style).  eidos_ui_card_shot: 1 when
  * the frame just shown is that picture, with the file to write (the boot
  * asks after each frame it shows); the interface then makes the card of it
- * (recipe_title.c). */
+ * (engine/ui/title/). */
 int  eidos_ui_card_shot(char *path, int cap);
 int  eidos_ui_style_card_tmp(char *out, int cap);
+int  eidos_ui_style_card_there(int style);      /* that style has a picture already */
 void eidos_ui_style_card_from(const char *bmp, int style);
 
 /* The frame being drawn, for a recipe's match (NULL outside
@@ -287,7 +384,7 @@ void eidos_ui_reset(void);
  * game's files (text banks, the fonts, icons, the title's logo) and the
  * archives it opened, for the whole run.  When the game data becomes
  * another game's while the program runs (the other version,
- * demo/eidos_boot.c), eidos_ui_data_changed closes the shared archives,
+ * engine/boot/), eidos_ui_data_changed closes the shared archives,
  * drops the shared pictures and gives the generation its next number; a
  * recipe's own cache keeps the number it was made at and is made again
  * when the number is another.
@@ -333,8 +430,13 @@ int  eidos_ui_hit(EidosUiRect r);
 /* The wheel steps over a region this frame (0 when the mouse is not over
  * it). */
 int  eidos_ui_wheel(EidosUiRect r);
+/* Direct 1:1 pixel-by-pixel scrolling for modern touch lists: updates
+ * *scroll_px (clamped to [0, max_px]) from touch drag (natural direction:
+ * finger up increases *scroll_px), scrollbar drag, or mouse wheel (by
+ * row_pitch).  Returns 1 while a touch/scrollbar drag is active. */
+int  eidos_ui_scroll_px(EidosUiRect r, int row_pitch, int *scroll_px, int max_px);
 /* A list's scroll bar as drawn this frame (ui_scrollbar calls it): a press on
- * it moves the list beside it (eidos_ui_wheel). */
+ * it moves the list beside it (eidos_ui_wheel / eidos_ui_scroll_px). */
 void eidos_ui_note_scrollbar(int x, int y, int w, int h, int first, int shown, int total);
 
 /* The right button went down this frame (B), from the real mouse or the
@@ -359,6 +461,10 @@ int  eidos_ui_touch_controls(EidosTouchControl *out, int max);
 /* The pointer is held (the left button, a finger, the test script); use
  * this rather than EidosUiFrame.mouse.down, which only sees the mouse. */
 int  eidos_ui_held(void);
+/* Non-zero when the current/last pointer input came from a touch screen. */
+int  eidos_ui_is_touch(void);
+/* Non-zero when the "Touch bar size = Large" setting is active. */
+int  eidos_ui_touch_bars(void);
 /* Whether a screen draws its keys' cursor: not while the mouse is the
  * device in use (it moved or clicked since the last key), so the mouse's
  * highlight and the keys' never show two different things. */
@@ -378,11 +484,17 @@ u32  eidos_ui_scene_age(void);
  * Keys a recipe means differently from the game (up and down along a
  * column the game lays out as a square): take_keys hides them from the
  * game for as long as the recipe asks, every frame; keys_pressed gives the
- * player's presses this frame (taken or not), so the recipe presses what it
- * means with eidos_ui_press or moves the game's own cursor.
+ * player's presses this frame of the keys that were taken when they were
+ * pressed, so the recipe presses what it means with eidos_ui_press or moves
+ * the game's own cursor.  A press of any other key went to the game, which
+ * has acted on it already: the press that opened a menu is not one in it.
  */
 void eidos_ui_take_keys(u32 mask);
 u32  eidos_ui_keys_pressed(void);
+
+/* For a screen that only watches the game's keys: every press this frame,
+ * none on the first frame of the screen (`last`: its own, 0 at first). */
+u32  eidos_ui_keys_seen(u32 *last);
 
 /*
  * Intents: one recipe asks the next scene to go on with a step (the start
@@ -416,7 +528,7 @@ int  eidos_ui_objs_wanted(void);
 /* A DS screen's picture (EidosUiFrame.screen_rgba), for a recipe that reads
  * it: every read goes through here, so the interface knows which screens a
  * page reads (eidos_ui_screens_read, one bit each, the last frame's). */
-extern void eidos_ui_screen_note(int screen) __attribute__((weak));     /* (the tests link recipes without ui.c) */
+extern void eidos_ui_screen_note(int screen) __attribute__((weak));     /* (the tests link recipes without engine/ui/core/) */
 int eidos_ui_screens_read(void);
 /* The platform's: called before a read, makes the screen's picture now when the last frame left it out. */
 void eidos_ui_set_screen_maker(void (*make)(int screen));
@@ -454,6 +566,8 @@ void eidos_ui_sound(u32 seq);
 /* Crossfade from the last frame's picture to this one's (a recipe whose
  * picture changes at once within its scene: a menu that closes). */
 void eidos_ui_crossfade(void);
+/* The game's fades show on the world again at once: after a view with no_fade they are left out for a while more. */
+void eidos_ui_fades_shown(void);
 /* Show the last frame's picture again (a recipe that cannot read the game
  * for a frame keeps what was on screen instead of showing nothing). */
 void eidos_ui_hold_canvas(void);
@@ -514,6 +628,9 @@ typedef struct EidosUiRecipeGroup {
 
 extern const EidosUiRecipeGroup eidos_ui_groups[];
 extern const u32 eidos_ui_group_count;
+
+/* The battle message's work memory, taken at the first frame (battle/message.c). */
+void bt_message_start(void);
 
 #ifdef __cplusplus
 }

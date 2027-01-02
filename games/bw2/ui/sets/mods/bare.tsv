@@ -1,0 +1,8 @@
+# Offsets without a name (games/bw2/ui/bare.tsv says what the columns are).
+sdk/battle_terrain.c	*(void **)((u8 *)(flow) + 0x00C)	=	BtlServerFlow.cmdQueue
+sdk/move_anims.c	file + 0xA	=	bytes of a particle file
+sdk/move_anims.c	particles + 0x14u	=	a size
+sdk/move_anims.c	at + 0x58	=	bytes of a particle file
+sdk/move_anims.c	at + 0x18	=	bytes of a NITRO file
+sdk/move_anims.c	at + 0x14	=	bytes of a NITRO file
+sdk/type_icons.c	make_six(type, t, "a/1/5/9", t->label, LABEL_VARIANTS, "Pokedex labels");	make_six(type, t, "a/1/5/7", t->label, LABEL_VARIANTS, "Pokedex labels");	the member is the mod's

@@ -27,11 +27,20 @@
  * (bw_mod_slot_set_switch) and the install takes it from there.
  */
 #include "mod_slot.h"
+#include "dsmem.h"
 #include "mod_hooks.h"
 #include "mod_manifest.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
 
 /*
  * How many hooks one pair may hold: the chain of a pair is the mods that
@@ -46,6 +55,9 @@ typedef struct BwModSlotHook {
     const char *owner;        /* the mod that installed it, for the report */
     int         mode;         /* BW_MOD_OVERRIDE_REPLACE or BW_MOD_OVERRIDE_WRAP */
     const char *switch_name;  /* the switch this link answers by, or NULL */
+    BwModSlotRun run;         /* a hook that takes words: what runs it, else NULL */
+    void       *state;        /* ... and with what */
+    unsigned int index;
 } BwModSlotHook;
 
 typedef struct BwModSlot {
@@ -55,18 +67,27 @@ typedef struct BwModSlot {
     BwModSlotHook  hooks[BW_MOD_SLOT_HOOKS_MAX];
     unsigned int   hook_count;  /* how many links the chain holds */
     unsigned int   depth;       /* how deep in the chain the call is */
+    int            armed;       /* the link the thunk is about to be called for + 1, 0: the first */
+    const BwModSlotWords *words; /* the build's functions for hooks that take words */
 } BwModSlot;
 
 static BwModSlot g_slots[BW_MOD_SLOT_MAX];
 static unsigned  g_count;
 
+/* The row of a pair by its hash: a row's number + 1, 0 for none.  A slot asks
+ * at every call of its function, and the list has some 300 rows. */
+#define SLOT_INDEX (BW_MOD_SLOT_MAX * 4u)
+static unsigned short g_index[SLOT_INDEX];
+
 static BwModSlot *find(unsigned int region, unsigned int addr, int create)
 {
-    unsigned int i;
+    unsigned int at = ((addr >> 1) * 0x9E3779B1u ^ region * 0x85EBCA6Bu) >> 16;
 
-    for (i = 0; i < g_count; i++) {
-        if (g_slots[i].region == region && g_slots[i].addr == addr) {
-            return &g_slots[i];
+    for (; g_index[at % SLOT_INDEX] != 0; at++) {
+        BwModSlot *s = &g_slots[g_index[at % SLOT_INDEX] - 1u];
+
+        if (s->region == region && s->addr == addr) {
+            return s;
         }
     }
     if (!create || g_count >= BW_MOD_SLOT_MAX) {
@@ -75,6 +96,7 @@ static BwModSlot *find(unsigned int region, unsigned int addr, int create)
     memset(&g_slots[g_count], 0, sizeof(g_slots[g_count]));
     g_slots[g_count].region = region;
     g_slots[g_count].addr = addr;
+    g_index[at % SLOT_INDEX] = (unsigned short)(g_count + 1u);
     return &g_slots[g_count++];
 }
 
@@ -259,6 +281,7 @@ void *bw_mod_slot_lookup(unsigned int region, unsigned int addr)
         return NULL;
     }
     s->depth = (unsigned int)i;
+    s->armed = i + 1;
     return s->hooks[i].fn;
 }
 
@@ -292,6 +315,7 @@ void *bw_mod_slot_original(unsigned int region, unsigned int addr)
         void *fn = s->hooks[i].fn;
 
         s->depth = (unsigned int)i;
+        s->armed = i + 1;
         if (s->hooks[i].mode == BW_MOD_OVERRIDE_REPLACE &&
             next_link(s, (unsigned int)i + 1) < 0) {
             /* The innermost link is a replacement: it does not ask for the
@@ -368,6 +392,7 @@ int bw_mod_slot_install_mode(unsigned int region, unsigned int addr,
     for (i = s->hook_count; i > 0; i--) {
         s->hooks[i] = s->hooks[i - 1];
     }
+    memset(&s->hooks[0], 0, sizeof s->hooks[0]);
     s->hooks[0].fn = override;
     s->hooks[0].owner = owner;
     s->hooks[0].mode = mode;
@@ -416,6 +441,261 @@ int bw_mod_slot_remove(unsigned int region, unsigned int addr, void *override,
         return 0;
     }
     return -1;
+}
+
+void *bw_mod_slot_or(unsigned int region, unsigned int addr, void *fn)
+{
+    void *hook = bw_mod_slot_lookup(region, addr);
+
+    return hook != NULL ? hook : fn;
+}
+
+/* ------------------------------------------------------------------ */
+/* Hooks that take words (mod_slot.h)                                  */
+/* ------------------------------------------------------------------ */
+
+void bw_mod_publish_words(const BwModSlotWords *rows, unsigned int count)
+{
+    unsigned int i;
+
+    for (i = 0; i < count; i++) {
+        BwModSlot *s = find(rows[i].region, rows[i].addr, 1);
+
+        if (s != NULL) {
+            s->words = &rows[i];
+        }
+    }
+}
+
+const char *bw_mod_slot_words_sig(unsigned int region, unsigned int addr)
+{
+    const BwModSlot *s = find(region, addr & ~1u, 0);
+
+    return s != NULL && s->words != NULL ? s->words->sig : NULL;
+}
+
+int bw_mod_slot_install_words(unsigned int region, unsigned int addr, BwModSlotRun run, void *state, unsigned int index,
+                              const char *owner)
+{
+    BwModSlot *s = find(region, addr, 0);
+    unsigned int i;
+
+    if (s == NULL || s->words == NULL || run == NULL) {
+        return -1;
+    }
+    for (i = 0; i < s->hook_count; i++) {
+        if (s->hooks[i].run == run && s->hooks[i].state == state) {
+            s->hooks[i].index = index;
+            return 0;
+        }
+    }
+    if (bw_mod_slot_install_mode(region, addr, s->words->thunk, owner, BW_MOD_OVERRIDE_WRAP) != 0) {
+        return -1;
+    }
+    s->hooks[0].run = run;
+    s->hooks[0].state = state;
+    s->hooks[0].index = index;
+    return 0;
+}
+
+unsigned int bw_mod_slot_remove_state(const void *state)
+{
+    unsigned int i, k, n = 0;
+
+    for (i = 0; i < g_count; i++) {
+        BwModSlot *s = &g_slots[i];
+        unsigned int to = 0;
+
+        for (k = 0; k < s->hook_count; k++) {
+            if (s->hooks[k].run != NULL && s->hooks[k].state == state) {
+                n++;
+                continue;
+            }
+            s->hooks[to++] = s->hooks[k];
+        }
+        if (to != s->hook_count) {
+            s->hook_count = to;
+            s->depth = 0;
+            s->armed = 0;
+        }
+    }
+    return n;
+}
+
+unsigned int bw_mod_slot_room(unsigned int number)
+{
+#if defined(__wasm__)
+    const uint64_t end = (uint64_t)__builtin_wasm_memory_size(0) * 65536u;
+
+    return number != 0u && number < end ? (unsigned int)(end - number > 0xFFFFFFFFu ? 0xFFFFFFFFu : end - number) : 0u;
+#elif defined(_WIN32)
+    MEMORY_BASIC_INFORMATION m;
+
+    if (number == 0u || VirtualQuery((const void *)(uintptr_t)number, &m, sizeof m) == 0 || m.State != MEM_COMMIT
+        || (m.Protect & (PAGE_NOACCESS | PAGE_GUARD)) != 0) {
+        return 0u;
+    }
+    return (unsigned int)((uintptr_t)m.BaseAddress + m.RegionSize - (uintptr_t)number);
+#elif defined(__linux__)
+    /* (the kernel's list of what is mapped, in rising order: "from-to rwxp ...") */
+    FILE *f = number != 0u ? fopen("/proc/self/maps", "r") : NULL;
+    char line[512];
+    unsigned long long from, to, end = 0;
+    char mode[8];
+
+    while (f != NULL && fgets(line, sizeof line, f) != NULL) {
+        if (sscanf(line, "%llx-%llx %7s", &from, &to, mode) != 3) {
+            continue;               /* (the rest of a long line) */
+        }
+        if (mode[0] == 'r' && (end != 0 ? from == end : from <= number && number < to)) {
+            end = to;               /* and what follows without a gap */
+        } else if (end != 0) {
+            break;
+        }
+    }
+    if (f != NULL) {
+        fclose(f);
+    }
+    return end == 0 ? 0u : end - number > 0xFFFFFFFFu ? 0xFFFFFFFFu : (unsigned int)(end - number);
+#else
+    (void)number;
+    return 0u;
+#endif
+}
+
+unsigned int bw_mod_slot_num(const void *p)
+{
+    const uintptr_t h = (uintptr_t)p;
+    unsigned int ds;
+
+    /* the most of them: a record of the game's own memory, which has one
+     * address on both sides */
+    if (p == NULL || (bw_ds_identity() && h >= BW_DS_MAIN_BASE && h < BW_DS_MAIN_BASE + BW_DS_MAIN_SIZE)) {
+        return (unsigned int)h;
+    }
+    ds = bw_ds_addr_of(p);
+    return ds != 0u ? ds : (unsigned int)h;
+}
+
+void *bw_mod_slot_ptr(unsigned int number)
+{
+    void *p = number != 0u && number >> 24 != BW_DS_IO_BASE >> 24 ? bw_ds_try_ptr(number) : NULL;
+
+    return p != NULL ? p : (void *)(uintptr_t)number;
+}
+
+/* Whether the game can be given this number as a pointer. */
+static int is_pointer(unsigned int number)
+{
+    return number == 0u || number >> 24 == BW_DS_IO_BASE >> 24 || bw_ds_try_ptr(number) != NULL
+           || bw_mod_slot_room(number) != 0u;
+}
+
+/* The words a hook gives back, checked: a pointer that points nowhere would
+ * stop the game, so the one the hook was called with goes on in its place. */
+static void take_words(const BwModSlot *s, const BwModSlotFrame *f, const unsigned int *from, unsigned int *to)
+{
+    const char *k;
+    unsigned int at = 0;
+
+    for (k = f->sig + 1; *k != '\0' && at < f->count; k++) {
+        to[at] = from[at];
+        if (*k == 'p' && from[at] != f->words[at] && !is_pointer(from[at])) {
+            fprintf(stderr, "eidos: mod slot 0x%08X: a hook calls the function with the pointer 0x%08X, which points "
+                    "nowhere: the one it was called with goes on\n", s->addr, from[at]);
+            to[at] = f->words[at];
+        }
+        if (*k == 'l') {
+            at++;
+            to[at] = from[at];
+        }
+        at++;
+    }
+}
+
+/* From link `i` on inward: the first hook that takes the call, else the
+ * game's own function. */
+static long long run_from(BwModSlot *s, int i, const unsigned int *words)
+{
+    const BwModSlotWords *w = s->words;
+
+    while (i >= 0) {
+        const BwModSlotHook h = s->hooks[i];    /* (the chain may change while the hook runs) */
+        BwModSlotFrame f;
+        long long out = 0;
+        int rc;
+
+        if (h.run == NULL) {
+            s->depth = (unsigned int)i;
+            return w->call(h.fn, words);
+        }
+        memset(&f, 0, sizeof f);
+        f.slot = s;
+        f.state = h.state;
+        f.index = h.index;
+        f.link = (unsigned int)i;
+        f.sig = w->sig;
+        f.words = words;
+        f.count = (unsigned int)strlen(w->sig + 1);
+        {
+            const char *k;
+
+            for (k = w->sig + 1; *k != '\0'; k++) {
+                f.count += *k == 'l';
+            }
+        }
+        rc = h.run(&f, &out);
+        if (rc == BW_MOD_SLOT_RAN) {
+            if (w->sig[0] == 'p' && !is_pointer((unsigned int)out)) {
+                fprintf(stderr, "eidos: mod slot 0x%08X: a hook answers the pointer 0x%08X, which points nowhere: the "
+                        "function's own answer goes on\n", s->addr, (unsigned int)out);
+                rc = BW_MOD_SLOT_FAILED;
+            } else {
+                return out;
+            }
+        }
+        if (rc == BW_MOD_SLOT_FAILED && f.went) {
+            return f.result;
+        }
+        i = next_link(s, f.link + 1u);
+    }
+    s->depth = 0;
+    return s->original != NULL ? w->call(s->original, words) : 0;
+}
+
+long long bw_mod_slot_inward(BwModSlotFrame *frame, const unsigned int *words)
+{
+    BwModSlot *s = (BwModSlot *)frame->slot;
+    unsigned int taken[BW_MOD_SLOT_WORDS_MAX] = { 0 }, i;
+
+    take_words(s, frame, words, taken);
+    /* (a hook that left the chain since: the ones inward moved out by one) */
+    for (i = 0; i < s->hook_count && (s->hooks[i].run == NULL || s->hooks[i].state != frame->state); i++) {
+    }
+    if (i == s->hook_count) {
+        i = frame->link < s->hook_count ? frame->link : s->hook_count;
+    } else {
+        i++;
+    }
+    frame->inward++;
+    frame->result = run_from(s, next_link(s, i), taken);
+    frame->inward--;
+    frame->went = 1;
+    return frame->result;
+}
+
+long long bw_mod_slot_words(unsigned int region, unsigned int addr, const unsigned int *words, unsigned int count)
+{
+    BwModSlot *s = find(region, addr, 0);
+    int i;
+
+    (void)count;
+    if (s == NULL || s->words == NULL) {
+        return 0;
+    }
+    i = s->armed > 0 && (unsigned int)s->armed <= s->hook_count ? s->armed - 1 : next_link(s, 0);
+    s->armed = 0;
+    return run_from(s, i, words);
 }
 
 /*

@@ -50,6 +50,7 @@
 #include "mod_export.h"
 #include "mod_frame.h"
 #include "mod_handoff.h"
+#include "mod_loader.h"
 #include "mod_message.h"
 #include "mod_net.h"
 #include "mp.h"
@@ -57,6 +58,7 @@
 #include "mod_rule.h"
 #include "mod_table.h"
 #include "mod_script.h"
+#include "mod_script_cmd.h"
 #include "mod_state.h"
 #include "mod_text.h"
 #include "mod_timer.h"
@@ -65,6 +67,13 @@
  * the prototypes live at the top of the file, the way the manifest layer's
  * do). */
 extern void        bw_mod_savedata_reset(void);
+
+/* sdk/field_time.c, only in a program with the field */
+extern void eidos_field_time_reset(void) __attribute__((weak));
+/* sdk/mcss_pages.c, only in the game */
+extern void bw_mcss_pages_reset(void) __attribute__((weak));
+/* sdk/battle_held_bg.c, only in the game */
+extern void bw_held_bg_clear(void) __attribute__((weak));
 
 /* src/game/arm9/os_spinlock.c's host flag; weak, so a link without the
  * game's units still succeeds. */
@@ -103,6 +112,15 @@ void bw_port_reset(void)
     bw_pxi_reset();
     bw_cp_reset();
     bw_card_spi_reset();
+    if (eidos_field_time_reset != NULL) {
+        eidos_field_time_reset();       /* no part of an update is done, nothing moves */
+    }
+    if (bw_mcss_pages_reset != NULL) {
+        bw_mcss_pages_reset();          /* no sprite is left with a long sheet */
+    }
+    if (bw_held_bg_clear != NULL) {
+        bw_held_bg_clear();             /* no battle holds a background */
+    }
 
     /* The mod layer: no mod is loaded, no context carries over a run, no
      * game object stays bound, no message is waiting, no rule and no script
@@ -123,6 +141,7 @@ void bw_port_reset(void)
     bw_mod_rule_reset();
     bw_mod_table_reset();
     bw_mod_script_reset();
+    bw_mod_script_cmd_reset();
     bw_mod_timer_reset();
     bw_mod_export_reset();
     /* A multiplayer game goes on through the reset: a joiner's game boots
@@ -154,10 +173,15 @@ void bw_port_reset(void)
  * bw_port_reset does the same thing, so this is the restart as the port's
  * own seam: the game stops, the machine is reset, and the caller carries
  * on.  The boot calls it from its frame loop, at the frame's safe point
- * (demo/eidos_boot.c), and then starts the run again.
+ * (engine/boot/), and then starts the run again.
  */
 void bw_port_restart(void)
 {
     bw_os_stop_threads();     /* the old game stops; the caller survives */
+    /* The running mods stop and unload, the last loaded first, as the mod
+     * menu's apply does: the reset drops their handlers, and the run's
+     * start-up loads them again.  Without this every restart loaded each
+     * mod once more into a new slot, with the old library still open. */
+    bw_mod_loader_stop_all();
     bw_port_reset();          /* the machine's power-on */
 }

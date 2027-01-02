@@ -1,7 +1,7 @@
 /*
  * sdk/ui_hof.c -- what the Hall of Fame (overlay 180, src/game/ov180/
  * hall_of_fame_scene.c and hall_of_fame_sprites.c) needs to know of the
- * one-screen interface (engine/ui/recipe_menus.c, the scene "ending"), for
+ * one-screen interface (engine/ui/menus/, the scene "ending"), for
  * stubs/ov/patch_ov180_hall_of_fame_scene.c and _sprites.c.
  *
  * While the one-screen Hall of Fame draws (it says so every frame,

@@ -46,6 +46,10 @@ import argparse
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import cartridge  # noqa: E402
+
 IDENT = re.compile(r"[A-Za-z_]\w*")
 
 
@@ -110,27 +114,18 @@ def header_renames(text, pair=False):
     return "\n".join(lines)
 
 
-# The cartridge language the port builds (src/game/version.h: LANGUAGE is
-# LANGUAGE_ENGLISH unless the build says otherwise) and the values of the
-# names an `#if LANGUAGE ...` line compares it with.
-_LANGUAGES = {"LANGUAGE_JAPANESE": 1, "LANGUAGE_ENGLISH": 2, "LANGUAGE_FRENCH": 3,
-              "LANGUAGE_ITALIAN": 4, "LANGUAGE_GERMAN": 5, "LANGUAGE_SPANISH": 7}
-_BUILD_LANGUAGE = "LANGUAGE_ENGLISH"
-
-
 def _language_condition(rest):
     """The value of an `#if`/`#elif` condition made only of LANGUAGE
     comparisons (`LANGUAGE == LANGUAGE_JAPANESE || ...`), or None for any
-    other condition."""
+    other condition.  The values, and the error for a language this port
+    does not know, are tools/cartridge.py's."""
     if "LANGUAGE" not in rest:
         return None
     tokens = re.findall(r"\w+|==|!=|\|\||&&|[()!]|\S", rest)
     py = []
     for t in tokens:
-        if t == "LANGUAGE":
-            py.append(str(_LANGUAGES[_BUILD_LANGUAGE]))
-        elif t in _LANGUAGES:
-            py.append(str(_LANGUAGES[t]))
+        if t == "LANGUAGE" or t.startswith("LANGUAGE_"):
+            py.append(str(cartridge.language_value(t)))
         elif t in ("==", "!=", "(", ")"):
             py.append(t)
         elif t == "||":
@@ -139,9 +134,19 @@ def _language_condition(rest):
             py.append(" and ")
         elif t == "!":
             py.append(" not ")
+        elif t.startswith("LANGUAGE_"):
+            # Read as an unknown condition it would keep every branch, and
+            # the reader would miscount the braces of the whole unit.
+            raise ValueError("a language this tool does not know: %s" % t)
         else:
             return None
     return bool(eval("".join(py), {"__builtins__": {}}))
+
+
+# Macros no host build defines: mwcc's own, and the switch of the forms that
+# correct a mistake of the original (Black 2's tree writes both, one `if (...) {`
+# per branch).
+_NEVER_DEFINED = ("__MWERKS__", "BUGFIX")
 
 
 def host_branches(text):
@@ -149,7 +154,8 @@ def host_branches(text):
     `#ifndef __MWERKS__` blocks blanked (same length, so positions in it are positions in `text`), as
     the host compiler sees it.  aletheia writes host forms beside the DS
     ones this way (btlv_core.c gives one `if (...) {` per branch), and a
-    reader that keeps both branches miscounts the braces.  The branches of
+    reader that keeps both branches miscounts the braces.  `#ifdef BUGFIX`
+    goes the same way.  The branches of
     another cartridge language go the same way (`#if LANGUAGE ==
     LANGUAGE_JAPANESE`, btlv_core.c's BTLV_CORE_StepOpeningDemo gives one
     `if (...) {` per language).
@@ -157,11 +163,11 @@ def host_branches(text):
     The tree's per-file header pairs go too (`header_renames`): the name a
     unit renames the header's declaration of is not a macro of the unit, and
     the port renames that name itself."""
-    if "__MWERKS__" not in text and "LANGUAGE" not in text:
+    if "LANGUAGE" not in text and not any(m in text for m in _NEVER_DEFINED):
         return header_renames(text)
     lines = text.split("\n")
     # A stack of [kind, keep_current_branch, keep_outer, a_branch_taken]:
-    # kind "mw" for __MWERKS__, "lang" for LANGUAGE, None for the rest
+    # kind "mw" for one of _NEVER_DEFINED, "lang" for LANGUAGE, None for the rest
     stack = []
     keep = True
     for i, line in enumerate(lines):
@@ -169,7 +175,7 @@ def host_branches(text):
         if m:
             d, rest = m.group(1), m.group(2).strip()
             if d in ("ifdef", "ifndef", "if"):
-                mw = d in ("ifdef", "ifndef") and rest.split()[:1] == ["__MWERKS__"]
+                mw = d in ("ifdef", "ifndef") and rest.split()[:1] in [[m] for m in _NEVER_DEFINED]
                 lang = _language_condition(rest) if d == "if" else None
                 if mw:
                     branch = d == "ifndef"
@@ -276,7 +282,8 @@ def functions(text):
     global _FUNCTIONS
     if _FUNCTIONS is None:
         import alcache
-        _FUNCTIONS = alcache.ParseCache("gamecut-functions", [os.path.abspath(__file__)])
+        _FUNCTIONS = alcache.ParseCache("gamecut-functions", [os.path.abspath(__file__),
+                                                             cartridge.__file__])
     return _FUNCTIONS.get(("functions",), text, lambda: _functions(text))
 
 
@@ -339,7 +346,8 @@ def rename_defs(text, renames):
     """`text` with the definitions of the names in `renames` (old -> new)
     spelt with the new name: only the name in each definition's head
     changes, so every other use of the old name stays as it is (the port
-    maps it to the name's slot, tools/ovlink.py)."""
+    maps it to the name's slot, tools/ovlink.py).  The old name gets a
+    prototype there: a file may declare the function by its definition alone."""
     pieces = []
     last = 0
     for name, hs, bo, _be, _is_asm in functions(text):
@@ -352,9 +360,38 @@ def rename_defs(text, renames):
             pass
         if m is None:
             continue
-        pieces.append(text[last:hs + m.start()])
+        pieces.append(text[last:hs])
+        pieces.append(re.sub(r"^static\s+", "", re.sub(r"\s+", " ", head).strip()) + ";\n")
+        pieces.append(text[hs:hs + m.start()])
         pieces.append(new)
         last = hs + m.end()
+    pieces.append(text[last:])
+    return "".join(pieces)
+
+
+def rename_uses(text, renames):
+    """`text` with the names in `renames` (old -> new) spelt with the new name
+    in the bodies of the other functions.  The definition and its prototypes
+    keep theirs, and the first function that uses a new name gets its
+    prototype before it."""
+    funcs = functions(text)
+    heads = {n: text[hs:bo].strip() for n, hs, bo, _be, _a in funcs if n in renames}
+    pieces, last, told = [], 0, set()
+    for name, hs, bo, be, is_asm in funcs:
+        if is_asm:
+            continue
+        body, protos = text[bo:be], []
+        for old in heads:
+            word = r"\b%s\b" % re.escape(old)
+            if old == name or not re.search(word, _mask(body)):
+                continue
+            body = re.sub(word, renames[old], body)
+            if old not in told:
+                told.add(old)
+                protos.append(re.sub(word, renames[old], re.sub(r"^static\s+", "", heads[old])) + ";\n")
+        if body != text[bo:be]:
+            pieces += [text[last:hs], "".join(protos), text[hs:bo], body]
+            last = be
     pieces.append(text[last:])
     return "".join(pieces)
 
@@ -455,7 +492,6 @@ def narrow_returns(root):
     16-bit return type, kept by tools/alcache.py while src/game is unchanged.
     A name defined with two different types (in two overlays) is left out."""
     import os
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import alcache
 
     def build():
@@ -467,6 +503,8 @@ def narrow_returns(root):
                     continue
                 with open(os.path.join(dirpath, f), encoding="utf-8", errors="replace") as fh:
                     text = fh.read()
+                if cartridge.other_cartridge(text):
+                    continue
                 for name, hs, bo, _be, _a in functions(text):
                     head = re.sub(r"\s+", " ", text[hs:bo])
                     m = _DEF_TYPE.match(head[:head.find("(") + 1]) if "(" in head else None

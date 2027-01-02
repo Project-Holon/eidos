@@ -14,23 +14,21 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "game_mem.h"
+#include "game_text.h"
 #include "choice_list.h"
 #include "dsmem.h"
 #include "input.h"
 #include "theme.h"
 #include "textbox.h"
+#include "theme_pages.h"
+#include "game_state.h"
 
 #define WEAK __attribute__((weak))
 
 extern void BMP_MENULIST_GetPos(void *menu, u16 *outScroll, u16 *outRow) WEAK;
-extern u16 *STRBUF_GetChars(void *strbuf) WEAK;
-extern u16  STRBUF_GetLength(void *strbuf) WEAK;
 
 #define CHOICE_MAX 32
-
-static u32 rd32(const u8 *p) { u32 v; memcpy(&v, p, 4); return v; }
-static u16 rd16(const u8 *p) { u16 v; memcpy(&v, p, 2); return v; }
-static u8 *rdp(const u8 *p) { return (u8 *)(uintptr_t)rd32(p); }
 
 static int g_target = -1;           /* the row asked for: >= 0 pick it,
                                        -2 - row: only move the cursor there */
@@ -42,38 +40,6 @@ static int g_pick;                  /* the press went down on the cursor's
                                        row, or on a row the mouse was already
                                        over: its click picks the row        */
 
-/* The game's 16-bit text as UTF-8; tags are left out. */
-static void units_utf8(const u16 *u, int max, char *out, int n)
-{
-    int i, o = 0;
-
-    for (i = 0; i < max && u[i] != 0xFFFFu && u[i] != 0 && o < n - 4; i++) {
-        u32 ch = u[i];
-
-        if (ch == 0xE000u) {
-            ch = ' ';
-        } else if (ch == 0xF000u) {
-            int argc = i + 2 < max ? (int)u[i + 2] : 0;
-
-            i += 2 + argc;
-            continue;
-        } else if (ch >= 0xD800u && ch < 0xE000u) {
-            continue;
-        }
-        if (ch < 0x80u) {
-            out[o++] = (char)ch;
-        } else if (ch < 0x800u) {
-            out[o++] = (char)(0xC0u | (ch >> 6));
-            out[o++] = (char)(0x80u | (ch & 0x3Fu));
-        } else {
-            out[o++] = (char)(0xE0u | (ch >> 12));
-            out[o++] = (char)(0x80u | ((ch >> 6) & 0x3Fu));
-            out[o++] = (char)(0x80u | (ch & 0x3Fu));
-        }
-    }
-    out[o] = '\0';
-}
-
 /* A game string still alive: in the game's memory, with the magic the game
  * clears when it deletes one (arm9/strbuf.c, STRBUF_Delete). */
 #define STRBUF_LIVE 0xB6F8D2ECu
@@ -81,7 +47,7 @@ static void units_utf8(const u16 *u, int max, char *out, int n)
 static int live_strbuf(const u8 *sb)
 {
     return sb != NULL && ((uintptr_t)sb & 3u) == 0 && bw_ds_game_ptr(sb) &&
-           rd32(sb + 4) == STRBUF_LIVE;
+           rd32(sb, 4) == STRBUF_LIVE;
 }
 
 /* Row i's text.  0 when the list is gone: B on a script's list frees its
@@ -89,28 +55,21 @@ static int live_strbuf(const u8 *sb)
  * School blackboard, #24); its strings are dead then. */
 static int item_text(const u8 *list, int i, char *out, int n)
 {
-    u8 *items = rdp(list), *sb;
+    u8 *items = rdp(list, 0), *sb;
 
     out[0] = '\0';
-    if (items == NULL || STRBUF_GetChars == NULL || STRBUF_GetLength == NULL) {
+    if (items == NULL) {
         return 1;
     }
     if (!bw_ds_game_ptr(items)) {
         return 0;
     }
-    sb = rdp(items + 8 * i);
+    sb = rdp(items, 8 * i);
     if (sb != NULL) {
-        u16 len;
-        const u16 *u;
-
         if (!live_strbuf(sb)) {
             return 0;
         }
-        len = STRBUF_GetLength(sb);
-        u = STRBUF_GetChars(sb);
-        if (u != NULL) {
-            units_utf8(u, len, out, n);
-        }
+        (void)ui_strbuf_utf8(sb, out, n, UI_TEXT_LINES);
     }
     return 1;
 }
@@ -151,9 +110,205 @@ static u32 mix16(u32 a, u32 b, int k)
     return o;
 }
 
+/* The pointer over the rows (`hover`: the row in view under it, or -1). */
+static void choice_pointer(const u8 *list, int scroll, int cur, int hover)
+{
+    int px = -1, py = -1, pressed = 0, released = 0;
+    int held = eidos_ui_pointer(&px, &py, &pressed, &released);
+    int moved = px != g_px || py != g_py;
+
+    if (pressed) {
+        /* a finger lands where it presses; a mouse was over the row
+         * before it pressed */
+        g_pick = hover >= 0 && (scroll + hover == cur || (hover == g_hover && !moved));
+    }
+    /* the cursor follows a moving mouse; a finger moves it by a tap */
+    if (hover >= 0 && !held && moved && scroll + hover != cur && g_target == -1) {
+        g_target = -2 - (scroll + hover);
+        g_list = list;
+    }
+    g_hover = hover;
+    g_px = px;
+    g_py = py;
+}
+
+/* After the rows: the asked row, of the pointer's or of a test's. */
+static void choice_walk(const EidosUiFrame *in, const u8 *list, int count, int cur)
+{
+    /* Tests: EIDOS_DEBUG_PICK="Battle,Battles for two,Confirm" picks the
+     * next named entry when a list holding it opens, as a click would */
+    {
+        static int picked;
+        const char *want = getenv("EIDOS_DEBUG_PICK");
+
+        if (want != NULL && g_target == -1) {
+            const char *p = want;
+            char label[48];
+            int k, n = 0;
+
+            for (k = 0; k < picked && p != NULL; k++) {
+                p = strchr(p, ',');
+                p = p != NULL ? p + 1 : NULL;
+            }
+            while (p != NULL && p[n] != '\0' && p[n] != ',' && n < (int)sizeof label - 1) {
+                label[n] = p[n];
+                n++;
+            }
+            label[n] = '\0';
+            for (k = 0; n > 0 && k < count; k++) {
+                char t[48];
+
+                if (item_text(list, k, t, (int)sizeof t) && strcmp(t, label) == 0) {
+                    g_target = k;
+                    g_list = list;
+                    picked++;
+                    fprintf(stderr, "eidos: debug pick '%s' (row %d)\n", label, k);
+                    break;
+                }
+            }
+        }
+    }
+    /* walk the game's cursor to the asked row, one key every other frame */
+    if (g_target != -1 && g_list == list) {
+        int target = g_target >= 0 ? g_target : -2 - g_target;
+
+        if (in->frame - g_key_frame >= 2u) {
+            g_key_frame = in->frame;
+            if (cur < target) {
+                eidos_ui_press(BW_KEY_DOWN, 1);
+            } else if (cur > target) {
+                eidos_ui_press(BW_KEY_UP, 1);
+            } else {
+                if (g_target >= 0) {
+                    eidos_ui_press(BW_KEY_A, 2);
+                }
+                g_target = -1;
+            }
+        }
+    } else {
+        g_target = -1;
+    }
+}
+
+int ui_answers_read(const void *list_p, const EidosUiFrame *in, UiAnswers *a)
+{
+    static char words[UI_ANSWERS_MAX][48], longest[48];
+    static const void *was;
+    static int was_cur;
+    static u32 cur_at, press_at, seen;
+    static int pressed;
+    const u8 *list = (const u8 *)list_p;
+    u16 sc = 0, rw = 0;
+    int i, wide = -1, rows, count;
+
+    a->n = 0;
+    if (list == NULL || BMP_MENULIST_GetPos == NULL) {
+        g_target = -1;
+        return 0;
+    }
+    count = rd16(list, 0x10);
+    rows = rd16(list, 0x12);
+    if (count < 1 || count > CHOICE_MAX || rows < 1) {
+        g_target = -1;
+        return 0;
+    }
+    rows = rows > count ? count : rows > UI_ANSWERS_MAX ? UI_ANSWERS_MAX : rows;
+    BMP_MENULIST_GetPos((void *)(uintptr_t)list, &sc, &rw);
+    if (list != was || in->frame - seen > 2u) {
+        memset(a, 0, sizeof *a);
+        was = list;
+        was_cur = -1;
+        pressed = 0;
+    }
+    seen = in->frame;
+    if (sc + rw != was_cur) {
+        was_cur = sc + rw;
+        cur_at = in->frame;
+    }
+    if (!pressed && (g_target >= 0 || (eidos_ui_keys_pressed() & BW_KEY_A) != 0)) {
+        pressed = 1;
+        press_at = in->frame;
+    }
+    for (i = 0; i < count; i++) {
+        char probe[48];
+        int w;
+
+        if (!item_text(list, i, probe, (int)sizeof probe)) {
+            g_target = -1;
+            return 0;
+        }
+        w = ui_text_w(probe, UI_FONT_LARGE);
+        if (w > wide) {
+            wide = w;
+            memcpy(longest, probe, sizeof longest);
+        }
+        if (i >= sc && i < sc + rows) {
+            memcpy(words[i - sc], probe, sizeof probe);
+        }
+    }
+    for (i = 0; i < rows; i++) {
+        a->label[i] = words[i];
+        a->icon[i] = NULL;
+    }
+    a->longest = longest;
+    a->first = sc;
+    a->total = count;
+    a->cur = rw < rows ? rw : -1;
+    a->cur_age = in->frame - cur_at;
+    a->press_age = pressed ? in->frame - press_at : UI_NEVER;
+    a->n = rows;
+    return 1;
+}
+
+void ui_answers_input(const void *list_p, const EidosUiFrame *in, const UiAnswers *a)
+{
+    const u8 *list = (const u8 *)list_p;
+    const int cur = a->first + a->cur;
+    int i, hover = -1, st[UI_ANSWERS_MAX];
+
+    for (i = 0; i < a->n; i++) {
+        st[i] = ui_spot_hit(&a->spot[i]);
+        ACC_HOOK(acc_drawn_row, a->spot[i].r.x, a->spot[i].r.y, a->spot[i].r.w, a->spot[i].r.h, i == a->cur);
+        if (st[i] & EIDOS_UI_HOVER) {
+            hover = i;
+        }
+    }
+    choice_pointer(list, a->first, cur, hover);
+    for (i = 0; i < a->n; i++) {
+        if (st[i] & EIDOS_UI_CLICK) {
+            g_target = g_pick ? a->first + i : -2 - (a->first + i);
+            g_list = list;
+        }
+    }
+    if (a->total > a->n) {
+        i = eidos_ui_wheel(ui_spot_box(&a->panel));
+        i += (ui_spot_hit(&a->up) & EIDOS_UI_CLICK) != 0;
+        i -= (ui_spot_hit(&a->down) & EIDOS_UI_CLICK) != 0;
+        if (i != 0 && g_target == -1) {
+            int to = cur - i;
+
+            to = to < 0 ? 0 : to >= a->total ? a->total - 1 : to;
+            g_target = -2 - to;
+            g_list = list;
+        }
+    }
+    if (a->n > 1 && a->spot[0].r.w > 0 && a->spot[0].r.y == a->spot[1].r.y) {
+        /* the answers stand side by side; the game's list has them under each other */
+        const u32 k = eidos_ui_keys_pressed();
+
+        eidos_ui_take_keys(BW_KEY_LEFT | BW_KEY_RIGHT);
+        if ((k & BW_KEY_LEFT) && cur > 0) {
+            ui_game_key(BW_KEY_UP);
+        } else if ((k & BW_KEY_RIGHT) && cur < a->total - 1) {
+            ui_game_key(BW_KEY_DOWN);
+        }
+    }
+    choice_walk(in, list, a->total, cur);
+}
+
 static int sheet_frame(EidosUiCtx *c, int x, int y, int w, int h)
 {
-    return ui_app_window(c, "sheet", &x, &y, &w, &h);
+    return ui_part_at(c, "sheet", x, y, w, h);
 }
 
 int ui_choice_list(EidosUiCtx *c, const EidosUiFrame *in, void *list_p, const void *win_p,
@@ -172,8 +327,8 @@ int ui_choice_list(EidosUiCtx *c, const EidosUiFrame *in, void *list_p, const vo
         g_target = -1;
         return 0;
     }
-    count = rd16(list + 0x10);
-    rows = rd16(list + 0x12);
+    count = rd16(list, 0x10);
+    rows = rd16(list, 0x12);
     if (count < 1 || count > CHOICE_MAX || rows < 1) {
         g_target = -1;
         return 0;
@@ -199,16 +354,25 @@ int ui_choice_list(EidosUiCtx *c, const EidosUiFrame *in, void *list_p, const vo
     indent = placed && g_pl_icon != NULL ? 28 : 0;
     bh = pitch;
     w = 0;
-    for (i = 0; i < rows; i++) {
+    for (i = 0; i < count; i++) {
+        /* as wide as the longest entry of the whole list, not of the rows shown: the panel keeps its width
+         * while the list scrolls (#83: it grew when a longer name came into view and shrank again) */
+        char probe[48];
         int tw;
 
-        if (!item_text(list, scroll + i, text[i], (int)sizeof text[i])) {
+        if (!item_text(list, i, probe, (int)sizeof probe)) {
             g_target = -1;
             return 0;
         }
-        tw = ui_text_w(text[i], UI_FONT_LARGE) + 30 + indent;
+        tw = ui_text_w(probe, UI_FONT_LARGE) + 30 + indent;
         if (tw > w) {
             w = tw;
+        }
+    }
+    for (i = 0; i < rows; i++) {
+        if (!item_text(list, scroll + i, text[i], (int)sizeof text[i])) {
+            g_target = -1;
+            return 0;
         }
     }
     h = 4 + rows * pitch + 4;
@@ -251,29 +415,12 @@ int ui_choice_list(EidosUiCtx *c, const EidosUiFrame *in, void *list_p, const vo
             hover = i;
         }
     }
-    {
-        int px = -1, py = -1, pressed = 0, released = 0;
-        int held = eidos_ui_pointer(&px, &py, &pressed, &released);
-        int moved = px != g_px || py != g_py;
-
-        if (pressed) {
-            /* a finger lands where it presses; a mouse was over the row
-             * before it pressed */
-            g_pick = hover >= 0 && (scroll + hover == cur || (hover == g_hover && !moved));
-        }
-        /* the cursor follows a moving mouse; a finger moves it by a tap */
-        if (hover >= 0 && !held && moved && scroll + hover != cur && g_target == -1) {
-            g_target = -2 - (scroll + hover);
-            g_list = list;
-        }
-        g_hover = hover;
-        g_px = px;
-        g_py = py;
-    }
+    choice_pointer(list, scroll, cur, hover);
     for (i = 0; i < rows; i++) {
         int ry = y + 4 + head + i * pitch, st, lit = row == i;
         u32 ink, shadow;
 
+        ACC_HOOK(acc_drawn_row, c->ox + x + 3, c->oy + ry, w - 6, bh, lit);
         r.x = x + 3; r.y = ry; r.w = w - 6; r.h = bh;
         st = eidos_ui_hit(r);
         if (ui_theme_active()->choice_row != NULL) {
@@ -364,59 +511,7 @@ int ui_choice_list(EidosUiCtx *c, const EidosUiFrame *in, void *list_p, const vo
         }
     }
 
-    /* Tests: EIDOS_DEBUG_PICK="Battle,Battles for two,Confirm" picks the
-     * next named entry when a list holding it opens, as a click would */
-    {
-        static int picked;
-        const char *want = getenv("EIDOS_DEBUG_PICK");
-
-        if (want != NULL && g_target == -1) {
-            const char *p = want;
-            char label[48];
-            int k, n = 0;
-
-            for (k = 0; k < picked && p != NULL; k++) {
-                p = strchr(p, ',');
-                p = p != NULL ? p + 1 : NULL;
-            }
-            while (p != NULL && p[n] != '\0' && p[n] != ',' && n < (int)sizeof label - 1) {
-                label[n] = p[n];
-                n++;
-            }
-            label[n] = '\0';
-            for (k = 0; n > 0 && k < count; k++) {
-                char t[48];
-
-                if (item_text(list, k, t, (int)sizeof t) && strcmp(t, label) == 0) {
-                    g_target = k;
-                    g_list = list;
-                    picked++;
-                    fprintf(stderr, "eidos: debug pick '%s' (row %d)\n", label, k);
-                    break;
-                }
-            }
-        }
-    }
-    /* walk the game's cursor to the asked row, one key every other frame */
-    if (g_target != -1 && g_list == list) {
-        int target = g_target >= 0 ? g_target : -2 - g_target;
-
-        if (in->frame - g_key_frame >= 2u) {
-            g_key_frame = in->frame;
-            if (cur < target) {
-                eidos_ui_press(BW_KEY_DOWN, 1);
-            } else if (cur > target) {
-                eidos_ui_press(BW_KEY_UP, 1);
-            } else {
-                if (g_target >= 0) {
-                    eidos_ui_press(BW_KEY_A, 2);
-                }
-                g_target = -1;
-            }
-        }
-    } else {
-        g_target = -1;
-    }
+    choice_walk(in, list, count, cur);
     return 1;
 }
 
@@ -453,8 +548,8 @@ void ui_taskmenu_tap(const void *menu_p, int i)
     cy = m[0x31];
     w = m[0x32] != 0 ? m[0x32] : 13;
     h = m[0x33] != 0 ? m[0x33] : 3;
-    px = rd32(m + 0x2C) != 0 ? cx - w : cx;
-    py = rd32(m + 0x2C) != 0 ? cy - h * n : cy;
+    px = rd32(m, 0x2C) != 0 ? cx - w : cx;
+    py = rd32(m, 0x2C) != 0 ? cy - h * n : cy;
     eidos_ui_tap(px * 8 + w * 4, py * 8 + 8 * h * i + h * 4, 3);
 }
 
@@ -476,7 +571,7 @@ int ui_taskmenu_labels(EidosUiCtx *c, void *menu_p, int right, int bottom, int s
         return 0;
     }
     for (i = 0; i < n; i++) {
-        u8 *items = rdp(m + 0x1C), *sb = items != NULL ? rdp(items + 0x0C * i) : NULL;
+        u8 *items = rdp(m, 0x1C), *sb = items != NULL ? rdp(items, 0x0C * i) : NULL;
         int tw;
 
         text[i][0] = '\0';
@@ -485,8 +580,8 @@ int ui_taskmenu_labels(EidosUiCtx *c, void *menu_p, int right, int bottom, int s
                 strncpy(text[i], labels[i], sizeof text[i] - 1);
                 text[i][sizeof text[i] - 1] = '\0';
             }
-        } else if (sb != NULL && STRBUF_GetChars != NULL && STRBUF_GetLength != NULL && STRBUF_GetChars(sb) != NULL) {
-            units_utf8(STRBUF_GetChars(sb), STRBUF_GetLength(sb), text[i], (int)sizeof text[i]);
+        } else {
+            (void)ui_strbuf_utf8(sb, text[i], (int)sizeof text[i], UI_TEXT_LINES);
         }
         tw = ui_text_w(text[i], UI_FONT_LARGE) + 30;
         if (tw > w) w = tw;
@@ -501,7 +596,7 @@ int ui_taskmenu_labels(EidosUiCtx *c, void *menu_p, int right, int bottom, int s
     }
     /* the game moves its own cursor with the keys, unless it takes none
      * (then the keys move ours and A taps the row) */
-    keys_off = rd32(m + 0x10) != 0;
+    keys_off = rd32(m, 0x10) != 0;
     if (keys_off) {
         eidos_ui_take_keys(BW_KEY_UP | BW_KEY_DOWN | BW_KEY_A);
         if (k & BW_KEY_UP) g_tm_focus = (g_tm_focus + n - 1) % n;
@@ -530,6 +625,7 @@ int ui_taskmenu_labels(EidosUiCtx *c, void *menu_p, int right, int bottom, int s
             g_tm_focus = i;
         }
         lit = (st & EIDOS_UI_HOVER) || (eidos_ui_keys_lit() && i == cur);
+        ACC_HOOK(acc_drawn_row, c->ox + r.x, c->oy + ry, r.w, 18, lit);
         if (ui_theme_active()->choice_row != NULL) {
             ui_theme_active()->choice_row(c, style, r.x, ry, r.w, 18, text[i], lit);
             if (st & EIDOS_UI_CLICK) {

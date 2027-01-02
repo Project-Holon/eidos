@@ -27,7 +27,7 @@
  *
  * The reset is the port's own (bw_port_reset, sdk/port_reset.c): it puts
  * the emulated machine back to power-on and joins the layers again.  The
- * new game is the boot's (demo/eidos_boot.c): the boot owns the run's
+ * new game is the boot's (engine/boot/): the boot owns the run's
  * start-up, and only the boot can start the game again and drive it into a
  * new game without stopping at the title.
  *

@@ -36,17 +36,19 @@
  */
 
 #include <math.h>
+#include "game_addr.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "bcam_sim.h"
+#include "overlay_image.h"
 #include "port.h"
 
 typedef struct { fx32 x, y, z; } V3;
 
-#define OVL94_BASE      0x021F6560u
+#define OVL94_BASE      GA_OV094_BASE
 #define MOVE_END        0x231           /* first effect id that is not a move */
 #define MAX_FRAMES      12000           /* a script that never ends is cut here */
 #define MAX_TASKS       96
@@ -69,41 +71,19 @@ static void data_check(void);   /* (all of these are one game's: read again for 
 
 static int ovl_load(void)
 {
-    char path[1024];
-    static const char *const dirs[] = { "overlays_dec", "overlays" };
-    int i;
+    u32 n = 0;
 
     free(g_ovl);
-    g_ovl = NULL;
-    for (i = 0; i < 2 && !g_ovl; i++) {
-        FILE *f;
-        long n;
-
-        snprintf(path, sizeof(path), "%s/../%s/y9_0094.bin", bw_data_root(), dirs[i]);
-        f = fopen(path, "rb");
-        if (!f)
-            continue;
-        fseek(f, 0, SEEK_END);
-        n = ftell(f);
-        fseek(f, 0, SEEK_SET);
-        if (n > 0 && (g_ovl = (u8 *)malloc((size_t)n)) != NULL) {
-            if (fread(g_ovl, 1, (size_t)n, f) != (size_t)n) {
-                free(g_ovl);
-                g_ovl = NULL;
-            } else {
-                g_ovl_len = (size_t)n;
-            }
-        }
-        fclose(f);
-    }
-    return g_ovl ? 0 : -1;
+    g_ovl = bw_ovl_file_copy(94u, &n);
+    g_ovl_len = g_ovl != NULL ? n : 0u;
+    return g_ovl != NULL ? 0 : -1;
 }
 
 static int tables_load(void)
 {
-    g_sincos = (const s16 *)bw_arm9_rodata(0x020A1B38u, 0x4000u);
-    g_atan = (const s16 *)bw_arm9_rodata(0x020A5B38u, 129u * 2u);
-    g_codepair = (const u16 *)bw_arm9_rodata(0x0209E904u, 25u * 4u);
+    g_sincos = (const s16 *)bw_arm9_rodata(GA_SIN_COS, 0x4000u);
+    g_atan = (const s16 *)bw_arm9_rodata(GA_ATAN, 129u * 2u);
+    g_codepair = (const u16 *)bw_arm9_rodata(GA_BALL_ITEM, 25u * 4u);
     if (!g_sincos || !g_atan || !g_codepair)
         return -1;
     return ovl_load();
@@ -843,13 +823,13 @@ static int waza_target(int move)
 static V3 slot_position(int pos)
 {
     if (pos >= 0 && pos <= 1)
-        return ovl_v3(0x0220A050u + (u32)pos * 12u);
+        return ovl_v3(GA_OV094_SLOT_SINGLE + (u32)pos * 12u);
     if (pos >= 2 && pos <= 5)
-        return ovl_v3(0x0220A080u + (u32)(pos - 2) * 12u);
+        return ovl_v3(GA_OV094_SLOT_DOUBLE + (u32)(pos - 2) * 12u);
     if (pos >= 6 && pos <= 7)
-        return ovl_v3(0x0220A158u + (u32)(pos - 6) * 12u);
+        return ovl_v3(GA_OV094_SLOT_TRIPLE + (u32)(pos - 6) * 12u);
     if (pos >= 8 && pos <= 13)
-        return ovl_v3(0x0220A110u + (u32)(pos - 8) * 12u);
+        return ovl_v3(GA_OV094_SLOT_TRAINER + (u32)(pos - 8) * 12u);
     return (V3){ 0, 0, 0 };
 }
 
@@ -1703,32 +1683,32 @@ static void cam_view(int view, V3 *eye, V3 *tgt)
 {
     switch (view) {
     case 0: case 1:
-        *eye = ovl_v3(0x0220ACE8u + (u32)view * 12u);
-        *tgt = ovl_v3(0x0220AD00u + (u32)view * 12u);
+        *eye = ovl_v3(GA_OV094_CAM_EYE + (u32)view * 12u);
+        *tgt = ovl_v3(GA_OV094_CAM_TARGET + (u32)view * 12u);
         break;
     case 2: case 3: case 4: case 5:
-        *eye = ovl_v3(0x0220ADD8u + (u32)(view - 2) * 12u);
-        *tgt = ovl_v3(0x0220AE20u + (u32)(view - 2) * 12u);
+        *eye = ovl_v3(GA_OV094_CAM_EYE_MULTI + (u32)(view - 2) * 12u);
+        *tgt = ovl_v3(GA_OV094_CAM_TARGET_MULTI + (u32)(view - 2) * 12u);
         break;
     case 6: case 7:
-        *eye = ovl_v3(0x0220ADD8u + (u32)(view - 2) * 12u);
-        *tgt = ovl_v3(0x0220AE20u + (u32)(view - 2) * 12u);
+        *eye = ovl_v3(GA_OV094_CAM_EYE_MULTI + (u32)(view - 2) * 12u);
+        *tgt = ovl_v3(GA_OV094_CAM_TARGET_MULTI + (u32)(view - 2) * 12u);
         break;
     case 13:
         *eye = S.cam_eye;
         *tgt = S.cam_target;
         break;
     case 14:
-        *eye = ovl_v3(0x0220ACA0u);
-        *tgt = ovl_v3(0x0220ACA0u + 24u);
+        *eye = ovl_v3(GA_OV094_CAM_CLOSE);
+        *tgt = ovl_v3(GA_OV094_CAM_CLOSE + 24u);
         break;
     case 19:
-        *eye = ovl_v3(0x0220ACA0u + 36u);
-        *tgt = ovl_v3(0x0220ACA0u + 12u);
+        *eye = ovl_v3(GA_OV094_CAM_CLOSE + 36u);
+        *tgt = ovl_v3(GA_OV094_CAM_CLOSE + 12u);
         break;
     case 18:
-        *eye = ovl_v3(0x0220ACA0u + 60u);
-        *tgt = ovl_v3(0x0220ACA0u + 48u);
+        *eye = ovl_v3(GA_OV094_CAM_CLOSE + 60u);
+        *tgt = ovl_v3(GA_OV094_CAM_CLOSE + 48u);
         break;
     default:
         cam_default(eye, tgt);
@@ -2570,7 +2550,7 @@ static const EntryStep k_switch[] = {
 };
 
 /* gBtlvIntroPickTableB: the six camera moves of the command wait (BTLV_EFFECT_UpdateIntroInput) */
-#define IDLE_TABLE_B 0x0220AC78u
+#define IDLE_TABLE_B GA_OV094_INTRO_PICK_B
 #define IDLE_MOVES   6
 
 static int play_effect(int effect, int attacker, int defender, int kind)

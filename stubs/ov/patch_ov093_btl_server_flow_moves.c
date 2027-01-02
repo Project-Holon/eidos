@@ -20,6 +20,8 @@
  *  - ProcNoEffectChecks: the guards (spiky_shield, kings_shield,
  *    baneful_bunker, contact_guard) stop moves as Protect does, and a
  *    contact move they stop costs the attacker HP, a stat or a status;
+ *    a Dynamaxed target stops the moves Dynamax is immune to
+ *    (sdk/battle_gimmick.h bw_gimmick_dyn_blocks);
  *  - CalcTypeEffectiveness: a third type (add_type), a move super effective
  *    against a type (freeze_dry, super_effective), a move whose
  *    effectiveness takes a second type (flying_press, second_type) and a
@@ -68,6 +70,7 @@
  *   BTL_POKESET_Remove                       0x0689CC14  thumb  ov095
  *   WAZA_TOOL_GetFlag                        0x0201BEB8  thumb
  *   WAZA_TOOL_IsDamaging                     0x0201C314  thumb
+ *   WAZA_TOOL_GetCategory                    0x0201C1BC  thumb
  *   BTL_SERVER_FLOW_GetTurnCount             0x021C8138  thumb  ov093
  *   BTL_SERVER_FLOW_AllocCmdRecord           0x021C88A4  thumb  ov093
  *   BTL_SERVER_FLOW_CommitCmdRecord          0x021C88C8  thumb  ov093
@@ -488,6 +491,38 @@ static void guard_punish(struct BtlServerFlow *flow, struct BtlPokeParam *guard,
     BTL_SERVER_FLOW_EndHandExScope(FLOW_CMD_LOCK(flow), s, 4780);
 }
 
+/* sdk/battle_gimmick.c */
+extern int bw_gimmick_dynamaxed(int pokeId);
+extern int bw_gimmick_dyn_blocks(u32 move, u32 category);
+extern u32 bw_gimmick_battle_line(int which);
+extern u32 WAZA_TOOL_GetCategory(u16 move);
+#define GIMMICK_LINE_DYN_BLOCK  3       /* BW_GIMMICK_LINE_DYN_BLOCK */
+#define BTL_STR_NO_EFFECT       210     /* "It doesn't affect X..." */
+#define BTL_STR_STD_FAILED      0x47    /* "But it failed!" */
+
+/* Dynamax's immunities by move: the move ends for the Dynamaxed target `q`
+ * with its line (1), or goes on (0). */
+static int dynamax_stops(struct BtlServerFlow *flow, struct BtlMoveParam *moveParam, struct BtlPokeParam *q)
+{
+    u32 id = BTL_POKEPARAM_GetPokeId(q), row;
+
+    if (!bw_gimmick_dynamaxed((int)id))
+        return 0;
+    switch (bw_gimmick_dyn_blocks(moveParam->moveId, WAZA_TOOL_GetCategory(moveParam->moveId))) {
+    case 1:                     /* BW_GIMMICK_DYN_BLOCKED */
+        row = bw_gimmick_battle_line(GIMMICK_LINE_DYN_BLOCK);
+        BTL_SERVER_CMD_PushVariable(FLOW_CMD_QUEUE(flow), 91, row != 0 ? row : BTL_STR_NO_EFFECT, id, 0xffff0000);
+        return 1;
+    case 2:                     /* BW_GIMMICK_DYN_UNAFFECTED */
+        BTL_SERVER_CMD_PushVariable(FLOW_CMD_QUEUE(flow), 91, BTL_STR_NO_EFFECT, id, 0xffff0000);
+        return 1;
+    case 3:                     /* BW_GIMMICK_DYN_FAILED */
+        BTL_SERVER_CMD_PushVariable(FLOW_CMD_QUEUE(flow), 90, BTL_STR_STD_FAILED, 0xffff0000);
+        return 1;
+    }
+    return 0;
+}
+
 /* The targets a move cannot reach (the game's three no-effect checks and
  * Protect between them).  A guard of eidos's (spiky_shield, kings_shield,
  * baneful_bunker, contact_guard: the note sdk/battle_moves.c keeps for the
@@ -500,6 +535,13 @@ void BTL_SERVER_FLOW_ProcNoEffectChecks(struct BtlServerFlow *flow, struct BtlMo
     struct BtlPokeParam *q;
     int g[GUARD_COUNT], guarded;
 
+    BTL_POKESET_SeekStart(targetSet);
+    q = BTL_POKESET_SeekNext(targetSet);
+    while (q) {
+        if (q != userPoke && dynamax_stops(flow, moveParam, q))
+            BTL_POKESET_Remove(targetSet, q);
+        q = BTL_POKESET_SeekNext(targetSet);
+    }
     BTL_POKESET_SeekStart(targetSet);
     q = BTL_POKESET_SeekNext(targetSet);
     while (q) {

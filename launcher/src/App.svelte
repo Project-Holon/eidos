@@ -1,41 +1,60 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { listen } from "@tauri-apps/api/event";
-  import { toast } from "morphe/menu.svelte";
+  import { open } from "@tauri-apps/plugin-dialog";
+  import { announce, keepFocus, toast } from "./lib/announce";
+  import { getCurrentWindow } from "@tauri-apps/api/window";
   import {
-    gamesOf,
+    addRoms,
+    gameOf,
     importOldSaves,
+    knownRemote,
+    listRemote,
     tidySaves,
     message,
     oldSavesPending,
     overview,
     play,
     romLibrary,
-    setProfileGame,
     takePendingJoin,
+    titleArt,
     versionLabel,
     type Overview,
+    type Remote,
+    type RomView,
   } from "./lib/backend";
+  import { GAMES, JOINABLE, LOOK, shortName, type Game } from "./lib/games";
   import { setGameTheme } from "./lib/theme";
   import Icon from "./lib/Icon.svelte";
+  import News from "./lib/News.svelte";
   import { MOBILE } from "./lib/platform";
   import { startPadNav } from "./lib/padnav";
   import { checkForUpdate, updates } from "./lib/updater.svelte";
-  import Home from "./pages/Home.svelte";
-  import Profiles from "./pages/Profiles.svelte";
+  import Games from "./pages/Games.svelte";
+  import ProfileWindow from "./pages/ProfileWindow.svelte";
   import Versions from "./pages/Versions.svelte";
   import Mods from "./pages/Mods.svelte";
+  import ProfilePick from "./lib/ProfilePick.svelte";
   import Settings from "./pages/Settings.svelte";
+  import Advanced from "./pages/Advanced.svelte";
+  import Help from "./pages/Help.svelte";
+  import Editor from "./pages/Editor.svelte";
+  import { closeEditor, editor, leaveEditor, openEditor, save as saveEdits, unsaved } from "./lib/editor.svelte";
 
-  type Page = "home" | "profiles" | "versions" | "mods" | "settings";
-  const PAGES: [Page, string, string][] = [
-    ["home", "Play", "play"],
-    ["profiles", "Profiles", "profiles"],
-    ["versions", "Versions", "versions"],
-    ["mods", "Mods", "mods"],
-    ["settings", "Settings", "settings"],
-  ];
-  const shownPages = PAGES.filter(([id]) => !(MOBILE && id === "versions"));
+  // Three pages in the header; the others open from them and lead back.
+  type Page = "games" | "editor" | "mods" | "settings" | "versions" | "advanced" | "help";
+  const TITLE: Record<Page, string> = {
+    games: "Games",
+    editor: "Save editor",
+    mods: "Mods",
+    settings: "Settings",
+    versions: "Versions",
+    advanced: "Advanced",
+    help: "Help",
+  };
+  const HEAD: Page[] = ["games", "mods", "settings"];
+  const headOf = (p: Page): Page =>
+    p === "editor" ? "games" : p === "versions" || p === "advanced" || p === "help" ? "settings" : p;
   const KEY = "eidos-launcher.profile";
 
   let ov = $state<Overview | null>(null);
@@ -49,7 +68,7 @@
   // The development preview opens a page from the address (?page=mods).
   function firstPage(): Page {
     const p = new URLSearchParams(location.search).get("page");
-    return PAGES.some(([id]) => id === p) ? (p as Page) : "home";
+    return p && p in TITLE && p !== "editor" ? (p as Page) : "games";
   }
 
   function read(): string {
@@ -73,26 +92,75 @@
     try {
       ov = await overview();
       if (!ov.profiles.some((p) => p.name === selected)) select("Black");
+      settle();
     } catch (e) {
       failure = message(e);
     }
   }
 
-  function showInvite(code: string) {
+  async function showInvite(code: string) {
     inviteCode = code;
-    inviteProfile = selected;
+    inviteProfile = (inviteProfiles.find((p) => p.name === selected) ?? inviteProfiles[0])?.name ?? "";
+    await tick(); // the dialog is filled before it takes the focus
     inviteDialog?.showModal();
   }
 
   async function join() {
     if (!inviteCode) return;
+    // the game about to start may write the save the editor has open
+    if (editor.view && editor.profile === inviteProfile) {
+      inviteDialog?.close();
+      leaveEditor(() => {
+        page = "games";
+        inviteDialog?.showModal();
+      });
+      return;
+    }
     try {
-      await play(inviteProfile, inviteCode);
+      await play(inviteProfile, inviteCode, ov?.profiles.find((p) => p.name === inviteProfile)?.layout === "classic" ? "classic" : "one");
       inviteDialog?.close();
       await refresh();
     } catch (e) {
       toast(message(e), true);
     }
+  }
+
+  // The save editor (Settings, off until turned on) takes the page's place.
+  // Every way out of it asks about changes that are not saved.
+  function goTo(p: Page) {
+    if (page === "editor" && p !== "editor") leaveEditor(() => void goto(p));
+    else void goto(p);
+  }
+
+  async function edit(slot: number) {
+    try {
+      await openEditor(selected, slot);
+      part = null;
+      await goto("editor");
+    } catch (e) {
+      toast(message(e), true);
+    }
+  }
+
+  let leaveDialog = $state<HTMLDialogElement>();
+  let leavingNow = $state(false);
+  $effect(() => {
+    if (editor.leaving && !leaveDialog?.open) leaveDialog?.showModal();
+  });
+
+  function leave() {
+    const go = editor.leaving;
+    leaveDialog?.close();
+    closeEditor();
+    go?.();
+  }
+
+  async function saveAndLeave() {
+    leavingNow = true;
+    const done = await saveEdits();
+    leavingNow = false;
+    if (done) leave();
+    else leaveDialog?.close();
   }
 
   // The saves of a plain eidos from before the game profiles: imported
@@ -105,6 +173,7 @@
     try {
       if (await oldSavesPending()) {
         importing = true;
+        announce("Importing saves from your previous eidos install");
         const note = await importOldSaves();
         importing = false;
         if (note) toast(note);
@@ -117,81 +186,206 @@
     }
   }
 
+  // Another page: its name is said, and the focus goes to its heading when
+  // the control that had it went with the page before (a controller's
+  // shoulder buttons, a button that leads to another page).  A press on the
+  // page list keeps its place there.
+  let main = $state<HTMLElement>();
+  async function goto(to: Page) {
+    if (to === page) return;
+    page = to;
+    announce(`${TITLE[to]} page`);
+    await tick();
+    await keepFocus(main?.querySelector<HTMLElement>("h1"));
+  }
+
+  // A game that starts or closes: the page only shows it in a corner.
+  let wasRunning: string[] | null = null;
+  $effect(() => {
+    if (!ov) return;
+    const now = ov.running;
+    for (const name of now) if (wasRunning && !wasRunning.includes(name)) announce(`${name} is running`);
+    for (const name of wasRunning ?? []) if (!now.includes(name)) announce(`${name} closed`);
+    wasRunning = [...now];
+  });
+
+  // The launcher's own update, over everything: its steps, and each quarter
+  // of the download.
+  let saidUpdate = "";
+  $effect(() => {
+    const s = updates.state;
+    if (!updates.overlay || (s.kind !== "downloading" && s.kind !== "installing")) return;
+    const part = percent === null ? 0 : Math.floor(percent / 25) * 25;
+    const say =
+      s.kind === "installing"
+        ? `Installing launcher ${s.version}`
+        : part > 0
+          ? `${part}%`
+          : `Updating launcher: downloading version ${s.version}`;
+    if (say !== saidUpdate) announce(say);
+    saidUpdate = say;
+  });
+
   onMount(() => {
     refresh();
-    loadGames();
+    loadRoms();
+    loadRemote();
     saveChores();
     // The launcher's own update, once per launch; a failure only reports.
     checkForUpdate().then(() => {
-      if (updates.state.kind === "failed") toast(updates.state.message, true);
+      if (updates.state.kind === "failed" && !updates.state.quiet) toast(updates.state.message, true);
     });
     const stops: Promise<() => void>[] = [
       listen("running-changed", refresh),
-      listen("version-installed", saveChores),
+      listen("version-installed", () => {
+        saveChores();
+        loadRemote(true);
+        drawTitles();
+      }),
+      listen<string>("start-failed", (e) => toast(e.payload, true)),
       listen<string>("invite", async (e) => {
         await takePendingJoin();
         await refresh();
         showInvite(e.payload);
       }),
     ];
-    takePendingJoin().then((code) => code && showInvite(code));
+    takePendingJoin().then((code) => {
+      if (code) showInvite(code);
+    });
     // a controller or the keyboard moves through the page (#31)
     const stopNav = startPadNav({
       page: (step) => {
-        const ids = shownPages.map(([id]) => id);
-        page = ids[(ids.indexOf(page) + step + ids.length) % ids.length];
+        goTo(HEAD[(HEAD.indexOf(headOf(page)) + step + HEAD.length) % HEAD.length]);
       },
-      back: () => (page = "home"),
+      back: () => goTo(headOf(page) === page ? "games" : headOf(page)),
+    });
+    // closing the window asks too
+    const stopClose = getCurrentWindow().onCloseRequested((e) => {
+      if (!unsaved()) return;
+      e.preventDefault();
+      leaveEditor(() => void getCurrentWindow().destroy());
     });
     return () => {
+      stopClose.then((stop) => stop());
       stops.forEach((s) => s.then((stop) => stop()));
       stopNav();
     };
   });
 
+  // The window over the Games page: one part of the chosen profile.
+  let part = $state<"saves" | "mods" | "options" | null>(null);
+
   const current = $derived(ov?.profiles.find((p) => p.name === selected));
 
-  // Black or White, in the sidebar: it selects the Black or the White
-  // profile, and the launcher's look follows the selected profile's game
-  // (any profile's) unless a fixed theme is chosen in Settings.  Black is Reshiram's game, by day; White is Zekrom's,
-  // by night (the box legendaries, as morphe's themes name them).
-  type Game = "black" | "white";
-  const PROFILE_OF: Record<Game, string> = { black: "Black", white: "White" };
-  const THEME_OF: Record<Game, "light" | "dark"> = { black: "light", white: "dark" };
-  let haveGames = $state<Game[]>([]);
-  let askRom = $state<Game | null>(null);
-  let askDialog = $state<HTMLDialogElement>();
-  // (before the overview arrives: the remembered profile's game, so the
-  // switch does not jump when it does)
-  const game = $derived<Game>((current ? current.game === "white" : selected === "White") ? "white" : "black");
+  // The player's games: those with a ROM in the library, whatever its state
+  // (a missing file is still their game, and its page says what is wrong).
+  let roms = $state<RomView[] | null>(null);
+  const own = $derived<Game[]>(roms ? GAMES.filter((g) => roms!.some((r) => r.game === g)) : []);
+  const game = $derived<Game>(current ? gameOf(current) : "black");
+  const inviteProfiles = $derived(ov?.profiles.filter((p) => own.includes(gameOf(p)) && JOINABLE.includes(gameOf(p))) ?? []);
 
+  // The look follows the chosen game (unless Settings has a fixed theme);
+  // without a game it is the dark one.
   $effect(() => {
-    if (current) setGameTheme(THEME_OF[game]);
+    if (roms) setGameTheme(own.length ? LOOK[game] : "dark");
   });
 
-  async function loadGames() {
+  // The chosen profile is always one of a game the player has.
+  function settle() {
+    if (!ov || !roms || !own.length || !ov.profiles.length) return;
+    const p = ov.profiles.find((x) => x.name === selected);
+    if (p && own.includes(gameOf(p))) return;
+    pickGame(own[0]);
+  }
+
+  async function loadRoms() {
     try {
-      haveGames = gamesOf(await romLibrary());
-    } catch {
-      haveGames = [];
+      setRoms(await romLibrary());
+    } catch (e) {
+      roms = [];
+      toast(message(e), true);
     }
   }
 
-  // The switch always selects the profile; Play asks for the ROM when that
-  // game has none yet (needRom).
+  function setRoms(list: RomView[]) {
+    roms = list;
+    settle();
+    drawTitles();
+  }
+
+  // The title scenes, each made once from the player's ROM by the game
+  // itself; the legendary stands there until it is.
+  let scenes = $state<Partial<Record<Game, string>>>({});
+  function drawTitles() {
+    for (const g of own) titleArt(g).then((url) => url && (scenes = { ...scenes, [g]: url }));
+  }
+
+  // The profile each game was last used with.
+  const LAST = "eidos-launcher.profile-of.";
+  function lastOf(g: Game): string {
+    let name: string | null = null;
+    try {
+      name = localStorage.getItem(LAST + g);
+    } catch {
+      /* the game's own profile then */
+    }
+    const mine = ov?.profiles.filter((p) => gameOf(p) === g) ?? [];
+    return (mine.find((p) => p.name === name) ?? mine.find((p) => p.own) ?? mine[0])?.name ?? selected;
+  }
   function pickGame(g: Game) {
-    select(PROFILE_OF[g]);
+    const name = lastOf(g);
+    if (page === "editor" && name !== editor.profile) {
+      leaveEditor(() => {
+        page = "games";
+        select(name);
+      });
+      return;
+    }
+    select(name);
   }
 
-  function needRom(g: Game) {
-    askRom = g;
-    askDialog?.showModal();
+  let addingRom = $state(false);
+  async function addPaths(paths: string[]) {
+    if (!paths.length || addingRom) return;
+    addingRom = true;
+    announce("Checking ROMs");
+    try {
+      const before = own.slice();
+      const r = await addRoms(paths);
+      setRoms(r.library);
+      await refresh();
+      if (r.refused.length) toast(r.refused.join("\n"), true);
+      else if (r.added) toast(r.added === 1 ? "ROM added." : `${r.added} ROMs added.`);
+      else toast("Those ROMs are already in the list.");
+      const fresh = own.find((g) => !before.includes(g));
+      if (fresh) pickGame(fresh);
+    } catch (e) {
+      toast(message(e), true);
+    } finally {
+      addingRom = false;
+    }
+  }
+  async function addRomFiles() {
+    const p = await open({ multiple: true, title: "Add ROM", filters: [{ name: "DS ROM", extensions: ["nds"] }] });
+    if (p) await addPaths(Array.isArray(p) ? p : [p]);
+  }
+  async function addRomFolder() {
+    const p = await open({ directory: true, multiple: false, title: "Add folder of ROMs" });
+    if (typeof p === "string") await addPaths([p]);
   }
 
-  function addRom() {
-    askDialog?.close();
-    page = "settings";
+  // The releases: the newest version's number in the header and its notes.
+  let remote = $state<Remote[] | null>(knownRemote());
+  let remoteFailed = $state(false);
+  async function loadRemote(fresh = false) {
+    remoteFailed = false;
+    try {
+      remote = await listRemote(fresh);
+    } catch {
+      remoteFailed = remote === null;
+    }
   }
+  let newsDialog = $state<HTMLDialogElement>();
   const percent = $derived.by(() => {
     const s = updates.state;
     return s.kind === "downloading" && s.total ? Math.min(100, Math.round((s.done / s.total) * 100)) : null;
@@ -203,62 +397,84 @@
 {:else}
   <!-- The frame shows at once; the page fills in when the overview comes. -->
   <div class="shell">
-    <nav aria-label="Pages">
-      <h1 class="brand">eidos</h1>
-      <div class="links">
-        {#each shownPages as [id, label, icon]}
-          <button class="row-item" aria-current={page === id} onclick={() => (page = id)}>
-            <Icon name={icon} />
-            <span>{label}</span>
+    <header class="top">
+      <span class="brand">eidos</span>
+      <nav aria-label="Pages">
+        {#each HEAD as id (id)}
+          <button
+            class="tab"
+            aria-current={headOf(page) === id ? "page" : undefined}
+            disabled={id === "mods" && roms !== null && !own.length}
+            onclick={() => goTo(id)}
+          >
+            <Icon name={id === "games" ? "play" : id} size={18} />{TITLE[id]}
           </button>
         {/each}
-      </div>
-      <div class="game-toggle" class:white={game === "white"} role="radiogroup" aria-label="Game">
-        <span class="knob" aria-hidden="true"></span>
-        {#each [["black", "Black"], ["white", "White"]] as [g, label] (g)}
-          <button
-            role="radio"
-            class={g}
-            aria-checked={game === g}
-            class:on={game === g}
-            title={`Pokémon ${label}`}
-            onclick={() => pickGame(g as Game)}>{label}</button>
-        {/each}
-      </div>
-      <div class="foot">
-        <span class="faint small">Launcher {ov?.launcherVersion ?? ""}</span>
-        {#if updates.state.kind === "checking"}
-          <span class="faint small">Checking for updates</span>
-        {:else if updates.state.kind === "current"}
-          <span class="faint small">Up to date</span>
-        {/if}
-      </div>
-    </nav>
-    <main class:ready={ov !== null}>
-      {#if !ov}
+      </nav>
+      <span class="grow"></span>
+      {#if page === "games" && own.length > 0 && own.length < GAMES.length}
+        <button class="quiet plain" disabled={addingRom} onclick={addRomFiles}><Icon name="plus" size={15} />{addingRom ? "Checking" : "Add ROM"}</button>
+      {/if}
+      <button class="quiet plain version" title="What's new" onclick={() => newsDialog?.showModal()}>
+        {ov?.installed[0] ?? (ov?.localOk ? "Local build" : "What's new")}
+      </button>
+    </header>
+    <main class:ready={ov !== null && roms !== null} bind:this={main}>
+      {#if !ov || !roms}
         <div aria-busy="true"></div>
-      {:else if page === "home"}
-        <Home {ov} {selected} {current} onSelect={select} onRefresh={refresh} onGoto={(p: Page) => (page = p)} onNeedRom={needRom} />
-      {:else if page === "profiles"}
-        <Profiles {ov} {selected} onSelect={select} onRefresh={refresh} />
-      {:else if page === "versions"}
-        <Versions {ov} onRefresh={refresh} />
+      {:else if page === "games"}
+        <Games
+          {ov}
+          {roms}
+          {own}
+          {scenes}
+          {selected}
+          {current}
+          {game}
+          {remote}
+          {remoteFailed}
+          {addingRom}
+          onSelect={select}
+          profileFor={lastOf}
+          onPick={pickGame}
+          onRefresh={refresh}
+          onRemote={loadRemote}
+          onNews={() => newsDialog?.showModal()}
+          onGoto={goTo}
+          onOpen={(p) => (part = p)}
+          onAddFiles={addRomFiles}
+          onAddFolder={addRomFolder}
+          onDropped={addPaths}
+        />
+      {:else if page === "editor"}
+        <Editor onDone={() => void goto("games").then(() => (part = "saves"))} />
       {:else if page === "mods"}
-        <Mods {ov} {selected} onSelect={select} />
+        <Mods {ov} {own} {scenes} {selected} onSelect={select} />
+      {:else if page === "versions"}
+        <Versions {ov} onRefresh={refresh} onBack={() => goTo("settings")} />
+      {:else if page === "advanced"}
+        <Advanced onRefresh={refresh} onBack={() => goTo("settings")} />
+      {:else if page === "help"}
+        <Help {ov} {own} {selected} onBack={() => goTo("settings")} />
       {:else}
-        <Settings {ov} onRefresh={refresh} />
+        <Settings {ov} {roms} {scenes} {addingRom} onRoms={setRoms} onAdd={addPaths} onAddFiles={addRomFiles} onAddFolder={addRomFolder} onGoto={goTo} />
       {/if}
     </main>
   </div>
 {/if}
 
+<dialog bind:this={newsDialog} class="modal news" aria-label="What's new">
+  <News {remote} failed={remoteFailed} onRetry={() => loadRemote(true)} />
+  <div class="buttons"><button onclick={() => newsDialog?.close()}>Close</button></div>
+</dialog>
+
 {#if updates.overlay}
-  <div class="updating" role="status">
+  <div class="updating">
     <div class="window box">
       {#if updates.state.kind === "downloading"}
         <h2>Updating launcher</h2>
         <p class="muted">Downloading version {updates.state.version}</p>
-        <div class="bar"><div class="fill" style:width="{percent ?? 30}%" class:moving={percent === null}></div></div>
+        <div class="bar" role="progressbar" aria-label="Download" aria-valuemin="0" aria-valuemax="100" aria-valuenow={percent ?? undefined}><div class="fill" style:width="{percent ?? 30}%" class:moving={percent === null}></div></div>
       {:else if updates.state.kind === "installing"}
         <h2>Updating launcher</h2>
         <p class="muted">Installing version {updates.state.version}</p>
@@ -269,7 +485,7 @@
 {/if}
 
 {#if importing}
-  <div class="updating" role="status">
+  <div class="updating">
     <div class="window box">
       <h2>Importing saves</h2>
       <p class="muted">Copying saves from your previous eidos install into profiles</p>
@@ -278,31 +494,48 @@
   </div>
 {/if}
 
-<dialog bind:this={askDialog} class="modal">
-  <h2>Add Pokémon {askRom === "white" ? "White" : "Black"}</h2>
-  <p class="muted">
-    The {askRom === "white" ? "White" : "Black"} profile needs your own Pokémon {askRom === "white" ? "White" : "Black"} ROM.
-    Add it in Settings > ROMs.
-  </p>
+{#if part && ov && roms && current}
+  <ProfileWindow
+    {part}
+    {ov}
+    {roms}
+    {current}
+    onSelect={select}
+    onRefresh={refresh}
+    onClose={() => {
+      part = null;
+      refresh();
+    }}
+    onGetMods={() => goTo("mods")}
+    onEdit={edit}
+  />
+{/if}
+
+<dialog bind:this={leaveDialog} class="modal" aria-labelledby="leave-title" aria-describedby="leave-text" onclose={() => (editor.leaving = null)}>
+  <h2 id="leave-title">Save your changes?</h2>
+  <p class="muted" id="leave-text">Save {editor.slot} has unsaved changes.</p>
   <div class="buttons">
-    <button class="quiet" onclick={() => askDialog?.close()}>Not now</button>
-    <button class="primary" onclick={addRom}>Go to ROMs</button>
+    <button class="quiet" onclick={() => leaveDialog?.close()}>Keep editing</button>
+    <button class="danger" disabled={leavingNow} onclick={leave}>Discard</button>
+    <button class="primary" disabled={leavingNow} onclick={saveAndLeave}>Save</button>
   </div>
 </dialog>
 
-<dialog bind:this={inviteDialog} class="modal">
+<dialog bind:this={inviteDialog} class="modal" aria-labelledby="invite-title" aria-describedby="invite-text">
   {#if ov && inviteCode}
-    <h2>Join game {inviteCode}</h2>
-    <p class="muted">Both players need the same version.</p>
-    <label class="field" style="margin-top: 1rem">
+    <h2 id="invite-title">Join game {inviteCode}</h2>
+    <p class="muted" id="invite-text">{inviteProfiles.length ? "Both players need the same version." : "Add a Black or White ROM first, then open the invite link again."}</p>
+    {#if inviteProfiles.length}
+    <div class="field" style="margin-top: 1rem">
       <span>Profile</span>
-      <select bind:value={inviteProfile}>
-        {#each ov.profiles as p}<option value={p.name}>{p.name} ({versionLabel(p.version)})</option>{/each}
-      </select>
-    </label>
+      <ProfilePick {ov} profiles={inviteProfiles} {scenes} selected={inviteProfile} onSelect={(name) => (inviteProfile = name)} note={(p) => versionLabel(p.version)} wide />
+    </div>
+    {/if}
     <div class="buttons">
       <button class="quiet" onclick={() => inviteDialog?.close()}>Cancel</button>
-      <button class="primary" disabled={ov.running.includes(inviteProfile)} onclick={join}>Join</button>
+      {#if inviteProfiles.length}
+        <button class="primary" disabled={ov.running.includes(inviteProfile)} onclick={join}>{ov.running.includes(inviteProfile) ? "Running" : "Join"}</button>
+      {/if}
     </div>
   {/if}
 </dialog>
@@ -315,94 +548,62 @@
   }
   .shell {
     display: grid;
-    grid-template-columns: 10.5rem 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
     height: 100%;
+  }
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    height: 3.5rem;
+    padding: 0 1.1rem;
+    background: var(--panel);
+    border-bottom: 2px solid var(--outline);
+  }
+  .brand {
+    font-size: 1.2rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    margin-right: 1.25rem;
   }
   nav {
     display: flex;
-    flex-direction: column;
-    background: var(--panel);
-    border-right: 2px solid var(--outline);
-    padding: 1rem 0.6rem;
+    gap: 0.4rem;
   }
-  .brand {
-    font-size: 1.15rem;
-    padding: 0 0.6rem 1rem;
-  }
-  .links {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-  }
-  /* Black / White: a flat two-way switch the width of the links, the chosen
-     half a plate in the game's own colour (black for Black, white for
-     White), in the interface's own font. */
-  .game-toggle {
-    position: relative;
-    margin: auto 0 0.9rem;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    padding: 3px;
-    border-radius: 8px;
-    background: var(--panel-3);
-    border: 1px solid var(--line-strong);
-  }
-  .game-toggle .knob {
-    position: absolute;
-    top: 3px;
-    bottom: 3px;
-    left: 3px;
-    width: calc((100% - 6px) / 2);
-    border-radius: 6px;
-    background: #17171b;
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
-    transition:
-      transform 0.2s cubic-bezier(0.3, 0.7, 0.2, 1),
-      background-color 0.2s;
-  }
-  .game-toggle.white .knob {
-    transform: translateX(100%);
-    background: #fbfaf7;
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.2), inset 0 0 0 1px rgb(0 0 0 / 0.1);
-  }
-  .game-toggle button {
-    position: relative;
-    z-index: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    height: 2rem;
-    min-height: 0;
-    min-width: 0;
-    padding: 0;
-    margin: 0;
-    border: none;
-    border-radius: 6px;
-    background: transparent;
+  .tab {
+    height: 2.25rem;
+    padding: 0 1rem;
+    background: none;
+    border-color: transparent;
     box-shadow: none;
-    font: inherit;
-    font-size: 0.875rem;
-    font-weight: 600;
+  }
+  .tab :global(svg) {
+    display: none;
+  }
+  .tab:hover:not(:disabled, [aria-current]) {
+    background: var(--panel-3);
+    border-color: transparent;
+  }
+  .tab[aria-current] {
+    color: var(--accent-ink);
+    background: linear-gradient(90deg, var(--accent), var(--accent-dark));
+    border-color: var(--outline);
+  }
+  .plain {
     color: var(--muted);
-    transition: color 0.2s;
+    font-weight: 500;
+    padding: 0.3rem 0.6rem;
   }
-  .game-toggle button:hover {
-    color: var(--text);
+  .version {
+    font-variant-numeric: tabular-nums;
   }
-  .game-toggle button.black.on {
-    color: #f4f2ec;
+  .news {
+    width: min(40rem, calc(100vw - 2rem));
   }
-  .game-toggle button.white.on {
-    color: #16161a;
-  }
-  .game-toggle button:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
-  }
-  .foot {
+  .news[open] {
     display: flex;
     flex-direction: column;
-    padding: 0 0.6rem;
+    max-height: min(36rem, calc(100vh / var(--scale, 1) - 3rem));
   }
   /* The window never scrolls: each page fits it, and its lists scroll
      inside their panels (launcher.css, .page). */
@@ -412,11 +613,11 @@
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    padding: 1.5rem 1.75rem;
+    padding: 1.1rem;
   }
   @media (max-height: 600px) {
     main {
-      padding: 1rem 1.25rem;
+      padding: 0.75rem;
     }
   }
   main > :global(*) {
@@ -437,45 +638,43 @@
       animation: none;
     }
   }
-  /* A phone: the pages take the whole width and the links become a bar
-     along the bottom, in thumb's reach. */
+  /* A phone: the page list becomes a bar along the bottom, in thumb's
+     reach. */
   @media (max-width: 640px) {
     .shell {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: minmax(0, 1fr) auto;
+      padding-top: env(safe-area-inset-top);
+    }
+    .brand {
+      margin-right: 0;
+    }
+    .top {
+      height: 3rem;
+      padding: 0 0.75rem;
     }
     nav {
-      grid-row: 2;
-      flex-direction: row;
-      border-right: none;
+      position: fixed;
+      z-index: 10;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      gap: 0;
+      background: var(--panel);
       border-top: 2px solid var(--outline);
       padding: 0.35rem 0.25rem calc(0.35rem + env(safe-area-inset-bottom));
     }
-    .brand,
-    .foot,
-    .game-toggle {
-      display: none;
-    }
-    .links {
-      flex-direction: row;
+    .tab {
       flex: 1;
-      justify-content: space-around;
-      gap: 0;
-    }
-    .links :global(.row-item) {
+      height: 3rem;
       flex-direction: column;
-      gap: 0.15rem;
-      width: auto;
-      flex: 1;
-      min-width: 0;
-      padding: 0.35rem 0.2rem;
-      font-size: 0.72rem;
-      text-align: center;
       justify-content: center;
+      gap: 0.1rem;
+      font-size: 0.75rem;
+    }
+    .tab :global(svg) {
+      display: block;
     }
     main {
-      grid-row: 1;
-      padding: calc(0.9rem + env(safe-area-inset-top)) 0.9rem 0.9rem;
+      padding: 0.75rem 0.75rem calc(4.5rem + env(safe-area-inset-bottom));
     }
   }
   .updating {

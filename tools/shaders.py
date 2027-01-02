@@ -5,7 +5,8 @@ tools/shaders.py -- compiles the SDL3 GPU backend's shaders
 the committed file the build uses (docs/graphics-backends.md).
 
 Each .hlsl holds a vertex shader `vs_main` and a fragment shader `fs_main`
-(either may be missing).  Each is compiled three ways:
+(either may be missing).  A file may include another; a line `// stages: fs`
+names the ones it is compiled for.  Each is compiled three ways:
 
   DXIL    DXC, shader model 6.0          (Direct3D 12)
   SPIR-V  DXC -spirv, Vulkan 1.0         (Vulkan)
@@ -54,6 +55,14 @@ def counts(hlsl, stage):
     return samplers, storage, ubufs
 
 
+def source(path):
+    """A shader's text with its includes in place."""
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    return re.sub(r'(?m)^#include "([\w.]+)"$',
+                  lambda m: source(os.path.join(os.path.dirname(path), m.group(1))), text)
+
+
 def c_bytes(name, data):
     lines = ["static const unsigned char %s[%d] = {" % (name, len(data))]
     for i in range(0, len(data), 16):
@@ -73,10 +82,10 @@ def compile_all():
             continue
         base = fn[:-5]
         path = os.path.join(SRC, fn)
-        with open(path, encoding="utf-8") as f:
-            hlsl = f.read()
+        hlsl = source(path)
+        only = re.search(r"(?m)^// stages: (.+)$", hlsl)
         for stage, entry, profile in (("vs", "vs_main", "vs_6_0"), ("fs", "fs_main", "ps_6_0")):
-            if re.search(r"\b%s\s*\(" % entry, hlsl) is None:
+            if re.search(r"\b%s\s*\(" % entry, hlsl) is None or (only and stage not in only.group(1).split()):
                 continue
             name = "%s_%s" % (base, stage)
             dxil = os.path.join(tmp, name + ".dxil")

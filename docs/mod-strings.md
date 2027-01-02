@@ -148,5 +148,5 @@ have `Run over = Partie finie` in `ui_text.fr.txt`.
 
 Code: `sdk/mod_strings.c` (the files, the lookup, the values),
 `sdk/mod_manifest.c` (the manifest lines), `sdk/mod_menu.c` (the settings),
-`sdk/mod_rule.c` (`@key`), `sdk/mod_loader.c` (`ui_text.<lang>.txt`, the
+`sdk/mod_rule/` (`@key`), `sdk/mod_loader.c` (`ui_text.<lang>.txt`, the
 services).

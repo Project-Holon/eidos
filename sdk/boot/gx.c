@@ -20,7 +20,7 @@
  *   - the matched C passes a DS address as an integer where the callee
  *     takes a pointer (the GX_ResetBankFor* family hands resetBankForX_ the
  *     address of a gGXState field as `(int)0x02150E4E`, which on the host
- *     is a wild pointer: docs/dsaddr-residue.md, "Game code or data
+ *     is a wild pointer: docs/archive/dsaddr-residue.md, "Game code or data
  *     addresses passed as integers").  cmake/boot.cmake lists those matched
  *     files as replaced.
  *

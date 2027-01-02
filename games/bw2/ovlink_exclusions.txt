@@ -1,0 +1,20 @@
+# games/bw2/ovlink_exclusions.txt -- Black 2's overlay sources tools/ovlink.py
+# leaves out, one per line: the path, then the reason.  The functions such a
+# file defines become stubs that stop with their name when reached.
+src/game/ov165/sealed_body.c the protection library: it opens, sums and calls ARM code in memory, which a native build has not (games/bw2/ov/ov337_sealed_init.c)
+src/game/ov165/sealed_checks_card.c the protection library: it opens, sums and calls ARM code in memory, which a native build has not (games/bw2/ov/ov337_sealed_init.c)
+src/game/ov165/sealed_checks_chain.c the protection library: it opens, sums and calls ARM code in memory, which a native build has not (games/bw2/ov/ov337_sealed_init.c)
+src/game/ov165/sealed_checks_console.c the protection library: it opens, sums and calls ARM code in memory, which a native build has not (games/bw2/ov/ov337_sealed_init.c)
+src/game/ov165/sealed_checks_signature.c the protection library: it opens, sums and calls ARM code in memory, which a native build has not (games/bw2/ov/ov337_sealed_init.c)
+src/game/ov165/sealed_cipher.c the protection library: it opens, sums and calls ARM code in memory, which a native build has not (games/bw2/ov/ov337_sealed_init.c)
+src/game/ov165/sealed_crc.c the protection library: it opens, sums and calls ARM code in memory, which a native build has not (games/bw2/ov/ov337_sealed_init.c)
+src/game/ov165/sealed_loader.c the protection library: it opens, sums and calls ARM code in memory, which a native build has not (games/bw2/ov/ov337_sealed_init.c)
+src/game/ov337/sealed_body.c the protection library: it opens, sums and calls ARM code in memory, which a native build has not (games/bw2/ov/ov337_sealed_init.c)
+src/game/ov337/sealed_checks_card.c the protection library: it opens, sums and calls ARM code in memory, which a native build has not (games/bw2/ov/ov337_sealed_init.c)
+src/game/ov337/sealed_checks_chain.c the protection library: it opens, sums and calls ARM code in memory, which a native build has not (games/bw2/ov/ov337_sealed_init.c)
+src/game/ov337/sealed_checks_console.c the protection library: it opens, sums and calls ARM code in memory, which a native build has not (games/bw2/ov/ov337_sealed_init.c)
+src/game/ov337/sealed_checks_signature.c the protection library: it opens, sums and calls ARM code in memory, which a native build has not (games/bw2/ov/ov337_sealed_init.c)
+src/game/ov337/sealed_cipher.c the protection library: it opens, sums and calls ARM code in memory, which a native build has not (games/bw2/ov/ov337_sealed_init.c)
+src/game/ov337/sealed_crc.c the protection library: it opens, sums and calls ARM code in memory, which a native build has not (games/bw2/ov/ov337_sealed_init.c)
+src/game/ov337/sealed_loader.c the protection library: it opens, sums and calls ARM code in memory, which a native build has not (games/bw2/ov/ov337_sealed_init.c)
+src/game/ov165/sealed_sdk_calls.c the protection library: it opens, sums and calls ARM code in memory, which a native build has not (games/bw2/ov/ov337_sealed_init.c)

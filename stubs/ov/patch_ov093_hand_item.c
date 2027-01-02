@@ -69,6 +69,11 @@ extern const void *bw_bh_join(int type, int id, int n, const void *const *tables
                               u32 *total);
 extern int bw_bh_type(int type);
 
+/* sdk/battle_code.c: a mod's own code (`700 = code turn_end`) */
+#define BW_BH_CODE 0x10400
+extern int bw_bc_rows(int type, int id, void *out, u32 *count);
+extern void bw_bc_factor_added(struct BtlEventFactor *factor);
+
 /* An item that works like several (`1 = 234 + 161`): one factor whose
  * table is the bases' tables joined in line order. */
 static struct BtlEventFactor *add_joined_items(struct BtlPokeParam *poke, u32 itemId, int parts)
@@ -77,12 +82,19 @@ static struct BtlEventFactor *add_joined_items(struct BtlPokeParam *poke, u32 it
     u32 counts[4], total = 0, i;
     int k, found = 0;
     const void *joined;
+    struct BtlEventFactor *factor;
+    static BtlEventHandler code[24];   /* (the code part's rows: bw_bh_join copies them) */
 
     for (k = 0; k < parts && k < 4; k++) {
         u32 base = (u32)bw_bh_part_base(BTL_EVENT_TYPE_ITEM, (int)itemId, k);
 
         tables[k] = 0;
         counts[k] = 0;
+        if (base == BW_BH_CODE) {
+            tables[k] = bw_bc_rows(BTL_EVENT_TYPE_ITEM, (int)itemId, code, &counts[k]) ? code : 0;
+            found |= counts[k] != 0;
+            continue;
+        }
         for (i = 0; base != 0 && i < ITEM_HANDLER_COUNT; i++) {
             if (base == gItemHandlerRegistry[i].itemId) {
                 tables[k] = gItemHandlerRegistry[i].getHandlers(&counts[k]);
@@ -98,8 +110,10 @@ static struct BtlEventFactor *add_joined_items(struct BtlPokeParam *poke, u32 it
     if (joined == 0 || total == 0) {
         return 0;
     }
-    return BTL_EVENT_AddFactor(BTL_EVENT_TYPE_ITEM, itemId, 6, (u16)BTL_POKEPARAM_GetStatRaw(poke, 0xc),
-                               BTL_POKEPARAM_GetPokeId(poke), (const BtlEventHandler *)joined, (u16)total);
+    factor = BTL_EVENT_AddFactor(BTL_EVENT_TYPE_ITEM, itemId, 6, (u16)BTL_POKEPARAM_GetStatRaw(poke, 0xc),
+                                 BTL_POKEPARAM_GetPokeId(poke), (const BtlEventHandler *)joined, (u16)total);
+    bw_bc_factor_added(factor);
+    return factor;
 }
 
 /* Add the event factor of an item to the factor list; 0 if the item has no handler. */
@@ -113,7 +127,7 @@ struct BtlEventFactor *HAND_ITEM_AddFactor(struct BtlPokeParam *poke, u32 itemId
     BtlEventHandler *handlerTable;
     u32 handlerCount;
 
-    if (parts > 1) {
+    if (parts > 1 || base == BW_BH_CODE) {
         return add_joined_items(poke, itemId, parts);
     }
     for (i = 0; i < ITEM_HANDLER_COUNT; i++) {

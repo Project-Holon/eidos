@@ -290,14 +290,14 @@ All ten steps are built.
   `sdk/mod_menu.c` (the mod menu's model). Every call of the services table
   is bound, and the loader binds them all into each mod's own table
   (`sdk/mod_loader.c`). The port's own peer session is the Session section
-  of the settings screen (`engine/platform/settings_ui.c`), which drives the
+  of the settings screen (`engine/platform/settings_ui/`), which drives the
   service through the port's own calls (`engine/platform/settings.c`); the
   wait for the relay runs on the port's own worker thread, so it does not
   stall the game.
 - **The script command hooks.** `sdk/mod_script.c` (the registry, the two
   opcode tables and the hook) and `stubs/reimpl_vm_control.c`, the stand-in
   that takes the game's dispatch function's place.
-- **The rule interpreter.** `sdk/mod_rule.c`: the parse of a rule file, the
+- **The rule interpreter.** `sdk/mod_rule/`: the parse of a rule file, the
   actions, the cells and their own file, and the peer send, which calls the
   session service when the port has installed no other call.
 - **The declared set at run time.** The boot link emits the table of every row
@@ -333,7 +333,7 @@ What is still to build:
 
 The port's own seams are in place: the boot installs the run restart's
 handler, the save handoff's reload and the handoff's confirmation
-(`demo/eidos_boot.c`), it hands the network service the transport, the
+(`engine/boot/run.c`), it hands the network service the transport, the
 relay's address, the player's name and the control's port, and the boot's
 frame hook runs the mod layer's frame tick, so the mods' handlers and the
 network's queued events reach the mods on the game's frame.

@@ -67,6 +67,7 @@
     X(PFNGLDELETEBUFFERSPROC, glDeleteBuffers) \
     X(PFNGLVERTEXATTRIBPOINTERPROC, glVertexAttribPointer) \
     X(PFNGLENABLEVERTEXATTRIBARRAYPROC, glEnableVertexAttribArray) \
+    X(PFNGLDISABLEVERTEXATTRIBARRAYPROC, glDisableVertexAttribArray) \
     X(PFNGLMAPBUFFERPROC, glMapBuffer) \
     X(PFNGLUNMAPBUFFERPROC, glUnmapBuffer) \
     X(PFNGLBLENDFUNCSEPARATEPROC, glBlendFuncSeparate)
@@ -126,6 +127,13 @@ struct EidosGl {
     GLuint behind_tex;
     GLuint zero_tex;               /* the screen with a black 3D layer, or 0 */
     int has_zero;                  /* zero_tex holds this frame's          */
+    /* what the pictures sent hold (plat_gl.c send_picture): the two
+     * screens, behind_tex, zero_tex, the canvas and the layer over it */
+    struct EidosGlSent {
+        unsigned char *px;
+        size_t size;
+        int w, h, ok;              /* ok 0: the texture was written another way */
+    } sent[6];
     GLuint side_tex;               /* the screen's continuation past its right
                                       edge (the world's wide_bg), or 0      */
     int has_side;                  /* side_tex holds this frame's          */
@@ -152,6 +160,7 @@ struct EidosGl {
           u_toon, u_highlight, u_toontab, u_front, u_back, u_wbuf, u_pass, u_zover, u_zref, u_sfog,
           u_id;
     GLint u_cap, u_captex, u_capoff, u_capmap, u_capsx;
+    GLint u_sunmap, u_shade, u_lit, u_unit, u_edge, u_mapx, u_mapz, u_faint, u_painted;       /* the sun's shadows (plat_sun.h): only in the programs that draw them */
     /* the wide picture of the field for an effect made from a capture of
      * the screen (eidos_gl_wide_take, plat_gl.c) */
     GLuint wide_tex, wide_fbo;
@@ -180,6 +189,8 @@ struct EidosGl {
                                       texture is not uploaded again          */
     unsigned tex_serial;           /* snapshot whose textures are uploaded   */
     int tex_serial_valid;
+    unsigned fb0_serial;           /* snapshot already rendered into fb[0]   */
+    int fb0_valid, fb0_w, fb0_h, fb0_edge, fb0_look;
     float *vtx;
     size_t cap_vtx;
 };

@@ -2,7 +2,7 @@
  * patches: src/game/ov094/btlv_effect.c BTLV_EFFECT_CreatePartyBallBar BTLV_EFFECT_DeletePartyBallBar
  *
  * The party ball bars (each side's six balls: a Pokemon's state, or an
- * empty slot) known to the one-screen interface (engine/ui/recipe_battle.c
+ * empty slot) known to the one-screen interface (engine/ui/battle/
  * draws its own, #24).  The game draws them as OBJs on its top screen,
  * which the one-screen layout does not show, so a trainer's team size never
  * showed before a battle.

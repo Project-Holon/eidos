@@ -20,6 +20,7 @@
 
 #if defined(__vita__)
 void *bw_ds_try_ptr(u32 addr);
+extern int bw_vita_mem;                 /* sdk/mem_fast.c */
 
 /*
  * A copy to the DS's video memory by its number (the Xtransceiver's faces,
@@ -54,7 +55,7 @@ void MIi_CpuCopy32(const void *srcp, void *destp, u32 size)
     u32 off = 0;
 
 #if defined(__vita__)
-    off = copy_vram(s, (u32)(uintptr_t)destp, size);
+    off = bw_vita_mem ? copy_vram(s, (u32)(uintptr_t)destp, size) : 0u;
 #endif
     for (; (s32)off < (s32)size; off += 4) {
         u32 v = bw_rd32(s + off);

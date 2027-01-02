@@ -1,0 +1,24 @@
+# The structs of sdk/battle_view.c: the port's own, or copies of the game's.
+sdk/battle_view.c	BvBase	own	the port's
+sdk/battle_view.c	BvFrame	own	the port's
+sdk/battle_view.c	BvJob	own	the port's
+sdk/battle_view.c	BvPlaced	own	the port's
+sdk/battle_view.c	BvSprite	own	the port's
+sdk/battle_view.c	BvWarm	own	the port's
+sdk/battle_view.c	FieldObj	own	the port's
+sdk/battle_view.c	FileCopy	own	the port's
+sdk/battle_view.c	WholeFile	own	the port's
+sdk/battle_view.c	PartRun	own	the port's
+sdk/battle_view.c	SlotMove	own	the port's
+sdk/battle_view.c	SunkWork	own	the port's
+sdk/battle_view.c	BvPt16	own	two s16, what CLACT_GetActorPos writes
+sdk/battle_view.c	GResource	own	G3dResource of arm9/g3d_system_types.h, the same in both games
+sdk/battle_view.c	GRender	own	G3dRender of arm9/g3d_system_types.h, the same in both games
+sdk/battle_view.c	GAnime	own	G3dAnime of arm9/g3d_system_types.h, the same in both games
+sdk/battle_view.c	GObject	own	G3dObject of arm9/g3d_system_types.h, in this game's order (lines.tsv)
+# The structs of sdk/battle_shade.c.
+sdk/battle_shade.c	Work	own	the port's
+sdk/battle_shade.c	Mosaic	own	the port's
+sdk/battle_shade.c	Sheet	own	the port's
+sdk/battle_shade.c	Slot	own	the port's
+sdk/battle_shade.c	ShadeAddWork	own	McssAddWork of arm9/mcss_types.h, the same in both games

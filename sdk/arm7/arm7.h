@@ -71,6 +71,15 @@ void bw_arm7_reset(void);
  */
 void bw_arm7_step(void);
 
+/*
+ * The ARM7's vblank interrupt: one more vblank in the shared word at
+ * 0x02FFFC3C (HW_VBLANK_COUNT_BUF), which the ARM9's OS_GetVBlankCount
+ * reads.  On the DS only the ARM7 writes it (OSi_IrqVBlank, the ARM7 side
+ * of TwlSDK's os_irqTable.c), at every vblank, whatever the ARM9's own
+ * DISPSTAT asks for.  The frame loop calls this once a frame.
+ */
+void bw_arm7_vblank(void);
+
 /* ------------------------------------------------------------------ */
 /* Responders: installed by bw_arm7_boot, exposed for tests            */
 /* ------------------------------------------------------------------ */
@@ -95,6 +104,9 @@ void bw_arm7_nvram_reset(void);
 
 /* Once per bw_arm7_step: the backup chip's delayed file write.             */
 void bw_arm7_fs_step(void);
+
+/* Once per bw_arm7_step: the microphone's answer, two turns after its command. */
+void bw_arm7_mic_step(void);
 
 /*
  * The host memory behind a buffer address the ARM9 sent as a 32-bit number

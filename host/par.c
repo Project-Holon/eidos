@@ -32,6 +32,7 @@
 #include <windows.h>    /* (the read-ahead's background disk priority) */
 #endif
 #if defined(__APPLE__)
+#include <TargetConditionals.h>
 #include <pthread/qos.h>
 #endif
 
@@ -45,7 +46,7 @@
 
 typedef struct Worker {
     SDL_Thread *thread;
-    w2c_game inst;                  /* the copy this worker runs on        */
+    HostInst inst;                  /* the copy this worker runs on        */
     wasm_rt_funcref_t *table;       /* its table, naming `inst`            */
 } Worker;
 
@@ -62,6 +63,7 @@ static SDL_Condition *g_done;       /* a task finished                     */
 static Task g_q[PAR_QUEUE];
 static u32 g_head, g_count;
 static SDL_TLSID g_self;            /* the worker a thread is, if any      */
+static SDL_AtomicInt g_par_end;     /* host_par_leave: every thread returns */
 
 static int pop(Task *out)
 {
@@ -75,9 +77,9 @@ static int pop(Task *out)
 }
 
 /* One task on `inst`; the mutex is not held. */
-static void run_task(w2c_game *inst, const Task *t)
+static void run_task(HostInst *inst, const Task *t)
 {
-    w2c_game_bw_par_task(inst, t->fn, t->ctx, t->index);
+    g_mod->par_task(inst, t->fn, t->ctx, t->index);
     SDL_LockMutex(g_m);
     (*t->pending)--;
     SDL_BroadcastCondition(g_done);
@@ -102,6 +104,10 @@ static int SDLCALL worker_main(void *arg)
 
         SDL_LockMutex(g_m);
         while (!pop(&t)) {
+            if (SDL_GetAtomicInt(&g_par_end)) {
+                SDL_UnlockMutex(g_m);
+                return 0;
+            }
             SDL_WaitCondition(g_work, g_m);
         }
         SDL_UnlockMutex(g_m);
@@ -171,8 +177,9 @@ static void start(void)
 /*
  * The job thread (sdk/plat_thread.h, bw_thread_start_beside): one long task
  * at a time beside the game: the battle map's builder.  A thread of its
- * own, not one of the pool's, so the compositors keep every worker; and at
- * a low priority, so with few cores the frame's own work comes first.  It
+ * own, not one of the pool's, so the compositors keep every worker.  It has
+ * the normal priority: a low one gets no turn on a busy PC, and the game
+ * stands still when it waits for the thread or for a lock it holds.  It
  * runs the module's code as a pool worker does, on an instance of its own.
  */
 static Worker g_jw;
@@ -182,26 +189,44 @@ static SDL_Condition *g_jc;
 static u32 g_job_fn, g_job_ctx;
 static int g_job_state;             /* 0 none, 1 given or running, 2 done     */
 
+/* A thread on a task of the low priority goes to normal once the game waits for it: on a busy PC a low thread gets no
+ * turn, and the game stood still until the watchdog ended the program.  SDL sets only the priority of the thread
+ * that asks, so the raise is for Windows, where the low one was seen to starve. */
+static void thread_raise(SDL_Thread *t)
+{
+#if defined(_WIN32)
+    HANDLE h = t != NULL ? OpenThread(THREAD_SET_INFORMATION, FALSE, (DWORD)SDL_GetThreadID(t)) : NULL;
+
+    if (h != NULL) {
+        SetThreadPriority(h, THREAD_PRIORITY_NORMAL);
+        CloseHandle(h);
+    }
+#else
+    (void)t;
+#endif
+}
+
 static int SDLCALL job_main(void *arg)
 {
     Worker *w = (Worker *)arg;
 
     SDL_SetTLS(&g_self, w, NULL);
     wasm_rt_init_thread();
-#if !defined(__SWITCH__)            /* (its SDL3-on-SDL2 layer has no such call: host/switch/sdl3_on_sdl2.c) */
-    SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
-#endif
     for (;;) {
         u32 fn, ctx;
 
         SDL_LockMutex(g_jm);
         while (g_job_state != 1) {
+            if (SDL_GetAtomicInt(&g_par_end)) {
+                SDL_UnlockMutex(g_jm);
+                return 0;
+            }
             SDL_WaitCondition(g_jc, g_jm);
         }
         fn = g_job_fn;
         ctx = g_job_ctx;
         SDL_UnlockMutex(g_jm);
-        w2c_game_bw_par_task(&w->inst, fn, ctx, 0);
+        g_mod->par_task(&w->inst, fn, ctx, 0);
         SDL_LockMutex(g_jm);
         g_job_state = 2;
         SDL_BroadcastCondition(g_jc);
@@ -256,9 +281,115 @@ void w2c_eidos_job_join(struct w2c_eidos *e)
     SDL_UnlockMutex(g_jm);
 }
 
-w2c_game *host_instance(void)
+/*
+ * The crew (sdk/plat_crew.h): small jobs beside the game (the shading of a
+ * battle sprite, engine/world/shade).  Threads of their own: the job thread
+ * is busy with the battle's map at the very moment the sprites are wanted,
+ * and the compositors' workers are the frame's.  Each one starts with its
+ * first job and sleeps between jobs.
+ */
+#define CREW_MAX 8
+typedef struct Hand {
+    Worker w;                       /* (first: g_self points at it)           */
+    int on;                         /* 0 not tried yet, 1 it runs, -1 it could not start */
+    int state;                      /* 0 idle, 1 given or running             */
+    int soon;
+    u32 fn, ctx;
+} Hand;
+static Hand g_hand[CREW_MAX];
+static int g_crew_on;
+static SDL_Mutex *g_cm;
+static SDL_Condition *g_cc;
+
+static int SDLCALL hand_main(void *arg)
 {
-    Worker *self = g_nw > 0 || g_job_on == 1 ? (Worker *)SDL_GetTLS(&g_self) : NULL;
+    Hand *h = (Hand *)arg;
+    int soon = -1;
+
+    SDL_SetTLS(&g_self, &h->w, NULL);
+    wasm_rt_init_thread();
+    for (;;) {
+        u32 fn, ctx;
+
+        SDL_LockMutex(g_cm);
+        while (h->state != 1) {
+            if (SDL_GetAtomicInt(&g_par_end)) {
+                SDL_UnlockMutex(g_cm);
+                return 0;
+            }
+            SDL_WaitCondition(g_cc, g_cm);
+        }
+        fn = h->fn;
+        ctx = h->ctx;
+#if !defined(__SWITCH__)            /* (its SDL3-on-SDL2 layer has no such call: host/switch/sdl3_on_sdl2.c) */
+        if (soon != h->soon) {
+            soon = h->soon;
+            SDL_SetCurrentThreadPriority(soon ? SDL_THREAD_PRIORITY_NORMAL : SDL_THREAD_PRIORITY_LOW);
+        }
+#endif
+        SDL_UnlockMutex(g_cm);
+        g_mod->par_task(&h->w.inst, fn, ctx, 0);
+        SDL_LockMutex(g_cm);
+        h->state = 0;
+        SDL_UnlockMutex(g_cm);
+    }
+}
+
+u32 w2c_eidos_crew_give(struct w2c_eidos *e, u32 i, u32 fn, u32 ctx, u32 soon)
+{
+    Hand *h;
+    u32 ok = 0;
+
+    (void)e;
+    if (i >= CREW_MAX) {
+        return 0;
+    }
+    if (!g_crew_on) {
+        g_cm = SDL_CreateMutex();
+        g_cc = SDL_CreateCondition();
+        g_crew_on = g_cm != NULL && g_cc != NULL ? 1 : -1;
+    }
+    h = &g_hand[i];
+    if (g_crew_on == 1 && h->on == 0) {
+        h->on = worker_start(&h->w, hand_main, "eidos-crew") == 0 ? 1 : -1;
+    }
+    if (h->on != 1) {
+        return 0;
+    }
+    SDL_LockMutex(g_cm);
+    if (h->state == 0) {
+        h->fn = fn;
+        h->ctx = ctx;
+        h->soon = soon != 0;
+        h->state = 1;
+        ok = 1;
+        SDL_BroadcastCondition(g_cc);
+    }
+    SDL_UnlockMutex(g_cm);
+    return ok;
+}
+
+u32 w2c_eidos_cores(struct w2c_eidos *e)
+{
+    int n = SDL_GetNumLogicalCPUCores();
+
+    (void)e;
+    return n > 0 ? (u32)n : 1u;
+}
+
+u32 w2c_eidos_carried(struct w2c_eidos *e)
+{
+    (void)e;
+#if defined(__ANDROID__) || (defined(__APPLE__) && TARGET_OS_IPHONE) || defined(__SWITCH__)
+    return 1;
+#else
+    return 0;
+#endif
+}
+
+HostInst *host_instance(void)
+{
+    Worker *self = g_nw > 0 || g_job_on == 1 || g_crew_on == 1 ? (Worker *)SDL_GetTLS(&g_self) : NULL;
 
     return self != NULL ? &self->inst : &g_game;
 }
@@ -275,7 +406,7 @@ u32 w2c_eidos_par_workers(struct w2c_eidos *e)
 void w2c_eidos_par_run(struct w2c_eidos *e, u32 fn, u32 ctx, u32 n)
 {
     Worker *self = (Worker *)SDL_GetTLS(&g_self);
-    w2c_game *inst = self != NULL ? &self->inst : &g_game;
+    HostInst *inst = self != NULL ? &self->inst : &g_game;
     u32 pending = n, i, inline_from;
 
     (void)e;
@@ -284,7 +415,7 @@ void w2c_eidos_par_run(struct w2c_eidos *e, u32 fn, u32 ctx, u32 n)
     }
     if (g_nw == 0 || n < 2) {
         for (i = 0; i < n; i++) {
-            w2c_game_bw_par_task(inst, fn, ctx, i);
+            g_mod->par_task(inst, fn, ctx, i);
         }
         return;
     }
@@ -302,9 +433,9 @@ void w2c_eidos_par_run(struct w2c_eidos *e, u32 fn, u32 ctx, u32 n)
     SDL_BroadcastCondition(g_work);
     SDL_UnlockMutex(g_m);
 
-    w2c_game_bw_par_task(inst, fn, ctx, 0);
+    g_mod->par_task(inst, fn, ctx, 0);
     for (i = inline_from; i < n; i++) {
-        w2c_game_bw_par_task(inst, fn, ctx, i);
+        g_mod->par_task(inst, fn, ctx, i);
     }
     SDL_LockMutex(g_m);
     pending -= 1u + (n - inline_from);
@@ -333,21 +464,36 @@ void w2c_eidos_par_run(struct w2c_eidos *e, u32 fn, u32 ctx, u32 n)
  * to 40 ms (two dropped frames: field menu, Bag, Pokedex, trainer card),
  * read from memory under 10.  The thread runs no game code and holds one
  * file open at a time.  A new folder (the other game's, after VERSION)
- * stops the old walk first; NULL only stops it.  The Switch keeps no files
+ * stops the old walk first; NULL only stops it.  Nobody waits for the old
+ * walk's thread: at its low priority it can be a second late, and a change of
+ * the game stood still that long.  The Switch keeps no files
  * in memory for a program, so there the read would only cost card time.
  */
 #if !defined(__SWITCH__)    /* (its SDL3-on-SDL2 layer has no folder walk: nothing to do there anyway) */
-static SDL_Thread *g_ra;
-static SDL_AtomicInt g_ra_stop;
+typedef struct Walk {
+    SDL_AtomicInt stop;
+    SDL_AtomicInt users;            /* its thread, and g_ra: the last one frees it */
+    char *dir;
+    char buf[256 * 1024];
+} Walk;
+
+static Walk *g_ra;
+
+static void walk_leave(Walk *k)
+{
+    if (SDL_AddAtomicInt(&k->users, -1) == 1) {
+        SDL_free(k->dir);
+        SDL_free(k);
+    }
+}
 
 static SDL_EnumerationResult SDLCALL ra_entry(void *ud, const char *dir, const char *name)
 {
-    static char buf[256 * 1024];
+    Walk *k = (Walk *)ud;
     char path[4096];
     SDL_PathInfo info;
 
-    (void)ud;
-    if (SDL_GetAtomicInt(&g_ra_stop)) {
+    if (SDL_GetAtomicInt(&k->stop)) {
         return SDL_ENUM_FAILURE;
     }
     if ((size_t)snprintf(path, sizeof path, "%s%s%s", dir,
@@ -357,14 +503,14 @@ static SDL_EnumerationResult SDLCALL ra_entry(void *ud, const char *dir, const c
         return SDL_ENUM_CONTINUE;
     }
     if (info.type == SDL_PATHTYPE_DIRECTORY) {
-        return SDL_EnumerateDirectory(path, ra_entry, NULL) || !SDL_GetAtomicInt(&g_ra_stop)
+        return SDL_EnumerateDirectory(path, ra_entry, k) || !SDL_GetAtomicInt(&k->stop)
                    ? SDL_ENUM_CONTINUE : SDL_ENUM_FAILURE;
     }
     if (info.type == SDL_PATHTYPE_FILE) {
         SDL_IOStream *f = SDL_IOFromFile(path, "rb");
 
         if (f != NULL) {
-            while (!SDL_GetAtomicInt(&g_ra_stop) && SDL_ReadIO(f, buf, sizeof buf) == sizeof buf) {
+            while (!SDL_GetAtomicInt(&k->stop) && SDL_ReadIO(f, k->buf, sizeof k->buf) == sizeof k->buf) {
             }
             SDL_CloseIO(f);
         }
@@ -374,15 +520,15 @@ static SDL_EnumerationResult SDLCALL ra_entry(void *ud, const char *dir, const c
 
 static int SDLCALL ra_main(void *arg)
 {
-    char *dir = (char *)arg;
+    Walk *k = (Walk *)arg;
 
     SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
 #if defined(_WIN32)
     /* (the disk's own queue too: the game's reads go first) */
     (void)SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN);
 #endif
-    (void)SDL_EnumerateDirectory(dir, ra_entry, NULL);
-    SDL_free(dir);
+    (void)SDL_EnumerateDirectory(k->dir, ra_entry, k);
+    walk_leave(k);
     return 0;
 }
 
@@ -392,16 +538,28 @@ void w2c_eidos_read_ahead(struct w2c_eidos *e, u32 dir)
 
     (void)e;
     if (g_ra != NULL) {
-        SDL_SetAtomicInt(&g_ra_stop, 1);
-        SDL_WaitThread(g_ra, NULL);
+        SDL_SetAtomicInt(&g_ra->stop, 1);
+        walk_leave(g_ra);
         g_ra = NULL;
     }
     if (d != NULL && d[0] != '\0') {
-        char *own = SDL_strdup(d[0] == '/' && d[1] != '\0' && d[2] == ':' ? d + 1 : d);    /* ("/C:/...": a Windows path) */
+        Walk *k = (Walk *)SDL_calloc(1, sizeof *k);
+        SDL_Thread *t = NULL;
 
-        SDL_SetAtomicInt(&g_ra_stop, 0);
-        if (own != NULL && (g_ra = SDL_CreateThread(ra_main, "eidos-read-ahead", own)) == NULL) {
-            SDL_free(own);
+        if (k == NULL) {
+            return;
+        }
+        k->dir = SDL_strdup(d[0] == '/' && d[1] != '\0' && d[2] == ':' ? d + 1 : d);    /* ("/C:/...": a Windows path) */
+        SDL_SetAtomicInt(&k->users, 2);
+        if (k->dir != NULL) {
+            t = SDL_CreateThread(ra_main, "eidos-read-ahead", k);
+        }
+        if (t != NULL) {
+            SDL_DetachThread(t);
+            g_ra = k;
+        } else {
+            walk_leave(k);
+            walk_leave(k);
         }
     }
 }
@@ -412,3 +570,59 @@ void w2c_eidos_read_ahead(struct w2c_eidos *e, u32 dir)
     (void)dir;
 }
 #endif
+
+/*
+ * The module ends and another one comes (host/main.c): each thread finishes
+ * the task it is on, which still finds the module's memory, and returns; the
+ * next module's first call starts them anew.
+ */
+static void end_thread(Worker *w, SDL_Mutex *m, SDL_Condition *c)
+{
+    if (w->thread != NULL) {
+        thread_raise(w->thread);        /* (it may be on a task of the low priority: now it is waited for) */
+        SDL_LockMutex(m);
+        SDL_BroadcastCondition(c);
+        SDL_UnlockMutex(m);
+        SDL_WaitThread(w->thread, NULL);
+    }
+    free(w->table);
+    memset(w, 0, sizeof *w);
+}
+
+void host_par_leave(void)
+{
+    int i;
+
+    w2c_eidos_read_ahead(&g_eidos, 0);
+    if (g_job_on == 1) {
+        w2c_eidos_job_join(&g_eidos);
+    }
+    SDL_SetAtomicInt(&g_par_end, 1);
+    for (i = 0; i < g_nw; i++) {
+        end_thread(&g_w[i], g_m, g_work);
+    }
+    end_thread(&g_jw, g_jm, g_jc);
+    for (i = 0; i < CREW_MAX; i++) {
+        end_thread(&g_hand[i].w, g_cm, g_cc);
+    }
+    SDL_SetAtomicInt(&g_par_end, 0);
+    memset(g_hand, 0, sizeof g_hand);
+    SDL_DestroyCondition(g_work);
+    SDL_DestroyCondition(g_done);
+    SDL_DestroyMutex(g_m);
+    g_work = g_done = NULL;
+    g_m = NULL;
+    g_nw = -1;
+    g_head = g_count = 0;
+    SDL_DestroyCondition(g_jc);
+    SDL_DestroyMutex(g_jm);
+    g_jc = NULL;
+    g_jm = NULL;
+    g_job_on = -1;
+    g_job_state = 0;
+    SDL_DestroyCondition(g_cc);
+    SDL_DestroyMutex(g_cm);
+    g_cc = NULL;
+    g_cm = NULL;
+    g_crew_on = 0;
+}

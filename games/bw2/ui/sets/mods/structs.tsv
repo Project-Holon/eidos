@@ -1,0 +1,28 @@
+# The structs of the files of a mod's battles and types (tools/uibind.py says what the columns are).
+sdk/battle_code.c	BcRow	ov167/btl_event_types.h	BtlEventHandler	eventId handler	a handler of a factor
+sdk/battle_code.c	BcStrParam	ov167/hand_common_types.h	BtlStrParam	strId args	a message, with nine arguments
+sdk/battle_code.c	BcMessage	ov167/hand_common_types.h	HandExMessage	header message	its record
+sdk/battle_code.c	BcRecoverHp	ov167/hand_common_types.h	HandExRecoverHp	header amount pokeId message	its record
+sdk/battle_code.c	BcDamage	ov167/hand_common_types.h	HandExDamage	header amount pokeId message	its record
+sdk/battle_code.c	BcSetItem	ov167/hand_common_types.h	HandExSetItem	header itemId pokeId announce message	its record
+sdk/battle_code.c	BcSetCounter	ov167/hand_common_types.h	HandExSetCounter	header pokeId counterId value	its record
+sdk/battle_code.c	BcCureSick	ov167/hand_common_types.h	HandExCureSick	header sickKind pokeIds pokeCount suppressMessage message	its record
+sdk/battle_code.c	BcAddSick	ov167/hand_common_types.h	HandExAddSick	header sickKind sickCont suppressMessage fromMove ignoreImmunity pokeId useOwnMessage message	its record
+sdk/battle_code.c	BcRankEffect	ov167/hand_common_types.h	HandExRankChange	header rankKind serialNumber volume fromMove showMessage targetCount targets message	its record
+sdk/battle_code.c	BcChangeType	ov167/hand_common_types.h	HandExChangeType	header typePair pokeId noLine=showMessage	its record
+sdk/battle_code.c	BcFlinch	ov167/hand_common_types.h	HandExFlinch	header pokeId percent	its record
+sdk/battle_terrain.c	BtRow	ov167/btl_event_types.h	BtlEventHandler	eventId handler	a handler of a factor
+sdk/battle_terrain.c	BtStrParam	ov167/hand_common_types.h	BtlStrParam	strId args	a message, with nine arguments
+sdk/battle_terrain.c	BtMessage	ov167/hand_common_types.h	HandExMessage	header message	its record
+sdk/battle_terrain.c	BtRecoverHp	ov167/hand_common_types.h	HandExRecoverHp	header amount pokeId message	its record
+sdk/battle_code.c	BcWeather	own	the port's
+sdk/battle_code.c	Field	own	the port's
+sdk/battle_code.c	Frame	own	the port's
+sdk/battle_code.c	Work	own	the port's
+sdk/battle_held_bg.c	Held	own	the port's
+sdk/move_anims.c	Line	own	the port's
+sdk/move_anims.c	Pools	own	the port's
+sdk/move_anims.c	SoundName	own	the port's
+sdk/type_icons.c	AddedType	own	the port's
+sdk/type_icons.c	Screen	own	the port's
+sdk/type_icons.c	TypeChar	own	the port's

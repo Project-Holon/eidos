@@ -52,7 +52,7 @@ W = id storage width, ARC = asset index arithmetic, TXT = text, OTH = other.
 | arm9/file_util.c:458 | FILE_UTIL_ReadStringAlt | `entry > 0x272` -> 0 | item description bank, member 0x35 | ID, TXT | raise [V] |
 | arm9/poke_tool.c:2903 | POKE_TOOL_GetBoxValueRaw, param 6 | `result > 626` -> 0 | held item read from a Pokemon | ID | raise; see section 4 [V] |
 | arm9/poke_tool.c:3246 | POKE_TOOL_SetBoxValueRaw, param 6 | `value > 626` -> no write | held item write | ID | raise [V] |
-| arm9/block20_savedata.c:355 | BLOCK20_SAVEDATA_GetEntryId | `id > 0x272` -> 0 | Dream World delivery list (20 x u16 ids at `entryIds`, struct at :73..78); callers in ov021/pdw_postman.c:317,336,361,384 | ID, SAVE | raise [V]. Note `index > 20` at :351 allows index 20 for a 20-entry array (original off-by-one, [V] by reading :77) |
+| arm9/dream_world_save.c | DREAM_WORLD_SAVE_GetEntryId | `id > 0x272` -> 0 | Dream World delivery list (20 x u16 ids at `entryIds`, struct at :73..78); callers in ov021/pdw_postman.c:317,336,361,384 | ID, SAVE | raise [V]. Note `index > 20` at :351 allows index 20 for a 20-entry array (original off-by-one, [V] by reading :77) |
 | ov010/mystery_gift_mon.c:212 | gift validation | `gift->item > 626` -> reject | held item of a gifted Pokemon | ID | raise [V] |
 | ov010/game_beacon_accessor.c:921 | GAME_BEACON_ACCESSOR_IsActionItemNoInvalid | `value == 0 \|\| value > 0x272` | item id in a beacon (Wi-Fi/IR/local) action | ID | raise [V] |
 | ov010/game_beacon_accessor.c:953 | ...IsDistributionItemNoInvalid | `itemNo > 0x272` | distributed item in beacon | ID | raise [V] |
@@ -66,7 +66,7 @@ W = id storage width, ARC = asset index arithmetic, TXT = text, OTH = other.
 | ov121/mystery_net.c:861 | gift record check | `r->heldItem > 0x272` -> reject | Wi-Fi gift held item | ID | raise [V] |
 
 The coordinator list of 20 sites is covered: file_util.c 324/381/394/430/458,
-poke_tool.c 2903/3246, block20_savedata.c 355, mystery_gift_mon.c 212,
+poke_tool.c 2903/3246, dream_world_save.c, mystery_gift_mon.c 212,
 game_beacon_accessor.c 921/953, field_encount.c 463, scrcmd_proc_fld.c
 1303/1474, scrcmd_pokemon_fld_types.h:34, sodateya.c:169, and the icon table
 (row below). New in this survey: btl_pokeparam.c:336, mystery_net.c:777 and
@@ -117,7 +117,7 @@ Literal search for 627, 0x273, 0x271, 625 found no further item sites [V]
 
 | Site | What | Note |
 |---|---|---|
-| arm9/file_util.c:359..361 FILE_UTIL_GetItemCount | returns 0x19 | this is archive id 25 (a/0/2/5), the icon archive. It is not an item count despite its name [V]. Callers pass it to ARC_TOOL_CreateHandle: ov170/box2_seq.c:10178, ov197/b_bag_main.c:1090..1135 |
+| arm9/file_util.c:359..361 FILE_UTIL_GetItemGfxArchiveId | returns 0x19 | this is archive id 25 (a/0/2/5), the icon archive. [V]. Callers pass it to ARC_TOOL_CreateHandle: ov170/box2_seq.c:10178, ov197/b_bag_main.c:1090..1135 |
 | file_util.c:374 FILE_UTIL_CreateItemArcHandle | opens archive 0x18 = a/0/2/4 | handle is reused by ov070/itemmenu.c:2039, 3239, ov096/tr_ai.c:330, 2239 (AI item reads) |
 | ov096/tr_ai.c:2239 | `FILE_UTIL_LoadArcMember(ai->itemArchive, itemId, heapId)` | goes through the 626 clamp at file_util.c:381 |
 | a/0/2/5 member math | member = `item_gfx_member[item].lo/hi` | no arithmetic from the item id; members 0..1004 [V: 1005 members] |
@@ -207,7 +207,7 @@ Literal search for 627, 0x273, 0x271, 625 found no further item sites [V]
   (:2903), so the item is lost if the save returns to the original game. That
   is acceptable but worth stating. If compatibility is required, store the
   mod item in the mod save and write 0 to the Pokemon.
-- Dream World delivery list: 20 x u16 ids (block20_savedata.c:77).
+- Dream World delivery list: 20 x u16 ids (dream_world_save.c).
 - Registered items: save block 0x36, 26 bytes (recent_id_list_savedata.c:69).
 - Nothing in the original save tracks "item seen" or "item obtained"
   per id (no bitset found) [I; not exhaustively searched]. Per-item extra

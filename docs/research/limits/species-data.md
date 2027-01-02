@@ -101,7 +101,7 @@ Classes: ID check, TABLE (size), SAVE, WIDTH (storage width), ARC (index arithme
 | ov135/worldtrade_deposit.c:1129-1134 | | buffer 0x28A, `tbl[i] < 0x28A` | GTS allowed-species flags from archive 0x62 member 4 | TABLE | raise. [V] |
 | ov183/br_codein.c:3347 | | `a >= 0x28B` | code input | ID check | raise. Many comments repeat `> 0x289`; only this live site was read. [I] |
 | ov123/gsync_disp.c:711, ov123/gsync_state.c:1196 | | `species <= 493` | Global Link sync icons | ID check | raise if in scope. [V] |
-| sdk/mod_export.c:196, 631 | species_known | `BW_MOD_MON_MAX_SPECIES 493u` | export refuses above 493 | ID check | stale; follow the game max. It also tests base HP of the personal record, so the remap must serve it. [V] |
+| sdk/mod_export.c | species_known | `BW_MOD_MON_MAX_SPECIES 649u` | import refuses other numbers | ID check | done: the game's own and the mods' species up to the run's limit. It also tests base HP of the personal record, so the remap must serve it. [V] |
 
 ### 2d. Storage widths
 

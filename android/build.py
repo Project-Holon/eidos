@@ -68,12 +68,17 @@ def java_home():
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--module", required=True, help="eidos_boot.wasm (tools/build64.py's module/)")
+    ap.add_argument("--module-bw2", help="Black 2 and White 2's, eidos_bw2.wasm (module_bw2/); "
+                    "default: the one beside --module, if any")
     ap.add_argument("--build-dir", default="build-android")
     ap.add_argument("--ndk", help="the NDK (default: the newest under the SDK)")
     ap.add_argument("--platform", default="android-26", help="the oldest Android it runs on")
     ap.add_argument("--release", action="store_true", help="assembleRelease (unsigned)")
     ap.add_argument("--jobs", type=int, default=8)
     a = ap.parse_args()
+    bw2 = os.path.abspath(a.module_bw2 or os.path.join(os.path.dirname(os.path.abspath(a.module)), "eidos_bw2.wasm"))
+    if a.module_bw2 and not os.path.isfile(bw2):
+        ap.error("no file %s" % bw2)
 
     sdk = android_sdk()
     nd = ndk(sdk, a.ndk)
@@ -90,6 +95,7 @@ def main():
         "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
         "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_C_FLAGS=-O2",
         "-DEIDOS_WASM_MODULE=" + os.path.abspath(a.module),
+        "-DEIDOS_WASM_MODULE_BW2=" + (bw2 if os.path.isfile(bw2) else ""),
         "-DWABT_ROOT=" + t["WABT_ROOT"], "-DWASM2C=" + t["WASM2C"], "-DWASM_OPT=" + t["WASM_OPT"],
         "-DEIDOS_HOST_SDL_SOURCE=" + sdl], env=env)
     run(["cmake", "--build", build, "--parallel", str(a.jobs), "--target", "eidos", "SDL3-shared"], env=env)
@@ -109,6 +115,11 @@ def main():
 
     genv = dict(os.environ, ANDROID_HOME=sdk, JAVA_HOME=java_home())
     here = os.path.dirname(os.path.abspath(__file__))
+    # The licenses and notices every download holds, in the APK's assets.
+    assets = os.path.join(here, "app", "src", "main", "assets")
+    os.makedirs(assets, exist_ok=True)
+    for doc in ("LICENSE", "LICENSE-MIT", "LEGAL.md", "GAMESPY-LICENSE.txt"):
+        shutil.copyfile(os.path.join(here, "..", doc), os.path.join(assets, doc))
     run([os.path.join(here, "gradlew"), "--no-daemon",
          "assembleRelease" if a.release else "assembleDebug",
          "-Peidos.sdl=" + sdl, "-Peidos.jniLibs=" + os.path.join(build, "jniLibs")],

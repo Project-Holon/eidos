@@ -38,12 +38,17 @@
  * the index).  So: collect every unit with (priority, emission order),
  * sort descending, paint in that order; the last thing painted is the
  * lowest-priority-value, earliest-emitted unit, which ends on top.
+ *
+ * **Sheets of more than one page** (sheet_pages.h).  A cell is one whole
+ * picture, cut out of its page by the cell file's rectangle: each such cell
+ * is one paint unit, and its OAMs are not looked at.
  */
 
 #include <stdlib.h>
 #include <string.h>
 
 #include "g2d.h"
+#include "sheet_pages.h"
 
 /* One paint unit: one OAM's pixels at an absolute canvas position. */
 typedef struct PaintUnit {
@@ -126,6 +131,25 @@ static u8 *render_oam(const G2dNcgr *ncgr, const G2dOam *oam, u32 n_pal_colors)
                 a[i] = b[i];
                 b[i] = tmp;
             }
+        }
+    }
+    return px;
+}
+
+/* A long sheet's picture, as palette indices (malloc'd).  Its rectangle lies in the sheet: g2d_rig_load checked it. */
+static u8 *render_rect(const G2dNcgr *ncgr, const G2dPageRect *r)
+{
+    const u8 *page = ncgr->tile_data + (size_t)r->page * G2D_PAGE_BYTES;
+    u8 *px = (u8 *)malloc((size_t)r->w * r->h);
+    u32 x, y;
+
+    for (y = 0; px != NULL && y < r->h; y++) {
+        const u8 *row = page + (r->t + y) * G2D_PAGE_PITCH;
+
+        for (x = 0; x < r->w; x++) {
+            const u32 at = r->s + x;
+
+            px[y * r->w + x] = (at & 1u) != 0 ? (u8)(row[at / 2u] >> 4) : (u8)(row[at / 2u] & 15u);
         }
     }
     return px;
@@ -312,6 +336,47 @@ static int compose_nodes(const G2dNcgr *ncgr, const G2dNcer *ncer,
             continue;
         }
         cell = &ncer->cells[frame.cell_idx];
+        if (ncer->rects != NULL) {
+            const G2dPageRect *r = &ncer->rects[frame.cell_idx];
+            PaintUnit *u = &units[count];
+            G2dRaster src;
+
+            if (r->w == 0) {
+                continue;
+            }
+            src.px = render_rect(ncgr, r);
+            src.w = r->w;
+            src.h = r->h;
+            src.ox = -r->x;
+            src.oy = -r->y;
+            if (src.px != NULL && !g2d_affine_is_identity(frame.sx, frame.sy, frame.rot_z)) {
+                G2dRaster dst;
+                const int rc = g2d_affine_resample(src.px, src.w, src.h, src.ox, src.oy, frame.sx, frame.sy, frame.rot_z,
+                                                   &dst);
+
+                g2d_raster_free(&src);
+                src = dst;
+                if (rc != 0) {
+                    src.px = NULL;
+                }
+            }
+            if (src.px == NULL) {
+                free_units(units, count);
+                return -1;
+            }
+            u->px = src.px;
+            u->order = count;
+            u->ax = (s32)node->x + frame.px - src.ox;
+            u->ay = (s32)node->y + frame.py - src.oy;
+            u->w = src.w;
+            u->h = src.h;
+            if (u->ax < minx) { minx = u->ax; }
+            if (u->ay < miny) { miny = u->ay; }
+            if (u->ax + (s32)u->w > maxx) { maxx = u->ax + (s32)u->w; }
+            if (u->ay + (s32)u->h > maxy) { maxy = u->ay + (s32)u->h; }
+            count++;
+            continue;
+        }
         if (cell->num_oam == 0) {
             continue;
         }

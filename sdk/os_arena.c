@@ -24,7 +24,7 @@
  * the port's flat main RAM.  The four accessors below are that table's;
  * aletheia's matched ones (src/calib/func_0208656C.c and its three
  * neighbours) compute the slot as `(idx << 2) + 0x02FFFDC4` and cast the
- * sum, which tools/dsaddr.py cannot rewrite (docs/dsaddr-residue.md,
+ * sum, which tools/dsaddr.py cannot rewrite (docs/archive/dsaddr-residue.md,
  * "Address arithmetic outside a pointer cast"), so the port supplies them
  * here through bw_ds_ptr.  OS_AllocFromArenaLo serves the host region when
  * a test set one up (bw_arena_reset) and the table otherwise, which is the

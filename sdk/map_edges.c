@@ -42,6 +42,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "plat_thread.h"
 #include "port.h"
 #include "vfs.h"
 
@@ -64,33 +65,7 @@ typedef struct {
  * shows, the cell is built (k_built below).
  */
 static const EdgeFill k_fills[] = {
-    /* Route 7, Twist Mountain, Icirrus City, Dragonspiral Tower */
-    { 0, 2, 6, 204 }, { 0, 3, 6, 204 }, { 0, 4, 4, 204 }, { 0, 4, 5, 204 },
-    /* Route 6 */
-    { 0, 5, 10, 255 },
-    /* (Route 8 and Route 9, north: built, k_built) */
-    /* Driftveil City's coast */
-    { 0, 8, 12, 106 }, { 0, 8, 13, 106 },
-    /* Liberty Garden: the sea round the island */
-    { 0, 8, 22, 106 }, { 0, 8, 23, 106 }, { 0, 8, 24, 106 }, { 0, 9, 22, 106 }, { 0, 9, 24, 106 },
-    { 0, 10, 22, 106 }, { 0, 10, 23, 106 }, { 0, 10, 24, 106 },
-    /* Route 5 and the Desert Resort (west of Route 5's drawbridge row: nothing, the camera stops at the edge) */
-    { 0, 12, 12, 104 }, { 0, 10, 15, 104 },
-    /* (Route 4, west and east, and Nimbasa City's west above it: built, k_built) */
-    /* Route 10 and Opelucid City */
-    { 0, 12, 2, 104 }, { 0, 12, 3, 104 }, { 0, 13, 2, 104 }, { 0, 14, 2, 254 },
-    /* Route 11 and Route 12 */
-    { 0, 15, 4, 253 }, { 0, 16, 4, 104 }, { 0, 16, 5, 104 }, { 0, 17, 4, 104 },
-    /* Route 16 and Route 15 */
-    { 0, 13, 12, 104 }, { 0, 16, 12, 104 }, { 0, 16, 14, 104 },
-    /* (east of Route 10, west of Route 12's gate, east of Route 16 and west of Route 15: built, k_built) */
-    { 0, 20, 12, 104 }, { 0, 20, 13, 104 }, { 0, 20, 14, 104 },
-    /* Route 14 */
-    { 0, 20, 10, 104 },
-    /* Pinwheel Forest, west of the forest */
-    { 0, 17, 17, 104 }, { 0, 17, 18, 104 }, { 0, 17, 19, 104 }, { 0, 17, 20, 104 },
-    /* Route 3 */
-    { 0, 20, 16, 104 },
+#include "map_edges_fills.inc"
 };
 
 /*
@@ -99,16 +74,29 @@ static const EdgeFill k_fills[] = {
  * it.  Each recipe is written by hand, tile by tile (tools/map_edge_recipes.py, which says why).  `replace`: the
  * cell holds one of the game's filler blocks, and the built one takes its place (the sea under a new coast needs
  * the coast's foam; a filler sea that sat higher than the water beside it left a gap).
+ *
+ * Skyarrow Bridge's rows (grid 133) are patches: the game's own block with triangles of its model taken out and
+ * put in (sdk/map_blocks.c "p"), in place of that block.  On the south stairs the camera looks east, and a wide
+ * screen saw the sea under the band of trees north of the stairs, where the DS screen ends on land (#80).  The
+ * rows are made by tools/map_edge_recipes_skyarrow.py, which says what each triangle is.
+ *
+ * Castelia City's harbour road (grid 132) has its sky in one block, as pieces that face the camera: a patch carries
+ * them on past both ends (tools/map_edge_recipes_castelia.py).
  */
 typedef struct {
     unsigned short matrix;      /* the map grid */
     unsigned char cx, cz;       /* the cell */
     unsigned char replace;      /* 1: in place of the game's block there */
     const char *recipe;         /* the block built for it */
+    unsigned short zone;        /* only when the field starts in this zone or another of its area, which has the same
+                                 * textures (a view that a place behind a door or a gate must not see), its row before
+                                 * the cell's other one; 0: always */
 } BuiltCell;
 
 static const BuiltCell k_built[] = {
 #include "map_edges_recipes.inc"
+#include "map_edges_skyarrow.inc"
+#include "map_edges_castelia.inc"
 };
 
 /*
@@ -127,6 +115,8 @@ typedef struct {
 static const OutsideCell k_outside[] = {
     /* Anville Town (matrix 128, 2 x 2 cells: blocks 157 158 / 159 160) */
 #include "map_edges_anville.inc"
+    /* Desert Resort (matrix 103, 3 x 3 cells: blocks 347 350 353 / 348 351 354 / 349 352 355) */
+#include "map_edges_desert.inc"
 };
 
 #define BLOCK_ROOM (2u * (0x1B008u + 0x1000u))   /* two block buffers of map type 0, and their slot records */
@@ -178,8 +168,7 @@ typedef struct {
 } CameraStop;
 
 static const CameraStop k_stops[] = {
-    /* Route 5: the drawbridge's row (cell row 13), the grid's west edge at tile 320 */
-    { 329, -1, 320 * 16, 416 * 16, 448 * 16 },
+#include "map_edges_stops.inc"
 };
 
 typedef struct { int x, y, z; } EdgeVec;
@@ -191,9 +180,10 @@ extern void g3d_mtx_set_view_shift(int sx);
 extern void g3d_mtx_view_scale(int *kx, int *ky);
 
 static void *g_field;                   /* the field, while it runs */
-static unsigned g_field_steps;          /* its steps so far */
+static unsigned g_field_steps;          /* its steps and pictures so far */
 
-/* The field while it runs (NULL: none), and how many steps it has taken: a count that moved since
+/* The field while it runs (NULL: none), and a count of its steps and of its pictures between two
+ * ticks (sdk/field_time.c): one that moved since
  * the last frame says the field drew that frame (sdk/field_clouds.c). */
 void *eidos_map_edges_field(unsigned *steps)
 {
@@ -204,16 +194,52 @@ void *eidos_map_edges_field(unsigned *steps)
 }
 
 /* stubs/ov/patch_ov021_fieldmap.c: after each step of the field (NULL: the field has ended). */
+void eidos_map_edges_shift(void *fieldMap);
 void eidos_map_edges_camera(void *fieldMap)
+{
+    g_field = fieldMap;
+    eidos_map_edges_shift(fieldMap);
+}
+
+/* The field's grid of blocks, for the trace: where the view reaches a cell that has none. */
+static struct {
+    const unsigned *grid;
+    unsigned matrix, w, h;
+    int x, z;                           /* the tile it was looked at from */
+} g_look;
+
+/* EIDOS_MAP_EDGES_TRACE: each empty cell in view, when the player has gone to another tile.  The view reaches the same
+ * to both sides, 17 tiles north and 6 south at the DS camera's angle. */
+static void trace_empty(unsigned zone, const EdgeVec *p, int kx)
+{
+    const int half = kx > 0 ? (8 * 4096 + kx - 1) / kx : 8, x = p->x >> 16, z = p->z >> 16;
+    int cx, cz;
+
+    if (g_look.grid == NULL || (x == g_look.x && z == g_look.z)) {
+        return;
+    }
+    g_look.x = x;
+    g_look.z = z;
+    for (cz = (z - 17) >> 5; cz <= (z + 6) >> 5; cz++) {
+        for (cx = (x - half) >> 5; cx <= (x + half) >> 5; cx++) {
+            if (cx < 0 || cz < 0 || cx >= (int)g_look.w || cz >= (int)g_look.h ||
+                g_look.grid[(unsigned)cz * g_look.w + (unsigned)cx] == NO_BLOCK) {
+                fprintf(stderr, "map edges: zone %u tile %d,%d sees grid %u cell %d,%d: empty\n", zone, x, z,
+                        g_look.matrix, cx, cz);
+            }
+        }
+    }
+}
+
+/* Where the view stops, from the player's place now: also for each picture between two ticks (sdk/field_time.c). */
+void eidos_map_edges_shift(void *fieldMap)
 {
     float shift = 0.0f;
     unsigned i;
 
-    g_field = fieldMap;
     if (fieldMap != NULL) {
         g_field_steps++;
     }
-
     if (fieldMap != NULL && on() && ov021_FIELDMAP_GetMmdlSys != NULL && ov010_FLDMMDL_GetPos != NULL) {
         void *sys = ov021_FIELDMAP_GetMmdlSys(fieldMap);
         void *me = sys != NULL ? ov010_FLDMMDL_SysSearchPlayer(sys) : NULL;
@@ -225,6 +251,9 @@ void eidos_map_edges_camera(void *fieldMap)
 
             ov010_FLDMMDL_GetPos(me, &p);
             g3d_mtx_view_scale(&kx, &ky);
+            if (trace()) {
+                trace_empty(zone, &p, kx);
+            }
             for (i = 0; i < sizeof k_stops / sizeof k_stops[0]; i++) {
                 const CameraStop *c = &k_stops[i];
                 float px = (float)p.x / 4096.0f, pz = (float)p.z / 4096.0f, at;
@@ -252,6 +281,7 @@ static int widened(unsigned cols, unsigned rows, unsigned layout)
     return g_granted && on() && layout == 1u && cols == 2u && rows == 2u;
 }
 
+static unsigned g_window_file_max;      /* the field runs in the sliding window: the biggest block file its buffers hold */
 static int outside_room(unsigned zone, unsigned cols, unsigned rows, unsigned layout, unsigned block_buffer);
 static unsigned outside_window(unsigned cols, unsigned rows, unsigned layout);
 
@@ -268,9 +298,14 @@ unsigned eidos_map_edges_cols(unsigned cols, unsigned rows, unsigned layout)
 
 /* The field heap's extra room, for the map type's window, when the field starts in `zone`
  * (stubs/ov/patch_ov021_field_event_check.c). */
+static unsigned g_start_zone;           /* where the field starts: k_built's rows for one zone */
+
 unsigned eidos_map_edges_heap(unsigned cols, unsigned rows, unsigned layout, unsigned block_buffer, unsigned zone)
 {
+    g_start_zone = zone;
+    g_window_file_max = 0;
     if (widened(cols, rows, layout)) {
+        g_window_file_max = block_buffer > 8u ? block_buffer - 8u : 0u;
         return 2u * (block_buffer + 0x1000u) <= BLOCK_ROOM ? BLOCK_ROOM : 0u;
     }
     return outside_room(zone, cols, rows, layout, block_buffer) ? BLOCK_ROOM : 0u;
@@ -313,7 +348,7 @@ static void put(unsigned *grid, unsigned w, unsigned h, unsigned matrix, const E
  * ""), so the field's loader and the battle map's reader both read it as one
  * of the game's members.  g_made[k] is the member made from recipe k.
  */
-#define MADE_MAX 64u
+#define MADE_MAX 256u
 #define BLOCK_FILE_MAX 0x1B000u         /* the overworld's block buffer (0x1B008 bytes), less a little */
 static unsigned g_made_count;           /* members made so far */
 static unsigned g_made_base;            /* the first one's index: the archive's count when they were made */
@@ -383,14 +418,161 @@ static unsigned make_copy(unsigned src)
 
 extern int eidos_map_blocks_build(const char *recipe, u8 **out, u32 *out_size);   /* sdk/map_blocks.c */
 
-/* A new member built from a recipe (sdk/map_blocks.c). */
-static unsigned make_built(const char *recipe)
+/*
+ * The overworld's built cells made ahead.  Its grid takes them all at once when the field first opens there, and
+ * the game stood still for as long as that took (17 blocks, about 80 ms on a fast PC).  So a thread beside the game
+ * builds them from the run's first frames in the one-screen layout on, while the logos show.  It only builds: the
+ * blocks become members on the game's thread, in the table's order, when the grid asks for them, so each has the
+ * index it always had.  A field that opens before the thread is through stops it after its current block and builds
+ * the others itself.
+ *
+ * The new members make the archive's merged image out of date, and the next open packs it again (18 MB read, 20 MB
+ * written: sdk/vfs_narc.c).  The thread does that open too, once the members are in.  Not on the Vita, where the
+ * title screen has no 20 MB to spare for it: there the field's first open does it.
+ *
+ * The host has one thread for such work and the battle's maps need it too, so it is given back as soon as the work
+ * is done (eidos_map_edges_ahead_frame, each frame).  The builder keeps its state in statics: every build on the
+ * game's thread waits for this one first (ahead_take).
+ * EIDOS_MAP_EDGES_NO_AHEAD=1 turns it off.
+ */
+#define BUILT_N (sizeof k_built / sizeof k_built[0])
+
+static struct {
+    BwThread *thread;
+    volatile int stop, done;
+    int tried;                          /* started in this run, or not to be */
+    int opening;                        /* the members are in: the thread opens the archive */
+    u8 *b[BUILT_N];                     /* built, and not taken yet */
+    u32 size[BUILT_N];
+} g_ahead;
+static unsigned g_built_block[BUILT_N];         /* each built cell's member (NO_BLOCK: it built nothing) */
+static unsigned char g_built_made[BUILT_N];
+
+static void ahead_main(void *arg)
+{
+    unsigned i;
+
+    (void)arg;
+    for (i = 0; i < BUILT_N && !g_ahead.stop; i++) {
+        if (k_built[i].matrix == 0u && !g_built_made[i] &&
+            eidos_map_blocks_build(k_built[i].recipe, &g_ahead.b[i], &g_ahead.size[i]) != 0) {
+            g_ahead.b[i] = NULL;        /* (the grid's own try says so) */
+        }
+    }
+    g_ahead.done = 1;
+}
+
+/* The archive with the new members, packed and left in the cache. */
+static void ahead_open(void *arg)
+{
+    BwArcFile arc;
+
+    (void)arg;
+    if (bw_arc_open(&arc, "a/0/0/8") == 0) {
+        bw_arc_close(&arc);
+    }
+    g_ahead.done = 1;
+}
+
+static void read_tests(void);
+static unsigned make_built(const char *recipe, int at);
+
+/* The blocks built, as members.  The test cells' come first, as they do when the field makes them. */
+static void ahead_members(void)
+{
+    unsigned i, n = 0;
+
+    read_tests();
+    for (i = 0; i < BUILT_N; i++) {
+        if (g_ahead.b[i] != NULL) {
+            g_built_block[i] = make_built(k_built[i].recipe, (int)i);
+            g_built_made[i] = 1;
+            n++;
+        }
+    }
+    if (n == 0u) {
+        return;
+    }
+    bw_vfs_flush_path("a/0/0/8");
+#if !defined(__vita__)
+    g_ahead.stop = g_ahead.done = 0;
+    g_ahead.opening = 1;
+    g_ahead.thread = bw_thread_start_beside(ahead_open, NULL);
+#endif
+}
+
+/* The thread's end, waited for. */
+void eidos_map_edges_ahead_wait(void)
+{
+    if (g_ahead.thread != NULL) {
+        bw_thread_join(g_ahead.thread);
+        g_ahead.thread = NULL;
+    }
+}
+
+/* Each frame of the game: 1 while the thread works.  Once it is through, it is given back.  `idle`: no other work
+ * has the thread, so the build may start (once a run, and in the one-screen layout only: no other shows the cells). */
+int eidos_map_edges_ahead_frame(int idle)
+{
+    if (g_ahead.thread != NULL && g_ahead.done) {
+        eidos_map_edges_ahead_wait();
+        if (!g_ahead.opening && !g_ahead.stop) {
+            ahead_members();
+        }
+    }
+    if (idle && !g_ahead.tried && on()) {
+        g_ahead.tried = 1;
+        if (bw_thread_beside() && getenv("EIDOS_MAP_EDGES_NO_AHEAD") == NULL) {
+            g_ahead.stop = g_ahead.done = 0;
+            g_ahead.thread = bw_thread_start_beside(ahead_main, NULL);
+        }
+    }
+    return g_ahead.thread != NULL;
+}
+
+/* The run starts and its mods are known (engine/boot/run.c).  Blocks of a run before this one are dropped: its mods
+ * may have been others. */
+void eidos_map_edges_ahead_reset(void)
+{
+    unsigned i;
+
+    g_ahead.stop = 1;
+    eidos_map_edges_ahead_wait();
+    for (i = 0; i < BUILT_N; i++) {
+        free(g_ahead.b[i]);
+        g_ahead.b[i] = NULL;
+    }
+    g_ahead.tried = g_ahead.opening = 0;
+}
+
+/* The block of k_built[at] when it was built ahead (the caller frees it), or NULL (also for a recipe of no such cell,
+ * at = -1).  The builder is free afterwards. */
+static u8 *ahead_take(int at, u32 *size)
 {
     u8 *b = NULL;
+
+    if (at >= 0 && k_built[at].matrix == 0u) {
+        g_ahead.stop = 1;               /* (the grid wants them all now: no waiting for the thread) */
+        g_ahead.tried = 1;              /* (and builds the others itself: nothing is left for the thread) */
+    }
+    eidos_map_edges_ahead_wait();
+    if (at >= 0) {
+        b = g_ahead.b[at];
+        *size = g_ahead.size[at];
+        g_ahead.b[at] = NULL;
+    }
+    return b;
+}
+
+/* A new member built from a recipe (sdk/map_blocks.c), k_built[at]'s or (-1) another. */
+static unsigned make_built(const char *recipe, int at)
+{
     u32 size = 0;
+    u8 *b = ahead_take(at, &size);
+    const int ahead = b != NULL;
     unsigned id;
 
-    if (eidos_map_blocks_build(recipe, &b, &size) != 0) {
+    if (!ahead && eidos_map_blocks_build(recipe, &b, &size) != 0) {
         if (trace()) {
             fprintf(stderr, "map edges: the recipe \"%s\" built nothing\n", recipe);
         }
@@ -403,7 +585,7 @@ static unsigned make_built(const char *recipe)
         free(b);
         return NO_BLOCK;
     }
-    id = make_member(b, size, "built");
+    id = make_member(b, size, ahead ? "built ahead" : "built");
     {
         /* EIDOS_MAP_BLOCKS_DUMP=DIR: each built block also as DIR/<member>.bin, to look at outside the game */
         const char *dir = getenv("EIDOS_MAP_BLOCKS_DUMP");
@@ -513,7 +695,7 @@ static void read_tests(void)
                 *u = ' ';
             }
         }
-        t->block = make_built(recipe);
+        t->block = make_built(recipe, -1);
         g_test_n++;
         s = end != NULL ? end + 1 : NULL;
     }
@@ -560,6 +742,9 @@ static void test_inside(unsigned matrix, unsigned *grid, unsigned w, unsigned h)
  * (eidos_map_edges_layout) the cells on the player's side of the map go into the spare slots.  One side at a time is
  * enough: from the middle of the map the 32:9 view (26 tiles to each side) reaches neither edge of a map two cells
  * (64 tiles) wide, so the cells change sides there unseen.
+ *
+ * A map that loads as the sliding window (layout 1: the Desert Resort, 3 x 3 cells) needs no more slots: the game
+ * leaves the window's slots past the grid's edge empty, and the outside cells go there (eidos_map_edges_window).
  */
 #define OUT_MAX 8u
 
@@ -570,9 +755,10 @@ typedef struct {
     unsigned block[OUT_MAX];
     unsigned side;                      /* the most cells on one side: the spare slots they take */
     unsigned slots;                     /* the window's slots when it was widened for them, else 0 */
+    int window;                         /* the map loads as the sliding window (layout 1) */
 } Outside;
 
-static Outside g_cur = { NO_BLOCK, 0, 0, 0, { 0 }, { 0 }, { 0 }, 0, 0 };    /* the grid the field set up last */
+static Outside g_cur = { NO_BLOCK, 0, 0, 0, { 0 }, { 0 }, { 0 }, 0, 0, 0 };    /* the grid the field set up last */
 static unsigned g_tab_block[sizeof k_outside / sizeof k_outside[0]];        /* k_outside's blocks, built once */
 static unsigned char g_tab_made[sizeof k_outside / sizeof k_outside[0]];
 
@@ -583,6 +769,7 @@ static struct {
 } g_room = { NO_BLOCK, 0, 0, 0, 0 };
 
 extern unsigned ZONEDATA_GetMatrixId(unsigned zone) __attribute__((weak));
+extern u16 ZONEDATA_GetAreaId(u16 zone) __attribute__((weak));
 
 /* A map grid's size, from its file (a/0/0/9: u16 width at +4, u16 height at +6). */
 static int matrix_size(unsigned matrix, unsigned *w, unsigned *h)
@@ -664,7 +851,7 @@ static void outside_collect(unsigned matrix, unsigned w, unsigned h, u32 file_ma
             }
             if (!g_tab_made[j]) {
                 g_tab_made[j] = 1;
-                g_tab_block[j] = make_built(k_outside[j].recipe);
+                g_tab_block[j] = make_built(k_outside[j].recipe, -1);
                 made = 1;
             }
             b = g_tab_block[j];
@@ -743,16 +930,17 @@ static unsigned outside_window(unsigned cols, unsigned rows, unsigned layout)
     return g_room.cols;
 }
 
+typedef struct {        /* FieldG3dMapperCell */
+    u32 gridIndex;
+    s32 x, y, z;
+} EdgeCell;
+
 /* stubs/ov/patch_ov021_field_g3d_mapper.c: after the game's layout of a whole map (layout 0), the outside cells on
  * the player's side into the spare slots.  `cells` are FieldG3dMapperCell (the grid index, then the position). */
 void eidos_map_edges_layout(void *cells, unsigned slotCount, unsigned blockCount, unsigned gridWidth,
                             unsigned gridDepth, int cellSize, int focusX)
 {
-    typedef struct {
-        u32 gridIndex;
-        s32 x, y, z;
-    } Cell;
-    Cell *c = (Cell *)cells;
+    EdgeCell *c = (EdgeCell *)cells;
     unsigned k, at = blockCount;
     int west;
 
@@ -773,13 +961,38 @@ void eidos_map_edges_layout(void *cells, unsigned slotCount, unsigned blockCount
     }
 }
 
+/* stubs/ov/patch_ov021_field_g3d_mapper.c: after the game's layout of the sliding window (layout 1), whose first cell
+ * is (firstCol, firstRow) of the grid: the outside cells into the slots it left empty there. */
+void eidos_map_edges_window(void *cells, unsigned cols, unsigned rows, int firstCol, int firstRow, unsigned gridWidth,
+                            unsigned gridDepth, int cellSize)
+{
+    EdgeCell *c = (EdgeCell *)cells;
+    unsigned k;
+
+    if (!g_cur.window || gridWidth != g_cur.w || gridDepth != g_cur.h) {
+        return;
+    }
+    for (k = 0; k < g_cur.n; k++) {
+        const int col = g_cur.cx[k] - firstCol, row = g_cur.cz[k] - firstRow;
+
+        if (col >= 0 && col < (int)cols && row >= 0 && row < (int)rows) {
+            EdgeCell *at = &c[(unsigned)col + (unsigned)row * cols];
+
+            at->gridIndex = gridWidth * gridDepth + k;
+            at->x = cellSize / 2 + g_cur.cx[k] * cellSize;
+            at->y = 0;
+            at->z = cellSize / 2 + g_cur.cz[k] * cellSize;
+        }
+    }
+}
+
 /* sdk/battle_view.c: the outside cells of grid `matrix` the field shows (all of them, both sides), for a battle on
  * the real map.  The count. */
 unsigned eidos_map_edges_outside(unsigned matrix, int *cx, int *cz, unsigned *block, unsigned max)
 {
     unsigned k;
 
-    if (g_cur.slots == 0u || g_cur.matrix != matrix) {
+    if ((g_cur.slots == 0u && !g_cur.window) || g_cur.matrix != matrix) {
         return 0;
     }
     for (k = 0; k < g_cur.n && k < max; k++) {
@@ -792,39 +1005,57 @@ unsigned eidos_map_edges_outside(unsigned matrix, int *cx, int *cz, unsigned *bl
 
 /* The field sets its mapper up for grid `matrix` (NULL grid: a map with no grid).  The fills of its empty cells,
  * and the blocks of its outside cells past its own entries. */
+/* A patch ("p SRC;...") belongs to the block it was made from.  The game puts other blocks into some cells for the
+ * season, the version or what has happened (a/0/1/0, MAP_REPLACE): there the patch of that block is used, or none. */
+static int patch_fits(const char *recipe, unsigned block)
+{
+    unsigned src;
+
+    return sscanf(recipe, "p %u", &src) != 1 || src == block;
+}
+
+/* Whether a row's view is seen from where the field started. */
+static int seen_from(unsigned zone)
+{
+    return zone == 0u || zone == g_start_zone
+           || (ZONEDATA_GetAreaId != NULL && ZONEDATA_GetAreaId((u16)zone) == ZONEDATA_GetAreaId((u16)g_start_zone));
+}
+
 /* The built cells of this grid (k_built), each built once.  A cell a test switch names is the test's. */
 static void built_inside(unsigned matrix, unsigned *grid, unsigned w, unsigned h)
 {
-    static unsigned block[sizeof k_built / sizeof k_built[0]];
-    static unsigned char made[sizeof k_built / sizeof k_built[0]];
     unsigned i, j;
     int made_now = 0;
 
-    for (i = 0; i < sizeof k_built / sizeof k_built[0]; i++) {
+    if (g_ahead.opening) {
+        eidos_map_edges_ahead_wait();   /* (the archive is nearly packed: a second pack would take longer) */
+    }
+
+    for (i = 0; i < BUILT_N; i++) {
         const BuiltCell *c = &k_built[i];
         unsigned at = c->cz * w + c->cx;
 
-        if (c->matrix != matrix || c->cx >= w || c->cz >= h) {
+        if (c->matrix != matrix || c->cx >= w || c->cz >= h || !seen_from(c->zone)) {
             continue;
         }
         for (j = 0; j < g_test_n && !(g_test[j].matrix == matrix && g_test[j].cx == (int)c->cx &&
                                       g_test[j].cz == (int)c->cz); j++) {
         }
-        if (j < g_test_n || (!c->replace && grid[at] != NO_BLOCK)) {
+        if (j < g_test_n || (!c->replace && grid[at] != NO_BLOCK) || !patch_fits(c->recipe, grid[at])) {
             continue;
         }
-        if (!made[i]) {
-            block[i] = make_built(c->recipe);
-            made[i] = 1;
+        if (!g_built_made[i]) {
+            g_built_block[i] = make_built(c->recipe, (int)i);
+            g_built_made[i] = 1;
             made_now = 1;
         }
-        if (block[i] == NO_BLOCK) {
+        if (g_built_block[i] == NO_BLOCK) {
             continue;                   /* (not built: the cell stays as it is) */
         }
-        grid[at] = block[i];
+        grid[at] = g_built_block[i];
         if (trace()) {
             fprintf(stderr, "map edges: grid %u cell %u,%u %s built block %u\n", matrix, c->cx, c->cz,
-                    c->replace ? "replaced by" : "gets", block[i]);
+                    c->replace ? "replaced by" : "gets", g_built_block[i]);
         }
     }
     if (made_now) {
@@ -842,9 +1073,14 @@ void eidos_map_edges_fill(unsigned matrix, unsigned *grid, unsigned w, unsigned 
 
     memset(&g_cur, 0, sizeof g_cur);
     g_cur.matrix = NO_BLOCK;
+    g_look.grid = NULL;
     if (!on() || grid == NULL || w == 0u || h == 0u || w * h > GRID_MAX) {
         return;
     }
+    g_look.grid = grid;
+    g_look.matrix = matrix;
+    g_look.w = w;
+    g_look.h = h;
     read_tests();
     test_inside(matrix, grid, w, h);
     built_inside(matrix, grid, w, h);
@@ -854,8 +1090,9 @@ void eidos_map_edges_fill(unsigned matrix, unsigned *grid, unsigned w, unsigned 
     while ((s = test_fill(s, &f)) != NULL) {
         put(grid, w, h, matrix, &f);
     }
-    if (matrix == g_room.matrix) {
-        outside_collect(matrix, w, h, g_room.file_max, &g_cur);
+    if (matrix == g_room.matrix || g_window_file_max != 0u) {
+        outside_collect(matrix, w, h, matrix == g_room.matrix ? g_room.file_max : g_window_file_max, &g_cur);
+        g_cur.window = matrix != g_room.matrix && g_cur.n > 0u;
         for (i = 0; i < g_cur.n; i++) {
             grid[w * h + i] = g_cur.block[i];
             if (trace()) {

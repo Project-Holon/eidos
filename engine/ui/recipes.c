@@ -6,6 +6,8 @@
  */
 
 #include "ui.h"
+#include "title/style_cards.h"
+#include "title/light_page.h"
 
 extern const EidosUiRecipe *const ui_recipes_settings[];
 extern const u32 ui_recipes_settings_count;
@@ -42,6 +44,8 @@ extern const u32 ui_recipes_lower_count;
 
 extern const EidosUiRecipe *const ui_recipes_multiplayer[];
 extern const u32 ui_recipes_multiplayer_count;
+extern const EidosUiRecipe *const ui_recipes_words[];
+extern const u32 ui_recipes_words_count;
 extern const EidosUiRecipe *const ui_recipes_keyboard[];
 extern const u32 ui_recipes_keyboard_count;
 
@@ -56,6 +60,8 @@ const EidosUiRecipeGroup eidos_ui_groups[] = {
     /* the name entry runs over the app that opened it (the end of a
      * battle, the boxes, an Egg hatching, ...): before those apps */
     { ui_recipes_input, &ui_recipes_input_count },
+    /* the easy chat runs over the Trainer Card or the letter that asks for a sentence */
+    { ui_recipes_words, &ui_recipes_words_count },
     { ui_recipes_title, &ui_recipes_title_count },
     { ui_recipes_mystery, &ui_recipes_mystery_count },
     { ui_recipes_battle, &ui_recipes_battle_count },
@@ -73,3 +79,18 @@ const EidosUiRecipeGroup eidos_ui_groups[] = {
 };
 
 const u32 eidos_ui_group_count = sizeof(eidos_ui_groups) / sizeof(eidos_ui_groups[0]);
+
+/* What the pages on the style chooser's cards show (title/style_sample.c). */
+extern const UiStyleSample ui_style_sample;
+
+const UiStyleSample *eidos_ui_game_style_sample(void)
+{
+    return &ui_style_sample;
+}
+
+extern const UiLightSample ui_light_sample;
+
+const UiLightSample *eidos_ui_game_light_sample(void)
+{
+    return &ui_light_sample;
+}

@@ -1,0 +1,3 @@
+# Mystery Gift, its Card Album and BATTLE COMPETITION
+engine/ui/recipe_mystery.c
+engine/ui/mystery_pages.c

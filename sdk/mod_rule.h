@@ -13,6 +13,8 @@
 #ifndef BW_PORT_MOD_RULE_H
 #define BW_PORT_MOD_RULE_H
 
+#include <stddef.h>
+
 #include "types.h"
 #include "mod_api.h"
 
@@ -47,6 +49,14 @@ int bw_mod_rule_bind_manifest(const char *root, const char *dir_name,
                               const char *ns, const char *label);
 
 /*
+ * A rule file read and checked as a bind reads it, and bound to nothing: 0, or
+ * -1 with the reason in `why` and its line in *line (0 for the whole file).
+ * `ns` is the mod's state namespace, NULL for a mod that names none.
+ */
+int bw_mod_rule_check(const char *path, const char *base, const char *event_name,
+                      const char *ns, char *why, size_t why_size, int *line);
+
+/*
  * Run the rules bound to an event.  Returns 1 when a rule refused.
  */
 int bw_mod_rule_run(u32 kind, BwEvent *event);
@@ -54,6 +64,9 @@ int bw_mod_rule_run(u32 kind, BwEvent *event);
 /* Drop every rule: the state at start-up and at a reset. */
 void bw_mod_rule_reset(void);
 void bw_mod_rule_save_changed(void);    /* the save in force changed: the cells are read again */
+void bw_mod_rule_new_game(void);        /* a new game: the cells start empty */
+void bw_mod_rule_save_loaded(void);     /* a save was loaded */
+void bw_mod_rule_save_cells(void);      /* the game saved: the cells go to their files */
 
 /* How many rules are bound to an event. */
 u32 bw_mod_rule_count(u32 kind);
