@@ -70,7 +70,11 @@ bool SDL_Init(SDL_InitFlags flags)
 }
 
 bool SDL_InitSubSystem(SDL_InitFlags flags) { return SDL_Init(flags); }
-void SDL_QuitSubSystem(SDL_InitFlags flags) { g_inited &= ~flags; }
+/* SDL2 keeps the controllers open (sw2_init starts all of it once) and does
+ * not say again that they are there, so they stay marked as up: host/sdl.c
+ * then tells the next one who asks for them.  Without it the game had no
+ * controller after the setup window of a first run. */
+void SDL_QuitSubSystem(SDL_InitFlags flags) { g_inited &= ~(flags & ~SDL_INIT_GAMEPAD); }
 SDL_InitFlags SDL_WasInit(SDL_InitFlags flags) { return flags != 0 ? (g_inited & flags) : g_inited; }
 
 void SDL_Quit(void)
