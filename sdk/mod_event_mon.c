@@ -107,6 +107,8 @@ extern struct PokemonParam *POKEPARTY_GetMember(struct Party *party, u32 pos)
     BW_PORT_WEAK;                                        /* 0x0201AB28 */
 
 /* A Pokemon's own fields (src/game/arm9/poke_tool_param.h). */
+extern void POKE_TOOL_SetPartyValue(struct PokemonParam *pp, u32 field, u32 value);
+extern void POKE_TOOL_RecalcParam(struct PokemonParam *pp) __attribute__((weak));
 extern u32 POKE_TOOL_GetPartyValue(struct PokemonParam *mon, u32 paramId, u32 arg)
     BW_PORT_WEAK;                                        /* 0x02017E1C */
 extern u32 POKE_TOOL_GetBoxValue(struct BoxPokemon *box, u32 paramId, u32 arg)
@@ -192,6 +194,8 @@ extern u32 GPOWER_ApplyExpRate(u32 exp) BW_PORT_WEAK;
 #define BW_PORT_FIELD_SPECIES     0x05u
 #define BW_PORT_FIELD_ITEM        0x06u
 #define BW_PORT_FIELD_EXP         0x08u
+#define BW_PORT_FIELD_ABILITY     0x0Au
+#define BW_PORT_FIELD_NATURE      0x70u
 #define BW_PORT_FIELD_MOVE1       0x36u
 #define BW_PORT_FIELD_IS_EGG      0x4Cu
 #define BW_PORT_FIELD_FORM        0x6Fu
@@ -1268,10 +1272,51 @@ static void build_mon_create_personal(const BwEventCall *call,
  * game builds the record from, so the applier writes them back into the
  * call's arguments.
  */
+void bw_mon_create_finish(struct PokemonParam *mon);
+
+static u16 g_new_ability;       /* what a handler asked for the Pokemon being created: an ability, 0 none */
+static u8 g_new_nature = 0xFFu; /* ... and a nature, 0xFF none */
+
 static void apply_mon_create(const BwEventPayload *in, BwEventCall *call)
 {
     call->a[0] = (uintptr_t)in->mon_create.species;
     call->a[1] = (uintptr_t)in->mon_create.level;
+    g_new_ability = in->mon_create.ability;
+    g_new_nature = in->mon_create.nature < 25u ? in->mon_create.nature : 0xFFu;
+}
+
+/* Both are written into the finished record: the game rolls the nature and picks the ability while it makes it.  Called
+ * where a Pokemon is done: after POKE_TOOL_CreateEx (gifts), and at the end of a wild one (the port's copies of
+ * FIELD_ENCOUNT_InitWildPokemon), which the event reaches at its personality roll. */
+void bw_mon_create_finish(struct PokemonParam *mon)
+{
+    const u16 ability = g_new_ability;
+    const u8 nature = g_new_nature;
+
+    g_new_ability = 0u;
+    g_new_nature = 0xFFu;
+    if (mon == NULL) {
+        return;
+    }
+    if (ability != 0u) {
+        POKE_TOOL_SetPartyValue(mon, BW_PORT_FIELD_ABILITY, ability);
+    }
+    if (nature != 0xFFu && POKE_TOOL_RecalcParam != NULL) {
+        POKE_TOOL_SetPartyValue(mon, BW_PORT_FIELD_NATURE, nature);
+        POKE_TOOL_RecalcParam(mon);
+    }
+}
+
+static int when_create_asked(const BwEventCall *call)
+{
+    (void)call;
+    return g_new_ability != 0u || g_new_nature != 0xFFu;
+}
+
+static void finish_mon_create(const BwEventPayload *in, BwEventCall *call)
+{
+    (void)in;
+    bw_mon_create_finish((struct PokemonParam *)(uintptr_t)call->ret);
 }
 
 /*
@@ -1306,6 +1351,8 @@ static void apply_mon_create_personal(const BwEventPayload *in,
                                       BwEventCall *call)
 {
     g_shiny_asked = 0;
+    g_new_ability = in->mon_create.ability;
+    g_new_nature = in->mon_create.nature < 25u ? in->mon_create.nature : 0xFFu;
     if (in->mon_create.shiny == 1u) {
         g_shiny_asked = call->a[5] != 1u;
         call->a[5] = 1u;
@@ -2779,6 +2826,9 @@ static void refuse_trade_ingame(BwEventCall *call)
 static const BwEventBinding g_mon_rows[] = {
     { BW_MOD_REGION_ARM9, 0x02017430u, BW_EVENT_MON_CREATE, BW_EVENT_BEFORE,
       BW_SCOPE_ANY, 0u, 0u, build_mon_create, apply_mon_create, NULL, NULL },
+
+    { BW_MOD_REGION_ARM9, 0x02017430u, BW_EVENT_PORT, BW_EVENT_AFTER,
+      BW_SCOPE_ANY, 0u, 0u, NULL, finish_mon_create, NULL, when_create_asked },
 
     { BW_MOD_REGION_ARM9, 0x020186C8u, BW_EVENT_MON_CREATE, BW_EVENT_BEFORE,
       BW_SCOPE_ANY, 0u, 0u, build_mon_create_personal, apply_mon_create_personal,

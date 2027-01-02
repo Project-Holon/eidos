@@ -233,6 +233,8 @@ extern void bw_gimmick_dyn_turns_set(int pokeId, u32 turns);
 extern u32 bw_gimmick_max_for(u32 species, u32 form, int gmax, u32 type, int damaging);
 extern u32 bw_gimmick_max_power(u32 basePower, int low);
 extern void bw_gimmick_swap_active(int pokeId, u32 move, u32 power);
+extern void bw_gimmick_class_set(u32 move, u32 cls);
+extern int bw_gimmick_z_own(u32 zmove);
 extern void bw_gimmick_flow_set(void *flow);
 extern void bw_gimmick_swap_quiet_set(int pokeId, u32 move);
 extern int bw_gimmick_swap_quiet(int pokeId, u32 move, int done);
@@ -853,6 +855,7 @@ int BTL_SERVER_FLOW_QueryForcedMoveEvent(struct BtlServerFlow *flow, struct BtlP
     int line = 11327, t;
     u32 zmove;
 
+    bw_gimmick_class_set(0, 0);
     if (bw_gimmick_dynamaxed(BTL_POKEPARAM_GetPokeId(poke))) {
         /* a Pokemon in Dynamax: the Max Move of the move chosen's type, or the guard */
         u32 type = WAZA_TOOL_GetParam(unused, WAZA_PARAM_TYPE);
@@ -862,6 +865,7 @@ int BTL_SERVER_FLOW_QueryForcedMoveEvent(struct BtlServerFlow *flow, struct BtlP
                                      gmax, type, damaging);
 
         if (max != 0) {
+            bw_gimmick_class_set(max, damaging ? (u32)WAZA_TOOL_GetParam(unused, WAZA_PARAM_DAMAGE_TYPE) : 0u);
             bw_gimmick_swap_quiet_set(BTL_POKEPARAM_GetPokeId(poke), unused);
             bw_gimmick_swap_active(BTL_POKEPARAM_GetPokeId(poke), max,
                                    damaging ? bw_gimmick_max_power(WAZA_TOOL_GetPower((u16)unused),
@@ -881,6 +885,9 @@ int BTL_SERVER_FLOW_QueryForcedMoveEvent(struct BtlServerFlow *flow, struct BtlP
         anim_play(flow, BTL_POKEPARAM_GetPokeId(poke), bw_gimmick_z_anim(BTL_POKEPARAM_GetPokeId(poke)), 0);
         if (zmove != unused) {
             push_poke_line(flow, bw_gimmick_battle_line(GIMMICK_LINE_Z_MOVE), BTL_POKEPARAM_GetPokeId(poke));
+            if (!bw_gimmick_z_own(zmove)) {
+                bw_gimmick_class_set(zmove, (u32)WAZA_TOOL_GetParam(unused, WAZA_PARAM_DAMAGE_TYPE));
+            }
             bw_gimmick_swap_quiet_set(BTL_POKEPARAM_GetPokeId(poke), unused);
             result->h = (u16)zmove;
             result->b = (u8)slot;

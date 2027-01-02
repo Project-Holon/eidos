@@ -22,34 +22,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "plat_fps.h"
 #include "plat_sdlgpu_int.h"
 #include "shaders/shaders_gen.h"
-
-#ifdef EIDOS_PS4
-/* The frames shown in the last half second, as frames a second (the setting Display > FPS counter). */
-unsigned long long bw_clock_ns(void);        /* sdk/plat_thread.h */
-
-static int g_fps;
-
-int eidos_ps4_fps(void)
-{
-    return g_fps;
-}
-
-static void fps_frame(void)
-{
-    static Uint64 since;
-    static unsigned n;
-    const Uint64 now = bw_clock_ns();
-
-    n++;
-    if (since == 0 || now - since >= 500000000u) {
-        g_fps = since == 0 ? 0 : (int)(((Uint64)n * 1000000000u + (now - since) / 2u) / (now - since));
-        since = now;
-        n = 0;
-    }
-}
-#endif
 
 /* The sentinel colour the 2D screens are composed with in place of the 3D
  * layer (engine/boot/'s boot_sentinel; plat_gl.c's `sent`). */
@@ -1089,9 +1064,7 @@ static void op_present_panel(EidosGpu *g, int out_w, int out_h, const SDL_Rect d
         sg_blit(s, cmd, &bi);
     }
     sg_submit(s, cmd);
-#ifdef EIDOS_PS4
-    fps_frame();
-#endif
+    eidos_fps_frame();
 }
 
 static void op_present(EidosGpu *g, int out_w, int out_h, const SDL_Rect dst[2])

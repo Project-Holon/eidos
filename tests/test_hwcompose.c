@@ -769,6 +769,26 @@ static int held_hook(G2dHeldBg *out)
     return 1;
 }
 
+/* The screen and the screen with its 3D layer off, which one compose makes
+ * together: as the plain way makes the two (g2d_compose_plain). */
+static void same_both_ways(const u8 *g3d)
+{
+    static u8 top[2][W * H * 4], under[2][W * H * 4];
+    static u8 bottom[W * H * 4];
+    const int was = g2d_compose_plain;
+    u32 unsup[2], scale[2];
+    int k, done[2] = { 0, 0 };
+
+    for (k = 0; k < 2; k++) {
+        g2d_compose_plain = k;
+        (void)g2d_hw_render_dsmem_adaptive_ex(1u, g3d, top[k], bottom, unsup, scale, under[k], &done[k]);
+    }
+    g2d_compose_plain = was;
+    BW_CHECK_EQ("both ways: made", done[0] && done[1], 1);
+    BW_CHECK_EQ("both ways: the screen", memcmp(top[0], top[1], sizeof top[0]), 0);
+    BW_CHECK_EQ("both ways: its 3D off", memcmp(under[0], under[1], sizeof under[0]), 0);
+}
+
 static void test_held(void)
 {
     static u8 g3d[W * H * 4];
@@ -810,10 +830,12 @@ static void test_held(void)
     io16(0x0400000Eu, (u16)(11u << 8));
     io32(0x04000000u, 0x10000u | 0x8u | 0x0F00u);
     render(g3d);
+    same_both_ways(g3d);
     BW_CHECK_EQ("none held: BG2 behind the 3D", rgb_of(g_top, 100, 50), C_GREEN);
     memcpy(with, g_top, sizeof with);
     g2d_hw_set_held_bg_hook(held_hook);
     render(g3d);
+    same_both_ways(g3d);
     BW_CHECK_EQ("held, where the 3D has nothing", rgb_of(g_top, 100, 50), C_RED);
     BW_CHECK_EQ("the 3D over it", rgb_of(g_top, 100, 120), 0x0A141Eu);
     BW_CHECK_EQ("BG1 in front stays", rgb_of(g_top, 0, 0), C_GREEN);
@@ -823,19 +845,23 @@ static void test_held(void)
 
     io16(0x0400000Cu, (u16)(10u << 8));           /* BG2 in front: its own layer goes on */
     render(g3d);
+    same_both_ways(g3d);
     BW_CHECK_EQ("BG2 in front stays", rgb_of(g_top, 100, 120), C_GREEN);
     io16(0x0400000Cu, (u16)((10u << 8) | 1u));
 
     g_held.hofs = 256;
     render(g3d);
+    same_both_ways(g3d);
     BW_CHECK_EQ("its right half", rgb_of(g_top, 100, 50), C_YELLOW);
     g_held.hofs = -8;
     render(g3d);
+    same_both_ways(g3d);
     BW_CHECK_EQ("it goes round", rgb_of(g_top, 3, 50), C_YELLOW);
     BW_CHECK_EQ("and on", rgb_of(g_top, 8, 50), C_RED);
     g_held.hofs = 0;
     g_held.fade = 16;
     render(g3d);
+    same_both_ways(g3d);
     BW_CHECK_EQ("faded to black", rgb_of(g_top, 100, 50), 0);
     BW_CHECK_EQ("the 3D is not", rgb_of(g_top, 100, 120), 0x0A141Eu);
     g_held.fade = 0;
@@ -847,12 +873,29 @@ static void test_held(void)
     io16(0x0400004Au, 0x3Fu);
     io32(0x04000000u, 0x10000u | 0x8u | 0x0F00u | 0x2000u);
     render(g3d);
+    same_both_ways(g3d);
     BW_CHECK_EQ("a window without the 3D", rgb_of(g_top, 60, 50), C_BLUE);
     BW_CHECK_EQ("beside it", rgb_of(g_top, 100, 50), C_RED);
     io32(0x04000000u, 0x10000u | 0x8u | 0x0F00u);
 
+    /* a terrain from its start to its end: the fade out of black, the scroll
+     * a dot and then a tile at a time, the fade back, with a blend over the 3D */
+    io16(0x04000050u, 0x0100u | 0x0040u | 0x0002u);     /* BG1 over the 3D */
+    io16(0x04000052u, (8u << 8) | 8u);
+    for (i = 0; i <= 48u; i++) {
+        g_held.fade = i < 16u ? 16u - i : i > 32u ? i - 32u : 0u;
+        g_held.fade_color = i > 32u ? 0x7FFFu : 0u;
+        g_held.hofs = (s32)(i < 24u ? i : i * 9u);
+        g_held.vofs = -(s32)(i * 5u);
+        same_both_ways(g3d);
+    }
+    io16(0x04000050u, 0);
+    g_held.fade = g_held.fade_color = 0;
+    g_held.hofs = g_held.vofs = 0;
+
     g2d_hw_set_held_bg_hook(NULL);
     render(g3d);
+    same_both_ways(g3d);
     BW_CHECK_EQ("none held again: as before", memcmp(with, g_top, sizeof with), 0);
 }
 

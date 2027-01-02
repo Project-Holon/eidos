@@ -71,4 +71,12 @@ u32 bw_bpp_base_form(const void *bpp, u32 bits);
 }
 #endif
 
+/* A Pokemon's ability past 255.  The box record's own ability is a byte; the
+ * number's high byte is the low byte of the record's spare word, which the
+ * game never reads (sdk/battle_gimmick.h has the rest of that word).  A
+ * Pokemon with one of the game's abilities has 0 there, as on the cartridge.
+ * `low` is the record's byte; the box is decoded. */
+struct BoxPokemon;
+u32 bw_mon_ability(struct BoxPokemon *box, u32 low);
+
 #endif /* BW_PORT_MON_FORM_H */

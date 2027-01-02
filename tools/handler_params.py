@@ -926,7 +926,7 @@ def base_flags(kind, rid, rows):
 
 
 KINDS_OF_MOVE = ["contact", "punch", "sound", "bite", "pulse", "ball", "powder", "physical", "special", "status",
-                 "one_hit"]
+                 "one_hit", "slicing", "wind", "dance", "heal"]
 
 SITE_ENUM = {RANK: "BW_BH_SITE_RANK", SICK: "BW_BH_SITE_SICK", WEATHER: "BW_BH_SITE_WEATHER",
              CHANCE: "BW_BH_SITE_CHANCE", HP: "BW_BH_SITE_HP", RATIO: "BW_BH_SITE_RATIO", TYPE: "BW_BH_SITE_TYPE",

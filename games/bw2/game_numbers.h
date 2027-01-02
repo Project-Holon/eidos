@@ -95,6 +95,9 @@
 #define GAME_ARC_FOLLOWERS       "a/2/0/8"     /* the Pokemon with a walking picture (sdk/follow_table.c) */
 #define GAME_ARC_BATTLE_SPRITES  "a/0/0/4"     /* 20 files a species */
 #define GAME_ARC_PERSONAL        "a/0/1/6"
+#define GAME_ARC_BODY_FORMS      "a/0/9/7"     /* file 2: a species' body form, a byte each (ov285/zukan_search_engine.c) */
+#define GAME_ARC_TRAINERS        "a/0/9/1"
+#define GAME_ARC_FOOTPRINTS      "a/1/6/5"     /* file n + 5 */
 
 /* The player's figures (gFieldPlayerFormTable, ov036): Nate's nine codes from
  * 0xE7 on, Rosa's from 0xF0, and the one of each of the table's ten columns:
@@ -130,13 +133,21 @@
 #define GAME_TEXT_BATTLE_SETS    18u
 #define GAME_TEXT_BATTLE_LINES   19u
 #define GAME_TEXT_ITEMS          64u
+#define GAME_TEXT_SPECIES        90u
 #define GAME_TEXT_ITEM_ARTICLES  481u
 #define GAME_TEXT_ITEM_PLURALS   482u
 #define GAME_TEXT_MOVES          403u
 #define GAME_TEXT_MOVES_CAPS     488u
+#define GAME_TEXT_ABILITIES      374u
+#define GAME_TEXT_TRAINERS       382u
 #define GAME_TEXT_TYPES          398u
 #define GAME_TEXT_DEX_SEARCH     479u
 #define GAME_TEXT_DEX_HEIGHTS    451u
 #define GAME_TEXT_DEX_WEIGHTS    471u
+
+/* The heaps a game runs in (arm9 gamesystem.c, GAMESYSTEM_ProcInit) and its battle's (btl_main.c). */
+#define GAME_HEAP_SYSTEM   0xC000
+#define GAME_HEAP_FIELD    0x10000
+#define GAME_HEAP_BATTLE   0xAC000
 
 #endif

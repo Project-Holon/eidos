@@ -118,11 +118,15 @@ static void worker(void *arg)
 
 static void start_pool(void)
 {
+    const char *want = getenv("EIDOS_G2D_WORKERS");
     unsigned cpus = bw_cpu_count();
     unsigned n, i;
 
     g_started = 1;
     n = cpus > 1u ? cpus - 1u : 0u;
+    if (want != NULL && *want != '\0') {
+        n = (unsigned)strtoul(want, NULL, 10);  /* (tests; 0: no pool) */
+    }
     if (n > PAR_MAX_WORKERS) {
         n = PAR_MAX_WORKERS;
     }

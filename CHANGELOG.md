@@ -13,9 +13,33 @@ Brings outdoor shadows, sprite lighting, Glow, and Pokémon standing in water, s
 - **OpenGL ES**: Fixed corrupted frames when anti-aliasing runs together with outlines or fog on phones (by KTrevis, #136).
 - **Small Font**: Fixed `õ` and `Õ` rendering as a plain `o` (by Lucas Oliveira, #111).
 
+- **3D Anti-Aliasing**: Added `Settings > Display > 3D anti-aliasing` on every system whose renderer supports it (`On` or `Off`; `Auto`, `Always`, or `Never` on Switch and PS4).
+- **FPS Counter**: Added `Settings > Display > FPS counter` to every system (one-screen layout), previously PS4 only.
+
+### Mod Battles
+- **Custom Terrains**: Mods can add terrains with their own turns, type boosts, healing, damage, status blocks, and background (`eidos/tables/terrains.txt`).
+- **Battle Messages**: Mods can add their own battle lines in every language, and rule messages can name Pokémon, moves, items, abilities, types, and trainers.
+- **Named Weathers**: Weathers from mods can use a name instead of a number.
+- **Battle Rules**: Added actions for the remaining Generation VI to IX effects, such as substitutes, hiding a Pokémon, swapping side effects, and locking an ability. Mods can now hold 1,024 rules.
+- **Ability Items**: Mods can add items that switch a Pokémon's ability or give it its hidden one.
+- **Footprint Order**: Mods can set which feet of a following Pokémon land together or one after another.
+
 ### Overworld
+- **Footprints**: Fixed a possible crash when walking on sand or snow, caused by a value the original game never set.
 - **Bicycle**: Fixed a freeze when getting on the Bicycle near the edge of a town with many people in view, such as Accumula Town.
 - **Mod Avatars**: Fixed a crash when an avatar finished a step while a door closed the map (by KTrevis, #121).
+
+### Saves
+- **Backups**: Each save keeps the previous one as `<name> <date> <time>.bak` in a `backups` folder beside it, in solo and multiplayer games, mod data included. Import a `.bak` like any other save.
+- **Saves That Need a Mod**: A save with Pokémon or moves from a mod that is off or removed shows the reason before `Continue` and in the launcher, with a choice to open it anyway.
+- **Turning Off Mods**: Added a warning before turning off or removing a mod that adds Pokémon or moves.
+- **Save Editor**: Added support for abilities past 255 and for species from mods that ship a whole archive.
+
+### Battles
+- **Refused Choices**: Fixed no message appearing in the Black and White themes when a move cannot be picked (Torment, Taunt, Disable) or the Pokémon cannot run or switch.
+
+### Multiplayer
+- **Reconnecting**: Games rejoin within seconds when the relay restarts, in the lobby too, and go on by themselves once every player is back, previously ending the session or waiting for the host to press start.
 
 ### Nintendo Switch
 - **Frame Rate**: Raised the field from about 7 to 30 fps and outdoor Remaster battles from about 23 to 46 fps, measured in handheld mode: `Shadows` defaults to `Original`, `Soft` and `Sharp` cost about a third of what they did, 3D renders at up to 720p, and Remaster battles at 480p (by Lucas Oliveira, #108, with an idea by Quebrandosistema, #110).
@@ -23,6 +47,11 @@ Brings outdoor shadows, sprite lighting, Glow, and Pokémon standing in water, s
 - **Switch 2**: Added an experimental Switch 2 build target with the `Native` renderer and the display's frame rate, built from source (see `docs/consoles.md`) (by ConnorDuncan, #113).
 
 ### PS Vita
+- **Speed**: Raised the overworld from about 3 to 30 fps and battles on the real map from about 28 to 47-60 fps, measured on a PS Vita Slim with GPU 3D, by drawing and playing sound on their own cores, redrawing only the changed parts of the interface, and keeping game files in memory (by trampitax, #85).
+- **Battle Maps**: In battles on the real map, distant scenery is cut, trees in the way are removed, tall grass uses simple tufts, and remade models are off; the largest maps keep the original background (by trampitax, #85).
+- **Code Mods**: Added support for mods with `.wasm` code.
+- **Memory Access**: Fixed 71 table pointers in Black and White that went through the fault handler on every read.
+- **Problem Reports**: Kept the logs of the last three sessions in `ux0:data/eidos/` (by trampitax, #85).
 - **Naming Screen**: Fixed the name entry screen ignoring all buttons and touch (by trampitax, #85, #120).
 - **Nicknames**: Fixed a crash when the nickname keyboard opens after a catch (by trampitax, #85).
 
@@ -30,6 +59,29 @@ Brings outdoor shadows, sprite lighting, Glow, and Pokémon standing in water, s
 - **Black 2 & White 2 Menus**: Fixed the speech of the title menu, the starter selection, the battle Bag, and the Trainer Card's Badge Case and Customize menus (by Lethal-Lawnmower, #133).
 
 ### Mods
+- **Rules Read Stats**: Mod rules can read a Pokémon's stats, stat stages, status, PP, IVs, EVs, and weight, count turns, repeated moves, hits taken, fainted Pokémon, and hazards, and name a battle event's attacker and defender. See `docs/mod-rules-language.md`.
+- **Rules Write Abilities**: Mod rules can set the ability, nature, friendship, and held item of a party or box Pokémon, and the ability of a newly created one.
+- **Nature of New Pokémon**: Fixed `mon.create` ignoring the nature a mod sets.
+- **Pickup, Special Spots & Hidden Grottoes**: Mods can set the items Pickup finds, how often shaking grass, dust clouds, ripples, and bridge shadows appear and what they hold, and how often the Hidden Grottoes of Black 2 and White 2 refill and with what (`pickup.txt`, `special_spots.txt`, `grottoes.txt`). See `docs/game-tables.md`.
+- **More Abilities**: Mods can use ability IDs up to 65534 and give them to species and forms (`species_abilities.txt`).
+- **Evolutions**: Mods can add any number of evolutions to a species or form, with conditions such as weather, time, nature, party members, steps walked together, and moves used, and a form for the target (`evolutions.txt`).
+- **Conditions on Moves, Abilities & Items**: Any line of a mod's move, ability, or item table can carry a condition (`if=[...]`) on the Pokémon, the move, the field, the party, the Bag, the Pokédex, or the time. See `docs/battle-handlers.md`.
+- **Battle Actions**: Battle rules can switch a Pokémon out, change its form or ability, copy or reset stat stages, restore or take PP, use, swap, or imitate items, revive, change the turn order, and start or end hazards, screens, and rooms. See `docs/battle-code.md`.
+- **Custom Weathers**: Mods can add battle weathers based on sun, rain, hail, sandstorm, or none, such as a harmless snow or a rain that only an equally strong weather replaces, with their own lines and rules (`weathers.txt`).
+- **Battle Exceptions**: Battle rules can ignore abilities, held items, or screens and hazards, block moves from being picked, change a move's contact or Protect flag and its type matchup, and double the prize money.
+- **Z-Moves & Max Moves**: Fixed Z-Moves and Max Moves of a type line ignoring whether the chosen move is physical or special.
+- **Abilities by Setting**: A species' line in `species_abilities.txt` can carry a condition, such as a mod setting for hidden abilities.
+- **Stopping Evolutions**: `585.1 = none` in `evolutions.txt` stops the game's own evolutions of a species or form.
+- **Footprints**: The Pokémon behind the player leaves marks on sand, snow, mud, and puddles that fit its body: footprints, a winding trail, a wide trail, a groove, or dents. Mods can change or turn them off per species and form (`footprints.txt`).
+- **Changed Species**: Fixed a trainer's or a fixed encounter's Pokémon keeping the old name, ability, and stats when a mod changes its species or level.
+- **Zero Damage**: Fixed a rule that sets the damage of a hit to 0 being ignored. The hit now takes no HP.
+- **Settings in Conditions**: Fixed a mod's own settings and state being refused inside `if=[...]`.
+- **Level-Up Lists**: Raised the limit of a level-up list from 25 to 63 moves.
+- **Move Preview**: Added `--preview-serve`, which plays move animations for kenon's animation editor without starting a game (see `docs/preview-serve.md`).
+- **Move Kinds**: Added slicing, wind, dance, and healing moves to the kinds mods can name.
+- **Long Species Names**: Fixed species names of more than 10 letters being cut and counted as nicknames.
+- **Metronome**: Fixed Metronome picking move numbers that no mod defines.
+- **Rules That Read Tables**: Fixed Black 2 and White 2 refusing mods with a rule that reads one of the mod's own tables, such as battle music per trainer.
 - **Files From Another Game**: Mods can use files from another of your games, such as Black 2 sprites in Black, read from your own ROM of that game. See `docs/mods.md`.
 
 ### Launcher

@@ -441,6 +441,26 @@ another library with the same file names).
   value vglInit* returns says the resolution fell back, not that it
   failed.  It runs in Vita3K (2026-11-08): every program compiles with
   the console's own compiler and the one-screen layout shows.
+- **What the Vita does to keep time** (2026-12-27).  The game's threads run
+  on core 0.  The sound has a thread on core 2 and a picture that is late is
+  drawn and shown from core 1 beside the game's next step
+  (`engine/boot/beside.c`): vitaGL takes one caller at a time, so the next
+  frame waits for that thread first.  The interface is painted only where it
+  changed (`engine/ui/kit.c`), the presenter sends only rows that changed
+  (`send_picture`, `engine/platform/plat_gl.c`), and copies into the DS's
+  video memory do not go through the fault handler (`MIi_CpuCopy32`).  The
+  mixer, the 2D compositor, the 3D geometry and the file and language caches
+  are faster on every platform.  None of it changes a picture or a sample.
+  A player can turn each part off with a line in `ux0:data/eidos/env.txt`:
+  `EIDOS_SOUND_THREAD=0`, `EIDOS_GL_THREAD=0`, `EIDOS_UI_LIST=0`,
+  `EIDOS_GL_SEND_ALL=1`, `EIDOS_SND_BLOCK=0`, `EIDOS_G2D_FAST=0`,
+  `EIDOS_G3D_FAST=0`, `EIDOS_VITA_MEM=0`, `EIDOS_NO_FILE_PAGES=1`,
+  `EIDOS_LANG_PLAIN=1`, `EIDOS_VITA_PIN=0`; `EIDOS_VITA_PLAIN=1` is all of
+  them.  The start-up log (stderr.txt) has the lines `parts on` and `parts
+  off`.
+  The settings' Display > FPS counter (off by default) shows the pictures a
+  second at the top left of the one-screen layout; without the player's
+  shader compiler there is no such layout, and no counter.
 - **GPU 3D on the Vita** (2026-12-01, on by default; the line
   `EIDOS_VITA_GPU3D=0` in `ux0:data/eidos/env.txt` turns it off, and the
   CPU rasteriser then draws the 3D as before).  The DS's 3D engine drawn by
@@ -815,7 +835,7 @@ A console in handheld mode (SDL2 opens a 1920x1080 window there too), the same s
 | Original | 30 | 28 to 30 | 16 to 26 |
 
 The time is the GPU's, for the sun's map and its look-ups at each pixel, and about 7 ms of the CPU's. `host/main.c` sets
-`EIDOS_LIGHT_SHADOWS` (`sun_light`, `engine/platform/plat_sun.c`), and with it:
+`EIDOS_LIGHT_SHADOWS` (`sun_lite`, `engine/platform/plat_sun.c`), and with it:
 
 - the sun's map is 1024 texels a side with 16 bits, not 2048 with 24;
 - a pixel takes 4 or 8 reads of four texels each (`textureGather`), not 16 or 41 of one. The shadows are the same but for
@@ -848,6 +868,8 @@ clocks, Original shadows, the same wild battle outdoors, one run each (three of 
 | 192 | 4 samples | 55 to 59 | 42 to 59 |
 
 The branch's own build made 45 and 46 fps on average in the action menu, and 31 to 38 in the field. `host/main.c` sets
-`EIDOS_BACKDROP_ROWS=480` and `EIDOS_BACKDROP_AA=0`; the field and every other scene keep 720 rows and
+`EIDOS_BACKDROP_ROWS=480` and `EIDOS_BACKDROP_AA=0` (`Display > 3D anti-aliasing` at `Auto`); the field and every other scene keep 720 rows and
 their anti-aliasing, and the interface is drawn at the window's size. 192 rows blur the sprites and the map. The Vita's
 shaders (`EIDOS_GL_BD_ES2=1`) gave nothing on this GPU.
+
+The Vita port's speed and memory work is by trampitax (#85).

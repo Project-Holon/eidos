@@ -13,8 +13,12 @@
  *   is a list: that form learns nothing.
  *
  *   Four of the list's five readers have room for 26 pairs with the end mark
- *   (0x68 bytes) and none checks, so a longer list wrote past it.  The first
- *   25 moves count, and a list without an end mark gets one.
+ *   (0x68 bytes) and none checks.  The port's have room for 64: the level-up
+ *   (POKE_TOOL_LearnLevelUpMove, below), the Move Reminder
+ *   (stubs/ov/patch_ov010_waza_oshie.c) and the Day Care
+ *   (patch_ov021_sodateya.c).  The fifth, a new Pokemon's moves, has the
+ *   game's own buffer of 127.  The first 63 moves count, and a list without
+ *   an end mark gets one.
  *
  *   The evolutions (a/0/1/9, seven rows of method, argument, species).  A
  *   species without them took what was in memory for its rows.  It now has
@@ -28,6 +32,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "learnsets.h"
 #include "port.h"
 #include "types.h"
 
@@ -45,7 +50,7 @@ extern void ARC_TOOL_ReadHandleMember(struct ArcHandle *arc, u32 memberIdx, void
 
 #define LEVELUP_ARCHIVE   "a/0/1/8"
 #define EVOLUTION_ARCHIVE "a/0/1/9"
-#define PAIRS_MAX         26u           /* with the end mark: 0x68 bytes */
+#define PAIRS_MAX         (BW_LEVEL_MOVES_MAX + 1u)     /* with the end mark */
 #define EVOLUTION_ROWS    7u
 #define EVOLUTION_BYTES   (EVOLUTION_ROWS * 6u)
 #define IDS               2048u         /* the species limit's ceiling + 1 */
@@ -121,6 +126,44 @@ void POKE_PERSONAL_LoadLevelUpMoves(u32 species, int form, void *dst)
                 (unsigned)id, (unsigned)species);
     }
     bw_arc_close(&arc);
+}
+
+/*
+ * The next move of the list at the Pokemon's level, `tableIndex` where the
+ * search goes on (arm9 poke_tool.c): 0 none, the move, or the move and 0x8000
+ * when its four places are full.
+ */
+struct PokemonParam;
+extern u32 POKE_TOOL_GetPartyValue(struct PokemonParam *pp, u32 id, uintptr_t arg) GAME_FN;
+extern u16 POKE_TOOL_AddMove(struct PokemonParam *pp, u16 move) GAME_FN;
+
+u16 POKE_TOOL_LearnLevelUpMove(struct PokemonParam *pp, u32 *tableIndex, u32 heapId)
+{
+    u16 list[PAIRS_MAX * 2u];
+    const u32 level = POKE_TOOL_GetPartyValue(pp, 0x9E, 0);
+    u16 result = 0;
+
+    (void)heapId;
+    POKE_PERSONAL_LoadLevelUpMoves(POKE_TOOL_GetPartyValue(pp, 5, 0), (int)POKE_TOOL_GetPartyValue(pp, 0x6F, 0), list);
+    while (*tableIndex < PAIRS_MAX) {
+        const u16 *at = &list[*tableIndex * 2u];
+
+        if (at[0] == 0xFFFFu && at[1] == 0xFFFFu) {
+            break;
+        }
+        ++*tableIndex;
+        if (at[1] != level) {
+            continue;
+        }
+        result = POKE_TOOL_AddMove(pp, at[0]);
+        if (result == 0xFFFFu) {
+            return (u16)(at[0] | 0x8000u);
+        }
+        if (result != 0xFFFEu) {
+            return result;
+        }
+    }
+    return result;
 }
 
 /* The game's two readers of the evolutions (arm9 shinka_check.c). */

@@ -190,6 +190,19 @@ void ui_ellipse(EidosUiCtx *c, int x, int y, int w, int h, u32 fill, u32 outline
 /* One pixel, blended and clipped as every shape is (for shapes the kit has
  * no call for: engine/ui/item_show.c's rays and stars). */
 void ui_pixel(EidosUiCtx *c, int x, int y, u32 rgb, int a);
+/* What is drawn so far at a dot of the canvas (R G B A), which is inside it. */
+void ui_dot(const EidosUiCtx *c, int x, int y, u8 px[4]);
+
+/* The picture as a list (kit.c, EIDOS_UI_LIST).  ui_list_canvas names the
+ * canvas that is kept as one.  ui_paint, at a frame's end, draws what was
+ * noted: 1 when the canvas rows *y0 up to *y1 are all that it changed, 0 when
+ * any may have.  Whatever reads or writes that canvas other than through the
+ * primitives (and ui_dot) calls ui_paint_touch first. */
+extern int ui_list_mode;        /* a test's: 0 off, 1 on, 2 both and compared */
+void ui_list_canvas(EidosUiCanvas *canvas);
+int  ui_listed(const EidosUiCtx *c);        /* what is drawn on it now is noted */
+int  ui_paint(int *y0, int *y1);
+void ui_paint_touch(const EidosUiCanvas *canvas);
 
 /* ------------------------------------------------------------------ */
 /* Text: the game's font                                               */
@@ -239,6 +252,10 @@ typedef struct UiImage {
 } UiImage;
 
 void ui_image(EidosUiCtx *c, int x, int y, const UiImage *im, int k);
+/* ui_image at 1:1 for a large picture kept by the caller: noted by where its
+ * dots are, not copied.  They stay as they are until the caller has called
+ * ui_paint_touch, and other dots in the same place have another serial. */
+void ui_image_kept(EidosUiCtx *c, int x, int y, const UiImage *im, u32 serial);
 /* A background of an archive (assets.h UI_ARC_*), w x h from its upper left
  * corner: characters, screen and palette by their members.  Colour 0 is clear
  * (its colour is there all the same).  The caller frees rgba; NULL when one of

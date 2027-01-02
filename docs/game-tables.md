@@ -345,6 +345,200 @@ amount when eaten (the Oran Berry's handler, or an item that works like it in
 `item_handlers.txt`). An item never heals more than the HP the Pokemon is
 missing. Omitted items keep their record's amounts.
 
+## pickup.txt
+
+Replaces items a Pokemon with Pickup may find (eidos 0.3.2 or later).
+
+    common.3 = 288               # the third common item: a Great Ball's place
+    rare.1 = 53
+
+A roll of 0 to 97 takes one of the 18 common items, 98 and 99 one of the 11
+rare ones. The Pokemon's level picks the window: at level 1 to 10 the roll
+chooses among `common.1` to `common.9` and `rare.1` to `rare.2`, and each ten
+levels move both windows up by one, to `common.10` to `common.18` and `rare.10`
+to `rare.11` from level 91 on. The chance of each place in the window is the
+game's. Omitted places keep their item.
+
+## special_spots.txt
+
+The special spots of the field: shaking grass, dust clouds, rippling water and
+the shadows on bridges (eidos 0.3.2 or later).
+
+    steps = 0                    # steps before a spot is rolled for
+    chance = 100                 # percent, or x200: twice the place's own
+    dust = 72, 73, 74, 75        # what a dust cloud holds 85% of the time
+    dust.rare = 80 81 82 83 84 85 107 108 109 238     # 10%
+    dust.last = 229              # 5%
+    shadow = 565 566 567 568 569 570                  # 90%
+    shadow.rare = 571            # 10%
+
+`steps` (0 to 65535) and `chance` (0 to 100) hold in every place. With `steps =
+0` and `chance = 100` a spot appears at each step while there is none. `chance =
+xN` takes N percent of the place's own chance. In Black 2 and White 2 the Pass
+Powers still raise the result. A list holds 1 to 64 items, one as likely as the
+next: name an item twice to make it twice as likely. Dust clouds in the zones of
+Black 2 and White 2 that hold shards keep them.
+
+## species_abilities.txt
+
+Gives a species or a form abilities past 255, which its stats record
+(a/0/1/6) has no room for (eidos 0.3.2 or later).
+
+    700 = 300 0 301              # first, second (0 none), hidden
+    6.1 = 256 0 0                # a form: Charizard's first added form
+
+Ability IDs are 0 to 65534. IDs up to 254 still belong in the stats record;
+255 is the game's "none" in several places, so added abilities go on at 256. A
+line replaces all three. A form without a line keeps its record's, not the
+species' line. Several lines for the same species are asked in their order, each
+with a condition but the last: the first that holds counts.
+
+    25 = 9 0 31 if=[setting.hidden_abilities == 1]
+    25 = 9 0 0
+
+`if=[...]` is the condition of the handler tables (`docs/battle-handlers.md`),
+with the mod's own `setting.` and `state.`. It is asked when a Pokemon's record
+is read, so a Pokemon that is made afterwards gets its ability by it, and one
+that has its ability already keeps it. An ability past 255 takes its lines in `ability_handlers.txt`
+and its name and description (banks 182 and 183) like any other.
+
+In the save such a Pokemon keeps the number's low byte where the game has it
+and the high byte in bits the game never reads. Without eidos or without the
+mod it shows the ability of the low byte alone (300 is then 44).
+
+## weathers.txt
+
+Weathers of a mod's own, for battles (eidos 0.3.2 or later).
+
+    snow = hail calm start=@flakes end=@melts code defense_stat
+    6 = rain strong start=302 end=303 code move_fails   # heavy rain
+    7 = none strong start=304 end=305 code affinity     # strong winds
+
+A weather is a name (letters, digits and `_`), or a number of 5 to 63, the same in
+every mod that means the same weather. A name gets a number of its own when the
+mods load. After it comes the game's weather it counts as, which the game's own code goes by
+(Blizzard never misses in a weather that counts as hail, Weather Ball is Ice):
+`sun`, `rain`, `hail`, `sand`, or `none`.
+
+| Word | |
+|---|---|
+| `strong` | only another `strong` weather takes its place. Moves and abilities that bring a game weather fail |
+| `calm` | it hurts nobody |
+| `start=<line>`, `end=<line>` | its lines, by their number in the battle's text (`a/0/0/2`, bank 15 of Black and White), or `@` and a name of `battle_text.txt`. `-1` or nothing: the game's own line of the weather it counts as. `-2`: no line |
+| `code <event> ...` | the battle events its rules answer while it is up, last on the line. In a `battle.code` rule `event.kind` is 7 and `event.id` its number |
+
+A rule starts one with `battle weather <name or number>, <turns>` (0 turns: no end) and
+ends any weather with `battle weather_end`. `battle_weather` is the weather it
+counts as, `battle_weather_id` its own number, `weather.snow` the number of a name. One that counts as `none` has no
+turns: it stays until a rule ends it.
+
+## terrains.txt
+
+Terrains of a mod's own, for battles (eidos 0.3.2 or later). One at a time is up, eidos's four included.
+
+    volcanic = start=@glow end=@fade blocked=@shielded background=12 scroll=20,0 power=fire:1.3 taken=water:0.5
+        hurt=16 spare=fire,rock block=sleep,freeze code turn_end
+
+(on one line). Left stands its name: letters, digits and `_`, a letter first.
+
+| Word | |
+|---|---|
+| `turns=<n>` | how long it stays, 5 without it. 0: until something ends it |
+| `affects=grounded`, `affects=all` | `all`: Pokemon in the air too |
+| `power=<type>:<factor>,...` | the power of moves of that type, by a Pokemon it affects. 0.1 to 4, up to 8 types |
+| `taken=<type>:<factor>,...` | the damage of moves of that type to one it affects |
+| `heal=<n>`, `hurt=<n>` | at each turn's end 1/n of the HP |
+| `spare=<type>,...` | types it does not hurt |
+| `block=<word>,...` | `sleep`, `freeze`, `burn`, `paralysis`, `poison`, `status` (those five), `confusion`, `infatuation`, `drowsy`, and `priority`: another side's moves of raised priority |
+| `start`, `end`, `blocked`, `hurts` | its lines: `@` and a name of `battle_text.txt`, or a number as in weathers.txt |
+| `background=<n>`, `scroll=<x>,<y>` | as in `docs/battle-handlers.md`, "A terrain's background" |
+| `code <event> ...` | the battle events its rules answer while it is up, last on the line. In a `battle.code` rule `event.kind` is 8 and `event.id` its number |
+
+Where a terrain is named: `start_terrain terrain=volcanic` and `while=volcanic` in the handler tables,
+`do battle terrain volcanic, 5` and `battle_terrain == terrain.volcanic` in rules, and the preview's `scene`.
+
+## battle_text.txt
+
+A mod's own lines for the battle's message window (eidos 0.3.2 or later).
+
+    glow = {mon} sets\nthe field aglow!
+    glow.de = {mon} bringt\ndas Feld zum Glühen!
+
+Left stands a name, with `.en`, `.fr`, `.de`, `.it` or `.es` for that language alone. Every player reads a line in the
+language of their own game, else the one without a language. `\n` starts the second line, `{mon}` is the Pokemon and
+`{move}` the move it is about, `{{` one brace. A terrain's `end` has neither.
+
+Tables name a line with `@glow`, rules with `battle_text.glow`: `do battle line 0, battle_text.glow, event.owner`.
+
+## evolutions.txt
+
+Evolutions the game's seven rows a species (a/0/1/9) have no place or no method
+for (eidos 0.3.2 or later). One evolution a line, several lines for a species.
+
+    133 = 765 level happiness=220 knows_type=fairy     # any level-up
+    704 = 705 level=40 rain                            # from level 40
+    848 = 849.1 level=30 nature=1,5,7,10,12,15,16      # into a form
+    52.2 = 863 level=28                                # from one form alone
+    25 = 26.1 item=83 zone=100,101
+
+    585.1 = none                                       # this form does not evolve
+
+Left: the species, with `.<form>` for one form alone. Right: the target, with
+`.<form>` (0 without), then exactly one trigger and any conditions, which must
+all hold. `none` in the place of the target: the game's own evolutions do not
+count while the line holds, the mods' lines do. It may go without a trigger, for
+all of them.
+
+| Trigger | |
+|---|---|
+| `level`, `level=<n>` | a level-up, from level n on |
+| `trade`, `trade=<species>` | a trade, for that species |
+| `item=<id>` | the item is used on it |
+
+| Condition | |
+|---|---|
+| `happiness=<n>` | n or more |
+| `knows=<move>`, `knows_type=<type>` | a move, or a move of a type |
+| `hold=<item>` | holds the item, which is used up |
+| `day`, `night`, `hour=<from>-<to>` | the time, as the game's own evolutions; `hour=20-4` goes past midnight |
+| `male`, `female`, `nature=<list>` | |
+| `party=<species>`, `party_type=<type>` | in the party |
+| `rain` | it rains where the player is |
+| `zone=<list>` | the player is in one of the zones |
+| `steps=<n>` | walked with it first in the party |
+| `used=<move>:<times>` | it has used the move that often in battle |
+| `ko=<species>:<times>` | it has knocked out that many of the species |
+| `crits=<n>` | critical hits in the last battle |
+| `damage_taken=<n>` | it has lost at least that much HP now |
+| `recoil=<n>` | HP its own moves cost it since it last fainted |
+| `bag=<item>:<n>`, `pay=<item>:<n>` | the Bag holds that many; `pay` uses them up when it evolves. One of the two a line |
+| `moon=full` | a full moon, by the clock |
+| `coop` | another player is in the game |
+| `partner` | a partner trainer fought beside the player in the last battle |
+| `upside_down`, `spin`, `spin=left`, `spin=right` | the device is turned over or spun. Without a sensor for it: hold L and Down, or L and Left or Right, as the battle ends or the item is used |
+| `chance=<percent>` | of the Pokémon's own number: the same Pokémon always gives the same answer |
+
+Types are names or numbers, lists have commas. The lines are tried before the
+game's rows, top to bottom, a later mod's first. An Egg does not evolve, and an
+Everstone stops all but an item. A rule on `mon.evolve` still runs after them.
+
+## grottoes.txt
+
+The Hidden Grottoes of Black 2 and White 2 (eidos 0.3.2 or later). Black and
+White do not read it.
+
+    steps = 1                    # every how many steps an empty one may fill (256)
+    chance = 100                 # the percentage it fills then (5)
+    all = 1 1 1 0 0 0 0 0 0 0 0  # the eleven kinds' weights, in every grotto
+    4 = 0 0 1 0 0 0 0 0 0 0 1    # grotto 4 alone
+
+The Pass Powers still raise `chance`. Each of the 20 grottoes, 0 to 19, has
+eleven kinds of content: 0 to 2 are its Pokemon, 3 to 6 its items in balls and 7
+to 10 its hidden items. Their weights are 0 to 1000, and only how they compare
+counts: the sum need not be 100. The game's own are `1 4 15 1 4 10 25 1 4 10 25`
+in every grotto. A
+grotto's own line wins over `all`. Omitted keys keep the game's numbers.
+
 ## balls.txt
 
 Makes an item a Poke Ball of its own, or tunes one of the game's balls.

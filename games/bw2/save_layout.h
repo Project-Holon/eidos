@@ -15,6 +15,8 @@
 #define SYSTEM_AT    0x19400u
 #define SYSTEM_SIZE  0xB0u
 #define SYSTEM_ACTIVE 0x2Cu
+#define BATTLE_BOX_AT 0x20900u       /* (checked on real saves, as the party and the boxes, which are at Black's places) */
+#define DAYCARE_AT   0x20D00u
 
 /* PM_VERSION_ID and the cartridge's game code ("IREO" Black 2, "IRDO" White 2) */
 #define VERSION_WHITE 22

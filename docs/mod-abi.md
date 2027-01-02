@@ -373,7 +373,15 @@ The version moves when the surface moves.
   `move.known` also asks for the party screen's field moves
   (`BW_MOVE_SITE_PARTY_MENU`), only of mods that state 8: an older mod that
   answers for every site would add buttons it was not made for.
-  Version 8 is open: `sdk/api/v8` is the current description.
+  Version 8 is frozen.
+- **Version 9** moves nothing, so version 3 to 8 mods still load.
+  `mon.create` has an `ability` at its end, the state calls answer a
+  Pokemon's PP when full, individual and effort values by name and, in a
+  battle, its weight, turns out, last move, its streak and the hits it took.
+  Rules read all of them, the stats and their stages, the battle's turn, the
+  fainted and the hazards, and name the attacker and the defender
+  (`docs/mod-rules-language.md`).
+  Version 9 is open: `sdk/api/v9` is the current description.
 
 The number cannot be forgotten. A test recomputes the hash of the surface out
 of the headers themselves and compares it with the number the header carries,
@@ -406,8 +414,8 @@ width and the hash follows it: the number beside the version number is the
 
 | Pointers | Hash |
 |---|---|
-| 32-bit | 0x8C0C2DA7 (the number in `sdk/mod_api.h`) |
-| 64-bit | 0x9C9DD6DC |
+| 32-bit | 0xC2BE38C7 (the number in `sdk/mod_api.h`) |
+| 64-bit | 0x57804944 |
 
 The payload structs, the ids and the enums hold no pointer and hash the
 same everywhere.

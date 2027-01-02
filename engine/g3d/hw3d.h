@@ -408,6 +408,11 @@ int g3d_hw_wide_capture(void);
                                  * draws them so only where the renderer
                                  * names it                                */
 
+#define G3D_SNAP_AA      0x200u /* the edges smoothed (DISP3DCNT bit 4), as
+                                 * the setting 3D anti-aliasing says.  No
+                                 * frame is marked with it: the setting is
+                                 * offered where the renderer names it      */
+
 /* The G3D_SNAP_* features the GPU renderer draws itself (its platform
  * layer says so once its shaders are up).  A frame that uses a feature
  * outside this set is marked unsupported and drawn by the CPU rasteriser. */
@@ -421,8 +426,15 @@ int g3d_hw_gpu_draws(u32 snap_mask);
 void g3d_hw_skip_raster(int on);
 void g3d_hw_snapshot_enable(int on);
 const G3dSnapshot *g3d_hw_snapshot(void);
+/* A test's switch: non-zero runs every command by itself and copies the
+ * geometry into the snapshot (as EIDOS_G3D_FAST=0 does). */
+extern int g3d_hw_plain;
 /* The scene `scene` is about to be freed: the snapshot no longer offers it to be sent ahead (G3dBackdrop.warm). */
 void g3d_hw_backdrop_forget(const void *scene);
+/* Called on the game's thread before the snapshot is built anew and before a
+ * scene it names is forgotten: a renderer on another thread is let finish
+ * (engine/boot/beside.c).  NULL: nobody. */
+void g3d_hw_set_snapshot_wait(void (*wait)(void));
 /* Called on the game's thread when a snapshot is complete (after the
  * backdrop hook): a reader of the frame's polygons, such as the one-screen
  * battle finding where each Pokemon's sprite is.  NULL (the default): none. */

@@ -552,8 +552,9 @@ void rx_panel(EidosUiCtx *c, int x, int y, int w, int h, int cut, int corner, u3
         int bx = c->ox + x + w / 2, by = c->oy + y + h / 2;
 
         if (bx >= 0 && by >= 0 && bx < c->canvas->w && by < c->canvas->h) {
-            const u8 *px = ui_canvas_at(c->canvas, bx, by);
+            u8 px[4];
 
+            ui_dot(c, bx, by, px);
             if (px[3] >= 200 && px[0] >= 0xD0 && px[1] >= 0xD0 && px[2] >= 0xD0) {
                 int role = role_of(fill, edge, h);
 

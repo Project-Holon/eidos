@@ -175,6 +175,10 @@
  * here goes through bw_io_read32 / bw_io_write32.
  */
 
+#if defined(__ARM_NEON) && defined(__vita__)
+#include <arm_neon.h>
+#define HW3D_NEON 1
+#endif
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -285,6 +289,24 @@ static int badmtx_on(void)
         on = getenv("EIDOS_G3D_BADMTX") != NULL;
     }
     return on;
+}
+
+/* The ways of a whole list and of the write ports (list_fast, gx_port): off with
+ * EIDOS_G3D_FAST=0, or g3d_hw_plain (a test's), and with the switches that log
+ * each command, which they do not do. */
+int g3d_hw_plain;
+
+static int hw3d_plain(void)
+{
+    static int off = -1;
+
+    if (off < 0) {
+        const char *v = getenv("EIDOS_G3D_FAST");
+
+        off = (v != NULL && v[0] == '0') || badmtx_on() || hw3d_env(HW3D_ENV_G3D_MTX) != NULL
+              || hw3d_env(HW3D_ENV_G3D_OPS) != NULL;
+    }
+    return off || g3d_hw_plain;
 }
 
 static unsigned long long g_ring[64];   /* the last FIFO words (EIDOS_G3D_BADMTX) */
@@ -699,6 +721,8 @@ typedef struct TexStore {
     u64 hash;
     int ok;
     G3dTexture tex;
+    u32 tp, gen, look;          /* what `hash` was made at (decode_vram_texture) */
+    u32 pal_use;                /* the palette's bytes it reads */
 } TexStore;
 
 static TexStore *g_store;
@@ -741,7 +765,9 @@ extern u32 avatar_version(void) __attribute__((weak));
 /* sdk/battle_shade.h: light and shade on the battle's sprites, whose sheets
  * are 256 x 128 of 16 colours.  _look: what the picture depends on besides
  * its bytes, 0 when it is the game's own drawing; _paint: the last picture
- * asked about, drawn over its decoded colours. */
+ * asked about, drawn over its decoded colours; _wants: 0 while no sheet can
+ * be shaded, so _look needs not be asked. */
+extern int eidos_shade_wants(void) __attribute__((weak));
 extern u64 eidos_shade_look(u32 key_tex, u32 key_pal, const u8 *texel, const G3dGeom *geom) __attribute__((weak));
 extern void eidos_shade_paint(const u8 *texel, const u8 *pal, u8 *rgba) __attribute__((weak));
 
@@ -798,6 +824,129 @@ static void mark_capture(G3dSnapTex *t, u32 tp)
     t->cap_y = (s16)((rel / 2u) / cw);
 }
 
+/* Four 32-bit hashes side by side over VRAM where it lies: no copy of the bytes
+ * to hash, and no 64-bit product, which a 32-bit core is slow at. */
+typedef struct TexSig {
+    u32 h[4];
+} TexSig;
+
+static void sig_slot(TexSig *sg, int kind, u32 space, u32 off, u32 n)
+{
+#if defined(HW3D_NEON)
+    uint32x4_t h = vld1q_u32(sg->h);
+    const uint32x4_t mul = vdupq_n_u32(0x9E3779B1u);
+#endif
+
+    while (n > 0) {
+        u32 contig = 0, take, k;
+        const u8 *p;
+
+        off %= space;
+        p = bw_vram_slot(kind, off, &contig);
+        take = 0x2000u - (off & 0x1FFFu);
+        if (p != NULL && contig > take) {
+            take = contig;
+        }
+        if (take > n) {
+            take = n;
+        }
+        if (take > space - off) {
+            take = space - off;
+        }
+        for (k = 0; k < take; k += 16u) {
+            u8 tail[16];
+            const u8 *q = p != NULL ? p + k : NULL;
+
+            if (q == NULL || take - k < 16u) {
+                memset(tail, 0, sizeof(tail));
+                if (q != NULL) {
+                    memcpy(tail, q, take - k);
+                }
+                q = tail;
+            }
+#if defined(HW3D_NEON)
+            if ((k & 63u) == 0u && p != NULL) {
+                __builtin_prefetch(p + k + 128u);
+            }
+            h = vmulq_u32(veorq_u32(h, vreinterpretq_u32_u8(vld1q_u8(q))), mul);
+            h = veorq_u32(h, vshrq_n_u32(h, 15));
+#else
+            {
+                u32 w[4], j;
+
+                memcpy(w, q, 16);
+                for (j = 0; j < 4u; j++) {
+                    sg->h[j] = (sg->h[j] ^ w[j]) * 0x9E3779B1u;
+                    sg->h[j] ^= sg->h[j] >> 15;
+                }
+            }
+#endif
+        }
+        off += take;
+        n -= take;
+    }
+#if defined(HW3D_NEON)
+    vst1q_u32(sg->h, h);
+#endif
+}
+
+/* The hash of a texture's bytes, of `pal_use` of its palette's at poff, and of
+ * what else its decode depends on. */
+static u64 tex_sig(u32 tp, u32 bytes, u32 poff, u32 pal_use, u32 look)
+{
+    const u32 addr = (tp & 0xFFFFu) << 3;
+    TexSig sg = { { 0x811C9DC5u, 0xCBF29CE4u, 0x84222325u, 0x9E3779B9u } };
+    u64 v;
+
+    if (G3D_TEX_FORMAT(tp) == G3D_TEXFMT_COMP) {
+        sig_slot(&sg, BW_VSLOT_TEX, TEX_SPACE, addr, bytes / 6u * 4u);
+        sig_slot(&sg, BW_VSLOT_TEX, TEX_SPACE, 0x20000u + ((addr & 0x1FFFFu) >> 1) + (addr >= 0x40000u ? 0x10000u : 0u),
+                 bytes / 6u * 2u);
+    } else {
+        sig_slot(&sg, BW_VSLOT_TEX, TEX_SPACE, addr, bytes);
+    }
+    sig_slot(&sg, BW_VSLOT_TEXPAL, PAL_SPACE, poff, pal_use);
+    v = hash_bytes((const u8 *)sg.h, sizeof(sg.h), 0xCBF29CE484222325ull ^ tp);
+    return v ^ (u64)look * 0x9E3779B97F4A7C15ull;
+}
+
+/* How much of a compressed texture's palette its blocks name (`idx`, their
+ * second words): all of 64 KB could be, a few hundred bytes are. */
+static u32 comp_pal_use(const u8 *idx, u32 blocks, u32 most)
+{
+    u32 i, top = 0;
+
+    for (i = 0; i < blocks; i++) {
+        const u32 o = ((u32)idx[i * 2u] | (u32)idx[i * 2u + 1u] << 8) & 0x3FFFu;
+
+        top = o > top ? o : top;
+    }
+    top = top * 4u + 8u;
+    return top < most ? top : most;
+}
+
+/* EIDOS_TEX_CHECK (decode_vram_texture): the textures held for unchanged that were not. */
+static int tex_check(void)
+{
+    static int on = -1;
+
+    if (on < 0) {
+        on = getenv("EIDOS_TEX_CHECK") != NULL;
+    }
+    return on;
+}
+
+static void tex_check_count(int bad)
+{
+    static unsigned long n, n_bad;
+
+    n++;
+    n_bad += bad != 0;
+    if ((bad && n_bad <= 20u) || n % 20000u == 0u) {
+        fprintf(stderr, "eidos: textures with no VRAMCNT change: %lu looked at, %lu changed\n", n, n_bad);
+    }
+}
+
 static int decode_vram_texture(G3dTexture *out, u32 tp, u32 pltt, u32 key_tex,
                                u32 key_pal, u64 *hash_out)
 {
@@ -811,6 +960,58 @@ static int decode_vram_texture(G3dTexture *out, u32 tp, u32 pltt, u32 key_tex,
     u32 i;
     int rc, shade;
 
+    /*
+     * A texture whose bytes hash as they did is the stored one, with no copy of
+     * them made.  Where the DS's video memory is not at its own addresses (the
+     * Vita), not even the hash is needed while no VRAMCNT change was seen since
+     * it was made: a bank is reached there through bw_ds_try_ptr alone, which
+     * has no address for one that serves as a texture and sees a VRAMCNT change
+     * before it answers.  (Where the game writes the memory at its own address
+     * a write between two changes can go unseen, so the hash is always made.)
+     * EIDOS_TEX_CHECK=1 makes it all the same and counts what would have been
+     * missed.
+     */
+    const u32 look = avatar_version != NULL ? avatar_version() : 0u;
+    u32 poff_s = (pltt & 0x1FFFu) << (fmt == G3D_TEXFMT_PAL4 ? 3 : 4), pal_use;
+
+    poff_s %= PAL_SPACE;
+    pal_use = pbytes < PAL_SPACE - poff_s ? pbytes : PAL_SPACE - poff_s;
+
+    shade = eidos_shade_look != NULL && eidos_shade_paint != NULL && fmt == G3D_TEXFMT_PAL16 && w == 256u && h == 128u
+            && (eidos_shade_wants == NULL || eidos_shade_wants());
+    (void)bw_vram_slot(BW_VSLOT_TEX, 0, NULL);      /* (a change the tables have not seen) */
+    for (i = 0; i < g_n_store; i++) {
+        TexStore *s = &g_store[i];
+
+        if (s->key_tex == key_tex && s->key_pal == key_pal) {
+            const int same = s->ok && s->tp == tp && s->gen == bw_vram_gen && s->look == look;
+
+            if (shade) {
+                break;                   /* (the light on it can change with its bytes as they are: asked below) */
+            }
+
+            if (same && !hw3d_plain() && !bw_ds_vram_window(0x06800000u) && !tex_check()) {
+                *hash_out = s->hash;
+                *out = s->tex;           /* borrowed */
+                return 0;
+            }
+            s->tp = tp;
+            s->gen = bw_vram_gen;
+            s->look = look;
+            if (s->ok) {
+                hash = tex_sig(tp, bytes, poff_s, s->pal_use, look);
+                if (same && tex_check()) {
+                    tex_check_count(hash != s->hash);
+                }
+                if (hash == s->hash) {
+                    *hash_out = hash;
+                    *out = s->tex;       /* borrowed */
+                    return 0;
+                }
+            }
+            break;
+        }
+    }
     texel = (u8 *)malloc(bytes ? bytes : 1u);
     if (texel == NULL) {
         return -1;
@@ -842,19 +1043,15 @@ static int decode_vram_texture(G3dTexture *out, u32 tp, u32 pltt, u32 key_tex,
     }
     /* what the decode depends on: the bytes and the format bits, and the
      * player's look (a picture of the player is recoloured when decoded) */
-    hash = hash_bytes(texel, bytes, 0xCBF29CE484222325ull ^ tp);
-    if (pal != NULL) {
-        hash = hash_bytes(pal, pbytes, hash);
+    if (fmt == G3D_TEXFMT_COMP) {
+        pal_use = comp_pal_use(texel + bytes / 6u * 4u, bytes / 6u, pal_use);
     }
-    if (avatar_version != NULL) {
-        hash ^= (u64)avatar_version() * 0x9E3779B97F4A7C15ull;
-    }
-    shade = eidos_shade_look != NULL && eidos_shade_paint != NULL && fmt == G3D_TEXFMT_PAL16 && w == 256u && h == 128u;
+    hash = tex_sig(tp, bytes, poff_s, pal_use, look);
     if (shade) {
-        const u64 look = eidos_shade_look(key_tex, key_pal, texel, &g_hw.geom);
+        const u64 lit = eidos_shade_look(key_tex, key_pal, texel, &g_hw.geom);
 
-        shade = look != 0u;
-        hash ^= look;
+        shade = lit != 0u;
+        hash ^= lit;
     }
     *hash_out = hash;
     for (i = 0; i < g_n_store; i++) {
@@ -869,12 +1066,16 @@ static int decode_vram_texture(G3dTexture *out, u32 tp, u32 pltt, u32 key_tex,
             }
             g3d_texture_free(&s->tex);   /* changed: decode again */
             memset(&s->tex, 0, sizeof(s->tex));
+            s->tp = tp;
+            s->gen = bw_vram_gen;
+            s->look = look;
             rc = g3d_texture_decode(&s->tex, fmt, w, h, texel, bytes, pal,
                                     pbytes, (int)((tp >> 29) & 1u));
             if (rc == 0 && shade) {
                 eidos_shade_paint(texel, pal, s->tex.rgba);
             }
             s->hash = hash;
+            s->pal_use = pal_use;
             s->ok = rc == 0;
             *out = s->tex;
             free(texel);
@@ -900,7 +1101,11 @@ static int decode_vram_texture(G3dTexture *out, u32 tp, u32 pltt, u32 key_tex,
         memset(s, 0, sizeof(*s));
         s->key_tex = key_tex;
         s->key_pal = key_pal;
+        s->tp = tp;
+        s->gen = bw_vram_gen;
+        s->look = look;
         s->hash = hash;
+        s->pal_use = pal_use;
         rc = g3d_texture_decode(&s->tex, fmt, w, h, texel, bytes, pal, pbytes,
                                 (int)((tp >> 29) & 1u));
         if (rc == 0 && shade) {
@@ -1084,8 +1289,18 @@ static int g_snap_on;
 static int g_snap_valid;
 static u32 g_snap_cap_ptex;
 
+static void (*g_snap_wait)(void);
+
+void g3d_hw_set_snapshot_wait(void (*wait)(void))
+{
+    g_snap_wait = wait;
+}
+
 void g3d_hw_backdrop_forget(const void *scene)
 {
+    if (g_snap_wait != NULL) {
+        g_snap_wait();
+    }
     if (g_snap.backdrop.warm == scene) {
         g_snap.backdrop.warm = NULL;
     }
@@ -1415,14 +1630,44 @@ static void sun_trace(const G3dSnapshot *s)
     g_sweep_tests = g_sweep_added = 0;
 }
 
+/* What a frame uses that the GPU renderer cannot draw (G3D_SNAP_*). */
+static u32 snap_unsupported(u32 d3, const G3dTarget *t, u32 unsup)
+{
+    u32 u = 0;
+
+    if (d3 & 0x0020u) {
+        u |= G3D_SNAP_EDGE;
+    }
+    if (d3 & 0x0080u) {
+        u |= G3D_SNAP_FOG;
+    }
+    if (d3 & 0x4000u) {
+        u |= G3D_SNAP_REARBMP;
+    }
+    if (unsup & G3D_HW_UNSUP_SHADOW) {
+        u |= G3D_SNAP_SHADOW;
+    }
+    if (t->wbuffer) {
+        u |= G3D_SNAP_WBUF;
+    }
+    return u & ~g_gpu_features;
+}
+
 static void build_snapshot(u32 d3, u32 cc, u32 cd, const G3dTarget *t,
                            u32 unsup)
 {
     G3dSnapshot *s = &g_snap;
     const G3dGeom *g = &g_hw.geom;
     const u8 **seen = NULL;
+    const u32 unsupported = snap_unsupported(d3, t, unsup);
+    /* a frame the rasteriser will not draw (render_frame): the snapshot takes the
+     * geometry's arrays and gives its own for the next frame, with no copy */
+    const int hand = g_skip_raster && !g_tr.on && unsupported == 0u && !hw3d_plain();
     u32 n_seen = 0, cap_seen = 0, i;
 
+    if (g_snap_wait != NULL) {
+        g_snap_wait();
+    }
     g_snap_valid = 0;
     s->n_verts = s->n_idx = s->n_polys = 0;
     /* Last frame's copies are kept for this one: a texture whose source is
@@ -1454,19 +1699,25 @@ static void build_snapshot(u32 d3, u32 cc, u32 cd, const G3dTarget *t,
         || snap_grow((void **)&s->poly_tex, &g_snap_cap_ptex, g->n_polys, sizeof(*s->poly_tex)) != 0) {
         return;
     }
-    if (g->n_verts > 0) {
+    if (!hand && g->n_verts > 0) {
         memcpy(s->verts, g->verts, (size_t)g->n_verts * sizeof(*s->verts));
     }
-    if (g->n_idx > 0) {
+    if (!hand && g->n_idx > 0) {
         memcpy(s->idx, g->idx, (size_t)g->n_idx * sizeof(*s->idx));
     }
-    if (g->n_polys > 0) {
+    if (!hand && g->n_polys > 0) {
         memcpy(s->polys, g->polys, (size_t)g->n_polys * sizeof(*s->polys));
     }
     s->n_verts = g->n_verts;
     s->n_idx = g->n_idx;
     s->n_polys = g->n_polys;
     for (i = 0; i < g->n_polys; i++) {
+        /* (the last polygon's texture again, as most are) */
+        if (i > 0 && g->polys[i].teximage == g->polys[i - 1u].teximage
+            && g->polys[i].pltt_base == g->polys[i - 1u].pltt_base) {
+            s->poly_tex[i] = s->poly_tex[i - 1u];
+            continue;
+        }
         unsigned long long tt = eidos_prof_begin();
         const G3dTexture *tx = lookup(NULL, i);
 
@@ -1545,9 +1796,25 @@ static void build_snapshot(u32 d3, u32 cc, u32 cd, const G3dTarget *t,
     }
     free(seen);
     for (i = 0; i < g->n_polys; i++) {
+        if (i > 0 && s->poly_tex[i] == s->poly_tex[i - 1u] && g->polys[i].teximage == g->polys[i - 1u].teximage) {
+            continue;           /* (the same answer) */
+        }
         if (s->poly_tex[i] >= 0) {
             mark_capture(&s->tex[s->poly_tex[i]], g->polys[i].teximage);
         }
+    }
+    if (hand) {
+        G3dGeom *own = &g_hw.geom;
+        G3dVertex *v = s->verts;
+        G3dPoly *pp = s->polys;
+        u32 *ix = s->idx, cap;
+
+        s->verts = own->verts;          own->verts = v;
+        cap = s->cap_verts;             s->cap_verts = own->cap_verts;      own->cap_verts = cap;
+        s->idx = own->idx;              own->idx = ix;
+        cap = s->cap_idx;               s->cap_idx = own->cap_idx;          own->cap_idx = cap;
+        s->polys = own->polys;          own->polys = pp;
+        cap = s->cap_polys;             s->cap_polys = own->cap_polys;      own->cap_polys = cap;
     }
     s->sun = g_sun;
     if (s->sun.valid) {
@@ -1578,23 +1845,7 @@ static void build_snapshot(u32 d3, u32 cc, u32 cd, const G3dTarget *t,
         s->fog_table[i] = (u8)((bw_io_read16(G3D_HW_FOG_TABLE + (i & ~1u))
                                 >> ((i & 1u) * 8u)) & 0x7Fu);
     }
-    s->unsupported = 0;
-    if (d3 & 0x0020u) {
-        s->unsupported |= G3D_SNAP_EDGE;
-    }
-    if (d3 & 0x0080u) {
-        s->unsupported |= G3D_SNAP_FOG;
-    }
-    if (d3 & 0x4000u) {
-        s->unsupported |= G3D_SNAP_REARBMP;
-    }
-    if (unsup & G3D_HW_UNSUP_SHADOW) {
-        s->unsupported |= G3D_SNAP_SHADOW;
-    }
-    if (t->wbuffer) {
-        s->unsupported |= G3D_SNAP_WBUF;
-    }
-    s->unsupported &= ~g_gpu_features;
+    s->unsupported = unsupported;
     g_sun.valid = 0;
     if (s->sun.valid) {
         thin_painted(s);
@@ -2200,6 +2451,298 @@ static void fifo_word(u32 w)
     }
 }
 
+/*
+ * A list's whole packets, run from the list itself: the answers of fifo_word
+ * over each word, without its copy of the parameters and the test switches'
+ * checks at each command.  The vertex commands, most of a list, run here.
+ * Returns the words taken; the rest (a packet that goes on in the next list)
+ * are fifo_word's.  The viewport is folded into the vertices before whatever
+ * else runs and at the end (adjust_viewport, which starts at the first vertex
+ * it has not seen).  tests/test_g3dhw.c runs random lists both ways.
+ */
+
+/* END_VTXS (gx.c, close_batch), with the room looked at once; 0: not done
+ * (no room yet, g3d_gx_exec makes it). */
+static int end_fast(G3dGx *gx, G3dGeom *g)
+{
+    const u32 base = gx->batch_first, n = gx->batch_count, mode = gx->begin_mode;
+    const u32 per = mode == G3D_PRIM_TRIANGLES || mode == G3D_PRIM_TRISTRIP ? 3u : 4u;
+    u32 polys, i;
+    G3dPoly *p;
+    u32 *ix;
+
+    if (mode == G3D_PRIM_TRIANGLES) {
+        polys = n / 3u;
+    } else if (mode == G3D_PRIM_QUADS) {
+        polys = n / 4u;
+    } else if (mode == G3D_PRIM_TRISTRIP) {
+        polys = n >= 3u ? n - 2u : 0u;
+    } else {
+        polys = n >= 4u ? (n - 2u) / 2u : 0u;
+    }
+    if (g == NULL || g->n_polys + polys > g->cap_polys || g->n_idx + polys * per > g->cap_idx) {
+        return 0;
+    }
+    p = g->polys + g->n_polys;
+    ix = g->idx + g->n_idx;
+    for (i = 0; i < polys; i++, p++, ix += per) {
+        u32 f;
+
+        p->first = g->n_idx + i * per;
+        p->count = per;
+        p->attr = gx->poly_attr;
+        p->teximage = gx->teximage;
+        p->pltt_base = gx->pltt_base;
+        p->tag = gx->tag;
+        switch (mode) {
+        case G3D_PRIM_TRIANGLES:
+            f = base + i * 3u;
+            ix[0] = f;
+            ix[1] = f + 1u;
+            ix[2] = f + 2u;
+            break;
+        case G3D_PRIM_QUADS:
+            f = base + i * 4u;
+            ix[0] = f;
+            ix[1] = f + 1u;
+            ix[2] = f + 2u;
+            ix[3] = f + 3u;
+            break;
+        case G3D_PRIM_TRISTRIP:
+            f = base + i;
+            ix[0] = f;
+            ix[1] = f + 1u + (i & 1u);
+            ix[2] = f + 2u - (i & 1u);
+            break;
+        default:
+            f = base + i * 2u;
+            ix[0] = f;
+            ix[1] = f + 1u;
+            ix[2] = f + 3u;
+            ix[3] = f + 2u;
+            break;
+        }
+    }
+    g->n_polys += polys;
+    g->n_idx += polys * per;
+    gx->batch_open = 0;
+    gx->batch_count = 0;
+    gx->commands++;
+    return 1;
+}
+
+/* A line of memory asked for before it is read, or written. */
+#if defined(__vita__)     /* (its core does not fetch ahead by itself) */
+#define LINE_READ(p) __builtin_prefetch(p, 0)
+#define LINE_WRITE(p) __asm__ volatile(".arch_extension mp\n\tpldw [%0]" : : "r"(p))
+#else
+#define LINE_READ(p) ((void)(p))
+#define LINE_WRITE(p) ((void)(p))
+#endif
+
+static u32 list_fast(const u32 *w, u32 n)
+{
+    static u8 c5[32];           /* c5to8 */
+    static struct {             /* a lit normal's colour, while matrix, lights and material stay (gen) */
+        u32 par, gen;
+        u8 r, g, b;
+    } lit[64];
+    static u32 gen = 1;
+    static u8 count[256];       /* g3d_gx_param_count, 0 for what is not a command */
+    static u8 count_made;
+    G3dGx *gx = &g_hw.gx;
+    G3dGeom *g = gx->out;
+    const G3dMtx *clip = NULL;  /* the clip matrix, while nothing can have changed it */
+    u32 at = 0;
+
+    if (!count_made) {
+        u32 i;
+
+        for (i = 0; i < 256u; i++) {
+            const u32 c = g3d_gx_param_count(i);
+
+            count[i] = (u8)(c == 0xFFu ? 0u : c);
+        }
+        for (i = 0; i < 32u; i++) {
+            c5[i] = (u8)(i * 255u / 31u);
+        }
+        count_made = 1;
+    }
+    gen++;                      /* (a command may have come by another way) */
+    while (at < n) {
+        u32 ops = w[at], p = at + 1u;
+        const u32 need = (u32)count[ops & 0xFFu] + count[(ops >> 8) & 0xFFu] + count[(ops >> 16) & 0xFFu]
+                         + count[ops >> 24];
+
+        if (need > n - p) {
+            break;
+        }
+        LINE_READ(w + at + 24);
+        for (; ops != 0; ops >>= 8) {
+            const u32 op = ops & 0xFFu;
+            const u32 *par = w + p;
+
+            /* (g3d_gx_exec's own cases) */
+            switch (op) {
+            case 0x00:
+                continue;
+            case 0x22:
+                gx->cs = (s16)(par[0] & 0xFFFFu);
+                gx->ct = (s16)(par[0] >> 16);
+                gx->commands++;
+                p += 1u;
+                continue;
+            case 0x23: case 0x24: case 0x25: case 0x26: case 0x27: case 0x28:
+                break;
+            case 0x20:
+                gx->cr = c5[par[0] & 31u];
+                gx->cg = c5[(par[0] >> 5) & 31u];
+                gx->cb = c5[(par[0] >> 10) & 31u];
+                gx->commands++;
+                p += 1u;
+                continue;
+            case 0x21: {
+                const u32 lights = G3D_ATTR_LIGHTS(gx->poly_attr);
+
+                g3d_gx_exec(gx, op, par);
+                p += 1u;
+                {                       /* (with no light on too: exec_cmd's NORMAL) */
+                    const u32 v = par[0] & 0x3FFFFFFFu, h = (v * 2654435761u) >> 26;
+
+                    if (lit[h].gen != gen || lit[h].par != v) {
+                        set_color(g3d_light_normal(&g_hw.light, &gx->mtx.vec, par[0], lights));
+                        lit[h].gen = gen;
+                        lit[h].par = v;
+                        lit[h].r = gx->cr;
+                        lit[h].g = gx->cg;
+                        lit[h].b = gx->cb;
+                    } else {
+                        gx->cr = lit[h].r;
+                        gx->cg = lit[h].g;
+                        gx->cb = lit[h].b;
+                    }
+                }
+                continue;
+            }
+            case 0x29: case 0x2A: case 0x2B:
+                g3d_gx_exec(gx, op, par);
+                p += 1u;
+                continue;
+            case 0x40: {
+                const u32 lights = G3D_ATTR_LIGHTS(gx->poly_attr);
+
+                if (gx->batch_open && !end_fast(gx, g)) {
+                    g3d_gx_exec(gx, 0x41u, NULL);
+                }
+                g3d_gx_exec(gx, op, par);
+                if (G3D_ATTR_LIGHTS(gx->poly_attr) != lights) {
+                    gen++;
+                }
+                p += 1u;
+                continue;
+            }
+            case 0x41:
+                if (!gx->batch_open || !end_fast(gx, g)) {
+                    g3d_gx_exec(gx, op, NULL);
+                }
+                continue;
+            default:
+                if (op >= 0x78u || g3d_gx_param_count(op) == 0xFFu) {
+                    continue;
+                }
+                adjust_viewport();
+                exec_cmd(op, par);
+                clip = NULL;
+                gen++;
+                p += count[op];
+                continue;
+            }
+            p += count[op];
+            if (g == NULL || g->n_verts >= g->cap_verts || (gx->teximage >> 30) == 1u) {
+                g3d_gx_exec(gx, op, par);       /* (room to make, or the texture matrix) */
+                continue;
+            }
+            {
+                const u32 a = par[0];
+                G3dVertex *v = &g->verts[g->n_verts++];
+                fx32 x = gx->cx, y = gx->cy, z = gx->cz;
+
+                LINE_WRITE((const u8 *)v + 128);
+
+                switch (op) {
+                case 0x23:
+                    x = (s16)(a & 0xFFFFu);
+                    y = (s16)(a >> 16);
+                    z = (s16)(par[1] & 0xFFFFu);
+                    break;
+                case 0x24:
+                    x = ((s32)(a << 22) >> 22) << 6;
+                    y = ((s32)(a << 12) >> 22) << 6;
+                    z = ((s32)(a << 2) >> 22) << 6;
+                    break;
+                case 0x25:
+                    x = (s16)(a & 0xFFFFu);
+                    y = (s16)(a >> 16);
+                    break;
+                case 0x26:
+                    x = (s16)(a & 0xFFFFu);
+                    z = (s16)(a >> 16);
+                    break;
+                case 0x27:
+                    y = (s16)(a & 0xFFFFu);
+                    z = (s16)(a >> 16);
+                    break;
+                default:
+                    x += (s32)(a << 22) >> 22;
+                    y += (s32)(a << 12) >> 22;
+                    z += (s32)(a << 2) >> 22;
+                    break;
+                }
+                gx->commands++;
+                gx->vtx_cmd_count[op - 0x23u]++;
+                gx->batch_count++;
+                gx->cx = x;
+                gx->cy = y;
+                gx->cz = z;
+                if (clip == NULL) {
+                    clip = g3d_mtx_stack_clip(&gx->mtx);
+                }
+                v->ox = x;
+                v->oy = y;
+                v->oz = z;
+#if defined(HW3D_NEON)
+                {
+                    /* g3d_mtx_xform, two of the four sums at a time */
+                    const int32x4_t c0 = vld1q_s32((const int32_t *)clip->m);
+                    const int32x4_t c1 = vld1q_s32((const int32_t *)clip->m + 4);
+                    const int32x4_t c2 = vld1q_s32((const int32_t *)clip->m + 8);
+                    const int32x4_t c3 = vld1q_s32((const int32_t *)clip->m + 12);
+                    int64x2_t lo = vmull_n_s32(vget_low_s32(c0), x);
+                    int64x2_t hi = vmull_n_s32(vget_high_s32(c0), x);
+
+                    lo = vmlal_n_s32(lo, vget_low_s32(c1), y);
+                    hi = vmlal_n_s32(hi, vget_high_s32(c1), y);
+                    lo = vmlal_n_s32(lo, vget_low_s32(c2), z);
+                    hi = vmlal_n_s32(hi, vget_high_s32(c2), z);
+                    vst1q_s32((int32_t *)&v->x, vaddq_s32(vcombine_s32(vshrn_n_s64(lo, FX32_SHIFT),
+                                                                       vshrn_n_s64(hi, FX32_SHIFT)), c3));
+                }
+#else
+                g3d_mtx_xform(clip, x, y, z, &v->x, &v->y, &v->z, &v->w);
+#endif
+                v->s = gx->cs;
+                v->t = gx->ct;
+                v->r = gx->cr;
+                v->g = gx->cg;
+                v->b = gx->cb;
+            }
+        }
+        at = p;
+    }
+    adjust_viewport();
+    return at;
+}
+
 /* A direct port: the address names the opcode, each store is one parameter
  * (a zero-parameter command takes one store of any value). */
 static void port_word(u32 op, u32 w)
@@ -2302,6 +2845,44 @@ static void access_hook(u32 addr, int sync)
     }
 }
 
+/*
+ * access_hook for a write port, without the search for hooks at each store
+ * (no register of the window has one) and without GXSTAT and RAM_COUNT worked
+ * out after each command: whoever reads them comes through access_hook, which
+ * publishes them first (as g3d_hw_fifo_send does for a list).
+ */
+static u8 *g_gx_io;             /* the register file's GXFIFO */
+
+static void *gx_port(u32 addr)
+{
+    const u32 a = addr & ~3u, p = g_hw.pending;
+    u8 *const to = g_gx_io + (addr - G3D_HW_GXFIFO);
+
+    if (hw3d_plain()) {
+        access_hook(addr, 0);
+        return to;
+    }
+    if (p != 0u && p < G3D_HW_GXSTAT) {
+        const u32 v = bw_rd32(g_gx_io + (p - G3D_HW_GXFIFO));
+
+        g_hw.pending = 0;
+        if (v != G3D_HW_SENTINEL) {
+            const int outer = g_hw.in_list;
+
+            g_hw.in_list = 1;
+            g_ring_src = 1;
+            store(p, v);
+            g_ring_src = 0;
+            g_hw.in_list = outer;
+        }
+    } else if (p != 0u) {
+        resolve_pending();
+    }
+    g_hw.pending = a;
+    bw_wr32(to - (addr & 3u), G3D_HW_SENTINEL);
+    return to;
+}
+
 /* ------------------------------------------------------------------ */
 /* Public                                                              */
 /* ------------------------------------------------------------------ */
@@ -2330,6 +2911,8 @@ void g3d_hw_reset(void)
     g_hw.ready = 1;
 
     bw_io_access_hook(G3D_HW_GXFIFO, G3D_HW_WINDOW_END, access_hook);
+    g_gx_io = (u8 *)bw_io(G3D_HW_GXFIFO);
+    bw_ds_gx_port = gx_port;
     publish_stat();
     publish_ram_count();
 }
@@ -2376,7 +2959,17 @@ void g3d_hw_fifo_send(const void *src, u32 bytes)
         const int outer = g_hw.in_list;
 
         g_hw.in_list = 1;
-        for (i = 0; i + 4u <= bytes; i += 4u) {
+        i = 0;
+        if (!g_tr.on && !hw3d_plain() && ((uintptr_t)p & 3u) == 0) {
+            while (g_hw.in_packet && i + 4u <= bytes) {
+                fifo_word(bw_rd32(p + i));
+                i += 4u;
+            }
+            if (!g_hw.in_packet) {
+                i += list_fast((const u32 *)(const void *)(p + i), (bytes - i) / 4u) * 4u;
+            }
+        }
+        for (; i + 4u <= bytes; i += 4u) {
             fifo_word(bw_rd32(p + i));
         }
         g_hw.in_list = outer;

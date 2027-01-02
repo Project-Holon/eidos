@@ -174,6 +174,49 @@ int boot_vita_kubridge_ok(void)
     return 0;
 }
 
+/*
+ * What makes this version faster on the Vita, a line of env.txt for each, so
+ * that a player can turn one off without another vpk; EIDOS_VITA_PLAIN=1 turns
+ * them all off.  The start-up log says which are on.
+ */
+extern int bw_vita_mem;                 /* sdk/mem_fast.c */
+
+static void vita_parts(void)
+{
+    static const struct { const char *env, *off, *what; } k[] = {
+        { "EIDOS_SOUND_THREAD", "0", "sound thread" },
+        { "EIDOS_GL_THREAD", "0", "drawing thread (OpenGL)" },
+        { "EIDOS_UI_LIST", "0", "interface in parts" },
+        { "EIDOS_GL_SEND_ALL", "1", "pictures sent in parts" },
+        { "EIDOS_SND_BLOCK", "0", "sound mixer" },
+        { "EIDOS_G2D_FAST", "0", "2D" },
+        { "EIDOS_G3D_FAST", "0", "3D" },
+        { "EIDOS_VITA_MEM", "0", "memory copies" },
+        { "EIDOS_NO_FILE_PAGES", "1", "file pages" },
+        { "EIDOS_LANG_PLAIN", "1", "language map" },
+        { "EIDOS_VITA_PIN", "0", "threads on fixed cores" },
+    };
+    const char *plain = getenv("EIDOS_VITA_PLAIN"), *mem;
+    char on[200] = "", off[200] = "";
+    size_t i;
+
+    for (i = 0; i < sizeof k / sizeof k[0]; i++) {
+        const char *v;
+        char *to;
+
+        if (plain != NULL && plain[0] == '1') {
+            setenv(k[i].env, k[i].off, 0);      /* (a line of its own stands) */
+        }
+        v = getenv(k[i].env);
+        to = v != NULL && v[0] == k[i].off[0] ? off : on;
+        snprintf(to + strlen(to), sizeof on - strlen(to), "%s%s", to[0] != '\0' ? ", " : "", k[i].what);
+    }
+    mem = getenv("EIDOS_VITA_MEM");
+    bw_vita_mem = mem == NULL || mem[0] != '0';
+    VITA_STEP("parts on: %s", on[0] != '\0' ? on : "none");
+    VITA_STEP("parts off (env.txt): %s", off[0] != '\0' ? off : "none");
+}
+
 /* A Vita app has no command line: its arguments are made as the phones'
  * are (host/main.c, mobile_args), from its folder ux0:data/eidos/:
  *
@@ -248,6 +291,7 @@ char **boot_vita_args(int *argc)
         }
         fclose(f);
     }
+    vita_parts();
     vita_system_setup();        /* (after env.txt: EIDOS_VITA_CLOCKS) */
     vita_heartbeat_start();
     snprintf(file, sizeof file, "%sargs.txt", dir);

@@ -15,10 +15,16 @@
     describedby?: string;
     onset: (on: boolean) => unknown;
   } = $props();
+  // what was asked may be refused, or asked about first: the switch shows what is
+  async function turn(e: Event & { currentTarget: HTMLInputElement }) {
+    const box = e.currentTarget;
+    await onset(box.checked);
+    box.checked = checked;
+  }
 </script>
 
 <label class="switch" {title}>
-  <input type="checkbox" role="switch" {checked} {disabled} aria-label={label} aria-describedby={describedby} onchange={(e) => onset(e.currentTarget.checked)} />
+  <input type="checkbox" role="switch" {checked} {disabled} aria-label={label} aria-describedby={describedby} onchange={turn} />
   <span class="track" aria-hidden="true"></span>
 </label>
 

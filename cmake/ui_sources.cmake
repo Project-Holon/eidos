@@ -76,6 +76,7 @@ set(EIDOS_MENU_SOURCES
 # the interface's engine (engine/ui/core/core.h)
 set(EIDOS_CORE_UI_SOURCES
     ${_ui}/core/debug_battle.c
+    ${_ui}/core/preview_scene.c
     ${_ui}/core/debug_game.c
     ${_ui}/core/frame.c
     ${_ui}/core/input.c

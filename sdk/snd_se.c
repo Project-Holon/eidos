@@ -24,6 +24,7 @@
 #include <stdlib.h>
 
 #include "game_numbers.h"
+#include "port.h"
 #include "types.h"
 #include "vfs.h"
 #include "vfs_sdat.h"
@@ -81,6 +82,21 @@ typedef struct SndStateHead {
 static u8 *g_heap_buf;      /* the larger buffer, kept for a later init */
 static u32 g_heap_buf_size;
 
+static u8 *whole_file(const char *path, u32 *size)
+{
+    FILE *f = fopen(path, "rb");
+    u8 *b = NULL;
+    long n;
+
+    if (f != NULL && fseek(f, 0, SEEK_END) == 0 && (n = ftell(f)) > 0 && fseek(f, 0, SEEK_SET) == 0 && (b = (u8 *)malloc((size_t)n)) != NULL) {
+        *size = (u32)fread(b, 1, (size_t)n, f);
+    }
+    if (f != NULL) {
+        fclose(f);
+    }
+    return b;
+}
+
 /* The buffer and size of the sound heap: the game's, or a larger one. */
 static void *sound_heap_buffer(u32 *size)
 {
@@ -93,6 +109,21 @@ static void *sound_heap_buffer(u32 *size)
         bw_vfs_release(handle);
     }
     extra = bw_sdat_sound_heap_extra();
+    if (extra == 0 && bw_vfs_file_layer(GAME_SOUND_ARCHIVE) >= 0) {
+        /* (a mod's whole archive: no merge ran, its songs may be larger than the game's) */
+        char mod[1200], game[1200];
+        u32 mod_size = 0, game_size = 0;
+        u8 *m, *g;
+
+        if (bw_data_path(mod, sizeof mod, GAME_SOUND_ARCHIVE) == 0
+            && snprintf(game, sizeof game, "%s/%s", bw_data_root(), GAME_SOUND_ARCHIVE) < (int)sizeof game) {
+            m = whole_file(mod, &mod_size);
+            g = whole_file(game, &game_size);
+            extra = m != NULL && g != NULL ? bw_sdat_whole_extra(g, game_size, m, mod_size) : 0u;
+            free(m);
+            free(g);
+        }
+    }
     if (extra == 0) {
         return bw_dsref__SndHeapBuf;
     }

@@ -545,6 +545,12 @@ int bw_data_bind(const BwDataImage *img)
         }
 #endif
         if (p == NULL) {
+            /* (the same without the window, on the Vita: a battle's start
+             * loads overlay 93, the nickname keyboard after a catch overlay
+             * 94, both with bank H away) */
+            p = bw_ds_lcdc_ptr(n->addr);
+        }
+        if (p == NULL) {
             snprintf(g_error, sizeof(g_error),
                      "%s: no DS region or object backs 0x%08lX",
                      n->name, (unsigned long)n->addr);

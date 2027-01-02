@@ -112,6 +112,12 @@ static void dones_drop(void)
     g_bmap_done = NULL;
 }
 
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+#define NO_REMADE 1     /* (one takes seconds to make there, and some have over 100,000 triangles: the map's own models) */
+#else
+#define NO_REMADE 0
+#endif
+
 /* The same, for a model in a pose of its own (`pose`: its animations' frames, hashed): made and kept for that pose. */
 const Done *bmap_done_get_posed(const void *owner, const char *key, u32 pose, Model *md, const char *setkey, Buf set)
 {
@@ -119,7 +125,7 @@ const Done *bmap_done_get_posed(const void *owner, const char *key, u32 pose, Mo
     unsigned i;
     Done *d = NULL;
 
-    if (getenv("EIDOS_NO_REMADE") != NULL) {
+    if (NO_REMADE || getenv("EIDOS_NO_REMADE") != NULL) {
         return NULL;
     }
     if (seen != bw_data_generation()) {

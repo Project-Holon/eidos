@@ -51,6 +51,7 @@ extern int bw_mod_title_take_autostart(void);
 extern void bw_mod_title_open_multiplayer(void);
 extern int bw_mod_title_join_pending(void);
 extern int bw_slots_flip(int d);
+extern int bw_save_lock_wanted(void);        /* sdk/save_lock.h */
 extern int bw_slots_new_game(void);
 extern int bw_slots_take_changed(void);
 extern int bw_mp_take_started(void);
@@ -182,7 +183,8 @@ int STARTMENU_StateSelectRow(char *p)
         switch (*(u8 *)(p + *(u8 *)(p + 0x128) + 0x120)) {
         case 0:
             *(u8 *)(p + 0x129) = *(u8 *)(p + *(u8 *)(p + 0x128) + 0x120);
-            return STARTMENU_BeginSelectAnim(p, 7);
+            /* a save with Pokemon of a mod that is off: the reason first */
+            return STARTMENU_BeginSelectAnim(p, bw_mod_title_settings_on() && bw_save_lock_wanted() ? 8 : 7);
         case 1:
             /* New Game takes a free slot (sdk/save_slots.h: there is
              * always one), so the game's "this deletes your save" never

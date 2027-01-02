@@ -1641,6 +1641,78 @@ class Aletheia:
         return out
 
 
+# Pointer words of Black's overlays that layout/data_objects.json has as plain
+# numbers, by overlay: {where: target}.  Found by reading each overlay's data
+# for words that hold an address of the same overlay (2027-01-01).  A build
+# whose DS memory lies at the DS's own addresses reads them as they are; on
+# the Vita each read went through the fault handler (sdk/plat_crash.c), and
+# Vita3K, which has none, stopped: overlay 21's map type table, 21 rows of 72
+# bytes, had its first row's pointer alone.
+UNLISTED_POINTERS = {
+    9: {
+        0x021A2358: 0x021A2354, 0x021A57C8: 0x021A57F0,
+    },
+    10: {
+        0x02172014: 0x02171FD4, 0x02172808: 0x02170048,
+    },
+    11: {
+        0x021768C8: 0x02176938,
+    },
+    13: {
+        0x021B39FC: 0x021B60CC,
+    },
+    14: {
+        0x02179670: 0x021797A8,
+    },
+    15: {
+        0x0217A9B0: 0x0217AD58, 0x0217A9B4: 0x0217AC90, 0x0217A9C0: 0x0217AC90,
+    },
+    16: {
+        0x021D77A8: 0x021DE6E4, 0x021DAB58: 0x021DD50C, 0x021DABB4: 0x021DABCC,
+    },
+    19: {
+        0x021803C8: 0x0218050C, 0x021803E0: 0x0218050C, 0x02180410: 0x021804B4, 0x02180428: 0x021804B4,
+        0x021804B0: 0x0218050C,
+    },
+    21: {
+        0x021D3784: 0x021D8AD8, 0x021D37CC: 0x021D8AD8, 0x021D3814: 0x021D88F8, 0x021D385C: 0x021D88F8,
+        0x021D38A4: 0x021D88F8, 0x021D38EC: 0x021D88F8, 0x021D3934: 0x021D8AD8, 0x021D397C: 0x021D8AD8,
+        0x021D39C4: 0x021D88F8, 0x021D3A0C: 0x021D88F8, 0x021D3A54: 0x021D88F8, 0x021D3A9C: 0x021D8AD8,
+        0x021D3AE4: 0x021D88F8, 0x021D3B2C: 0x021D8AEC, 0x021D3B74: 0x021D88F8, 0x021D3BBC: 0x021D88F8,
+        0x021D3C04: 0x021D88F8, 0x021D3C4C: 0x021D8AEC, 0x021D3C94: 0x021D88F8, 0x021D3CDC: 0x021D88F8,
+    },
+    38: {
+        0x021F4918: 0x021F45F0, 0x021F4928: 0x021F45F0, 0x021F4938: 0x021F45F0, 0x021F4948: 0x021F45F0,
+        0x021F4958: 0x021F45F0, 0x021F4968: 0x021F45F0, 0x021F4978: 0x021F45F0, 0x021F4988: 0x021F45F0,
+        0x021F4998: 0x021F45E8, 0x021F49A8: 0x021F4618, 0x021F49B8: 0x021F45E8, 0x021F49C8: 0x021F4618,
+        0x021F49D8: 0x021F45E8, 0x021F49E8: 0x021F4618, 0x021F49F8: 0x021F4618, 0x021F4A08: 0x021F4618,
+        0x021F4A18: 0x021F45E8, 0x021F4A28: 0x021F4618, 0x021F4B18: 0x021F4610, 0x021F4B28: 0x021F4674,
+        0x021F4B38: 0x021F463C,
+    },
+    53: {
+        0x021F3D4C: 0x021F3CBC,
+    },
+    60: {
+        0x021F3BC8: 0x021F3A28,
+    },
+    96: {
+        0x0218A570: 0x0218A7C0,
+    },
+    107: {
+        0x021F6AF4: 0x021F7008, 0x021F6C94: 0x021F6C7C, 0x021F6E64: 0x021F6E70,
+    },
+    114: {
+        0x021CE214: 0x021CE1E0,
+    },
+    132: {
+        0x021FDDEC: 0x021FDC38,
+    },
+    172: {
+        0x021C4D00: 0x021CAE90, 0x021C4D04: 0x021CADF0, 0x021C4D08: 0x021CAEC6, 0x021C6EF4: 0x021C6ED4,
+    },
+}
+
+
 # ---------------------------------------------------------------------------
 # The link
 # ---------------------------------------------------------------------------
@@ -1970,6 +2042,8 @@ class Link:
                 # no platform settings model. Other gameplay fixes stay.
                 self.notes.append("port patch %s left out: no platform settings (--no-platform-ui)" % path)
                 continue
+            if len(re.findall(r"^\s*\*\s*patches:", text[:4096], re.M)) > 1:
+                sys.exit("ovlink: %s: two `patches:` lines; one line names every function" % path)
             m = re.search(r"^\s*\*\s*patches:\s*(\S+)\s+(.+)$", text[:4096], re.M)
             if not m:
                 raise SystemExit("ovlink.py: %s names no unit and functions it patches" % path)
@@ -2890,6 +2964,8 @@ class Link:
         words = {loc: tgt for loc, (_s, tgt) in st.listing.items()}
         syms = {loc: s for loc, (s, _t) in st.listing.items()}
         for loc, tgt in self.al.data_object_relocs(ov.id).items():
+            words.setdefault(loc, tgt)
+        for loc, tgt in games.table("UNLISTED_POINTERS", UNLISTED_POINTERS).get(ov.id, {}).items():
             words.setdefault(loc, tgt)
         for loc in sorted(words):
             if not (ov.lo <= loc < ov.code_end):

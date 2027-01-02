@@ -396,7 +396,6 @@ Downloading: %s of %s	Téléchargement: %s sur %s	Download: %s von %s	Download: 
 Installing...	Installation...	Installation...	Installazione...	Instalando...
 Version %s is available.	La version %s est disponible.	Version %s ist verfügbar.	La versione %s è disponibile.	La versión %s está disponible.
 Download: %s	Téléchargement: %s	Download: %s	Download: %s	Descarga: %s
-TURN OFF	DÉSACTIVER	AUSSCHALTEN	DISATTIVA	DESACTIVAR
 TURN ON	ACTIVER	EINSCHALTEN	ATTIVA	ACTIVAR
 REMOVE	SUPPRIMER	ENTFERNEN	RIMUOVI	QUITAR
 On / Off	Activer / Désactiver	An / Aus	Attiva / Disattiva	Activar / Desactivar
@@ -1107,6 +1106,15 @@ Pokémon %s is not installed. Select your Pokémon %s ROM (.nds).	Pokémon %s n'
 Left %u	Reste %u	Frei: %u	Restano %u	Quedan %u
 Choose the shadows	Choisissez les ombres	Wähle die Schatten	Scegli le ombre	Elige las sombras
 You can change this later in Settings, under Display.	Modifiable plus tard dans Réglages, sous Affichage.	Später in Einstellungen unter Anzeige änderbar.	Puoi cambiarlo più tardi in Impostazioni, sotto Schermo.	Puedes cambiarlo más tarde en Ajustes, en Pantalla.
+TURN OFF	DÉSACTIVER	AUSSCHALTEN	DISATTIVA	DESACTIVAR
+This save needs a mod that is off.	Cette sauvegarde a besoin d'un mod désactivé.	Dieser Spielstand braucht eine deaktivierte Mod.	Questo salvataggio richiede una mod disattivata.	Esta partida necesita un mod desactivado.
+This save needs the mod %s.	Cette sauvegarde a besoin du mod %s.	Dieser Spielstand braucht die Mod %s.	Questo salvataggio richiede la mod %s.	Esta partida necesita el mod %s.
+From the mod: %s. The game stops when it has to show one. Turn the mod on again first.	Viennent du mod : %s. Le jeu s'arrête quand il doit en afficher un. Réactivez d'abord le mod.	Aus der Mod: %s. Das Spiel bricht ab, sobald es eines zeigen muss. Aktiviere zuerst die Mod.	Della mod: %s. Il gioco si ferma quando deve mostrarne uno. Riattiva prima la mod.	Del mod: %s. El juego se detiene cuando tiene que mostrar uno. Activa primero el mod.
+With a move from the mod: %s. The game stops when it has to show the move. Turn the mod on again first.	Avec une capacité du mod : %s. Le jeu s'arrête quand il doit l'afficher. Réactivez d'abord le mod.	Mit einer Attacke aus der Mod: %s. Das Spiel bricht ab, sobald es sie zeigen muss. Aktiviere zuerst die Mod.	Con una mossa della mod: %s. Il gioco si ferma quando deve mostrarla. Riattiva prima la mod.	Con un movimiento del mod: %s. El juego se detiene cuando tiene que mostrarlo. Activa primero el mod.
+A: Open it anyway	A : ouvrir quand même	A: Trotzdem öffnen	A: Apri comunque	A: Abrir de todos modos
+B: Back	B : retour	B: Zurück	B: Indietro	B: Volver
+Turn off %s? Saves that use its Pokémon or moves may not load without it.	Désactiver %s ? Les sauvegardes avec ses Pokémon ou ses capacités risquent de ne plus se charger.	%s deaktivieren? Spielstände mit ihren Pokémon oder Attacken laden ohne sie vielleicht nicht.	Disattivare %s? I salvataggi con i suoi Pokémon o le sue mosse potrebbero non caricarsi.	¿Desactivar %s? Las partidas con sus Pokémon o movimientos podrían no cargarse.
+Remove %s? Saves that use its Pokémon or moves may not load without it.	Supprimer %s ? Les sauvegardes avec ses Pokémon ou ses capacités risquent de ne plus se charger.	%s entfernen? Spielstände mit ihren Pokémon oder Attacken laden ohne sie vielleicht nicht.	Rimuovere %s? I salvataggi con i suoi Pokémon o le sue mosse potrebbero non caricarsi.	¿Quitar %s? Las partidas con sus Pokémon o movimientos podrían no cargarse.
 # Words the pages of Black 2 and White 2 draw, and words that are both drawn and said.
  by fishing	 en pêchant	 beim Angeln	 pescando	 pescando
  in grass or caves	 dans l'herbe ou les grottes	 im Gras oder in Höhlen	 nell'erba o nelle grotte	 en la hierba o en cuevas

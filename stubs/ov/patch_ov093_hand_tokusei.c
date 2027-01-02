@@ -471,6 +471,10 @@ void HAND_TOKUSEI_MummySpreadAbility(struct BtlEventFactor *factor, struct BtlSe
 #define KIND_SPECIAL   9
 #define KIND_STATUS    10
 #define KIND_ONE_HIT   11
+#define KIND_SLICING   12
+#define KIND_WIND      13
+#define KIND_DANCE     14
+#define KIND_HEAL      15
 
 /* sdk/move_kinds.h */
 #define MOVE_KIND_BITE    0x01u
@@ -478,11 +482,16 @@ void HAND_TOKUSEI_MummySpreadAbility(struct BtlEventFactor *factor, struct BtlSe
 #define MOVE_KIND_BALL    0x04u
 #define MOVE_KIND_POWDER  0x08u
 #define MOVE_KIND_ONE_HIT 0x10u
+#define MOVE_KIND_SLICING 0x20u
+#define MOVE_KIND_WIND    0x40u
+#define MOVE_KIND_DANCE   0x80u
+#define MOVE_KIND_HEAL    0x100u
 
 /* the move record's flags (WAZA_TOOL_GetFlag) and damage kinds */
 #define WAZA_FLAG_CHARGE  1             /* a charge turn first (Sleep Talk does not call these) */
 #define WAZA_FLAG_PUNCH   7
 #define WAZA_FLAG_SOUND   8
+#define WAZA_FLAG_HEAL    12
 #define WAZA_DAMAGE_STATUS   0
 #define WAZA_DAMAGE_PHYSICAL 1
 #define WAZA_DAMAGE_SPECIAL  2
@@ -590,6 +599,10 @@ static int move_is_kind(u16 move, int kind)
     case KIND_BALL:     return (bw_move_kinds(move) & MOVE_KIND_BALL) != 0;
     case KIND_POWDER:   return (bw_move_kinds(move) & MOVE_KIND_POWDER) != 0;
     case KIND_ONE_HIT:  return (bw_move_kinds(move) & MOVE_KIND_ONE_HIT) != 0;
+    case KIND_SLICING:  return (bw_move_kinds(move) & MOVE_KIND_SLICING) != 0;
+    case KIND_WIND:     return (bw_move_kinds(move) & MOVE_KIND_WIND) != 0;
+    case KIND_DANCE:    return (bw_move_kinds(move) & MOVE_KIND_DANCE) != 0;
+    case KIND_HEAL:     return WAZA_TOOL_GetFlag(move, WAZA_FLAG_HEAL) != 0 || (bw_move_kinds(move) & MOVE_KIND_HEAL) != 0;
     case KIND_PHYSICAL: return WAZA_TOOL_GetDamageType(move) == WAZA_DAMAGE_PHYSICAL;
     case KIND_SPECIAL:  return WAZA_TOOL_GetDamageType(move) == WAZA_DAMAGE_SPECIAL;
     case KIND_STATUS:   return WAZA_TOOL_GetDamageType(move) == WAZA_DAMAGE_STATUS;

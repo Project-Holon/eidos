@@ -159,13 +159,15 @@ enum {
                                        lamps throw on it in a battle: 0 off,
                                        1 gentle, 2 stronger (the default)
                                        (docs/sprite-shading.md)            */
-#ifdef EIDOS_PS4
-    EIDOS_OPT_AA,                   /* the 3D's edge anti-aliasing: 0 auto (the
-                                       default: not in a battle on the real map,
-                                       which the GPU has not the time for),
-                                       1 always, 2 never                   */
-    EIDOS_OPT_FPS,                  /* the frames shown a second, in the corner: 0 off (the default), 1 on */
-#endif
+    EIDOS_OPT_AA,                   /* the 3D's edge anti-aliasing.  On a
+                                       console whose GPU has no time for it in
+                                       a battle on the real map
+                                       (eidos_settings_aa_auto): 0 auto (the
+                                       default: not there), 1 always, 2 never.
+                                       Elsewhere 0 off, 1 on (the default).
+                                       Ask eidos_settings_aa               */
+    EIDOS_OPT_FPS,                  /* the pictures shown a second, in the
+                                       corner: 0 off (the default), 1 on   */
     EIDOS_OPT_EXTRAS_EV_IV,         /* 0 off, 1 on: EV/IV pages and nature
                                        stat/delta indicators in Summary */
     EIDOS_OPT_SPEECH,               /* 1: the game speaks through the player's
@@ -250,6 +252,10 @@ int eidos_settings_option_count(void);
 /* NULL when out of range. */
 const EidosOption *eidos_settings_option(int id);
 int eidos_settings_get(int id);
+/* Whether a frame's edges are anti-aliased by the player's choice (EIDOS_OPT_AA); backdrop: a battle on the real map.
+ * _auto: this console has the three choices, the others two. */
+int eidos_settings_aa(int backdrop);
+int eidos_settings_aa_auto(void);
 /* Clamp to the range, apply to the platform now.  0 on success, -1 when the
  * host refused the change (the value is left as it was). */
 int eidos_settings_set(int id, int value);

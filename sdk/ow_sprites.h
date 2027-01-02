@@ -73,6 +73,10 @@ typedef struct {
 /* 0, or -1 for a code without such a picture. */
 int bw_ow_sprite_size(u32 code, BwOwSize *s);
 
+/* Its feet, in map units (docs/footprints.md): from the middle to the one that is down (0: the picture does not show it),
+ * how wide it stands, and how deep from the side. */
+int bw_ow_sprite_feet(u32 code, float *foot, float *wide, float *deep);
+
 /* The table row of a code a mod adds (0x3000..0x3EFF), or 0xFFFFFFFF. */
 u32 bw_ow_mod_row(u32 code);
 

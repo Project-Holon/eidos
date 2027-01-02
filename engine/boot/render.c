@@ -3,6 +3,7 @@
  */
 
 #include "boot.h"
+#include "beside.h"
 
 u64 g_boot_render_ns;   /* this frame's 3D + 2D time, for the profiler */
 
@@ -36,6 +37,7 @@ static void boot_world_backdrop(BootRun *run, u32 bright)
 }
 
 static void boot_gpu3d_do(BootRun *run, int behind_done, const char **why);
+static int g_gpu_asked;         /* the GPU has been asked for a 3D frame */
 
 /* The 3D's path for the next frame (the GPU, or the software rasteriser
  * when the GPU cannot take this one).  A change of path is logged with its
@@ -94,10 +96,13 @@ static void boot_gpu3d_do(BootRun *run, int behind_done, const char **why)
     int main_on_top, screen;
     u32 bmode;
 
+    const int was_ok = run->gpu3d_ok;
+
     run->gpu3d_ok = 0;
     if (run->plat == NULL || !eidos_platform_gpu3d(run->plat)) {
         return;
     }
+    boot_draw_drop();
     snap = g3d_hw_snapshot();
     dispcnt = bw_io_read32(0x04000000u);
     if (snap == NULL || snap->unsupported != 0u || (dispcnt & 0x8u) == 0u
@@ -135,6 +140,7 @@ static void boot_gpu3d_do(BootRun *run, int behind_done, const char **why)
     }
     unsigned long long t_slow = bw_clock_ns();
 
+    g_gpu_asked = 1;
     main_on_top = (bw_io_read16(0x04000304u) & 0x8000u) != 0;
     screen = main_on_top ? 0 : 1;
     bright = bw_io_read16(0x0400006Cu);
@@ -171,9 +177,10 @@ static void boot_gpu3d_do(BootRun *run, int behind_done, const char **why)
         const u8 *zero = NULL;
 
         if (run->gpu2d3d || run->only3d) {
-            if (eidos_platform_set_3d_from2d(run->plat, screen, snap, eidos_settings_internal_scale(),
-                                             bmode == 1u || bmode == 2u ? (int)bmode : 0,
-                                             (float)f / 16.f, run->only3d) == 0) {
+            const BootDraw3d d = { screen, NULL, snap, eidos_settings_internal_scale(),
+                                   bmode == 1u || bmode == 2u ? (int)bmode : 0, (float)f / 16.f, 0, run->only3d, was_ok };
+
+            if (boot_draw_3d(run, &d) == 0) {
                 run->gpu3d_ok = 1;
             } else {
                 *why = "the GPU did not draw the frame (set_3d_from2d)";
@@ -235,10 +242,10 @@ static void boot_gpu3d_do(BootRun *run, int behind_done, const char **why)
                 real = 0;
             }
         }
-        if (eidos_platform_set_3d(run->plat, screen, behind, snap,
-                                  eidos_settings_internal_scale(),
-                                  bmode == 1u || bmode == 2u ? (int)bmode : 0,
-                                  (float)f / 16.f, real) == 0) {
+        const BootDraw3d d = { screen, behind, snap, eidos_settings_internal_scale(),
+                               bmode == 1u || bmode == 2u ? (int)bmode : 0, (float)f / 16.f, real, 0, was_ok };
+
+        if (boot_draw_3d(run, &d) == 0) {
             run->gpu3d_ok = 1;
         } else {
             *why = "the GPU did not draw the frame (set_3d)";
@@ -568,8 +575,12 @@ void boot_render_screens(BootRun *run)
         int gpu = run->plat != NULL && eidos_platform_gpu3d(run->plat);
         /* (a one-screen page that composes a screen with its 3D itself asks
          * for the frame at DS size: the CPU draws it too, at 1x) */
-        int wanted = gpu && run->gpu3d_ok && eidos_ui_3d_wanted();
-        int skip = gpu && run->gpu3d_ok && !wanted;
+        /* (until the GPU has been asked for its first frame it is expected to draw it: the rasteriser's, 0.6 s on a
+         * Vita for the title's, would not be shown.  A frame the GPU lacks something for is the rasteriser's in any
+         * case, engine/g3d/hw3d.c) */
+        const int ok = run->gpu3d_ok || !g_gpu_asked;
+        int wanted = gpu && ok && eidos_ui_3d_wanted();
+        int skip = gpu && ok && !wanted;
 
         g3d_hw_snapshot_enable(gpu);
         g3d_hw_skip_raster(skip);

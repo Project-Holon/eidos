@@ -59,6 +59,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "mon_deeds.h"
 #include "types.h"
 #include "mod_frame.h"
 #include "follow.h"
@@ -268,6 +269,7 @@ void bw_mod_frame_tick(void)
     bw_mod_avatar_frame();
     /* and the Pokemon behind the player (sdk/follow.h) */
     bw_follow_frame();
+    bw_deeds_frame();                   /* steps, for the evolutions that ask them (sdk/mon_deeds.h) */
     bw_mod_handoff_frame();
 
     /* A mod's whiteout starts on a quiet field frame (sdk/mod_state.c). */

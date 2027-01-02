@@ -14,6 +14,9 @@
  *   Day Care    0x20E00 (block 0x32, daycare.c): 2 slots of s32 inUse,
  *               a record of 0xDC, u32 steps
  *
+ * Black 2 and White 2 have the last two at 0x20900 and 0x20D00
+ * (sdk/save_layout.h, games/bw2/save_layout.h).
+ *
  * A record (src/game/arm9/poke_tool_types.h): u32 personality, u16 flags,
  * u16 checksum, then a block area of 0x80 bytes: four blocks of 0x20 in an
  * order the personality picks ((pid >> 13) & 31) % 24, masked unless the
@@ -27,10 +30,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "save_layout.h"
 #include "save_species.h"
 
-#define COPY_SIZE    0x23F9Cu
-#define SECOND_COPY  0x24000u
 #define FOOTER       (COPY_SIZE - 0x10u)
 
 #define BOXES_AT     0x00400u
@@ -38,8 +40,6 @@
 #define BOX_COUNT    24u
 #define BOX_SLOTS    30u
 #define PARTY_AT     0x18E00u
-#define BATTLE_BOX_AT 0x20A00u
-#define DAYCARE_AT   0x20E00u
 #define BOX_RECORD   0x88u
 #define PARTY_RECORD 0xDCu
 #define DAYCARE_SLOT (4u + PARTY_RECORD + 4u)
@@ -65,8 +65,28 @@ static u32 block_a_place(u32 pid)
     return a_at[((pid >> 13) & 0x1Fu) % 24u];
 }
 
-/* A record's species, 0 for an empty slot or a Bad Egg. */
-static u32 record_species(const u8 *r)
+/* ... and block B's. */
+static u32 block_b_place(u32 pid)
+{
+    static const u8 b_at[24] = {
+        1, 1, 2, 3, 2, 3, 0, 0, 0, 0, 0, 0, 2, 3, 1, 1, 3, 2, 2, 3, 1, 1, 3, 2
+    };
+
+    return b_at[((pid >> 13) & 0x1Fu) % 24u];
+}
+
+/* ... and block C's. */
+static u32 block_c_place(u32 pid)
+{
+    static const u8 c_at[24] = {
+        2, 3, 1, 1, 3, 2, 2, 3, 1, 1, 3, 2, 0, 0, 0, 0, 0, 0, 3, 2, 3, 2, 1, 1
+    };
+
+    return c_at[((pid >> 13) & 0x1Fu) % 24u];
+}
+
+/* A record's species, 0 for an empty slot or a Bad Egg; the rest in `m`. */
+static u32 record_species(const u8 *r, BwSaveMon *m)
 {
     u32 pid = le32(r), flags = le16(r + 4), check = le16(r + 6), sum = 0, s = check, i;
     u16 area[0x40];
@@ -85,7 +105,14 @@ static u32 record_species(const u8 *r)
     if ((sum & 0xFFFFu) != check) {
         return 0;
     }
-    return area[block_a_place(pid) * 16u];
+    for (i = 0; i < 4u; i++) {
+        m->moves[i] = area[block_b_place(pid) * 16u + i];   /* (block B begins with them) */
+    }
+    for (i = 0; i < 11u; i++) {
+        m->name[i] = i < 10u ? area[block_c_place(pid) * 16u + i] : 0xFFFFu;    /* (and block C with the name) */
+    }
+    m->species = area[block_a_place(pid) * 16u];
+    return m->species;
 }
 
 /* The newer copy the game would take, or NULL. */
@@ -107,15 +134,16 @@ static const u8 *newer_copy(const u8 *image, size_t size)
     return ha ? a : hb ? b : NULL;
 }
 
-int bw_save_species_each(const u8 *image, size_t size, void (*fn)(void *ctx, u32 species), void *ctx)
+int bw_save_mons_each(const u8 *image, size_t size, void (*fn)(void *ctx, const BwSaveMon *mon), void *ctx)
 {
+    BwSaveMon mon;
     const u8 *c = newer_copy(image, size);
-    u32 i, k, sp, n = 0, party;
+    u32 i, k, n = 0, party;
 
     if (c == NULL) {
         return -1;
     }
-#define SEEN(rec) do { if ((sp = record_species(rec)) != 0) { fn(ctx, sp); n++; } } while (0)
+#define SEEN(rec) do { if (record_species(rec, &mon) != 0) { fn(ctx, &mon); n++; } } while (0)
     for (i = 0; i < BOX_COUNT; i++) {
         for (k = 0; k < BOX_SLOTS; k++) {
             SEEN(c + BOXES_AT + i * BOX_STRIDE + k * BOX_RECORD);
@@ -135,4 +163,25 @@ int bw_save_species_each(const u8 *image, size_t size, void (*fn)(void *ctx, u32
     }
 #undef SEEN
     return (int)n;
+}
+
+typedef struct SpeciesOnly {
+    void (*fn)(void *ctx, u32 species);
+    void *ctx;
+} SpeciesOnly;
+
+static void species_only(void *ctx, const BwSaveMon *mon)
+{
+    const SpeciesOnly *s = (const SpeciesOnly *)ctx;
+
+    s->fn(s->ctx, mon->species);
+}
+
+int bw_save_species_each(const u8 *image, size_t size, void (*fn)(void *ctx, u32 species), void *ctx)
+{
+    SpeciesOnly s;
+
+    s.fn = fn;
+    s.ctx = ctx;
+    return bw_save_mons_each(image, size, species_only, &s);
 }

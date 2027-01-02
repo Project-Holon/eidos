@@ -1020,6 +1020,11 @@ jobs:
         env:
           EIDOS_MBEDTLS_CACHE: ${{ github.workspace }}/.cache/mbedtls
         run: python3 tools/fetch_mbedtls.py
+      - name: Fetch WAMR, the runtime code mods run in (checked against a recorded SHA-256)
+        if: steps.reuse.outputs.cache-hit != 'true'
+        env:
+          EIDOS_WAMR_CACHE: ${{ github.workspace }}/.cache/wamr
+        run: python3 tools/fetch_wamr.py
       # Black 2 and White 2 are a second program in the same package
       # (docs/consoles.md, "The Vita build"): built first, the package takes it
       - name: The source tree of Black 2 and White 2
@@ -1035,7 +1040,8 @@ jobs:
               -DCMAKE_C_FLAGS="-O2 -fno-strict-aliasing -fwrapv -fno-delete-null-pointer-checks -fsigned-char" \
               -DEIDOS_RELEASE=ON -DEIDOS_DEFAULT_RELAY="${{ env.EIDOS_DEFAULT_RELAY }}" \
               -DEIDOS_GAME=bw2 -DEIDOS_ALL_GAMES=ON \
-              -DEIDOS_OVERLAYS=ALL -DEIDOS_WASM=OFF \
+              -DEIDOS_OVERLAYS=ALL \
+              -DEIDOS_WASM=ON -DEIDOS_WAMR_ROOT="$PWD/.cache/wamr/wasm-micro-runtime-WAMR-2.2.0" \
               -DALETHEIA_ROOT="$PWD/epigonoi-tree" -DEIDOS_BLACK_ROOT="$PWD/aletheia" \
               -DBW_DATA_ROOT="$PWD/no-game-data/extract/data" \
               -DSDL3_DIR=$VITASDK/arm-vita-eabi/lib/cmake/SDL3
@@ -1051,7 +1057,8 @@ jobs:
               -DEIDOS_RELEASE=ON -DEIDOS_DEFAULT_RELAY="${{ env.EIDOS_DEFAULT_RELAY }}" \
               -DEIDOS_BOOT=ON -DEIDOS_BOOT_ALL_GAME=ON -DEIDOS_OVERLAYS=ALL \
               -DEIDOS_TLS=ON -DEIDOS_MBEDTLS_ROOT="$PWD/.cache/mbedtls/mbedtls-3.6.7" \
-              -DEIDOS_WASM=OFF -DEIDOS_DATA_TESTS=OFF -DEIDOS_REAL_OVERLAY_TESTS=OFF \
+              -DEIDOS_WASM=ON -DEIDOS_WAMR_ROOT="$PWD/.cache/wamr/wasm-micro-runtime-WAMR-2.2.0" \
+              -DEIDOS_DATA_TESTS=OFF -DEIDOS_REAL_OVERLAY_TESTS=OFF \
               -DALETHEIA_ROOT="$PWD/aletheia" \
               -DBW_DATA_ROOT="$PWD/no-game-data/extract/data" \
               -DSDL3_DIR=$VITASDK/arm-vita-eabi/lib/cmake/SDL3 \

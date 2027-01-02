@@ -23,6 +23,9 @@ void eidos_gl_destroy(EidosGl *gl);
 
 /* The presenter's third image: the run-status panel (engine/platform/
  * mod_panel_draw.h), drawn beside the game's screens. */
+/* The context given up by the calling thread (0) or taken by it (1), for the
+ * drawing thread (engine/boot/beside.c); -1: whether there is one to pass on. */
+int eidos_gl_thread(int take);
 void eidos_gl_upload_panel(EidosGl *gl, const unsigned char *rgba, int w, int h);
 void eidos_gl_present_panel(EidosGl *gl, int out_w, int out_h, const SDL_Rect dst[2],
                             const SDL_Rect *panel);

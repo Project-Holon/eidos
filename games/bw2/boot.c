@@ -30,6 +30,7 @@
 #include <time.h>
 #endif
 
+#include "../../engine/boot/serve.h"
 #include "../../engine/access/hooks.h"
 #include "arm7/arm7.h"
 #include "arm7/snd.h"
@@ -678,6 +679,7 @@ int main(int argc, char **argv)
     if (bw_ds_identity_prepare(&status)) {
         return status;
     }
+    boot_serve_args(argc, argv);        /* (before anything prints: kenon reads this stdout) */
     setvbuf(stderr, NULL, _IONBF, 0);
 #if defined(__vita__)
     if (!boot_vita_kubridge_ok()) {

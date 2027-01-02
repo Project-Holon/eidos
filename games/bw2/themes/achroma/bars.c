@@ -310,6 +310,7 @@ void ac_field_bar(EidosUiCtx *c, UiFieldBar *m)
         char t[16];
 
         snprintf(t, sizeof t, "%d FPS", m->in.fps);
+        UI_FPS_SEEN();
         ac_text(c, (float)(lamps - 8 - ui_text_w(t, UI_FONT_LARGE)), (float)(1 + down), t, 0xB0B8C0u, light, UI_FONT_LARGE, 3);
     }
     ui_pop(c, 0, up, &saved);
@@ -357,6 +358,7 @@ void ac_page_top_as(EidosUiCtx *c, const UiPageIn *in, const UiPageTop *t, u32 r
         char s[16];
 
         snprintf(s, sizeof s, "%d FPS", in->fps);
+        UI_FPS_SEEN();
         ac_text(c, (float)(right - (w > 0 ? w + 16 : 0) - ui_text_w(s, UI_FONT_LARGE)), (float)(1 + down), s, 0xB0B8C0u, light,
                 UI_FONT_LARGE, 3);
     }

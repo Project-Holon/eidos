@@ -456,7 +456,15 @@ static void host_switch(OSThread *from, OSThread *to)
              (int)from->state, (void *)to, (void *)tr, tr->started);
     if (!tr->started) {
         tr->started = 1;
+#if defined(__vita__)
+        /* The game's threads run one at a time, and one of them draws: all on
+         * core 0, so the compositor's two workers have cores 1 and 2 to
+         * themselves.  (Every thread took cores 1 and 2 in turn: the thread
+         * that draws shared one with a worker, and core 0 did nothing.) */
+        tr->host = bw_vita_thread_start(trampoline, tr, 0, 0);
+#else
         tr->host = bw_thread_start(trampoline, tr);
+#endif
     }
     bw_cond_broadcast(g_cv);
 

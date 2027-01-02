@@ -885,7 +885,7 @@ int bw_mod_own_path(char *out, size_t size, const char *root, const char *rel)
  * the mod list and the data folder (g_layer_gen), so a file put into a mod
  * folder while the game runs is seen a second later at most.
  */
-#define LAYER_CACHE   64u
+#define LAYER_CACHE   512u
 #define LAYER_REL_MAX 96u
 #define LAYER_KEEP_NS 1000000000ull
 
@@ -894,7 +894,8 @@ static struct LayerAnswer {
     int layer;
     unsigned long long at;
     u32 gen;                    /* 0: empty */
-} g_layer[LAYER_CACHE];
+} *g_layer;                     /* LAYER_CACHE of them, made at the first question; NULL: no memory, each is looked up */
+static int g_layer_tried;
 static u32 g_layer_gen = 1;
 
 static void layer_cache_drop(void)
@@ -902,6 +903,12 @@ static void layer_cache_drop(void)
     if (++g_layer_gen == 0) {
         g_layer_gen = 1;
     }
+}
+
+void bw_vfs_files_changed(const char *rel)
+{
+    layer_cache_drop();
+    bw_vfs_flush_path(rel);
 }
 
 static int file_layer_look(const char *rel);
@@ -922,11 +929,19 @@ int bw_vfs_file_layer(const char *rel)
     for (i = 0; i < len; i++) {
         h = (h ^ (u8)rel[i]) * 16777619u;
     }
-    a = &g_layer[h % LAYER_CACHE];
     now = bw_clock_ns();
     /* (the answers are shared with the battle map's builder, a thread beside the game: an answer is read and
      * written whole) */
     bw_shared_lock();
+    if (g_layer == NULL && !g_layer_tried) {
+        g_layer_tried = 1;
+        g_layer = (struct LayerAnswer *)calloc(LAYER_CACHE, sizeof *g_layer);
+    }
+    if (g_layer == NULL) {
+        bw_shared_unlock();
+        return file_layer_look(rel);
+    }
+    a = &g_layer[h % LAYER_CACHE];
     i = a->gen == g_layer_gen && now - a->at < LAYER_KEEP_NS && strcmp(a->rel, rel) == 0;
     layer = a->layer;
     bw_shared_unlock();

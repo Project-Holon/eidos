@@ -6,7 +6,32 @@
 
 u8 *g_title_logo_px;           /* LOGO_BYTES, taken at the first load (the 32-bit program's room) */
 static UiImage g_logo;
+static int g_logo_box[4];      /* the rows and columns that hold pixels: x0, y0, x1, y1 (all 0: none) */
 int g_title_logo_have;         /* 0 not tried, 1 loaded, -1 failed */
+
+/* g_logo_box from the picture just made. */
+static void logo_measure(void)
+{
+    int x, y, a = LOGO_W, b = LOGO_H, c = -1, d = -1;
+
+    memset(g_logo_box, 0, sizeof g_logo_box);
+    for (y = 0; y < LOGO_H; y++) {
+        for (x = 0; x < LOGO_W; x++) {
+            if (g_title_logo_px[((size_t)y * LOGO_W + (size_t)x) * 4 + 3] != 0) {
+                a = x < a ? x : a;
+                b = y < b ? y : b;
+                c = x > c ? x : c;
+                d = y > d ? y : d;
+            }
+        }
+    }
+    if (c >= a && d >= b) {
+        g_logo_box[0] = a;
+        g_logo_box[1] = b;
+        g_logo_box[2] = c + 1;
+        g_logo_box[3] = d + 1;
+    }
+}
 
 /* The same logo for any ground (logo_edge.c), for the games that have one. */
 static UiImage g_fine;
@@ -137,6 +162,7 @@ void title_logo_load(void)
         }
         g_logo.w = LOGO_W;
         g_logo.h = LOGO_H;
+        logo_measure();
         g_title_logo_have = 1;
         title_logo_refine();
     }
@@ -155,29 +181,14 @@ void title_logo_load(void)
 /* The logo's box in the source: the rows and columns that hold pixels. */
 int title_logo_bounds(int *x0, int *y0, int *x1, int *y1)
 {
-    int x, y, a = LOGO_W, b = LOGO_H, c = -1, d = -1;
-
     title_logo_load();
-    if (g_title_logo_have != 1) {
+    if (g_title_logo_have != 1 || g_logo_box[2] == 0) {
         return 0;
     }
-    for (y = 0; y < LOGO_H; y++) {
-        for (x = 0; x < LOGO_W; x++) {
-            if (g_title_logo_px[((size_t)y * LOGO_W + (size_t)x) * 4 + 3] != 0) {
-                a = x < a ? x : a;
-                b = y < b ? y : b;
-                c = x > c ? x : c;
-                d = y > d ? y : d;
-            }
-        }
-    }
-    if (c < a || d < b) {
-        return 0;
-    }
-    *x0 = a;
-    *y0 = b;
-    *x1 = c + 1;
-    *y1 = d + 1;
+    *x0 = g_logo_box[0];
+    *y0 = g_logo_box[1];
+    *x1 = g_logo_box[2];
+    *y1 = g_logo_box[3];
     return 1;
 }
 

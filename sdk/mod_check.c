@@ -18,6 +18,7 @@
 
 #include "mod_check.h"
 #include "follow.h"
+#include "follow_prints.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -97,8 +98,14 @@ static const struct { const char *name; int by; int bw2; } k_tables[] = {
     { "ability_handlers.txt", BY_NOTHING, 1 },
     { "balls.txt", BY_ITEM, 1 },
     { "cries.txt", BY_SPECIES, 1 },
+    { "evolutions.txt", BY_NOTHING, 1 },
+    { "weathers.txt", BY_NOTHING, 1 },
+    { "terrains.txt", BY_NOTHING, 1 },
+    { "battle_text.txt", BY_NOTHING, 1 },
     { "followers.txt", BY_SPECIES, 1 },
+    { "footprints.txt", BY_SPECIES, 1 },
     { "gimmick_items.txt", BY_ITEM, 1 },
+    { "grottoes.txt", BY_NOTHING, 1 },
     { "icon_palette.txt", BY_SPECIES, 1 },
     { "item_handlers.txt", BY_ITEM, 1 },
     { "item_heal.txt", BY_ITEM, 1 },
@@ -112,9 +119,12 @@ static const struct { const char *name; int by; int bw2; } k_tables[] = {
     { "move_kinds.txt", BY_NOTHING, 1 },
     { "overworld.txt", BY_NOTHING, 1 },
     { "particles.txt", BY_NOTHING, 1 },
+    { "pickup.txt", BY_NOTHING, 1 },
     { "pokedex.txt", BY_SPECIES, 1 },
     { "regional_dex.txt", BY_SPECIES, 1 },
     { "shops.txt", BY_NOTHING, 1 },
+    { "special_spots.txt", BY_NOTHING, 1 },
+    { "species_abilities.txt", BY_SPECIES, 1 },
     { "tera.txt", BY_NOTHING, 1 },
     { "text_from.txt", BY_NOTHING, 1 },
     { "trainer_mons.txt", BY_NOTHING, 1 },
@@ -854,16 +864,20 @@ static void check_table_rows(BwModCheck *c, const char *root_file, const char *o
     }
 }
 
-/* The lines of followers.txt eidos leaves out. */
-static void check_followers(BwModCheck *c, const char *root, const char *file, const char *shown)
+/* The lines of followers.txt or footprints.txt eidos leaves out. */
+static void check_followers(BwModCheck *c, const char *root, const char *file, const char *shown, int prints)
 {
     FILE *f = fopen(file, "rb");
     char line[512], why[200];
     long n;
 
     for (n = 1; f != NULL && fgets(line, sizeof line, f) != NULL; n++) {
-        if (bw_follow_check_line(line, root, why, sizeof why) < 0) {
+        const int rc = prints ? bw_prints_check_line(line, why, sizeof why) : bw_follow_check_line(line, root, why, sizeof why);
+
+        if (rc < 0) {
             SAY(add_line(c, BW_MOD_CHECK_UNREADABLE, 0, 0, shown, n, 1), "Line %ld is left out: %s.", n, why);
+        } else if (rc == 2) {
+            SAY(add_line(c, BW_MOD_CHECK_UNREADABLE, 1, 0, shown, n, 1), "Line %ld: %s.", n, why);
         }
     }
     if (f != NULL) {
@@ -900,8 +914,8 @@ static void check_tables(BwModCheck *c, const char *root, const char *prefix, in
             continue;
         }
         add_read(c, shown, 1);
-        if (strcmp(names.at[i], "followers.txt") == 0) {
-            check_followers(c, root, file, shown);
+        if (strcmp(names.at[i], "followers.txt") == 0 || strcmp(names.at[i], "footprints.txt") == 0) {
+            check_followers(c, root, file, shown, names.at[i][2] == 'o');
         }
         if (from_root_too && k_tables[t].by != BY_NOTHING
             && snprintf(other, sizeof other, "%s/" TABLES_DIR "/%s", root, names.at[i]) < (int)sizeof other) {
@@ -1097,6 +1111,7 @@ static const struct { const char *event, *waits; } k_no_event[] = {
 /* sdk/mod_rule/rules.c (weak: a test of the check alone links without it) */
 extern int bw_mod_rule_check(const char *path, const char *base, const char *event_name, const char *ns, char *why,
                              size_t why_size, int *line) __attribute__((weak));
+extern void bw_mod_table_checked(const char *const *names, u32 count) __attribute__((weak));     /* sdk/mod_table.h */
 
 /* A rule: its file, its event, its lines. */
 static void check_rule(BwModCheck *c, const char *root, const char *event, const char *file, const char *ns, int bw2)
@@ -1146,8 +1161,23 @@ static void check_manifest(BwModCheck *c, const char *root, const BwModManifest 
     if (m->settings != NULL && m->settings[0] != '\0') {
         check_named(c, root, m->settings, bw2, 0, "settings file", NULL, 0);
     }
-    for (i = 0; i < m->rule_count; i++) {
-        check_rule(c, root, m->rules[i].event, m->rules[i].path, m->state, bw2);
+    if (m->rule_count != 0u) {
+        /* (a rule may read the mod's tables, which a look does not load: their names will do) */
+        const char **names = m->table_count != 0u ? (const char **)malloc(m->table_count * sizeof *names) : NULL;
+
+        for (i = 0; names != NULL && i < m->table_count; i++) {
+            names[i] = m->tables[i].event;
+        }
+        if (names != NULL && bw_mod_table_checked != NULL) {
+            bw_mod_table_checked(names, m->table_count);
+        }
+        for (i = 0; i < m->rule_count; i++) {
+            check_rule(c, root, m->rules[i].event, m->rules[i].path, m->state, bw2);
+        }
+        if (bw_mod_table_checked != NULL) {
+            bw_mod_table_checked(NULL, 0u);
+        }
+        free((void *)names);
     }
     for (i = 0; i < m->table_count; i++) {
         check_named(c, root, m->tables[i].path, bw2, BW_MOD_PART_TABLES, "table", NULL, 0);

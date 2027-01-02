@@ -79,6 +79,7 @@ typedef struct ItemLine {
     u8  has_tera, tera;
     u8  dynamax;            /* levels added, 0 none */
     u8  gmax;               /* 0 none, 1 on, 2 off, 3 switch */
+    u8  ability;            /* 0 none, 1 switch, 2 hidden */
 } ItemLine;
 
 static ItemLine *g_items;
@@ -467,8 +468,14 @@ static int parse_item_line(const char *line, ItemLine *out, const char **why)
                 *why = "gigantamax is on, off or switch";
                 return -1;
             }
+        } else if (strncmp(p, "ability=switch", 14) == 0) {
+            out->ability = 1;
+            p += 14;
+        } else if (strncmp(p, "ability=hidden", 14) == 0) {
+            out->ability = 2;
+            p += 14;
         } else {
-            *why = "the keys are tera, dynamax and gigantamax";
+            *why = "the keys are tera, dynamax, gigantamax and ability (switch or hidden)";
             return -1;
         }
         if (*p != '\0' && *p != ' ' && *p != '\t' && *p != '#' && *p != '\r' && *p != '\n') {
@@ -477,7 +484,7 @@ static int parse_item_line(const char *line, ItemLine *out, const char **why)
         }
         p = skip_space(p);
     }
-    if (!out->has_tera && out->dynamax == 0 && out->gmax == 0) {
+    if (!out->has_tera && out->dynamax == 0 && out->gmax == 0 && out->ability == 0) {
         *why = "the line gives the item no effect";
         return -1;
     }
@@ -645,6 +652,28 @@ static u32 put_line(const char *s, const u16 *mon_tag, u32 tag_len, u32 (*type_n
         }
     }
     return n;
+}
+
+int bw_gimmick_item_ability(u32 item)
+{
+    u32 i;
+
+    for (i = 0; i < g_item_count; i++) {
+        if (g_items[i].item == item) {
+            return g_items[i].ability;
+        }
+    }
+    return 0;
+}
+
+u32 bw_gimmick_ability_line(u32 ability, int language, const u16 *mon_tag, u32 tag_len,
+                            u32 (*name)(u32 ability, u16 *out, u32 max), u16 *out, u32 max)
+{
+    static const char *const k_text[5] = { "@'s Ability became|#!", "Le talent de @|devient # !", "L'abilità di @|diventa #!",
+                                           "Die Fähigkeit von @|ist jetzt #!", "¡La habilidad de @|ahora es #!" };
+
+    return put_line(k_text[language == 3 ? 1 : language == 4 ? 2 : language == 5 ? 3 : language == 7 ? 4 : 0], mon_tag, tag_len, name,
+                    ability, 0, out, 0, max);
 }
 
 u32 bw_gimmick_item_line(u32 item, u32 spare, int language, const u16 *mon_tag, u32 tag_len,
@@ -1736,6 +1765,33 @@ int bw_gimmick_dyn_tick(int pokeId)
         return 0;
     }
     return --g_dyn_turns[pokeId] == 0;
+}
+
+/* The damage class of the move that runs in the place of the chosen one: a type line's Z-Move or Max Move is physical
+ * or special as that one is, a species' own Z-Move as its record says. */
+static struct { u16 move; u8 cls; } g_class;
+
+void bw_gimmick_class_set(u32 move, u32 cls)
+{
+    g_class.move = (u16)move;
+    g_class.cls = (u8)cls;
+}
+
+u32 bw_gimmick_class_of(u32 move)
+{
+    return move != 0u && move == g_class.move ? g_class.cls : 0u;
+}
+
+int bw_gimmick_z_own(u32 zmove)
+{
+    u32 i;
+
+    for (i = 0; i < g_zs.count; i++) {
+        if (g_zs.rows[i].zmove == zmove && !g_zs.rows[i].by_type) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 void bw_gimmick_swap_active(int pokeId, u32 move, u32 power)

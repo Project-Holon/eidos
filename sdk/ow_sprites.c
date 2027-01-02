@@ -12,6 +12,7 @@
  * count, the frame size and the second palette stay the template's, so the
  * field loads it as it loads the template.
  */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -389,6 +390,78 @@ int bw_ow_sprite_size(u32 code, BwOwSize *s)
         s->low[3] = s->low[2];
         s->foot_left[3] = s->foot_right[2];
         s->foot_right[3] = s->foot_left[2];
+        rc = 0;
+    }
+    free(file);
+    free(table);
+    return rc;
+}
+
+/* The middle of row y's pixels, counted from the picture's; 0 when it has none. */
+static int row_middle(const u8 *file, const Btx *b, u32 frame, u32 y, float *at)
+{
+    u32 x, n = 0, sum = 0;
+
+    for (x = 0; x < b->cw; x++) {
+        if (texel(file, b, frame, x, y) != 0) {
+            sum += 2u * x + 1u;
+            n++;
+        }
+    }
+    *at = n != 0 ? (float)sum / (float)(2u * n) - (float)b->cw * 0.5f : 0.0f;
+    return n != 0;
+}
+
+/* How wide the lowest `rows` rows of a frame are, and the lowest one (+ 1). */
+static u32 foot_width(const u8 *file, const Btx *b, u32 frame, u32 rows, u32 *low)
+{
+    u32 left = b->cw, right = 0, x, y;
+
+    for (*low = b->ch; *low > 0; --*low) {
+        for (x = 0; x < b->cw && texel(file, b, frame, x, *low - 1u) == 0; x++) {
+        }
+        if (x < b->cw) {
+            break;
+        }
+    }
+    for (y = *low > rows ? *low - rows : 0; y < *low; y++) {
+        for (x = 0; x < b->cw; x++) {
+            if (texel(file, b, frame, x, y) != 0) {
+                left = x < left ? x : left;
+                right = x + 1u > right ? x + 1u : right;
+            }
+        }
+    }
+    return right > left ? right - left : 0;
+}
+
+int bw_ow_sprite_feet(u32 code, float *foot, float *wide, float *deep)
+{
+    enum { FRONT = 2, SIDE = 4 };
+    u32 size = 0, n = 0, low, other, i;
+    u8 *table = read_member(GAME_ARC_MMDL_TABLE, 0, &size, NULL), *file = NULL;
+    const int r = table != NULL && size >= 4 ? row_of(table, (size - 4u) / ROW, code) : -1;
+    float at[2];
+    Btx b;
+    int rc = -1;
+
+    *foot = *wide = *deep = 0.0f;
+    if (r >= 0 && table[4 + (u32)r * ROW + 2] == 1) {
+        file = read_member(GAME_ARC_MMDL_PICTURES, rd16(table + 4 + (u32)r * ROW + 0x10), &n, NULL);
+    }
+    if (file != NULL && btx_parse(file, n, &b) == 0 && b.frames >= 6u) {
+        *deep = (float)foot_width(file, &b, SIDE, 4, &low) * 0.875f;
+        (void)foot_width(file, &b, FRONT + 1, 5, &other);
+        *wide = (float)foot_width(file, &b, FRONT, 5, &low) * 0.875f;
+        low = other > low ? other : low;
+        for (i = 0; i < 2u && low >= 2u; i++) {
+            if (!row_middle(file, &b, FRONT + i, low - 1u, &at[i])) {
+                (void)row_middle(file, &b, FRONT + i, low - 2u, &at[i]);
+            }
+        }
+        if (low >= 2u && at[0] * at[1] < 0.0f && fabsf(at[0] - at[1]) >= 2.0f) {
+            *foot = fabsf(at[0] - at[1]) * 0.5f * 0.875f;
+        }
         rc = 0;
     }
     free(file);

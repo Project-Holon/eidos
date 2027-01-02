@@ -73,10 +73,11 @@ keep loading, and the log warns.
 | State | Holds while |
 |---|---|
 | `electric_terrain`, `grassy_terrain`, `misty_terrain`, `psychic_terrain` | that terrain is up |
-| `terrain`, `no_terrain` | any of the four is up, none is |
+| `terrain`, `no_terrain` | any terrain is up, none is |
 | `sun`, `rain`, `hail`, `sand` | that weather counts. The game decides: Cloud Nine and Air Lock switch the weather off |
 | `no_weather` | no weather counts |
 | `trick_room`, `gravity` | the room or Gravity is up |
+| the name of a mod's terrain or weather | that one is up (`docs/game-tables.md`, terrains.txt and weathers.txt) |
 
 It works in the ability, move and item tables, on game ids, eidos's bases
 and `code`. Each base of a line has its own `while` or none. A word that is
@@ -140,6 +141,24 @@ Some bases take no `while`, and a line that gives them one is left out.
   (`super_effective`, `second_type`, `hits_floating`) or are also asked for
   when the move is chosen (`needs_berry`);
 - ids with no handlers. They are not in `handler_params.json`.
+
+### `if=[...]`
+
+`while` names a state of the field. `if=[...]` asks anything a rule can ask
+(eidos 0.3.2 or later), with the words of `docs/mod-rules-language.md`:
+
+    300 = stat_ratio stat=speed ratio=1.5 if=[night]                     # faster at night
+    301 = boost_type type=fire if=[item_kinds > 50]                      # with a full Bag
+    302 = 22 if=[species_weight[species[battler[event.owner]]] > 1000]   # Intimidate over 100 kg
+    600 = 33 + code power if=[learns[battler[event.owner], 19] != 0]     # its user could learn Fly
+
+It is read as the `when` of a `battle.code` rule: `event.owner` is the battle id
+of the line's Pokemon, `event.point` the battle event, and the mod's own
+`state.<cell>` and `table.<name>[key]` can be asked. Join conditions with `&&`
+and `||`. It is tested as `while` is, each time one of the base's handlers would
+run, and a base can have one of each. The bases that take no `while` take no
+`if`. A condition that does not read leaves its line out, with the reason in the
+log. A value that cannot be told, as the move at an event that has none, is 0.
 
 ## eidos's own move bases
 
@@ -400,7 +419,8 @@ event's frame (event variable 0x100, past the game's own keys).
 ## Move kinds
 
 Black and White's move records flag contact, punch and sound moves. Later
-games also tell bite, pulse, ball and bomb, and powder moves apart, and
+games also tell bite, pulse, ball and bomb, powder, slicing, wind, dance and
+healing moves apart, and
 moves that hit once by their nature (`one_hit`: Parental Bond does not hit
 twice with them). `eidos/tables/move_kinds.txt` gives a move these kinds:
 
@@ -417,9 +437,14 @@ Pulse, Aura Sphere, Heal Pulse), ball (Acid Spray, Aura Sphere, Barrage,
 Bullet Seed, Egg Bomb, Electro Ball, Energy Ball, Focus Blast, Gyro Ball,
 Ice Ball, Magnet Bomb, Mist Ball, Mud Bomb, Octazooka, Rock Wrecker,
 Searing Shot, Seed Bomb, Shadow Ball, Sludge Bomb, Weather Ball, Zap
-Cannon), powder (PoisonPowder, Stun Spore, Sleep Powder, Spore, Cotton
+Cannon), slicing (Cut, Razor Leaf, Slash, Fury Cutter, Air Cutter, Aerial Ace,
+Leaf Blade, Night Slash, Air Slash, X-Scissor, Psycho Cut, Cross Poison, Sacred
+Sword, Razor Shell, Secret Sword), wind (Gust, Whirlwind, Blizzard, Aeroblast,
+Icy Wind, Sandstorm, Twister, Heat Wave, Air Cutter, Tailwind, Hurricane), dance
+(Swords Dance, Petal Dance, Feather Dance, Teeter Dance, Dragon Dance, Lunar
+Dance, Quiver Dance, Fiery Dance), powder (PoisonPowder, Stun Spore, Sleep Powder, Spore, Cotton
 Spore, Rage Powder), one_hit (Self-Destruct, Explosion, Endeavor, Fling,
-Final Gambit). Moves of several hits and moves with a charge turn need no
+Final Gambit). `heal` adds to the move record's own flag for healing moves. Moves of several hits and moves with a charge turn need no
 kind: their move records say so. Code: `sdk/move_kinds.c`.
 
 ## The keys
@@ -438,7 +463,7 @@ kind: their move records say so. Code: `sdk/move_kinds.c`.
 | `damage` | 1 to 999 | a fixed damage (Dragon Rage 40, SonicBoom 20) |
 | `power` | 1 to 255 | a power it sets (a Pledge combination's 150) |
 | `accuracy` | 1 to 100 | an accuracy it sets (Thunder and Hurricane in sun, 50) |
-| `kind` | `contact`, `punch`, `sound`, `physical`, `special`, `status`, `bite`, `pulse`, `ball`, `powder`, `one_hit` | a kind of move eidos's ability bases test (the first three are the move record's flags, the last five `move_kinds.txt`) |
+| `kind` | `contact`, `punch`, `sound`, `physical`, `special`, `status`, `bite`, `pulse`, `ball`, `powder`, `one_hit`, `slicing`, `wind`, `dance`, `heal` | a kind of move eidos's ability bases test (the first three are the move record's flags, `bite` and after `move_kinds.txt`) |
 | `priority` | -6 to 6 | priority an eidos ability base adds |
 | `form` | 0 to 31 | a form an eidos ability base gives the holder (`stance_change`) |
 | `terrain` | `electric`, `grassy`, `misty`, `psychic` | the terrain an eidos ability base starts (`start_terrain`) |

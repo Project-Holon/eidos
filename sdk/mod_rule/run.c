@@ -114,3 +114,26 @@ int bw_mod_rule_run(u32 kind, BwEvent *event)
     }
     return refused;
 }
+
+int bw_rule_condition_holds(void *condition, BwEvent *event)
+{
+    BwRule *rule = (BwRule *)condition;
+    BwRuleVm vm;
+    BwRuleValue v;
+
+    if (rule == NULL) {
+        return 1;
+    }
+    memset(&vm, 0, sizeof vm);
+    vm.rule = rule;
+    vm.event = event;
+    vm.owner = rule->ns[0] != '\0' ? rule_owner_get(rule->ns) : NULL;
+    if (vm.owner != NULL && rule->uses_cells) {
+        rule_cells_load(vm.owner);
+    }
+    if (rule_eval_node(&vm, rule->guards[0], &v) != 0) {
+        rule_runtime_problem(&vm, vm.budget ? "the condition is too long to work out" : "the condition could not be read");
+        return 0;
+    }
+    return value_truth(&v);
+}

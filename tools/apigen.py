@@ -228,7 +228,7 @@ def parse_rules(rule_c):
     for m in re.finditer(r'\.name = "(\w+)", \.kind = BW_RULE_SK_(\w+),\s*\.writable = (\d),\s*'
                          r'\.readable = (\d), \.writable_ok = (\d)', fm.group(1)):
         fields.append({'name': m.group(1),
-                       'subscript': {'PLAIN': None, 'MON': 'mon', 'INT': 'int'}[m.group(2)],
+                       'subscript': {'PLAIN': None, 'MON': 'mon', 'INT': 'int', 'MON_INT': 'mon, int'}[m.group(2)],
                        'readable': m.group(4) == '1',
                        'writable': m.group(5) == '1',
                        # declared writable, but the port does not write it yet
@@ -251,7 +251,7 @@ def parse_rules(rule_c):
             'names': ['event.<field>', 'state.<cell>[key]', 'setting.<key>',
                       'table.<name>[key]', '@<key>', '@<key>(<expr>, ...)'],
             'operators': ['||', '&&', '!', '==', '!=', '<', '<=', '>', '>=',
-                          '+', '-', '*', '/', '%'],
+                          '+', '-', '*', '/', '%', 'min(a, b)', 'max(a, b)'],
             'events': events}
 
 
@@ -749,7 +749,7 @@ def generate():
     def js(obj):
         # Version 4 is frozen: its surface does not change any more.  The
         # newest version is open until it is frozen in turn.
-        obj = dict({'status': 'frozen' if api <= 6 else 'open'}, **obj)
+        obj = dict({'status': 'frozen' if api <= 8 else 'open'}, **obj)
         return json.dumps(obj, indent=2) + '\n'
 
     d = 'sdk/api/v%d' % api

@@ -251,6 +251,49 @@ static u32 s_anim_move;
 
 #define REG_BLDALPHA_ADDR 0x04000052
 
+void *GFL_HEAP_Alloc(u16 heapId, u32 size, int clear, const char *file, u16 line);
+extern const char d_0220AE68[];     /* the unit's file name for the heap's records */
+
+/* --preview-serve (sdk/preview.h): the script kenon has sent in place of the
+ * move's, as a file of the archive is loaded; 0: the move's own. */
+extern const u8 *bw_preview_script(u32 *size);
+extern int bw_preview_serving(void);
+extern void bw_preview_command(u32 at, int op);
+extern void bw_preview_sound(u32 id);
+extern const u8 *bw_vm_pc(const void *vm);          /* stubs/reimpl_vm_control.c */
+void VM_SetHook(struct ScriptVm *vm, int (*hook)(struct ScriptVm *vm, void *user, void *arg, u32 op), void *arg);
+
+static u8 *preview_script(u16 heap)
+{
+    u32 size = 0, i;
+    const u8 *from = bw_preview_script(&size);
+    u8 *to;
+
+    if (from == 0) {
+        return 0;
+    }
+    to = (u8 *)GFL_HEAP_Alloc(heap, size + 16u, 1, d_0220AE68, 0x2F0);
+    for (i = 0; i < size; i++) {
+        to[i] = from[i];
+    }
+    return to;
+}
+
+/* Each command of it as it begins, for kenon's timeline: where it is in the
+ * script's bytes.  The Substitute's way out and back is no part of it. */
+static int preview_command(struct ScriptVm *vm, void *user, void *arg, u32 op)
+{
+    void *work = VM_GetContext(vm);
+    const u8 *pc = bw_vm_pc(vm);        /* (past the command's id) */
+
+    (void)user;
+    (void)arg;
+    if (W_SCRIPTBUF(work) != 0 && pc > W_SCRIPTBUF(work) && !(W_FLAGS(work) & FLAG_FALLBACK_SCRIPT)) {
+        bw_preview_command((u32)(pc - 2 - W_SCRIPTBUF(work)), (int)op);
+    }
+    return 1;
+}
+
 void BTLV_EFFVM_StartScript(void *vm, u32 attackerPos, u32 defenderPos, u16 effectId, BtlvEffVmParams *params)
 {
     void *work;
@@ -288,7 +331,10 @@ void BTLV_EFFVM_StartScript(void *vm, u32 attackerPos, u32 defenderPos, u16 effe
     }
     heap = (u16)((W_HEAP(work) & 0x7fff) | 0x8000);
     if (W_EFFECTID(work) < MOVE_END) {
-        W_SCRIPTBUF(work) = (u8 *)ARC_TOOL_LoadMember(0x42, member, heap);
+        W_SCRIPTBUF(work) = preview_script(heap);
+        if (W_SCRIPTBUF(work) == 0) {
+            W_SCRIPTBUF(work) = (u8 *)ARC_TOOL_LoadMember(0x42, member, heap);
+        }
         if (W_EFFECTID(work) != 0x90 && W_EFFECTID(work) != 0x77 && W_EFFECTID(work) != 0x10b) {
             BTLV_EFFECT_GaugeSetSideVisible(0, 2);
         }
@@ -345,6 +391,9 @@ void BTLV_EFFVM_StartScript(void *vm, u32 attackerPos, u32 defenderPos, u16 effe
     SET_FLAG(work, FLAG_STOP_SE_ON_END, 0);
     W_TYPESOURCE(work) = 8;
     VM_Start((struct ScriptVm *)vm, W_SCRIPTBUF(work) + *(int *)(scriptData + entryOffset));
+    if (bw_preview_serving()) {
+        VM_SetHook((struct ScriptVm *)vm, preview_command, 0);      /* (a start forgets it) */
+    }
 }
 
 /* ------------------------------------------------------------------ */

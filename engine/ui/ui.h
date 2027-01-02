@@ -69,6 +69,8 @@ typedef struct EidosUiCanvas {
                                1 (or 0), or more with a theme that draws
                                finer (engine/ui/fine.h); rgba then has
                                w * sub x h * sub pixels                     */
+    u32 from;               /* the generation this picture differs from only */
+    int y0, y1;             /* ... in the buffer's rows y0 up to y1 (ui_keep_prev) */
 } EidosUiCanvas;
 
 static inline int ui_canvas_sub(const EidosUiCanvas *cv) { return cv->sub > 1 ? cv->sub : 1; }
@@ -626,6 +628,9 @@ typedef struct EidosUiRecipeGroup {
 
 extern const EidosUiRecipeGroup eidos_ui_groups[];
 extern const u32 eidos_ui_group_count;
+
+/* The battle message's work memory, taken at the first frame (battle/message.c). */
+void bt_message_start(void);
 
 #ifdef __cplusplus
 }

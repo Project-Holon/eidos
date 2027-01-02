@@ -797,6 +797,7 @@ static int window_holds(u32 base, u32 size)
 /* Counters for the slow-frame report (EIDOS_HITCH_MS): the remaps since
  * the last report, the bytes they moved, the time they took. */
 unsigned bw_vram_stat_remaps, bw_vram_stat_moves;
+unsigned bw_vram_gen;           /* every remap since the start (dsmem.h) */
 unsigned long long bw_vram_stat_bytes, bw_vram_stat_ns;
 extern unsigned long long bw_clock_ns(void);
 
@@ -864,6 +865,7 @@ void bw_vram_remap(void)
 
     vram_remap_do();
     bw_vram_stat_remaps++;
+    bw_vram_gen++;
     bw_vram_stat_ns += bw_clock_ns() - t0;
 }
 
@@ -905,12 +907,10 @@ int bw_ds_vram_window(u32 addr)
     return 0;
 }
 
-#if defined(__vita__)
 void *bw_ds_lcdc_ptr(u32 addr)
 {
     return !g_vram_window && g_vram != NULL && addr - VRAM_LCDC_BASE < VRAM_TOTAL ? &g_vram[addr - VRAM_LCDC_BASE] : NULL;
 }
-#endif
 
 /* Rebuild the tables if a VRAMCNT byte moved since they were built. */
 static void vram_current(void)
@@ -1052,10 +1052,15 @@ void *bw_ds_ptr(unsigned int addr);
 typedef char bw_u32_is_unsigned_int[(sizeof(u32) == sizeof(unsigned int)
                                      && (u32)-1 == (unsigned int)-1) ? 1 : -1];
 
+void *(*bw_ds_gx_port)(u32 addr);       /* (dsmem.h) */
+
 void *bw_ds_ptr(u32 addr)
 {
     void *p;
 
+    if (addr - 0x04000400u < 0x200u && bw_ds_gx_port != NULL) {
+        return bw_ds_gx_port(addr);
+    }
     if (!g_ready) {
         bw_panic("bw_ds_ptr", addr, "bw_ds_reset has not been called");
     }
@@ -1374,6 +1379,7 @@ void bw_ds_reset(void)
 
     g_hook_count = 0;
     g_access_count = 0;
+    bw_ds_gx_port = NULL;
     g_reg_count = 0;
     g_ready = 1;
 

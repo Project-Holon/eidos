@@ -845,10 +845,20 @@ fn place_names(path: &Path, game: Game) -> Option<Arc<Vec<String>>> {
 /// ROM of the save's game in the library.
 #[tauri::command]
 async fn saves(app: State<'_, App>, profile: String) -> R<Vec<saves::SaveView>> {
-    let dir = profile_dir(&app, &profile)?.join("saves");
+    let home = profile_dir(&app, &profile)?;
+    let dir = home.join("saves");
     let mut list = saves::list(&dir);
+    let plays = profile::get(&app.layout, &profile)?.game;
+    let layers = gamedata::layers(&home, &dir, &plays);
+    let off: Vec<_> = mods::list_in(&home, "")
+        .into_iter()
+        .map(|m| (m.name, home.join(if m.enabled { "mods" } else { "mods-disabled" }).join(m.folder)))
+        .filter(|(_, root)| !layers.iter().any(|l| l.root == *root))
+        .collect();
     for s in &mut list {
         let game = Game::parse(s.game).unwrap_or(Game::Black);
+        let bytes = std::fs::read(saves::slot_path(&dir, s.slot)).unwrap_or_default();
+        s.needs = gamedata::needs(bytes, &layers, &off, game);
         let place = roms_of(&app, game, language_letter(s.language))
             .iter()
             .find_map(|p| place_names(p, game))

@@ -330,6 +330,14 @@ int main(void)
     bw_move_kinds_clear();
     BW_CHECK_EQ("cleared: the game's again", bw_move_kinds(44), BW_MOVE_KIND_BITE);
     BW_CHECK_EQ("Explosion hits once", bw_move_kinds(153), BW_MOVE_KIND_ONE_HIT);
+    BW_CHECK_EQ("a condition", bw_bh_parse_line(BW_BH_ABILITY, "400 = 22 stages=-2 if=[hour == 3 && (money + 1 > 2 || chance[30])] + 26 if=[knows[battler[event.owner], 33]]", why, sizeof why), 0);
+    BW_CHECK_EQ("a condition that is not closed", bw_bh_parse_line(BW_BH_ABILITY, "401 = 22 if=[hour == 3", why, sizeof why), -1);
+    BW_CHECK_EQ("a word the rules do not have", bw_bh_parse_line(BW_BH_ABILITY, "401 = 22 if=[hours == 3]", why, sizeof why), -1);
+    BW_CHECK_EQ("two conditions on a base", bw_bh_parse_line(BW_BH_ABILITY, "401 = 22 if=[hour] if=[hour]", why, sizeof why), -1);
+    BW_CHECK_EQ("min and max", bw_bh_parse_line(BW_BH_ABILITY, "401 = code turn_end move_fails if=[max(min(hour, 5) + 1, 2) > 3]", why, sizeof why), 0);
+    BW_CHECK_EQ("max takes two", bw_bh_parse_line(BW_BH_ABILITY, "402 = 22 if=[max(hour)]", why, sizeof why), -1);
+    BW_CHECK_EQ("knows takes two", bw_bh_parse_line(BW_BH_ABILITY, "401 = 22 if=[knows[3]]", why, sizeof why), -1);
+    BW_CHECK_EQ("Air Cutter's kinds", bw_move_kinds(314), BW_MOVE_KIND_SLICING | BW_MOVE_KIND_WIND);
     BW_CHECK_EQ("an added move that hits once", bw_move_kinds_parse_line("561 = one_hit ball", why, sizeof why), 0);
     BW_CHECK_EQ("its kinds", bw_move_kinds(561), BW_MOVE_KIND_ONE_HIT | BW_MOVE_KIND_BALL);
     BW_CHECK_EQ("Fling that is none", bw_move_kinds_parse_line("374 = none", why, sizeof why), 0);

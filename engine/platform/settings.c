@@ -74,9 +74,7 @@ static const char *const k_game_styles[] = { "shift", "set" };
 static const char *const k_game_sounds[] = { "stereo", "mono" };
 static const char *const k_game_ir[] = { "save", "no save" };
 
-#ifdef EIDOS_PS4
 static const char *const k_aa[] = { "auto", "always", "never" };
-#endif
 
 static const EidosOption k_options[EIDOS_OPT_COUNT] = {
     { "Display", "mode", "Display mode", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
@@ -145,12 +143,10 @@ static const EidosOption k_options[EIDOS_OPT_COUNT] = {
       0, k_light_colours, "", 0, NULL },
     { "Display", "glow", "Glow", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
       2, k_glows, "", 0, NULL },
-#ifdef EIDOS_PS4
-    { "Display", "antialiasing", "3D anti-aliasing", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
-      0, k_aa, "", 0, NULL },
+    { "Display", "antialiasing", "3D anti-aliasing", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
+      1, k_offon, "", 0, NULL },
     { "Display", "fps_counter", "FPS counter", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       0, k_offon, "", 0, NULL },
-#endif
     { "Extras", "ev_iv_summary", "EV / IV summary", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       1, k_offon, "", 0, NULL },
     { "Sound", "speech", "Speech", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
@@ -217,9 +213,35 @@ static int light_shadows(void)
     return v != NULL && v[0] != '0';
 }
 
+/* The anti-aliasing on a console whose GPU has no time for it in a battle on the real map: the PS4, and the Switch
+ * (EIDOS_BACKDROP_AA=0, host/main.c). */
+static const EidosOption k_auto_aa = {
+    "Display", "antialiasing", "3D anti-aliasing", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
+    0, k_aa, "", 0, NULL
+};
+
+int eidos_settings_aa_auto(void)
+{
+#ifdef EIDOS_PS4
+    return 1;
+#else
+    const char *v = getenv("EIDOS_BACKDROP_AA");
+
+    return v != NULL && v[0] == '0';
+#endif
+}
+
+int eidos_settings_aa(int backdrop)
+{
+    const int v = eidos_settings_get(EIDOS_OPT_AA);
+
+    return eidos_settings_aa_auto() ? v == 1 || (v == 0 && !backdrop) : v != 0;
+}
+
 static const EidosOption *option_row(int id)
 {
-    return id == EIDOS_OPT_SHADOWS && light_shadows() ? &k_light_shadows : &k_options[id];
+    return id == EIDOS_OPT_SHADOWS && light_shadows() ? &k_light_shadows
+         : id == EIDOS_OPT_AA && eidos_settings_aa_auto() ? &k_auto_aa : &k_options[id];
 }
 
 /* sdk/game_options.c: the save's own block (not linked into a program without the game) */
@@ -346,6 +368,23 @@ typedef struct Model {
 } Model;
 
 static Model g_cur, g_saved;
+
+/* The Vita sound worker reads these levels while Settings can change them. */
+static SDL_AtomicInt g_sound_levels[] = { { 100 }, { 100 }, { 100 }, { 100 }, { 100 } };
+
+static int sound_level_option(int id)
+{
+    return id >= EIDOS_OPT_MUSIC_VOLUME && id <= EIDOS_OPT_MOVE_VOLUME;
+}
+
+static void apply_sound_levels(void)
+{
+    int id;
+
+    for (id = EIDOS_OPT_MUSIC_VOLUME; id <= EIDOS_OPT_MOVE_VOLUME; id++) {
+        SDL_SetAtomicInt(&g_sound_levels[id - EIDOS_OPT_MUSIC_VOLUME], g_cur.v[id]);
+    }
+}
 static int g_ovr[EIDOS_OPT_COUNT];       /* set from the command line         */
 static int g_ovr_val[EIDOS_OPT_COUNT];
 static EidosPlatform *g_plat;
@@ -586,6 +625,10 @@ static int apply_bindings(void)
 
 static int apply_option_group(int id)
 {
+    if (sound_level_option(id)) {
+        SDL_SetAtomicInt(&g_sound_levels[id - EIDOS_OPT_MUSIC_VOLUME], g_cur.v[id]);
+        return 0;
+    }
     if (g_plat == NULL) {
         return 0;
     }
@@ -619,6 +662,7 @@ static int apply_option_group(int id)
 
 static void apply_all(void)
 {
+    apply_sound_levels();
     apply_panel();                /* the panel's place in the arrangement */
     if (g_plat == NULL) {
         return;
@@ -649,20 +693,23 @@ const EidosOption *eidos_settings_option(int id)
 
 int eidos_settings_get(int id)
 {
+    if (sound_level_option(id)) {
+        return SDL_GetAtomicInt(&g_sound_levels[id - EIDOS_OPT_MUSIC_VOLUME]);
+    }
     ensure_init();
     if (eidos_settings_option_is_game(id)) {
         /* the save's value; with no game (or no save yet) the game's default */
         int v = bw_game_option_get != NULL ? bw_game_option_get(id - EIDOS_OPT_GAME_TEXT_SPEED) : -1;
 
-        return v >= k_options[id].min && v <= k_options[id].max ? v : k_options[id].def;
+        return v >= option_row(id)->min && v <= option_row(id)->max ? v : option_row(id)->def;
     }
     return id >= 0 && id < EIDOS_OPT_COUNT ? g_cur.v[id] : 0;
 }
 
 static int clamp_opt(int id, int v)
 {
-    return v < k_options[id].min ? k_options[id].min
-           : v > k_options[id].max ? k_options[id].max : v;
+    return v < option_row(id)->min ? option_row(id)->min
+           : v > option_row(id)->max ? option_row(id)->max : v;
 }
 
 int eidos_settings_set(int id, int value)
@@ -728,8 +775,8 @@ const char *eidos_settings_value_text(int id, char *buf, size_t n)
         return buf;
     }
     v = eidos_settings_get(id);
-    if (k_options[id].kind == EIDOS_OPTKIND_CHOICE) {
-        snprintf(buf, n, "%s", k_options[id].choices[v]);
+    if (option_row(id)->kind == EIDOS_OPTKIND_CHOICE) {
+        snprintf(buf, n, "%s", option_row(id)->choices[v]);
     } else {
         if (v == 0 && k_options[id].zero_name != NULL) {
             snprintf(buf, n, "%s", k_options[id].zero_name);
@@ -2414,7 +2461,7 @@ static int parse_switch(const char *text)
 /* Parse an option's text into a value.  0 on success. */
 static int parse_value(int id, const char *text, int *out)
 {
-    const EidosOption *o = &k_options[id];
+    const EidosOption *o = option_row(id);
     char low[64];
     char *end = NULL;
     long n;
@@ -2910,6 +2957,7 @@ int eidos_settings_load(void)
     }
     model_defaults(&m);
     g_cur = g_saved = m;
+    apply_sound_levels();
     apply_input();
     apply_panel();
     /* The port's own session handler is bound here, at the port's
@@ -2928,6 +2976,7 @@ int eidos_settings_load(void)
     parse_file(fp, &m);
     fclose(fp);
     g_cur = g_saved = m;
+    apply_sound_levels();
     apply_input();
     apply_panel();
     if (g_plat != NULL) {

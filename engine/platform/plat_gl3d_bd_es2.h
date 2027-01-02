@@ -72,6 +72,109 @@ static const char *k_vsb_es2 =
     "    gl_Position = vec4(dot(u_r0, p), dot(u_r1, p), dot(u_r2, p), dot(u_r3, p));\n"
     "}\n";
 
+#if defined(__vita__)
+/* The Vita's fast programs (plat_gl3d.c bd_fast_use): k_vsb_es2 and k_fsb_es2 with no fog, no tag and the picture
+ * always there; the solid parts with no discard either. */
+static const char *k_vsb_fast_es2 =
+    "attribute vec3 a_pos;\n"
+    "attribute vec2 a_st;\n"
+    "attribute vec4 a_rgb;\n"
+    "uniform vec4 u_r0;\n"
+    "uniform vec4 u_r1;\n"
+    "uniform vec4 u_r2;\n"
+    "uniform vec4 u_r3;\n"
+    "uniform vec3 u_eye;\n"
+    "uniform vec3 u_pivot;\n"
+    "uniform float u_lift;\n"
+    "uniform float u_bb;\n"
+    "uniform vec3 u_uv0;\n"
+    "uniform vec3 u_uv1;\n"
+    "varying vec2 v_st;\n"
+    "varying vec3 v_rgb;\n"
+    "void main() {\n"
+    "    vec3 q = a_pos;\n"
+    "    if (u_bb > 0.5) {\n"
+    "        vec3 z = u_eye - u_pivot;\n"
+    "        if (u_bb > 1.5) { z.y = 0.0; }\n"
+    "        z = normalize(z);\n"
+    "        vec3 x = normalize(cross(vec3(0.0, 1.0, 0.0), z));\n"
+    "        vec3 y = cross(z, x);\n"
+    "        vec3 o = a_pos - u_pivot;\n"
+    "        q = u_pivot + x * o.x + y * o.y + z * o.z;\n"
+    "    }\n"
+    "    q.y += u_lift;\n"
+    "    vec4 p = vec4(q, 1.0);\n"
+    "    v_st = vec2(dot(u_uv0, vec3(a_st, 1.0)), dot(u_uv1, vec3(a_st, 1.0)));\n"
+    "    v_rgb = a_rgb.rgb;\n"
+    "    gl_Position = vec4(dot(u_r0, p), dot(u_r1, p), dot(u_r2, p), dot(u_r3, p));\n"
+    "}\n";
+
+static const char *k_fsb_cut_es2 =
+    "varying vec2 v_st;\n"
+    "varying vec3 v_rgb;\n"
+    "uniform sampler2D u_texture;\n"
+    "uniform float u_alpha;\n"
+    "uniform float u_cut;\n"
+    "uniform float u_cut_hi;\n"
+    "void main() {\n"
+    "    vec4 c = texture2D(u_texture, v_st);\n"
+    "    float a = c.a * u_alpha;\n"
+    "    bool drop = a < u_cut || a >= u_cut_hi;\n"
+    "    if (u_cut > 0.4) { a = 1.0; }\n"
+    "    if (drop) { discard; }\n"
+    "    gl_FragColor = vec4(c.rgb * v_rgb * a, a);\n"
+    "}\n";
+
+static const char *k_fsb_solid_es2 =
+    "varying vec2 v_st;\n"
+    "varying vec3 v_rgb;\n"
+    "uniform sampler2D u_texture;\n"
+    "void main() {\n"
+    "    vec4 c = texture2D(u_texture, v_st);\n"
+    "    gl_FragColor = vec4(c.rgb * v_rgb, 1.0);\n"
+    "}\n";
+
+/* k_vsb_es2 for the cloud dome drawn after the map's solid parts: behind all of them. */
+static const char *k_vsb_sky_es2 =
+    "attribute vec3 a_pos;\n"
+    "attribute vec2 a_st;\n"
+    "attribute vec4 a_rgb;\n"
+    "uniform vec4 u_r0;\n"
+    "uniform vec4 u_r1;\n"
+    "uniform vec4 u_r2;\n"
+    "uniform vec4 u_r3;\n"
+    "uniform vec3 u_eye;\n"
+    "uniform vec3 u_pivot;\n"
+    "uniform float u_lift;\n"
+    "uniform float u_bb;\n"
+    "uniform vec3 u_uv0;\n"
+    "uniform vec3 u_uv1;\n"
+    "varying vec2 v_st;\n"
+    "varying vec3 v_rgb;\n"
+    "varying float v_tag;\n"
+    "varying vec3 v_pos;\n"
+    "void main() {\n"
+    "    vec3 q = a_pos;\n"
+    "    if (u_bb > 0.5) {\n"
+    "        vec3 z = u_eye - u_pivot;\n"
+    "        if (u_bb > 1.5) { z.y = 0.0; }\n"
+    "        z = normalize(z);\n"
+    "        vec3 x = normalize(cross(vec3(0.0, 1.0, 0.0), z));\n"
+    "        vec3 y = cross(z, x);\n"
+    "        vec3 o = a_pos - u_pivot;\n"
+    "        q = u_pivot + x * o.x + y * o.y + z * o.z;\n"
+    "    }\n"
+    "    q.y += u_lift;\n"
+    "    vec4 p = vec4(q, 1.0);\n"
+    "    v_pos = q;\n"
+    "    v_st = vec2(dot(u_uv0, vec3(a_st, 1.0)), dot(u_uv1, vec3(a_st, 1.0)));\n"
+    "    v_rgb = a_rgb.rgb;\n"
+    "    v_tag = a_rgb.a * 255.0;\n"
+    "    float w = dot(u_r3, p);\n"
+    "    gl_Position = vec4(dot(u_r0, p), dot(u_r1, p), w * 0.9999, w);\n"
+    "}\n";
+#endif
+
 /* The map: k_fsb from "vec4 c = vec4(v_rgb, 1.0)" on, with its one discard
  * (the alpha window) taken after the colour is made. */
 static const char *k_fsb_es2 =

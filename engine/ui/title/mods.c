@@ -13,6 +13,7 @@ extern int         bw_mod_menu_enabled_at(u32 index) TT_WEAK;
 extern int         bw_mod_menu_present_at(u32 index) TT_WEAK;
 extern int         bw_mod_menu_needs_game_at(u32 index) TT_WEAK;
 extern int         bw_mod_menu_set_enabled(u32 index, int on) TT_WEAK;
+extern int         bw_mod_adds_mons(const char *root) TT_WEAK;       /* sdk/save_lock.h */
 extern int         bw_mod_menu_dirty(void) TT_WEAK;
 extern int         bw_mod_menu_apply(void) TT_WEAK;
 
@@ -59,10 +60,13 @@ typedef struct ModsLine {
 
 int g_title_mods_open, g_title_mods_cur, g_title_mods_first, g_title_mods_cool;
 static int g_mods_tab;                  /* the tab shown: 0 installed, 1 available       */
-static int g_mods_ask;                  /* the remove question is up; its choice in g_mods_ask_cur */
+static int g_mods_ask;                  /* a question is up (MODS_ASK_*); its choice in g_mods_ask_cur */
 static int g_mods_ask_cur;
 static char g_mods_ask_root[1024];      /* the folder the question is about              */
 static char g_mods_ask_name[64];
+static int g_mods_ask_adds;             /* the mod adds Pokemon or moves: saves may need it */
+static u32 g_mods_ask_index;
+enum { MODS_ASK_NONE, MODS_ASK_REMOVE, MODS_ASK_OFF };
 static int g_mods_job_sent;             /* the job's end was handed to the game's thread */
 static int g_mods_wait;                 /* 1: an install was asked of the game's thread; 2: it runs */
 static int g_mods_stopped;              /* the player stopped the download: its end is no error */
@@ -204,8 +208,40 @@ static void mods_close(void)
     eidos_ui_crossfade();
 }
 
+static void mods_ask_about(u32 index, int what)
+{
+    snprintf(g_mods_ask_root, sizeof g_mods_ask_root, "%s", bw_mod_menu_root_at(index));
+    snprintf(g_mods_ask_name, sizeof g_mods_ask_name, "%s", bw_mod_menu_name_at(index));
+    g_mods_ask_adds = bw_mod_adds_mons != NULL && bw_mod_adds_mons(g_mods_ask_root);
+    g_mods_ask_index = index;
+    g_mods_ask = what;
+    g_mods_ask_cur = 1;                 /* on "keep" */
+    eidos_ui_sound(0x54C);
+}
+
+const char *title_mods_question(void)
+{
+    static char q[400];
+
+    snprintf(q, sizeof q,
+             g_mods_ask == MODS_ASK_OFF ? ui_trf("Turn off %s? Saves that use its Pokémon or moves may not load without it.")
+             : g_mods_ask_adds ? ui_trf("Remove %s? Saves that use its Pokémon or moves may not load without it.")
+                               : ui_trf("Remove %s? Its save data is kept."),
+             g_mods_ask_name);
+    return q;
+}
+
+const char *title_mods_answer(void)
+{
+    return g_mods_ask == MODS_ASK_OFF ? ui_tr("TURN OFF") : ui_tr("REMOVE");
+}
+
 static void mods_turn(u32 index)
 {
+    if (bw_mod_menu_enabled_at(index) && bw_mod_adds_mons != NULL && bw_mod_adds_mons(bw_mod_menu_root_at(index))) {
+        mods_ask_about(index, MODS_ASK_OFF);
+        return;
+    }
     (void)bw_mod_menu_set_enabled(index, !bw_mod_menu_enabled_at(index));
     eidos_ui_sound(0x54C);
 }
@@ -899,14 +935,11 @@ static void mods_act(ModsFrame *mf)
                 eidos_ui_sound(0x54C);
             }
         } else if (act == 'Y') {
-            snprintf(g_mods_ask_root, sizeof g_mods_ask_root, "%s", bw_mod_menu_root_at((u32)l->ref));
-            snprintf(g_mods_ask_name, sizeof g_mods_ask_name, "%s", bw_mod_menu_name_at((u32)l->ref));
-            g_mods_ask = 1;
-            g_mods_ask_cur = 1;         /* on "keep" */
-            eidos_ui_sound(0x54C);
+            mods_ask_about((u32)l->ref, MODS_ASK_REMOVE);
             mf->k = 0;
         } else {
             mods_turn((u32)l->ref);
+            mf->k = g_mods_ask ? 0 : mf->k;
         }
     }
 }
@@ -966,17 +999,16 @@ static int mods_ask(ModsFrame *mf)
     const int W = mf->W, H = mf->H;
     const int bar = mf->bar, x0 = mf->x0, y0 = mf->y0, ww = mf->ww, wh = mf->wh;
 
-    /* the remove question, over the window */
+    /* the question, over the window */
     if (g_mods_ask) {
         const char *ch[2];
-        char q[160];
+        const char *q = title_mods_question();
         int dw = ww - 80 < 300 ? ww - 80 : 300, dh, dx, dy, ans, chosen = -1, styled;
         const u32 k = ui_ask_keys(mf->k);
         UiAskIn ask = { 0 };
 
-        ch[0] = ui_tr("REMOVE");
+        ch[0] = title_mods_answer();
         ch[1] = ui_tr("KEEP");
-        snprintf(q, sizeof q, ui_trf("Remove %s? Its save data is kept."), g_mods_ask_name);
         dh = 14 + 15 * ui_wrap(q, dw - 20, UI_FONT_LARGE, NULL, NULL) + 26;
         dx = x0 + (ww - dw) / 2;
         dy = y0 + (wh - dh) / 2;
@@ -1024,7 +1056,11 @@ static int mods_ask(ModsFrame *mf)
         }
         if (chosen == 0) {
             g_mods_note[0] = '\0';
-            (void)eidos_ui_game_call(mods_remove_call, NULL);
+            if (g_mods_ask == MODS_ASK_OFF) {
+                (void)bw_mod_menu_set_enabled(g_mods_ask_index, 0);
+            } else {
+                (void)eidos_ui_game_call(mods_remove_call, NULL);
+            }
             eidos_ui_sound(0x54C);
         } else if (chosen == 1) {
             eidos_ui_sound(0x551);

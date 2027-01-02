@@ -59,6 +59,7 @@ engine/ui/tracker.c
 engine/ui/gimmick_icons.c
 engine/ui/core/debug_game.c
 engine/ui/core/debug_battle.c
+engine/ui/core/preview_scene.c
 #
 # the field
 engine/ui/field/cards.c

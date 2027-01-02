@@ -606,6 +606,10 @@ int g2d_bg_row(const G2dBgLayer *layer, s32 y, u32 width, u16 *out);
  * sample every layer pixel by pixel and keep every layer in every row's
  * walk.  The picture is the same either way. */
 extern int g2d_compose_plain;
+/* 0 with EIDOS_G2D_FAST=0 (a test switch): no row painted at once, no raster
+ * made by tiles or on the worker pool, and the screen with its 3D layer off is
+ * a compose of its own.  The pictures are the same either way. */
+int g2d_fast_paths(void);
 
 /*
  * Render one layer on its own into a width*height RGBA buffer
@@ -901,6 +905,13 @@ typedef struct G2dFrameDesc {
      * through).
      */
     u8                     *zero6;
+    /*
+     * Optional (scale 1 only): width*height*4, the same frame with its 3D
+     * layer off, made in the same pass.  *behind_fail is set non-zero when it
+     * was not made (the caller composes it by itself).
+     */
+    u8                     *behind;
+    int                    *behind_fail;
 } G2dFrameDesc;
 
 void g2d_frame_compose_desc(const G2dFrameDesc *desc, u32 width, u32 height,

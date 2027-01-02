@@ -219,6 +219,7 @@ void pl_dots(EidosUiCtx *c, const FxPoint *p, int n, u32 rgb, int a, float step,
         y1 = fmaxf(y1, p[i].y * sub);
     }
     first = floorf(y0 / st) * st;
+    ui_paint_touch(c->canvas);
     for (line = 0; first + (float)line * st / 2.0f < y1; line++) {
         const float at = first + (float)line * st / 2.0f;
         const float in = (line & 1) != 0 ? st / 2.0f : 0.0f;

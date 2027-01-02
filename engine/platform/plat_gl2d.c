@@ -612,6 +612,7 @@ int eidos_gl2d_compose(EidosGl *g, const G2dGpuFrame *f, unsigned char *readback
         /* the screen's own texture, as eidos_gl_upload fills it: target
          * row 0 is DS row 0, the upload's first row too */
         glBindTexture(GL_TEXTURE_2D, g->tex[to_screen]);
+        g->sent[to_screen].ok = 0;
         if (g->tw[to_screen] != ow || g->th[to_screen] != oh) {
             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, ow, oh, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
             g->tw[to_screen] = ow;
@@ -645,6 +646,7 @@ int eidos_gl2d_compose(EidosGl *g, const G2dGpuFrame *f, unsigned char *readback
             glBindTexture(GL_TEXTURE_2D, g->behind_tex);
             glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 0, 0, 256, 192, 0);
             g->glActiveTexture(GL_TEXTURE0);
+            g->sent[2].ok = 0;
             g->behind_w = 256;
             g->behind_h = 192;
             g->has_zero = 0;
@@ -656,6 +658,7 @@ int eidos_gl2d_compose(EidosGl *g, const G2dGpuFrame *f, unsigned char *readback
                 glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 0, 0, 256, 192, 0);
                 g->glActiveTexture(GL_TEXTURE0);
                 g->has_zero = 1;
+                g->sent[3].ok = 0;
             }
             g->has_side = 0;
             if (g->side_want && g->side_tex != 0) {

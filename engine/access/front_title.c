@@ -13,6 +13,7 @@
 #include "title/light_page.h"
 #include "platform.h"
 #include "settings.h"
+#include "save_lock.h"
 
 #define SM_SUBSTATE 0x12Au
 #define SM_YESNO    0x7Cu
@@ -415,7 +416,10 @@ static void ask_poll(int entering)
     if (entering || state != last_state) {
         last_state = state;
         last_sel = -1;
-        if (state == 8) {
+        if (state == 8 && bw_save_lock_asking()) {
+            acc_sayf(ACC_NOW, "%s %s", bw_save_lock_line(0), bw_save_lock_line(1));
+            acc_sayf(ACC_QUEUE, "%s. %s", bw_save_lock_line(2), bw_save_lock_line(3));
+        } else if (state == 8) {
             /* a new game over a save: the game's own four lines */
             acc_sayf(ACC_NOW, "%s, %s %s %s", ui_game_line(2, SM_BANK, 0x16), ui_game_line(2, SM_BANK, 0x17),
                      ui_game_line(2, SM_BANK, 0x18), ui_game_line(2, SM_BANK, 0x19));

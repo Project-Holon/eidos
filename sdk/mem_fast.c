@@ -48,6 +48,14 @@ typedef unsigned __int64 __unaligned Word;
 typedef uint64_t __attribute__((aligned(1), may_alias)) Word;
 #endif
 
+#if defined(__vita__)
+/* 0 (EIDOS_VITA_MEM=0, engine/boot/vita.c): plain loops in their place, and the
+ * DS's video memory a word at a time again (sdk/mi.c, sdk/asm/MIi_CpuCopy32.c). */
+int bw_vita_mem = 1;
+
+#include "mem_vita.inc"
+#endif
+
 void *memcpy(void *dest, const void *src, size_t n)
 {
     if ((uintptr_t)dest - (uintptr_t)src < (uintptr_t)n && dest != src) {
@@ -74,6 +82,10 @@ int memcmp(const void *buf1, const void *buf2, size_t n)
     while (n >= 32) {
         const Word *x = (const Word *)a, *y = (const Word *)b;
 
+#if defined(__vita__)
+        __builtin_prefetch(a + 160);
+        __builtin_prefetch(b + 160);
+#endif
         if (((x[0] ^ y[0]) | (x[1] ^ y[1]) | (x[2] ^ y[2]) | (x[3] ^ y[3])) != 0) {
             break;
         }

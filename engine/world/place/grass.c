@@ -7,6 +7,7 @@
 
 #define TUFT_SPAN   160             /* tiles per side around the battle (the
                                        editor's field view loads a wide area) */
+#define TUFT_NEAR   30              /* the Vita's: no tuft further than this */
 
 /* Append a quad (two triangles) to the scene's vertex array. */
 static void quad(BmapVertex *v, const float p[4][3], const BmapVertex *src)
@@ -598,6 +599,11 @@ static void grow_triangle(Grow *g, unsigned i, unsigned j, const BmapGrassKind *
             if (!in_tri((const float (*)[2])m, mx, mz, 0.0f) || ux < 0 || uz < 0 || ux >= TUFT_SPAN || uz >= TUFT_SPAN) {
                 continue;
             }
+#if defined(__vita__) || defined(EIDOS_TEST_VITA_FAST)
+            if (abs(ux - TUFT_SPAN / 2) > TUFT_NEAR || abs(uz - TUFT_SPAN / 2) > TUFT_NEAR) {
+                continue;
+            }
+#endif
             used = &g->used[uz * TUFT_SPAN + ux];
             if (*used & bit) {
                 continue;

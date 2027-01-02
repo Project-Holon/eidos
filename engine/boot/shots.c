@@ -3,6 +3,7 @@
  */
 
 #include "boot.h"
+#include "beside.h"
 
 /*
  * A PNG of both screens, top above bottom (256 x 384, RGB), written with
@@ -375,6 +376,9 @@ void boot_report_context(void)
 
 void boot_finish(int status, const char *why)
 {
+    boot_draw_wait();
+    (void)boot_sound_beside(NULL);
+    boot_beside_report();
     printf("eidos_boot: %s after %llu frames, %llu vblank interrupts\n", why,
            (unsigned long long)eidos_frame_count(&g_boot_run.loop),
            (unsigned long long)g_boot_run.vblanks);

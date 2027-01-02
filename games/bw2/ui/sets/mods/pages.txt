@@ -2,6 +2,9 @@
 # port that call an overlay's functions or read its data.  The others are in
 # games/bw2/port_sources.txt.
 sdk/battle_code.c
+sdk/battle_more.c
+sdk/mon_deeds.c
+sdk/battle_weather.c
 sdk/battle_terrain.c
 sdk/battle_held_bg.c
 sdk/move_anims.c

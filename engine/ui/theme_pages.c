@@ -16,9 +16,7 @@
 #include "theme.h"
 #include "theme_pages.h"
 
-#ifdef EIDOS_PS4
-int eidos_ps4_fps(void);     /* engine/platform/plat_sdlgpu.c */
-#endif
+int eidos_shown_fps(void);     /* engine/platform/plat_fps.h */
 
 /* The version of the game that runs, for a game that has two looks
  * (games/bw2): 0 or 1. */
@@ -165,11 +163,7 @@ void ui_page_in(const EidosUiCtx *c, const struct EidosUiFrame *f, UiPageIn *in)
     in->pad_family = ui_pad_family();
     in->large_bars = eidos_settings_get(EIDOS_OPT_TOUCH_BARS) != 0;
     in->pad_button = eidos_ui_touchpad_available() ? 1 + eidos_ui_touchpad_on() : 0;
-#ifdef EIDOS_PS4
-    in->fps = eidos_settings_get(EIDOS_OPT_FPS) != 0 ? eidos_ps4_fps() : UI_NO_VALUE;
-#else
-    in->fps = UI_NO_VALUE;
-#endif
+    in->fps = eidos_settings_get(EIDOS_OPT_FPS) != 0 ? eidos_shown_fps() : UI_NO_VALUE;
     in->frame = f->frame;
 }
 

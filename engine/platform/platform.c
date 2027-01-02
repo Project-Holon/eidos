@@ -28,12 +28,16 @@
 #include "mod_panel_draw.h"
 #include "platform.h"
 #include "plat_embed.h"
+#include "plat_fps.h"
 #include "plat_gpu.h"
 #include "hw3d.h"
 #include "plat_thread.h"
 #include "vita_step.h"
 #include "prof.h"
 #include "settings.h"
+#if defined(__vita__)
+#include "hw3d.h"
+#endif
 #include "ui.h"
 #include "ui_lang.h"
 
@@ -168,7 +172,8 @@ struct EidosPlatform {
     u64               audio_frames;
     int               volume;       /* percent                               */
     int               mute_unfocused;
-    int               audio_muted;
+    int               audio_muted;  /* window thread */
+    SDL_AtomicInt     audio_level;  /* percent and mute bit for the audio worker */
     int               audio_push;
     /* push mode: the device's own rate, and the resampler's state (the
      * last four input frames and the fractional input position). */
@@ -1642,10 +1647,18 @@ void eidos_platform_set_outlines(EidosPlatform *p, int mode)
     }
 }
 
+enum { AUDIO_MUTE_BIT = 512 };
+
 static int audio_focus_muted(const EidosPlatform *p)
 {
     return p->mute_unfocused && p->window != NULL && !eidos_embed_on()
         && (SDL_GetWindowFlags(p->window) & SDL_WINDOW_INPUT_FOCUS) == 0;
+}
+
+static void publish_audio_level(EidosPlatform *p, int mute)
+{
+    p->audio_muted = mute;
+    SDL_SetAtomicInt(&p->audio_level, p->volume | (mute ? AUDIO_MUTE_BIT : 0));
 }
 
 static void update_audio_focus(EidosPlatform *p)
@@ -1653,13 +1666,7 @@ static void update_audio_focus(EidosPlatform *p)
     const int mute = audio_focus_muted(p);
 
     if (p->audio_muted != mute) {
-        if (p->audio_dev != NULL) {
-            SDL_LockAudioStream(p->audio_dev);
-        }
-        p->audio_muted = mute;
-        if (p->audio_dev != NULL) {
-            SDL_UnlockAudioStream(p->audio_dev);
-        }
+        publish_audio_level(p, mute);
     }
 }
 
@@ -1669,14 +1676,8 @@ void eidos_platform_set_volume(EidosPlatform *p, int percent, int mute_unfocused
         return;
     }
     p->mute_unfocused = mute_unfocused;
-    if (p->audio_dev != NULL) {
-        SDL_LockAudioStream(p->audio_dev);
-    }
     p->volume = percent < 0 ? 0 : percent > 400 ? 400 : percent;
-    p->audio_muted = audio_focus_muted(p);
-    if (p->audio_dev != NULL) {
-        SDL_UnlockAudioStream(p->audio_dev);
-    }
+    publish_audio_level(p, audio_focus_muted(p));
 }
 
 /* SDL asks for `additional` more bytes; they are made in 1024-frame pieces. */
@@ -1685,6 +1686,8 @@ static void audio_callback(void *user, SDL_AudioStream *stream, int additional,
 {
     EidosPlatform *p = (EidosPlatform *)user;
     s16 buf[1024 * EIDOS_AUDIO_CHANNELS];
+    const int level = SDL_GetAtomicInt(&p->audio_level);
+    const int gain = (level & AUDIO_MUTE_BIT) != 0 ? 0 : level;
 
     (void)total;
     while (additional > 0) {
@@ -1700,12 +1703,12 @@ static void audio_callback(void *user, SDL_AudioStream *stream, int additional,
             memset(buf, 0, sizeof(buf));
         }
         p->audio_frames += frames;
-        if (p->audio_muted) {
+        if (gain == 0) {
             memset(buf, 0, frames * sizeof(s16) * EIDOS_AUDIO_CHANNELS);
-        } else if (p->volume != 100) {
+        } else if (gain != 100) {
             u32 n;
             for (n = 0; n < frames * 2u; n++) {
-                buf[n] = eidos_audio_gain(buf[n], p->volume);
+                buf[n] = eidos_audio_gain(buf[n], gain);
             }
         }
         SDL_PutAudioStreamData(stream, buf,
@@ -1748,19 +1751,23 @@ static s16 cubic16(s16 y0, s16 y1, s16 y2, s16 y3, double t)
 void eidos_platform_queue_audio(EidosPlatform *p, const s16 *in, u32 frames)
 {
     static s16 out[2u * 4096u];
+    int level, percent, muted;
 
     if (p == NULL || p->audio_dev == NULL || !p->audio_push || frames == 0) {
         return;
     }
+    level = SDL_GetAtomicInt(&p->audio_level);
+    percent = level & ~AUDIO_MUTE_BIT;
+    muted = (level & AUDIO_MUTE_BIT) != 0;
     p->audio_frames += frames;
     if (p->dev_rate == EIDOS_AUDIO_RATE) {
-        if (p->volume == 100 && !p->audio_muted) {
+        if (percent == 100 && !muted) {
             SDL_PutAudioStreamData(p->audio_dev, in,
                                    (int)(frames * (u32)(sizeof(s16) * EIDOS_AUDIO_CHANNELS)));
         } else {
             u32 done = 0;
             while (done < frames) {
-                const int gain = p->audio_muted ? 0 : p->volume;
+                const int gain = muted ? 0 : percent;
                 u32 n = frames - done < 4096u ? frames - done : 4096u, k;
                 for (k = 0; k < n * 2u; k++) {
                     out[k] = eidos_audio_gain(in[done * 2u + k], gain);
@@ -1790,12 +1797,12 @@ void eidos_platform_queue_audio(EidosPlatform *p, const s16 *in, u32 frames)
                 p->rs_hist[1][1] = p->rs_hist[2][1];
                 p->rs_hist[2][0] = p->rs_hist[3][0];
                 p->rs_hist[2][1] = p->rs_hist[3][1];
-                p->rs_hist[3][0] = eidos_audio_gain(in[i * 2u], p->volume);
-                p->rs_hist[3][1] = eidos_audio_gain(in[i * 2u + 1u], p->volume);
+                p->rs_hist[3][0] = eidos_audio_gain(in[i * 2u], percent);
+                p->rs_hist[3][1] = eidos_audio_gain(in[i * 2u + 1u], percent);
                 i++;
                 pos -= 1.0;
             }
-            if (p->audio_muted) {
+            if (muted) {
                 out[n * 2u] = out[n * 2u + 1u] = 0;
             } else {
                 out[n * 2u] = cubic16(p->rs_hist[0][0], p->rs_hist[1][0],
@@ -2208,6 +2215,7 @@ static void render(EidosPlatform *p)
         SDL_RenderTexture(p->renderer, p->panel_tex, NULL, &dst);
     }
     SDL_RenderPresent(p->renderer);
+    eidos_fps_frame();
 }
 
 /* (Re)create screen i's texture and shadow for multiple n. */
@@ -2521,6 +2529,7 @@ int eidos_platform_init(EidosPlatform **out, const EidosPlatformConfig *cfg)
     p->gap = cfg->gap > 0 ? cfg->gap : 0;
     p->swap = cfg->swap_screens != 0;
     p->volume = 100;
+    publish_audio_level(p, 0);
     p->swallow_sc = -1;
     if (cfg->keymap != NULL && cfg->keymap_count > 0) {
         p->keymap = cfg->keymap;
@@ -3495,6 +3504,15 @@ static int render_3d_for(EidosPlatform *p, int screen, const struct G3dSnapshot 
             }
         }
     }
+#if defined(__vita__)
+    {
+        /* (eidos_gl_vita_before_3d goes by this picture's state, not the last's) */
+        int ow, oh;
+
+        out_size(p, &ow, &oh);
+        one_state(p, ow, oh);
+    }
+#endif
     return eidos_gpu_render3d(p->gl, snap, rw, rh);
 }
 
@@ -3585,6 +3603,10 @@ void eidos_platform_set_view(EidosPlatform *p, const struct EidosUiView *v)
     }
 }
 
+#if defined(__vita__)
+extern int eidos_vita_canvas_y0, eidos_vita_canvas_y1;      /* plat_gl.c: the rows of the canvas that changed */
+#endif
+
 void eidos_platform_set_ui_canvas(EidosPlatform *p, const struct EidosUiCanvas *c)
 {
     if (p == NULL || p->gl == NULL) {
@@ -3608,6 +3630,14 @@ void eidos_platform_set_ui_canvas(EidosPlatform *p, const struct EidosUiCanvas *
         r.y = 0;
         r.w = c->w * c->k;
         r.h = c->h * c->k;
+#if defined(__vita__)
+        {
+            const int part = p->ui_gen_ok && p->ui_gen == c->from && p->ui_cw == c->w && p->ui_ch == c->h;
+
+            eidos_vita_canvas_y0 = part ? c->y0 : 0;
+            eidos_vita_canvas_y1 = part ? c->y1 : c->h;
+        }
+#endif
         if (!p->ui_gen_ok || p->ui_gen != c->generation || p->ui_cw != c->w ||
             p->ui_ch != c->h || p->ui_csub != ui_canvas_sub(c)) {
             up = c->rgba;                       /* only when it changed */

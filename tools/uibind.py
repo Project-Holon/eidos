@@ -828,6 +828,12 @@ class Binder:
             if len(a) != 1 or re.search(r"_0[0-9A-F]{7}$", name) and define not in self.names:
                 return "#pragma GCC poison %s\n%s" % (define, "/*" + m.group(4).split("/*", 1)[1])
             return "%s0x%08Xu%s" % (m.group(1), next(iter(a)), m.group(4))
+        # (a row it cannot read would keep the other game's address)
+        read_rows = {m.group(2) for m in ADDR_ROW.finditer(text)}
+        for name in re.findall(r"^#define\s+(GA_\w+)\s+0x", text, re.M):
+            if name not in read_rows:
+                raise SystemExit("uibind: error: sdk/game_addr.h: %s: its comment must begin with the name and the region, "
+                                 "as in `/* gName ov093`" % name)
         return ADDR_ROW.sub(one, text)
 
 

@@ -7,9 +7,13 @@
  * window of 2 x 2 blocks.
  *
  * It wraps GFL_HEAP_Init (arm9/gfl_heap.c), which GFL_USE_InitSystem calls once.
+ *
+ * And it says which heap was too small when the game stops for want of memory:
+ * the game's own report (GFL_HEAP_ReportOutOfMemory) prints nothing.
  */
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #include "types.h"
 #include "dsmem.h"
@@ -64,4 +68,35 @@ void __wrap_GFL_HEAP_Init(void *specs, u32 staticCount, u32 heapIdCount, u32 ext
     }
     eidos_map_edges_grant(granted);
     __real_GFL_HEAP_Init(granted ? (void *)grown : specs, staticCount, heapIdCount, extraSize);
+}
+
+void *__real_GFL_HEAP_AllocMemory(u32 heapId, u32 size);
+void *__wrap_GFL_HEAP_AllocMemory(u32 heapId, u32 size);
+void  __real_GFL_HEAP_CreateChildHeap(u16 parent, u16 heapId, u32 size);
+void  __wrap_GFL_HEAP_CreateChildHeap(u16 parent, u16 heapId, u32 size);
+extern u32 GFL_HEAP_GetTotalFreeSizeChecked(u32 heapId);
+extern u16 GFL_HEAP_GetLastError(void);
+
+void *__wrap_GFL_HEAP_AllocMemory(u32 heapId, u32 size)
+{
+    void *p = __real_GFL_HEAP_AllocMemory(heapId, size);
+
+    if (p == NULL) {
+        const u32 error = GFL_HEAP_GetLastError();      /* 3: no room; else there is no such heap */
+
+        fprintf(stderr, "eidos: heap 0x%X: no room for 0x%X bytes (error %u, 0x%X free)\n", (unsigned)heapId,
+                (unsigned)size, (unsigned)error, error == 3u ? (unsigned)GFL_HEAP_GetTotalFreeSizeChecked(heapId & 0x7FFFu) : 0u);
+    }
+    return p;
+}
+
+void __wrap_GFL_HEAP_CreateChildHeap(u16 parent, u16 heapId, u32 size)
+{
+    const u32 room = GFL_HEAP_GetTotalFreeSizeChecked(parent & 0x7FFFu);
+
+    if (room < size) {
+        fprintf(stderr, "eidos: heap 0x%X of 0x%X bytes does not fit in heap 0x%X (0x%X free)\n", (unsigned)heapId,
+                (unsigned)size, (unsigned)parent, (unsigned)room);
+    }
+    __real_GFL_HEAP_CreateChildHeap(parent, heapId, size);
 }

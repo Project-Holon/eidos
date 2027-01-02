@@ -14,7 +14,9 @@
  *   - whole frames composed with the shortcuts and with g2d_compose_plain
  *     (every layer sampled at every pixel): text layers, OBJs, a 3D layer, a
  *     pre-resolved layer, windows and colour effects.  The pictures, the
- *     6-bit stages and the black-3D stages must be the same bytes.
+ *     6-bit stages and the black-3D stages must be the same bytes, and the
+ *     screen with its 3D layer off, made in the same pass, must be the one a
+ *     compose without that layer makes.
  *
  * No game data is needed.
  */
@@ -240,14 +242,31 @@ static int rnd_obj(G2dObjEntry *o, G2dPose *pose, const G2dPalette *pal, u8 **rg
     return 0;
 }
 
-/* An RGBA buffer with transparent regions (alpha 0) and every alpha. */
+/* An RGBA buffer with transparent regions (alpha 0) and every alpha; or only
+ * whole and empty pixels; or one opaque colour a row or for all of it (the
+ * layer the GPU draws over). */
 static u8 *rnd_rgba(u32 w, u32 h)
 {
     u8 *p = (u8 *)malloc((size_t)w * h * 4u);
     u32 i, hole = rnd() % (h ? h : 1u);
+    const u32 kind = rnd() % 4u;
 
     if (p == NULL) {
         return NULL;
+    }
+    if (kind != 0) {
+        u8 c[3] = { (u8)rnd(), (u8)rnd(), (u8)rnd() };
+
+        for (i = 0; i < w * h; i++) {
+            if (kind == 1u || (kind == 2u && i % w == 0)) {
+                c[0] = (u8)rnd();
+                c[1] = (u8)rnd();
+                c[2] = (u8)rnd();
+            }
+            memcpy(p + i * 4u, c, 3);
+            p[i * 4u + 3u] = kind == 1u && rnd() % 5u == 0 ? 0u : 255u;
+        }
+        return p;
     }
     for (i = 0; i < w * h; i++) {
         u32 y = i / w;
@@ -278,10 +297,11 @@ static void rnd_window(G2dWindow *w)
 
 static void check_frames(const G2dPalette *pal)
 {
-    long bad_rgba = 0, bad_six = 0, bad_zero = 0, bad_flag = 0;
+    static u8 objwin[W * H], off3d[2][W * H * 4u];
+    long bad_rgba = 0, bad_six = 0, bad_zero = 0, bad_flag = 0, bad_behind = 0, behinds = 0;
     int f;
 
-    for (f = 0; f < 600; f++) {
+    for (f = 0; f < 1200; f++) {
         RndLayer rl[4];
         G2dBgLayer bgs[4];
         G2dObjEntry objs[N_OBJS];
@@ -297,7 +317,7 @@ static void check_frames(const G2dPalette *pal)
         u32 scale = (f % 6 == 5) ? 2u : 1u;
         u32 n_objs = rnd() % (N_OBJS + 1u), i, npx = W * scale * H * scale;
         u8 *out[2], *six[2], *zero[2], *l3_rgba = NULL, *ras_rgba = NULL;
-        int flag[2] = { 0, 0 }, pass, ok = 1;
+        int flag[2] = { 0, 0 }, pass, ok = 1, behind_fail = 0;
 
         memset(&desc, 0, sizeof desc);
         memset(&l3, 0, sizeof l3);
@@ -373,6 +393,16 @@ static void check_frames(const G2dPalette *pal)
             rnd_window(&win.win0);
             rnd_window(&win.win1);
             win.outside_layers = rnd() & 0x3Fu;
+            if (rnd() % 3u == 0) {
+                for (i = 0; i < W * H; i++) {
+                    objwin[i] = rnd() % 3u == 0;
+                }
+                win.obj_enabled = 1;
+                win.obj_mask = objwin;
+                win.mask_width = W;
+                win.mask_height = H;
+                win.obj_layers = rnd() & 0x3Fu;
+            }
             desc.windows = &win;
         }
         if (rnd() % 5u != 0) {
@@ -398,8 +428,21 @@ static void check_frames(const G2dPalette *pal)
             desc.out6 = (f % 4 == 3) ? NULL : six[pass];
             desc.zero6 = (scale == 1u && f % 3 != 2) ? zero[pass] : NULL;
             desc.blend_over_3d = &flag[pass];
+            desc.behind = pass == 0 && scale == 1u ? off3d[0] : NULL;
+            desc.behind_fail = &behind_fail;
             g2d_compose_plain = pass;
             g2d_frame_compose_desc_scaled(&desc, W, H, scale, out[pass]);
+        }
+        if (scale == 1u && !behind_fail) {
+            /* the plain walk with no 3D layer (which leaves its slot, BG0's at its priority, empty) */
+            if (desc.g3d != NULL && bgs[0].priority == l3.priority) {
+                bgs[0].enabled = 0;
+            }
+            desc.g3d = NULL;
+            desc.out6 = desc.zero6 = desc.behind = NULL;
+            g2d_frame_compose_desc_scaled(&desc, W, H, scale, off3d[1]);
+            bad_behind += memcmp(off3d[0], off3d[1], sizeof off3d[0]) != 0;
+            behinds++;
         }
         g2d_compose_plain = 0;
         bad_rgba += memcmp(out[0], out[1], (size_t)npx * 4u) != 0;
@@ -426,6 +469,8 @@ static void check_frames(const G2dPalette *pal)
     BW_CHECK_EQ("frames whose 6-bit stage differs", bad_six, 0);
     BW_CHECK_EQ("frames whose black-3D stage differs", bad_zero, 0);
     BW_CHECK_EQ("frames whose blend-over-3D answer differs", bad_flag, 0);
+    BW_CHECK_EQ("frames whose screen with the 3D off differs", bad_behind, 0);
+    BW_CHECK_EQ("that screen was made in the same pass", behinds > 500, 1);
 }
 
 int main(void)

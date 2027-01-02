@@ -71,6 +71,16 @@ void G3D_SYSTEM_DrawEnd(void);
 extern void eidos_battle_update_begin(void *battle, const EidosBattleGame *game);       /* sdk/field_time.c */
 extern int eidos_battle_update_end(void *battle);
 extern void eidos_field_particles(void);
+extern int bw_preview_ticks(void);                 /* sdk/preview.h */
+extern int bw_preview_ticked(void);
+extern int bw_preview_new(void);
+extern void bw_preview_drawn(int ticks);
+extern void bw_snd_render(short *out, u32 n);                           /* the sound driver, sdk/snd.h */
+int PARTICLE_DrawAllSystems(void);
+int PARTICLE_UpdateAllSystems(void);
+void NNS_GfdDoVramTransfer(void);
+void GFL_USE_RunMainTasks(void);
+void GFL_USE_UpdateSound(void);
 
 static int shown[PLACE];        /* what the view was last made from */
 
@@ -163,15 +173,11 @@ static void draw(void)
 
 static const EidosBattleGame s_game = { here, view, draw };
 
-void BTLV_EFFECT_Main(void)
+static void update(void)
 {
     const int *at;
     int i;
 
-    if (gBtlvEff == 0) {
-        return;
-    }
-    eidos_battle_update_begin(gBtlvEff, &s_game);
     *(int *)(gBtlvEff + VMACTIVE) = BTLV_EFFVM_Main(WORK(void, EFFVM));
     BTLV_EFFECT_UpdateIntroInput();
     TCB_Main(WORK(void, OWNER));
@@ -186,6 +192,61 @@ void BTLV_EFFECT_Main(void)
         shown[i] = at[i];
     }
     sight_take();
+}
+
+/*
+ * --preview-serve (sdk/preview.h): as many ticks as it asks for, none while
+ * it is paused, then one picture.  The particles move at a tick's start here
+ * (PARTICLE_Main draws them and then moves them, which comes to the same), so
+ * that a picture drawn again shows them where they were.  Between two ticks
+ * of one frame come the tasks a frame's end runs: the textures and the
+ * palettes an animation has loaded go to video memory there.
+ */
+static void preview(int ticks)
+{
+    int i;
+
+    if (bw_preview_new()) {
+        for (i = 0; i < PLACE; i++) {
+            shown[i] = place()[i];
+        }
+        sight_take();
+    }
+    for (i = 0; i < ticks; i++) {
+        if (i > 0) {
+            NNS_GfdDoVramTransfer();
+            GFL_USE_RunMainTasks();
+            GFL_USE_UpdateSound();
+            bw_snd_render(0, 548);              /* (a tick's share at BW_AUDIO_RATE: a wait for a sound ends where it would) */
+        }
+        PARTICLE_UpdateAllSystems();
+        update();
+        if (!bw_preview_ticked()) {
+            i++;
+            break;
+        }
+    }
+    G3D_SYSTEM_DrawStart();
+    G3D_SYSTEM_ApplyLookAt();
+    BTLV_STAGE_DrawLayers(WORK(void, STAGE));
+    BTLV_FIELD_Draw(WORK(void, FIELD));
+    sprites_draw();
+    PARTICLE_DrawAllSystems();
+    G3D_SYSTEM_DrawEnd();
+    bw_preview_drawn(i);
+}
+
+void BTLV_EFFECT_Main(void)
+{
+    if (gBtlvEff == 0) {
+        return;
+    }
+    if (bw_preview_ticks() >= 0) {
+        preview(bw_preview_ticks());
+        return;
+    }
+    eidos_battle_update_begin(gBtlvEff, &s_game);
+    update();
     if (!eidos_battle_update_end(gBtlvEff)) {
         draw();
     }

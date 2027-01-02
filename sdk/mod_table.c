@@ -400,8 +400,24 @@ int bw_mod_table_load(const char *ns, const char *name, const char *path,
     return 0;
 }
 
+static const char *const *g_checked;
+static u32 g_checked_n;
+
+void bw_mod_table_checked(const char *const *names, u32 count)
+{
+    g_checked = count != 0u ? names : NULL;
+    g_checked_n = g_checked != NULL ? count : 0u;
+}
+
 int bw_mod_table_exists(const char *ns, const char *name)
 {
+    u32 k;
+
+    for (k = 0; name != NULL && k < g_checked_n; k++) {
+        if (g_checked[k] != NULL && strcmp(g_checked[k], name) == 0) {
+            return 1;
+        }
+    }
     return find(ns, name) != NULL;
 }
 

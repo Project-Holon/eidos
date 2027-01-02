@@ -80,6 +80,7 @@
 #include "dsmem.h"
 #include "pxi.h"
 #include "save.h"
+#include "save_backup.h"
 
 #define CARDI_ARG_DS            0x021501A0u
 #define CARDI_CACHE_BUF_DS      0x02150740u
@@ -220,6 +221,7 @@ int bw_arm7_backup_flush(void)
         g_fs.dirty = 0;
         return -1;
     }
+    (void)bw_save_backup(path);         /* the save as it was, once a save */
     if (bw_save_write_atomic(path, g_fs.image, g_fs.image_size) != 0) {
         if (g_fs.failures++ == 0) {
             fprintf(stderr, "eidos: backup: cannot write %s; will retry\n", path);

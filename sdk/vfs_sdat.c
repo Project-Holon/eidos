@@ -995,6 +995,29 @@ static u32 base_player_need(const Image *im, u32 player)
     return best;
 }
 
+u32 bw_sdat_whole_extra(const u8 *game, u32 game_size, const u8 *mod, u32 mod_size)
+{
+    Image a, b;
+    u32 k, extra;
+
+    if (img_parse(&a, game, game_size) != NULL || img_parse(&b, mod, mod_size) != NULL) {
+        return 0;
+    }
+    extra = (b.info_size > a.info_size ? b.info_size - a.info_size : 0u) + (b.fat_size > a.fat_size ? b.fat_size - a.fat_size : 0u);
+    for (k = 0; k < PLAYERS_MAX; k++) {
+        const u8 *was = base_record(&a, PLAYER_KIND, k, PLAYER_REC), *is = base_record(&b, PLAYER_KIND, k, PLAYER_REC);
+        const u32 heap_was = was != NULL ? rd32(was + 4) : 0, heap_is = is != NULL ? rd32(is + 4) : 0;
+
+        extra += heap_is > heap_was ? heap_is - heap_was : 0;
+        if (is != NULL && heap_is == 0) {       /* (music: its files lie in the sound heap itself) */
+            const u32 need = base_player_need(&b, k), had = base_player_need(&a, k);
+
+            extra += need > had ? need - had : 0;
+        }
+    }
+    return extra;
+}
+
 /* The replaced entries the game's sequence `id` plays from, into `used` (6
  * at most: the sequence, its bank, four wave archives); returns how many. */
 static u32 seq_replaced(const Sounds *s, u32 id, const u8 *rec, const Repl **used)

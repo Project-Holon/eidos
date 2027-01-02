@@ -103,6 +103,7 @@
 #include "mod_state.h"
 #include "plat_save.h"
 #include "save.h"
+#include "save_backup.h"
 
 /* ------------------------------------------------------------------ */
 /* The layer's own surface                                             */
@@ -817,6 +818,7 @@ static int write_state(BwModSaveRec *rec, const void *payload, u32 size,
     if (size > 0) {
         memcpy(blob + BW_MOD_STATE_HEADER_SIZE, payload, size);
     }
+    (void)bw_save_backup(path);
     rc = bw_save_write_atomic(path, blob,
                                BW_MOD_STATE_HEADER_SIZE + (u32)size);
     free(blob);

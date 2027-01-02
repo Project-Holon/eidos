@@ -64,11 +64,8 @@ const char *const k_sui_option_help[EIDOS_OPT_COUNT][2] = {
                                         "step, by the ground: grass, water..." },
     [EIDOS_OPT_PROGRESS]            = { "With a screen reader: beeps rise",
                                         "as saving goes on." },
-#ifdef EIDOS_PS4
-    [EIDOS_OPT_AA]                  = { "Auto: not in real-map battles.",
-                                        "Always makes those slower." },
+    [EIDOS_OPT_AA]                  = { "Smooths the edges of the 3D.", "" },     /* (sui_option_help: a console's) */
     [EIDOS_OPT_FPS]                 = { "The frames shown each second.", "" },
-#endif
     [EIDOS_OPT_FAST_MODE]           = { "", "" },
     [EIDOS_OPT_FAST_SPEED]          = { "", "" },
     [EIDOS_OPT_TOUCH_BARS]          = { "Height of the top and", "bottom bars." },
@@ -122,10 +119,8 @@ const char *const k_sui_option_labels[EIDOS_OPT_COUNT] = {
     [EIDOS_OPT_FRAME_RATE]          = "Frame rate",
     [EIDOS_OPT_LIGHT_COLOUR]        = "Light colour",
     [EIDOS_OPT_GLOW]                = "Glow",
-#ifdef EIDOS_PS4
     [EIDOS_OPT_AA]                  = "3D anti-aliasing",
     [EIDOS_OPT_FPS]                 = "FPS counter",
-#endif
     [EIDOS_OPT_TRANSITIONS]         = "Map transitions",
     [EIDOS_OPT_GPU_2D]              = "GPU drawing",
     [EIDOS_OPT_RENDERER]            = "Renderer",
@@ -216,13 +211,10 @@ static const ValueName k_value_names[] = {
     { EIDOS_OPT_PAD_ICONS,           6, "Switch" },
     { EIDOS_OPT_PAD_ICONS,           7, "GameCube" },
     { EIDOS_OPT_PAD_ICONS,           8, "Steam Deck" },
-#ifdef EIDOS_PS4
-    { EIDOS_OPT_AA,                  0, "Auto" },
-    { EIDOS_OPT_AA,                  1, "Always" },
-    { EIDOS_OPT_AA,                  2, "Never" },
+    { EIDOS_OPT_AA,                  0, "Off" },     /* (k_auto_aa_names: a console's) */
+    { EIDOS_OPT_AA,                  1, "On" },
     { EIDOS_OPT_FPS,                 0, "Off" },
     { EIDOS_OPT_FPS,                 1, "On" },
-#endif
     { EIDOS_OPT_OUTLINES,            0, "Off" },
     { EIDOS_OPT_OUTLINES,            1, "Thin" },
     { EIDOS_OPT_SHADOWS,             0, "Soft" },
@@ -302,9 +294,22 @@ static const char *name_in(const ValueName *t, int count, int id, int index)
     return NULL;
 }
 
+/* An option's help, two lines. */
+const char *const *sui_option_help(int id)
+{
+    static const char *const k_auto_aa[2] = { "Auto: not in real-map battles.", "Always makes those slower." };
+
+    return id == EIDOS_OPT_AA && eidos_settings_aa_auto() ? k_auto_aa : k_sui_option_help[id];
+}
+
 /* A choice's value in words, and its short name side by side; NULL: it has none. */
 const char *sui_value_name(int id, int index)
 {
+    static const char *const k_auto_aa_names[] = { "Auto", "Always", "Never" };
+
+    if (id == EIDOS_OPT_AA && eidos_settings_aa_auto()) {
+        return index >= 0 && index < COUNT_OF(k_auto_aa_names) ? k_auto_aa_names[index] : NULL;
+    }
     return name_in(k_value_names, COUNT_OF(k_value_names), id, index);
 }
 
