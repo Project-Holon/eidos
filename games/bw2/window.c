@@ -40,6 +40,11 @@ int bw2_window_open(const Bw2WindowConfig *cfg)
     }
     eidos_settings_load();
     options(cfg->argc, cfg->argv);
+    if (g_boot_last_layout_read[0] != '\0' && !g_boot_layout_given) {
+        char name[] = "--layout", *arg[3] = { NULL, name, g_boot_last_layout_read };
+
+        options(3, arg);
+    }
     if (cfg->scale > 0) {
         char name[] = "--resolution", *arg[3] = { NULL, name, scale };
 

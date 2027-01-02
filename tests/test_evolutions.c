@@ -36,7 +36,7 @@ static int gives(BwEvoAsk *a, u32 species, u32 form)
 int main(void)
 {
     static const char *const good[] = {
-        "133 = 765 level happiness=220 knows_type=1", "704 = 705 level=40 rain  # Goodra",
+        "133 = 765 level happiness=220 knows_type=dark", "704 = 705 level=40 rain  # Goodra",
         "848=849.1 level=30 nature=1,5,7", "848 = 849 level=30", "52.2 = 863 level=28", "25 = 26.1 item=83 zone=100,101",
         "1 = 2 trade=3", "4 = 5 trade hold=300", "6 = 7 level hour=20-4", "8 = 9 level party=223 party_type=17",
         "10 = 11.1 level=20 chance=1", "10 = 11 level=20", "12 = 13 level night female knows=900", "14 = 15 level day male",
@@ -61,7 +61,7 @@ int main(void)
 
     memset(&a, 0, sizeof a);
     a.has = party;
-    a.species = 133; a.level = 20; a.happiness = 219; a.moves[2] = 5; a.move_types[2] = 1;
+    a.species = 133; a.level = 20; a.happiness = 219; a.moves[2] = 5; a.move_types[2] = 16;
     check(!gives(&a, 765, 0), "too little happiness");
     a.happiness = 220;
     check(gives(&a, 765, 0) && !u, "happiness and the type of a move");

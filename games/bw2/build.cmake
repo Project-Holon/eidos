@@ -356,7 +356,7 @@ set(_bw2_window
     ${_e}/platform/plat_gl_view.c ${_e}/platform/plat_gl_ops.c
     # the player's start: the ROM read, the window that asks for it, the folders
     ${_bw2}/start.c ${_bw2}/title_menu.c ${CMAKE_CURRENT_SOURCE_DIR}/install/family.c ${_e}/boot/user_dir.c
-    ${_e}/boot/profile.c ${_e}/boot/pairs.c ${_e}/boot/launcher.c ${_e}/boot/serve.c $<$<NOT:$<PLATFORM_ID:WASI>>:${CMAKE_CURRENT_SOURCE_DIR}/host/preview.c> ${_e}/boot/check_mod.c ${_e}/platform/wizard.c
+    ${_e}/boot/profile.c ${_e}/boot/pairs.c ${_e}/boot/launcher.c ${_e}/boot/serve.c ${_e}/boot/test_saves.c $<$<NOT:$<PLATFORM_ID:WASI>>:${CMAKE_CURRENT_SOURCE_DIR}/host/preview.c> ${_e}/boot/check_mod.c ${_e}/platform/wizard.c
     ${CMAKE_CURRENT_SOURCE_DIR}/install/sha1.c ${CMAKE_CURRENT_SOURCE_DIR}/install/blz.c
     ${CMAKE_CURRENT_SOURCE_DIR}/install/ndsrom.c ${CMAKE_CURRENT_SOURCE_DIR}/install/setup.c
     ${CMAKE_CURRENT_SOURCE_DIR}/install/profiles.c ${CMAKE_CURRENT_SOURCE_DIR}/install/location.c)

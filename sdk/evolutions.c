@@ -17,6 +17,7 @@
 #include <string.h>
 
 #include "evolutions.h"
+#include "battle_handlers.h"
 #include "mod_table.h"
 #include "mon_deeds.h"
 #include "long_name.h"
@@ -131,9 +132,12 @@ static int type_of(const char *s, const char *end, u8 *out)
         *out = (u8)v;
         return 0;
     }
-    t = bw_type_by_name(s, (size_t)(end - s));
+    /* (the game's types by their names too, as the other tables) */
+    if (bw_bh_key_word(BW_BH_KEY_TYPE, s, (size_t)(end - s), &t) != 0) {
+        return -1;
+    }
     *out = (u8)t;
-    return t >= 0 ? 0 : -1;
+    return 0;
 }
 
 /* `<number>[:<times>]`: 0, or -1. */

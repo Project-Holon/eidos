@@ -238,6 +238,18 @@ static int run_battle(BwRuleVm *vm, const BwRuleAction *a, const BwRuleValue *se
         || battle_value(vm, a->fourth, &w) != 0) {
         return -1;
     }
+    /* (a Pokemon can be a battle id, or `battler[id]`, `ally[id]` and their like, which are 256 more: as the actions below) */
+    switch (a->verb) {
+    case BW_RULE_BV_LINE:
+        z -= z >= 256 ? 256 : 0;
+        break;
+    case BW_RULE_BV_HEAL: case BW_RULE_BV_DAMAGE: case BW_RULE_BV_STAT: case BW_RULE_BV_STATUS: case BW_RULE_BV_CURE:
+    case BW_RULE_BV_TYPES: case BW_RULE_BV_FLINCH: case BW_RULE_BV_COUNTER: case BW_RULE_BV_ITEM: case BW_RULE_BV_BANNER:
+        x -= x >= 256 ? 256 : 0;
+        break;
+    default:
+        break;
+    }
     if (a->verb >= BW_RULE_BV_MORE) {
         return bw_bm_do((u32)(a->verb - BW_RULE_BV_MORE), x, y, z) == 0 ? 0 : -1;
     }
