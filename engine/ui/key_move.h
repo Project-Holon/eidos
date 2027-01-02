@@ -26,6 +26,31 @@ static inline int ui_key_arrow(u32 k, int *dx, int *dy)
     return *dx != 0 || *dy != 0;
 }
 
+/* A native vertical list drawn as a row. Leave wrapping to the game when
+ * both directions are available, as on the move summary. */
+static inline u32 ui_key_row(int can_left, int can_right)
+{
+    const u32 keys = eidos_ui_keys_pressed() & (BW_KEY_LEFT | BW_KEY_RIGHT);
+
+    eidos_ui_take_keys(BW_KEY_LEFT | BW_KEY_RIGHT);
+    if (keys == BW_KEY_LEFT && can_left) return BW_KEY_UP;
+    if (keys == BW_KEY_RIGHT && can_right) return BW_KEY_DOWN;
+    return 0;
+}
+
+/* A grid in reading order. Stop at the edges and use the last available
+ * cell when stepping down into a short final row. */
+static inline int ui_key_grid(u32 keys, int cur, int count, int cols)
+{
+    int dx, dy, to;
+
+    if (cols <= 0 || cur < 0 || cur >= count || !ui_key_arrow(keys, &dx, &dy)) return cur;
+    if (dx && (cur % cols + dx < 0 || cur % cols + dx >= cols)) return cur;
+    to = cur + dx + dy * cols;
+    if (dy > 0 && to >= count && cur / cols < (count - 1) / cols) return count - 1;
+    return to >= 0 && to < count ? to : cur;
+}
+
 #define UI_KEY_WRAP 1   /* nothing that way: the farthest box the other way */
 #define UI_KEY_CONE 2   /* first only boxes mostly that way (within about 63
                            degrees of the arrow), then the whole half      */

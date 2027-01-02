@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "key_move.h"
 #include "bag.h"
 #include "theme_pages.h"
 #include "game_text.h"
@@ -460,15 +461,9 @@ void bag_page(EidosUiCtx *c, const EidosUiFrame *in, const BagView *view)
 
     if ((m->step == UI_BAG_ASK && m->ask.n == 2) || ((m->step == UI_BAG_ACTIONS || m->step == UI_BAG_KINDS) && m->ask.n > 1
         && m->ask.spot[0].r.w > 0 && m->ask.spot[0].r.y == m->ask.spot[1].r.y)) {
-        /* the answers stand side by side; the game's list has them under each other */
-        const u32 k = eidos_ui_keys_pressed();
+        const u32 key = ui_key_row(m->ask.cur > 0, m->ask.cur >= 0 && m->ask.cur < m->ask.n - 1);
 
-        eidos_ui_take_keys(BW_KEY_LEFT | BW_KEY_RIGHT);
-        if ((k & BW_KEY_LEFT) && m->ask.cur > 0) {
-            ui_game_key(BW_KEY_UP);
-        } else if ((k & BW_KEY_RIGHT) && m->ask.cur >= 0 && m->ask.cur < m->ask.n - 1) {
-            ui_game_key(BW_KEY_DOWN);
-        }
+        if (key) ui_game_key(key);
     }
     page_clicks(v, m, ui_page_hints_input(&m->hints));
 }

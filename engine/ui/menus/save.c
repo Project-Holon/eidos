@@ -2,6 +2,7 @@
  * engine/ui/menus/save.c -- the Save screen.
  */
 
+#include "../key_move.h"
 #include "menus.h"
 #include "../theme_pages.h"
 
@@ -390,6 +391,11 @@ static void save_page(EidosUiCtx *c, const EidosUiFrame *in, const SaveInfo *s)
     if (asks) {
         const EidosUiRect whole = { 0, 0, m.in.w, m.in.h };
 
+        if (m.ask.spot[0].r.w > 0 && m.ask.spot[0].r.y == m.ask.spot[1].r.y) {
+            const u32 key = ui_key_row(cur == 1, cur == 0);
+
+            if (key) eidos_ui_press(key, 2);
+        }
         for (i = 0; i < 2u; i++) {
             if (ui_spot_hit(&m.ask.spot[i]) & EIDOS_UI_CLICK) {
                 answer = (int)i;

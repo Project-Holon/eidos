@@ -728,6 +728,7 @@ void plasma_summary(EidosUiCtx *c, UiSummaryPage *m)
     } else if (stands && m->page != UI_SUM_EGG) {
         const int pitch = (right - m->in.safe_l - 16) / 4;
 
+        m->moves_in_row = 1;
         for (i = 0; i < 4; i++) {
             p_move(c, &m->move[i], m->in.safe_l + 8 + pitch * i, line + 45, pitch - 10, i == m->cur_move, i == m->held_move);
         }

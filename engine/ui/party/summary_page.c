@@ -6,6 +6,7 @@
  * move can be picked and put elsewhere; RIBBONS is its own.
  */
 
+#include "../key_move.h"
 #include "party.h"
 
 extern void ov131_P_STATUS_RequestRefresh(void *wk) BW_WEAK;     /* the summary shows its page again */
@@ -384,6 +385,12 @@ static void move_input(const SummaryView *s)
 {
     int px, py, pressed, released, i;
 
+    /* Once A opens the move cursor, the game steps through a vertical list. */
+    if (g_m.moves_in_row && !s->input_enabled) {
+        const u32 key = ui_key_row(1, 1);
+
+        if (key) eidos_ui_press(key, 1);
+    }
     (void)eidos_ui_pointer(&px, &py, &pressed, &released);
     for (i = 0; i < 4; i++) {
         const int hit = g_m.move[i].there ? ui_spot_hit(&g_m.move[i].spot) : 0;
@@ -569,6 +576,7 @@ void party_summary_page(EidosUiCtx *c, const SummaryView *s, const EidosUiFrame 
     }
     m->no_ribbons = ui_tr("No Ribbons yet.");
     m->apart = 0;
+    m->moves_in_row = 0;
     ui_theme_pages()->summary(c, m);
     hint = ui_page_hints_input(&m->hints);
 

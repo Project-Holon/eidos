@@ -2069,6 +2069,10 @@ foreach(t test_affine test_sheet_pages test_bg_affine test_window test_frame tes
     add_test(NAME ${t} COMMAND ${t})
 endforeach()
 
+add_executable(test_key_move tests/test_key_move.c)
+target_include_directories(test_key_move PRIVATE tests sdk engine engine/ui engine/platform)
+add_test(NAME test_key_move COMMAND test_key_move)
+
 # A tap on a page's key hint: the test includes engine/ui/theme_pages.c with stand-ins for the pointer and the pressed key.
 add_executable(test_page_hints ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_page_hints.c)
 target_include_directories(test_page_hints PRIVATE

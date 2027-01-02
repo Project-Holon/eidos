@@ -380,6 +380,7 @@ typedef struct UiSummaryPage {
     struct { const char *label; int page; UiSpot spot; } tab[UI_SUM_TABS];
     int apart;                  /* out: 1: INFO (UI_SUM_STATUS) and SKILLS are two tabs, 0: one STATUS page, -1: the
                                    moves stand on it too, so there is no tab for them (the page is UI_SUM_MOVES) */
+    int moves_in_row;           /* out: left and right select moves            */
     int hot_tab;                /* the tab under the pointer, or -1            */
     UiPageMon mon;
     u32 mon_age;                /* frames since this Pokemon came              */

@@ -110,5 +110,8 @@ void plasma_save(EidosUiCtx *c, UiSavePage *m)
         plasma_lean(c, 272, y + 69, 346 * ui_clamp(m->done, 0, 1000) / 1000, 12, rx_mix(BLUE, 0xFFFFFFu, 40, 100), BLUE, 255);
     }
     m->panel = bw_spot(0, y, m->in.w, BAND_H);
+    if (m->hints.n >= 3) {
+        m->hints.hint[2].key = "Left Right";
+    }
     ui_theme_pages()->hints(c, &m->in, &m->hints, BLUE);
 }
