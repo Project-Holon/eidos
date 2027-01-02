@@ -204,38 +204,39 @@ names:
 | `held_item[m]` | a Pokemon's held item, 0 for none; written for a party or box Pokemon (version 9) | read, write |
 | `personality[m]` | a Pokemon's personality value (the number its nature, gender and shininess come from) (version 4) | read |
 | `ot_id[m]` | the id of a Pokemon's original trainer (version 4) | read |
-| `exp[m]` | a Pokemon's experience points (version 4) | read |
+| `exp[m]` | a Pokemon's experience points (version 4); written for a party or box Pokemon (0 to 16777215, recalculates party level and stats) | read, write |
 | `friendship[m]` | a Pokemon's friendship, 0 to 255 (version 4); written for a party or box Pokemon (version 9) | read, write |
 | `ability[m]` | a Pokemon's ability (version 4); written for a party or box Pokemon (version 9) | read, write |
-| `move1[m]` | a Pokemon's first move, 0 for none (version 4) | read |
-| `move2[m]` | a Pokemon's second move, 0 for none (version 4) | read |
-| `move3[m]` | a Pokemon's third move, 0 for none (version 4) | read |
-| `move4[m]` | a Pokemon's fourth move, 0 for none (version 4) | read |
+| `move1[m]` | a Pokemon's first move, 0 for none (version 4); written for a party or box Pokemon | read, write |
+| `move2[m]` | a Pokemon's second move, 0 for none (version 4); written for a party or box Pokemon | read, write |
+| `move3[m]` | a Pokemon's third move, 0 for none (version 4); written for a party or box Pokemon | read, write |
+| `move4[m]` | a Pokemon's fourth move, 0 for none (version 4); written for a party or box Pokemon | read, write |
 | `is_egg[m]` | whether a Pokemon is an egg (version 4) | read |
 | `gender[m]` | a Pokemon's gender: 0 male, 1 female, 2 none (version 4) | read |
-| `form[m]` | a Pokemon's form, 0 for the first (version 4) | read |
+| `form[m]` | a Pokemon's form, 0 for the first (version 4); written for a party or box Pokemon (0 to 255, recalculates party stats) | read, write |
 | `nature[m]` | a Pokemon's nature, 0 to 24 (version 4); written for a party or box Pokemon (version 9) | read, write |
 | `has_nickname[m]` | whether a Pokemon has a nickname (version 4) | read |
 | `met_location[m]` | where a Pokemon was met (the place name) (version 4) | read |
 | `met_level[m]` | the level a Pokemon was met at (version 4) | read |
 | `origin_game[m]` | the game a Pokemon comes from (version 4) | read |
 | `fateful[m]` | whether a Pokemon came from a fateful encounter (an event gift) (version 4) | read |
-| `ball[m]` | the ball a Pokemon was caught in (version 4) | read |
+| `ball[m]` | the ball a Pokemon was caught in (version 4); written for a party or box Pokemon (1 to 255) | read, write |
 | `place[m]` | where a reference points: `BW_MON_PARTY`, `BW_MON_BOX`, `BW_MON_BATTLE` or `BW_MON_WILD` (version 4) | read |
 | `side[m]` | in a battle, the side of a Pokemon: 0 the player's, 1 the opponent's (version 4) | read |
 | `atk[m]`, `def[m]`, `spatk[m]`, `spdef[m]`, `speed[m]` | a Pokemon's stats; in a battle the battle's, its stat stages counted in. A box Pokemon has none (version 9) | read |
 | `stage_atk[m]`, `stage_def[m]`, `stage_spatk[m]`, `stage_spdef[m]`, `stage_speed[m]`, `stage_accuracy[m]`, `stage_evasion[m]` | in a battle, a stat's stage, -6 to 6 (version 9) | read |
 | `status[m]` | in a battle, the major condition: 0 none, 1 paralysis, 2 sleep, 3 freeze, 4 burn, 5 poison (version 9) | read |
 | `battle_ability[m]` | in a battle, the ability in force (Skill Swap and the like change it) (version 9) | read |
-| `pp1[m]` to `pp4[m]`, `max_pp1[m]` to `max_pp4[m]` | the PP left of each move, and the PP when full (version 9) | read |
-| `iv_hp[m]`, `iv_atk[m]`, `iv_def[m]`, `iv_speed[m]`, `iv_spatk[m]`, `iv_spdef[m]` | the individual values, 0 to 31 (version 9) | read |
-| `ev_hp[m]`, `ev_atk[m]`, `ev_def[m]`, `ev_speed[m]`, `ev_spatk[m]`, `ev_spdef[m]` | the effort values, 0 to 255 (version 9) | read |
+| `pp1[m]`, `pp2[m]`, `pp3[m]`, `pp4[m]`, `max_pp1[m]`, `max_pp2[m]`, `max_pp3[m]`, `max_pp4[m]` | the PP left of each move (writable 0 to 255 on a party or box Pokemon), and the PP when full (version 9) | read, write (`pp1`..`pp4`) |
+| `iv_hp[m]`, `iv_atk[m]`, `iv_def[m]`, `iv_speed[m]`, `iv_spatk[m]`, `iv_spdef[m]` | the individual values, 0 to 31 (version 9); written for a party or box Pokemon (recalculates party stats) | read, write |
+| `ev_hp[m]`, `ev_atk[m]`, `ev_def[m]`, `ev_speed[m]`, `ev_spatk[m]`, `ev_spdef[m]` | the effort values, 0 to 252 (version 9); written for a party or box Pokemon (recalculates party stats) | read, write |
 | `weight[m]` | in a battle, the weight that counts, in 0.1 kg (version 9) | read |
 | `turns_out[m]` | in a battle, the turns since the Pokemon came in (version 9) | read |
 | `last_move[m]`, `move_streak[m]` | in a battle, the last move it used, 0 for none, and how often it used that one in a row (version 9) | read |
 | `hits_taken[m]` | in a battle, the hits it took this turn (version 9) | read |
 | `species_type1[s]` | a species' first type | read |
 | `species_type2[s]` | a species' second type | read |
+| `species_ability1[s]`, `species_ability2[s]`, `species_ability_h[s]` | a species' first, second and hidden ability, 0 for none (version 9) | read |
 | `species_bst[s]` | a species' base stat total | read |
 | `species_base[s]` | the first stage of a species' evolution line; two species are in one line when their bases are equal (version 4) | read |
 | `species_stage[s]` | a species' stage in its evolution line, as the species data stores it (version 4) | read |
@@ -255,6 +256,8 @@ names:
 | `move_type[v]` | a move's type (version 4) | read |
 | `move_power[v]` | a move's power, 0 for a move that does no direct damage (version 4) | read |
 | `move_class[v]` | a move's damage class (physical, special or status), as the move data stores it (version 4) | read |
+| `move_accuracy[v]` | a move's accuracy, 0 to 100 | read |
+| `move_priority[v]` | a move's base priority, signed (-7 to 6) | read |
 | `area` | the current area: the place name the game shows on entry; every floor of a cave and every building of a town share it (version 4) | read |
 | `area_of[z]` | the area of zone `z` (version 4) | read |
 | `wild_battle` | whether the battle in progress is a wild one (version 4) | read |
@@ -280,6 +283,13 @@ names:
 | `item_kinds` | how many different items the Bag holds (version 9) | read |
 | `dex_seen[s]` | 1 when the Pokedex has the species as seen (version 9) | read |
 | `hour`, `weekday`, `season`, `night` | 0 to 23, 0 (Sunday) to 6, 0 (spring) to 3, and 1 when the game counts it as night (version 9) | read |
+| `time_offset` | clock hour offset (-23 to 23, default 0); shifts the game's RTC for lighting, encounters, evolutions and `hour`/`night` (resets on `game.new`/`save.load`) | read, write |
+| `repel_steps` | remaining Repel steps, 0 to 255 | read, write |
+| `player_back_sprite`, `player_front_sprite` | override for the player's battle back or front sprite graphic index (-1 for default, 0 to 65535; resets on `game.new`/`save.load`) | read, write |
+| `battle_crit_ratio` | critical-hit damage multiplier in 4096ths (default 8192 = 2x; 6144 = 1.5x; resets on `game.new`/`save.load`) | read, write |
+| `battle_para_percent` | paralyzed Speed percentage (default 25; 50 for Gen 7+; resets on `game.new`/`save.load`) | read, write |
+| `battle_status_phys_ratio[k]`, `battle_status_spec_ratio[k]` | physical or special damage multiplier in 4096ths for major status `k` (1 paralysis to 5 poison; defaults 4096, Burn physical 2048) | read, write |
+| `battle_status_chip_divisor[k]` | end-of-turn max-HP chip divisor for major status `k` (1 to 5; 0 none; defaults Burn 8, Poison 8; e.g. 16 for Gen 7+ Burn or Frostbite on 3) | read, write |
 | `chance[n]` | in a `battle.code` rule or an `if`: 1 in `n` of 100 cases, from the battle's random numbers. Asked twice it may answer twice (version 9) | read |
 | `moved[b]` | there: 1 when the Pokemon has had its move this turn (version 9) | read |
 | `stats_rose[b]`, `stats_fell[b]` | there: 1 when a stat stage of it went up, or down, this turn (version 9) | read |

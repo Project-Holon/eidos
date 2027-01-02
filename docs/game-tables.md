@@ -796,6 +796,15 @@ A cry is a wave archive with one 8-bit PCM wave and no loop, 23600 bytes (0x5C30
 
 Omitted forms inherit their species' cry. Omitted base-game species keep their own cries. Omitted added species play no cry.
 
+## trainer_sprites.txt
+
+Maps trainer classes (vanilla or added, lifting Black/White's 0x69 cap) to front or back sprite graphic indices (8 archive members per graphic in `a/0/7/2` / `a/0/7/3` in Black/White, `a/0/7/1` / `a/0/7/2` in Black 2/White 2).
+
+    106 = 106        # trainer class 106 uses front graphic 106
+    back.0 = 12      # male player uses back graphic 12
+
+A later mod overrides an earlier one. For runtime switching (e.g. multiple playable characters), rules can also write `player_back_sprite` and `player_front_sprite`.
+
 ## type_chart.txt
 
 Sets type effectiveness for each attacking type against each defending type.

@@ -353,7 +353,7 @@ def read_rule_field_docs():
         m = re.match(r'^\| (`.*?) \| (.*?) \| (.*?) \|\s*$', line)
         if not m:
             continue
-        names = re.findall(r'`(\w+?)(\d*)(?:\[\w+\])?`', m.group(1))
+        names = re.findall(r'`(\w+?)(\d*)(?:\[\w+(?:,\s*\w+)?\])?`', m.group(1))
         if ' .. ' in m.group(1) and len(names) == 2 and names[0][0] == names[1][0]:
             names = [(names[0][0], str(k)) for k in range(int(names[0][1]), int(names[1][1]) + 1)]
         for base, num in names:
@@ -660,9 +660,13 @@ def generate():
             g['doc'] = to_wasm_names(doc)
             if f['count']:
                 # a list a rule names one element at a time (the rule table's own names)
-                each = [n for n in e['field_names'] if re.fullmatch(re.escape(f['rule_name']) + r'\d+', n)]
+                base = f['rule_name']
+                each = [n for n in e['field_names'] if re.fullmatch(re.escape(base) + r'\d+', n)]
+                if not each and base.endswith('s'):
+                    base = base[:-1]
+                    each = [n for n in e['field_names'] if re.fullmatch(re.escape(base) + r'\d+', n)]
                 if each:
-                    g['rule_names'] = sorted(each, key=lambda n: int(n[len(f['rule_name']):]))
+                    g['rule_names'] = sorted(each, key=lambda n: int(n[len(base):]))
             out_fields.append(g)
         events.append({'id': enum_map[e['kind']], 'name': e['name'],
                        'category': STRUCT_CATEGORY.get(sname),

@@ -845,7 +845,7 @@ typedef struct EidosBattleAi {
     uint8_t target_pos;  /* *mod: move stage */
     uint16_t item;  /* *mod: item stage */
     uint16_t pad;
-    int32_t scores[4];  /* move stage */
+    int32_t scores[4];  /* *mod: move stage */
 } EidosBattleAi;  /* 48 bytes */
 
 typedef struct EidosBattleAiReplace {

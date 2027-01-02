@@ -1119,7 +1119,7 @@ typedef struct BwBattleAi {
     u8  target_pos;      /* *mod: move stage */
     u16 item;            /* *mod: item stage */
     u16 pad;
-    s32 scores[4];       /* move stage */
+    s32 scores[4];       /* *mod: move stage */
 } BwBattleAi;
 
 /*

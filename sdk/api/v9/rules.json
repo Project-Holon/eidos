@@ -229,10 +229,10 @@
       "name": "exp",
       "subscript": "mon",
       "readable": true,
-      "writable": false,
-      "writable_declared": false,
-      "since": 4,
-      "doc": "a Pokemon's experience points"
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "a Pokemon's experience points (version 4); written for a party or box Pokemon (0 to 16777215, recalculates party level and stats)"
     },
     {
       "name": "friendship",
@@ -256,37 +256,37 @@
       "name": "move1",
       "subscript": "mon",
       "readable": true,
-      "writable": false,
-      "writable_declared": false,
-      "since": 4,
-      "doc": "a Pokemon's first move, 0 for none"
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "a Pokemon's first move, 0 for none (version 4); written for a party or box Pokemon"
     },
     {
       "name": "move2",
       "subscript": "mon",
       "readable": true,
-      "writable": false,
-      "writable_declared": false,
-      "since": 4,
-      "doc": "a Pokemon's second move, 0 for none"
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "a Pokemon's second move, 0 for none (version 4); written for a party or box Pokemon"
     },
     {
       "name": "move3",
       "subscript": "mon",
       "readable": true,
-      "writable": false,
-      "writable_declared": false,
-      "since": 4,
-      "doc": "a Pokemon's third move, 0 for none"
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "a Pokemon's third move, 0 for none (version 4); written for a party or box Pokemon"
     },
     {
       "name": "move4",
       "subscript": "mon",
       "readable": true,
-      "writable": false,
-      "writable_declared": false,
-      "since": 4,
-      "doc": "a Pokemon's fourth move, 0 for none"
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "a Pokemon's fourth move, 0 for none (version 4); written for a party or box Pokemon"
     },
     {
       "name": "is_egg",
@@ -310,10 +310,10 @@
       "name": "form",
       "subscript": "mon",
       "readable": true,
-      "writable": false,
-      "writable_declared": false,
-      "since": 4,
-      "doc": "a Pokemon's form, 0 for the first"
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "a Pokemon's form, 0 for the first (version 4); written for a party or box Pokemon (0 to 255, recalculates party stats)"
     },
     {
       "name": "nature",
@@ -364,10 +364,10 @@
       "name": "ball",
       "subscript": "mon",
       "readable": true,
-      "writable": false,
-      "writable_declared": false,
-      "since": 4,
-      "doc": "the ball a Pokemon was caught in"
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "the ball a Pokemon was caught in (version 4); written for a party or box Pokemon (1 to 255)"
     },
     {
       "name": "met_level",
@@ -586,6 +586,24 @@
       "doc": "a move's damage class (physical, special or status), as the move data stores it"
     },
     {
+      "name": "move_accuracy",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": "a move's accuracy, 0 to 100"
+    },
+    {
+      "name": "move_priority",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 3,
+      "doc": "a move's base priority, signed (-7 to 6)"
+    },
+    {
       "name": "battle_style",
       "subscript": null,
       "readable": true,
@@ -769,37 +787,37 @@
       "name": "pp1",
       "subscript": "mon",
       "readable": true,
-      "writable": false,
-      "writable_declared": false,
+      "writable": true,
+      "writable_declared": true,
       "since": 9,
-      "doc": "the PP left of each move, and the PP when full"
+      "doc": "the PP left of each move (writable 0 to 255 on a party or box Pokemon), and the PP when full"
     },
     {
       "name": "pp2",
       "subscript": "mon",
       "readable": true,
-      "writable": false,
-      "writable_declared": false,
-      "since": 3,
-      "doc": ""
+      "writable": true,
+      "writable_declared": true,
+      "since": 9,
+      "doc": "the PP left of each move (writable 0 to 255 on a party or box Pokemon), and the PP when full"
     },
     {
       "name": "pp3",
       "subscript": "mon",
       "readable": true,
-      "writable": false,
-      "writable_declared": false,
-      "since": 3,
-      "doc": ""
+      "writable": true,
+      "writable_declared": true,
+      "since": 9,
+      "doc": "the PP left of each move (writable 0 to 255 on a party or box Pokemon), and the PP when full"
     },
     {
       "name": "pp4",
       "subscript": "mon",
       "readable": true,
-      "writable": false,
-      "writable_declared": false,
+      "writable": true,
+      "writable_declared": true,
       "since": 9,
-      "doc": "the PP left of each move, and the PP when full"
+      "doc": "the PP left of each move (writable 0 to 255 on a party or box Pokemon), and the PP when full"
     },
     {
       "name": "max_pp1",
@@ -808,7 +826,7 @@
       "writable": false,
       "writable_declared": false,
       "since": 9,
-      "doc": "the PP left of each move, and the PP when full"
+      "doc": "the PP left of each move (writable 0 to 255 on a party or box Pokemon), and the PP when full"
     },
     {
       "name": "max_pp2",
@@ -816,8 +834,8 @@
       "readable": true,
       "writable": false,
       "writable_declared": false,
-      "since": 3,
-      "doc": ""
+      "since": 9,
+      "doc": "the PP left of each move (writable 0 to 255 on a party or box Pokemon), and the PP when full"
     },
     {
       "name": "max_pp3",
@@ -825,8 +843,8 @@
       "readable": true,
       "writable": false,
       "writable_declared": false,
-      "since": 3,
-      "doc": ""
+      "since": 9,
+      "doc": "the PP left of each move (writable 0 to 255 on a party or box Pokemon), and the PP when full"
     },
     {
       "name": "max_pp4",
@@ -835,115 +853,115 @@
       "writable": false,
       "writable_declared": false,
       "since": 9,
-      "doc": "the PP left of each move, and the PP when full"
+      "doc": "the PP left of each move (writable 0 to 255 on a party or box Pokemon), and the PP when full"
     },
     {
       "name": "iv_hp",
       "subscript": "mon",
       "readable": true,
-      "writable": false,
-      "writable_declared": false,
-      "since": 9,
-      "doc": "the individual values, 0 to 31"
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "the individual values, 0 to 31 (version 9); written for a party or box Pokemon (recalculates party stats)"
     },
     {
       "name": "iv_atk",
       "subscript": "mon",
       "readable": true,
-      "writable": false,
-      "writable_declared": false,
-      "since": 9,
-      "doc": "the individual values, 0 to 31"
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "the individual values, 0 to 31 (version 9); written for a party or box Pokemon (recalculates party stats)"
     },
     {
       "name": "iv_def",
       "subscript": "mon",
       "readable": true,
-      "writable": false,
-      "writable_declared": false,
-      "since": 9,
-      "doc": "the individual values, 0 to 31"
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "the individual values, 0 to 31 (version 9); written for a party or box Pokemon (recalculates party stats)"
     },
     {
       "name": "iv_speed",
       "subscript": "mon",
       "readable": true,
-      "writable": false,
-      "writable_declared": false,
-      "since": 9,
-      "doc": "the individual values, 0 to 31"
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "the individual values, 0 to 31 (version 9); written for a party or box Pokemon (recalculates party stats)"
     },
     {
       "name": "iv_spatk",
       "subscript": "mon",
       "readable": true,
-      "writable": false,
-      "writable_declared": false,
-      "since": 9,
-      "doc": "the individual values, 0 to 31"
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "the individual values, 0 to 31 (version 9); written for a party or box Pokemon (recalculates party stats)"
     },
     {
       "name": "iv_spdef",
       "subscript": "mon",
       "readable": true,
-      "writable": false,
-      "writable_declared": false,
-      "since": 9,
-      "doc": "the individual values, 0 to 31"
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "the individual values, 0 to 31 (version 9); written for a party or box Pokemon (recalculates party stats)"
     },
     {
       "name": "ev_hp",
       "subscript": "mon",
       "readable": true,
-      "writable": false,
-      "writable_declared": false,
-      "since": 9,
-      "doc": "the effort values, 0 to 255"
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "the effort values, 0 to 252 (version 9); written for a party or box Pokemon (recalculates party stats)"
     },
     {
       "name": "ev_atk",
       "subscript": "mon",
       "readable": true,
-      "writable": false,
-      "writable_declared": false,
-      "since": 9,
-      "doc": "the effort values, 0 to 255"
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "the effort values, 0 to 252 (version 9); written for a party or box Pokemon (recalculates party stats)"
     },
     {
       "name": "ev_def",
       "subscript": "mon",
       "readable": true,
-      "writable": false,
-      "writable_declared": false,
-      "since": 9,
-      "doc": "the effort values, 0 to 255"
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "the effort values, 0 to 252 (version 9); written for a party or box Pokemon (recalculates party stats)"
     },
     {
       "name": "ev_speed",
       "subscript": "mon",
       "readable": true,
-      "writable": false,
-      "writable_declared": false,
-      "since": 9,
-      "doc": "the effort values, 0 to 255"
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "the effort values, 0 to 252 (version 9); written for a party or box Pokemon (recalculates party stats)"
     },
     {
       "name": "ev_spatk",
       "subscript": "mon",
       "readable": true,
-      "writable": false,
-      "writable_declared": false,
-      "since": 9,
-      "doc": "the effort values, 0 to 255"
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "the effort values, 0 to 252 (version 9); written for a party or box Pokemon (recalculates party stats)"
     },
     {
       "name": "ev_spdef",
       "subscript": "mon",
       "readable": true,
-      "writable": false,
-      "writable_declared": false,
-      "since": 9,
-      "doc": "the effort values, 0 to 255"
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "the effort values, 0 to 252 (version 9); written for a party or box Pokemon (recalculates party stats)"
     },
     {
       "name": "weight",
@@ -1576,6 +1594,33 @@
       "doc": "in 0.1 m and 0.1 kg, and the Pokedex colour"
     },
     {
+      "name": "species_ability1",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "a species' first, second and hidden ability, 0 for none"
+    },
+    {
+      "name": "species_ability2",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "a species' first, second and hidden ability, 0 for none"
+    },
+    {
+      "name": "species_ability_h",
+      "subscript": "int",
+      "readable": true,
+      "writable": false,
+      "writable_declared": false,
+      "since": 9,
+      "doc": "a species' first, second and hidden ability, 0 for none"
+    },
+    {
       "name": "party_types",
       "subscript": "int",
       "readable": true,
@@ -1662,8 +1707,8 @@
       "readable": true,
       "writable": false,
       "writable_declared": false,
-      "since": 3,
-      "doc": ""
+      "since": 9,
+      "doc": "1 when the Pokemon knows move `v`"
     },
     {
       "name": "learns",
@@ -1671,8 +1716,8 @@
       "readable": true,
       "writable": false,
       "writable_declared": false,
-      "since": 3,
-      "doc": ""
+      "since": 9,
+      "doc": "how it can learn move `v`: 1 by level, 2 by TM or HM, 4 as an egg move, added up; 0 when it cannot"
     },
     {
       "name": "battle_priority",
@@ -1709,6 +1754,87 @@
       "writable_declared": false,
       "since": 9,
       "doc": "there: 1 while the Pokemon is on the field"
+    },
+    {
+      "name": "time_offset",
+      "subscript": null,
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "clock hour offset (-23 to 23, default 0); shifts the game's RTC for lighting, encounters, evolutions and `hour`/`night` (resets on `game.new`/`save.load`)"
+    },
+    {
+      "name": "battle_crit_ratio",
+      "subscript": null,
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "critical-hit damage multiplier in 4096ths (default 8192 = 2x; 6144 = 1.5x; resets on `game.new`/`save.load`)"
+    },
+    {
+      "name": "battle_para_percent",
+      "subscript": null,
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "paralyzed Speed percentage (default 25; 50 for Gen 7+; resets on `game.new`/`save.load`)"
+    },
+    {
+      "name": "battle_status_phys_ratio",
+      "subscript": "int",
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "physical or special damage multiplier in 4096ths for major status `k` (1 paralysis to 5 poison; defaults 4096, Burn physical 2048)"
+    },
+    {
+      "name": "battle_status_spec_ratio",
+      "subscript": "int",
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "physical or special damage multiplier in 4096ths for major status `k` (1 paralysis to 5 poison; defaults 4096, Burn physical 2048)"
+    },
+    {
+      "name": "battle_status_chip_divisor",
+      "subscript": "int",
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "end-of-turn max-HP chip divisor for major status `k` (1 to 5; 0 none; defaults Burn 8, Poison 8; e.g. 16 for Gen 7+ Burn or Frostbite on 3)"
+    },
+    {
+      "name": "player_back_sprite",
+      "subscript": null,
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "override for the player's battle back or front sprite graphic index (-1 for default, 0 to 65535; resets on `game.new`/`save.load`)"
+    },
+    {
+      "name": "player_front_sprite",
+      "subscript": null,
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "override for the player's battle back or front sprite graphic index (-1 for default, 0 to 65535; resets on `game.new`/`save.load`)"
+    },
+    {
+      "name": "repel_steps",
+      "subscript": null,
+      "readable": true,
+      "writable": true,
+      "writable_declared": true,
+      "since": 3,
+      "doc": "remaining Repel steps, 0 to 255"
     }
   ],
   "names": [

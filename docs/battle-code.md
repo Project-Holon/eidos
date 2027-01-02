@@ -216,6 +216,7 @@ them as services yet.
 | `battle bad_poison <id>` | poison that hurts more each turn |
 | `battle sides_swap` | the effects of the two sides change places with the turns they have left (Court Change) |
 | `battle move_class <1 or 2>` | at `before_move`: the move is physical (1) or special (2) (Tera Blast, Shell Side Arm) |
+| `battle resort_order` | recalculates Speed and resorts the remaining actions of the current turn (Gen 8+ dynamic Speed) |
 | `battle fail_quiet` | at `move_fails`: it does not move, and nothing is said |
 | `battle ball_taken` | the failed Ball is taken (Ball Fetch): `failed_ball` is 0 for the rest of the battle |
 | `battle stat_set <id>, <stat>, <value>` | sets a stat itself, without its stages: 1 Attack, 2 Defense, 3 Sp. Atk, 4 Sp. Def, 5 Speed |

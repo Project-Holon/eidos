@@ -663,7 +663,7 @@ Pokemon only have the move stage.
 | `move` | u8, *mod* | move stage: the move slot, 0 to 3 (4 runs, for a wild Pokemon) |
 | `target_pos` | u8, *mod* | move stage: the battle position aimed at |
 | `item` | u16, *mod* | item stage: the trainer's item used, 0 none; another item is used instead, 0 uses none (the item the game picked is spent either way) |
-| `scores` | s32[4] | move stage: the game's own points per move slot after its AI scripts |
+| `scores` | s32[4], *mod* | move stage: the game's own points per move slot after its AI scripts (`score0`..`score3` in rules; changing scores reselects the highest-scoring move unless `move` is also changed) |
 
 **`battle.ai_replace`** (version 5)
 

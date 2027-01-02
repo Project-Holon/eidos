@@ -3047,10 +3047,16 @@
           "offset": 32,
           "size": 16,
           "count": 4,
-          "writable": false,
+          "writable": true,
           "rule_name": "scores",
-          "doc": "move stage: the game's own points per move slot after its AI scripts",
-          "c_type": "s32"
+          "doc": "move stage: the game's own points per move slot after its AI scripts (`score0`..`score3` in rules; changing scores reselects the highest-scoring move unless `move` is also changed)",
+          "c_type": "s32",
+          "rule_names": [
+            "score0",
+            "score1",
+            "score2",
+            "score3"
+          ]
         }
       ]
     },
@@ -3100,7 +3106,15 @@
           "writable": true,
           "rule_name": "order",
           "doc": "the party positions, in the order they go in",
-          "c_type": "u8"
+          "c_type": "u8",
+          "rule_names": [
+            "order0",
+            "order1",
+            "order2",
+            "order3",
+            "order4",
+            "order5"
+          ]
         },
         {
           "name": "pad",

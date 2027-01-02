@@ -170,7 +170,8 @@ static const struct {
     { "egg_group2", 25u },
     { "species_stage", 36u },
     { "base_hp", 0u }, { "base_atk", 1u }, { "base_def", 2u }, { "base_speed", 3u }, { "base_spatk", 4u },
-    { "base_spdef", 5u }, { "species_color", 33u }, { "species_height", 37u }, { "species_weight", 38u }
+    { "base_spdef", 5u }, { "species_color", 33u }, { "species_height", 37u }, { "species_weight", 38u },
+    { "species_ability1", 26u }, { "species_ability2", 27u }, { "species_ability_h", 28u }
 };
 
 /* species_base[s]: the first stage of the line (the state call). */
