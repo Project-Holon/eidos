@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #ifndef BH_PLATFORM_EIDOS_VITA
 #define BH_PLATFORM_EIDOS_VITA
