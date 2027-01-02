@@ -370,9 +370,10 @@ const char *ui_trf(const char *fmt)
     }
 }
 
-#if defined(EIDOS_PS4) || defined(__vita__)
-/* The words only the consoles' settings have (the PS4 all, the Vita the FPS counter's): fr, de, it, es (k_ui_lang's columns). */
-static const struct { const char *en, *tr[4]; } k_console_words[] = {
+/* The words of two settings beside the table (3D anti-aliasing, FPS counter): fr, de, it, es (k_ui_lang's columns). */
+static const struct { const char *en, *tr[4]; } k_display_words[] = {
+    { "Smooths the edges of the 3D.",
+      { "Lisse les contours de la 3D.", "Glättet die Kanten der 3D-Grafik.", "Ammorbidisce i bordi del 3D.", "Suaviza los bordes del 3D." } },
     { "3D anti-aliasing",
       { "Anticrénelage 3D", "3D-Kantenglättung", "Antialiasing 3D", "Suavizado 3D" } },
     { "FPS counter",
@@ -388,7 +389,6 @@ static const struct { const char *en, *tr[4]; } k_console_words[] = {
     { "Always makes those slower.",
       { "Toujours les ralentit.", "Immer macht diese langsamer.", "Sempre le rallenta.", "Siempre los hace más lentos." } },
 };
-#endif
 
 /* The table's words for en in the game's language, NULL when it has none. */
 static const char *table_lookup(u32 h, const char *en)
@@ -412,13 +412,11 @@ static const char *table_lookup(u32 h, const char *en)
             return k_ui_lang[lo].spoken && !ACC_ASK(acc_on) ? NULL : k_ui_lang[lo].tr[g_col];
         }
     }
-#if defined(EIDOS_PS4) || defined(__vita__)
-    for (lo = 0; lo < sizeof(k_console_words) / sizeof(k_console_words[0]); lo++) {
-        if (strcmp(k_console_words[lo].en, en) == 0) {
-            return k_console_words[lo].tr[g_col];
+    for (lo = 0; lo < sizeof(k_display_words) / sizeof(k_display_words[0]); lo++) {
+        if (strcmp(k_display_words[lo].en, en) == 0) {
+            return k_display_words[lo].tr[g_col];
         }
     }
-#endif
     return NULL;
 }
 

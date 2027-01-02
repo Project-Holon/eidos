@@ -13,6 +13,7 @@ sdk/mod_event_link.c
 sdk/mod_frame.c
 sdk/mod_avatar.c
 sdk/follow.c
+sdk/follow_prints.c
 sdk/mp.c
 sdk/mod_handoff.c
 sdk/mod_panel.c

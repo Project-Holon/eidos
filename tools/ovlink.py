@@ -2042,6 +2042,8 @@ class Link:
                 # no platform settings model. Other gameplay fixes stay.
                 self.notes.append("port patch %s left out: no platform settings (--no-platform-ui)" % path)
                 continue
+            if len(re.findall(r"^\s*\*\s*patches:", text[:4096], re.M)) > 1:
+                sys.exit("ovlink: %s: two `patches:` lines; one line names every function" % path)
             m = re.search(r"^\s*\*\s*patches:\s*(\S+)\s+(.+)$", text[:4096], re.M)
             if not m:
                 raise SystemExit("ovlink.py: %s names no unit and functions it patches" % path)

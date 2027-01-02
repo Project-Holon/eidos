@@ -58,8 +58,8 @@
  * The hash of the frozen surface on each layout the port is built at.
  *
  *   pointers  hash
- *   4         0x8C0C2DA7u  the number in sdk/mod_api.h
- *   8         0x9C9DD6DCu
+ *   4         0xC2BE38C7u  the number in sdk/mod_api.h
+ *   8         0x57804944u
  *
  * The 32-bit one is the number the header carries.  The other is the same
  * surface on the other layout: the three tables hold host pointers, so
@@ -68,11 +68,11 @@
  */
 static unsigned int expected_hash(void)
 {
-    return (sizeof(void *) == 4) ? 0x8C0C2DA7u : 0x9C9DD6DCu;
+    return (sizeof(void *) == 4) ? 0xC2BE38C7u : 0x57804944u;
 }
 
 /* The number in sdk/mod_api.h: the frozen one, the 32-bit hash. */
-#define BW_SURFACE_HASH_FROZEN 0x8C0C2DA7u
+#define BW_SURFACE_HASH_FROZEN 0xC2BE38C7u
 
 /* The running hash. */
 static unsigned int h;
@@ -228,6 +228,7 @@ int main(void)
     EN(BW_MON_FIELD_FATEFUL); EN(BW_MON_FIELD_ORIGIN_GAME);
     EN(BW_MON_FIELD_MET_LOCATION); EN(BW_MON_FIELD_BALL); EN(BW_MON_FIELD_MET_LEVEL);
     EN(BW_MON_FIELD_PP1); EN(BW_MON_FIELD_PP2); EN(BW_MON_FIELD_PP3); EN(BW_MON_FIELD_PP4);
+    EN(BW_MON_FIELD_MAX_PP1); EN(BW_MON_FIELD_MAX_PP2); EN(BW_MON_FIELD_MAX_PP3); EN(BW_MON_FIELD_MAX_PP4); EN(BW_MON_FIELD_IV_HP); EN(BW_MON_FIELD_IV_ATK); EN(BW_MON_FIELD_IV_DEF); EN(BW_MON_FIELD_IV_SPEED); EN(BW_MON_FIELD_IV_SPATK); EN(BW_MON_FIELD_IV_SPDEF); EN(BW_MON_FIELD_EV_HP); EN(BW_MON_FIELD_EV_ATK); EN(BW_MON_FIELD_EV_DEF); EN(BW_MON_FIELD_EV_SPEED); EN(BW_MON_FIELD_EV_SPATK); EN(BW_MON_FIELD_EV_SPDEF); EN(BW_MON_FIELD_WEIGHT); EN(BW_MON_FIELD_TURNS_OUT); EN(BW_MON_FIELD_LAST_MOVE); EN(BW_MON_FIELD_MOVE_STREAK); EN(BW_MON_FIELD_HITS_TAKEN);
     EN(BW_MOVE_FIELD_RANK_COUNT); EN(BW_MOVE_FIELD_RANK_TYPE1); EN(BW_MOVE_FIELD_RANK_TYPE2);
     EN(BW_MOVE_FIELD_RANK_TYPE3); EN(BW_MOVE_FIELD_RANK_VALUE1); EN(BW_MOVE_FIELD_RANK_VALUE2);
     EN(BW_MOVE_FIELD_RANK_VALUE3);
@@ -282,7 +283,7 @@ int main(void)
        F(BwEncounterTrainer, format), F(BwEncounterTrainer, music));
     PL(BwMonCreate, F(BwMonCreate, species), F(BwMonCreate, level), F(BwMonCreate, shiny),
        F(BwMonCreate, nature), F(BwMonCreate, personality), F(BwMonCreate, shiny_mode),
-       F(BwMonCreate, shiny_odds));
+       F(BwMonCreate, shiny_odds), F(BwMonCreate, ability));
     PL(BwMonReceive, F(BwMonReceive, mon), F(BwMonReceive, source), F(BwMonReceive, to_box),
        F(BwMonReceive, species), F(BwMonReceive, level), F(BwMonReceive, shiny),
        F(BwMonReceive, zone));

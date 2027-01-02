@@ -21,6 +21,7 @@
 #include "mp.h"
 #include "plat_dir.h"
 #include "save.h"
+#include "save_backup.h"
 #include "save_slots.h"
 
 #include "plat_save.h"
@@ -276,9 +277,48 @@ static void test_host(void)
     sent_reset();
     bw_mp_frame_at(35000 + BW_MP_REJOIN_EVERY_MS);
     BW_CHECK_EQ("it tried", g_joins, 1);
-    BW_CHECK_EQ("back in: every game waits for the host's start",
-                (long)bw_mp_state(), (long)BW_MP_PAUSED);
-    BW_CHECK_EQ("and the others are told", sent_has("pause"), 1);
+    BW_CHECK_EQ("back in: the host plays on and waits for the others",
+                (long)bw_mp_state(), (long)BW_MP_GRACE);
+    BW_CHECK_EQ("nobody is told to pause", sent_has("pause"), 0);
+    bw_mp_on_net(2, (int)BW_SESSION_JOIN, NULL, 0);
+    BW_CHECK_EQ("one is still missing", (long)bw_mp_state(), (long)BW_MP_GRACE);
+    bw_mp_on_net(3, (int)BW_SESSION_JOIN, NULL, 0);
+    BW_CHECK_EQ("everyone is back: no start needed", (long)bw_mp_state(), (long)BW_MP_PLAYING);
+    sent_reset();
+    hello(2, "W soul=2");
+    BW_CHECK_EQ("the player is told to go on", sent_has("start"), 1);
+
+    printf("the relay says that it stops\n");
+    bw_mp_on_net(0, BW_MOD_NET_PORT_ENDED, "shutdown", 8);
+    BW_CHECK_EQ("a stop is a drop too", (long)bw_mp_state(), (long)BW_MP_RECONNECTING);
+    g_joins = 0;
+    g_join_fails = 1;
+    bw_mp_frame_at(41000);
+    bw_mp_frame_at(42000);
+    bw_mp_frame_at(43000);
+    BW_CHECK_EQ("after a second, then every two", g_joins, 2);
+    g_join_fails = 0;
+    sent_reset();
+    bw_mp_frame_at(45000);
+    BW_CHECK_EQ("back again", (long)bw_mp_state(), (long)BW_MP_GRACE);
+    bw_mp_frame_at(45000 + BW_MP_REJOIN_GRACE_MS);
+    BW_CHECK_EQ("a player who stays away pauses the game", (long)bw_mp_state(), (long)BW_MP_PAUSED);
+    BW_CHECK_EQ("the others are told", sent_has("pause"), 1);
+
+    printf("removed is no drop\n");
+    bw_mp_on_net(0, BW_MOD_NET_PORT_ENDED, "removed", 7);
+    BW_CHECK_EQ("the session ends", (long)bw_mp_state(), (long)BW_MP_ENDED);
+
+    printf("the relay is lost in the lobby\n");
+    bw_mp_reset();
+    bw_mp_set_net(&k_test_net);
+    bw_mp_set_local('B', "soul=2");
+    (void)bw_mp_host(code, sizeof code);
+    bw_mp_frame_at(1000);
+    bw_mp_on_net(0, BW_MOD_NET_PORT_ENDED, "lost", 4);
+    BW_CHECK_EQ("it joins again", (long)bw_mp_state(), (long)BW_MP_RECONNECTING);
+    bw_mp_frame_at(2000);
+    BW_CHECK_EQ("back in the lobby", (long)bw_mp_state(), (long)BW_MP_LOBBY);
     bw_mp_reset();
 }
 
@@ -607,6 +647,16 @@ static int t_write(const char *name, const void *data, size_t size)
     return fclose(f) == 0 && ok ? 0 : -1;
 }
 
+/* The newest backup of a save holds the words, as t_holds. */
+static int t_holds(const char *name, const char *words);
+static int t_backup_holds(const char *name, const char *words)
+{
+    char path[256], found[700];
+
+    snprintf(path, sizeof path, "test_mp_tmp/multiplayer/%s", name);
+    return bw_save_backup_newest(path, found, sizeof found) == 0 && t_holds(found + strlen("test_mp_tmp/multiplayer/"), words);
+}
+
 /* 1 when the file holds these bytes and no more. */
 static int t_holds(const char *name, const char *text)
 {
@@ -681,7 +731,7 @@ static void test_save_safety(void)
     }
     BW_CHECK_EQ("a save that is not written is not said to be kept", sent_has("savekept"), 0);
     BW_CHECK_EQ("the last save stays", t_holds(T_FP ".sav", "second"), 1);
-    BW_CHECK_EQ("and the one before it", t_holds(T_FP ".sav.1", "first"), 1);
+    BW_CHECK_EQ("and the one before it", t_backup_holds(T_FP ".sav", "first"), 1);
     t_gone(T_FP ".sav.new.tmp");
     t_gone(T_FP ".sav.tmp");
     bw_mp_frame_at(2000);

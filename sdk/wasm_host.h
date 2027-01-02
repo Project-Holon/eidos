@@ -68,6 +68,15 @@ BW_WASM_IMPORT(speech_asked) int bw_host_speech_asked(void);
 BW_WASM_IMPORT(speech_open) int bw_host_speech_open(void);
 BW_WASM_IMPORT(speech_say) void bw_host_speech_say(const char *utf8, int now);
 BW_WASM_IMPORT(speech_hush) void bw_host_speech_hush(void);
+/* --preview-serve (host/preview.c, docs/preview-serve.md): the shared memory
+ * of this name is made and stdout is kept for the events: 0, or -1; the next
+ * command's length with its line in `out`, 0 for none, -1 when stdin is
+ * closed, and its length alone when `cap` is too small; one event; and a
+ * picture of w * h * 3 bytes with the animation's frame it shows. */
+BW_WASM_IMPORT(preview_start) int bw_host_preview_start(const char *name);
+BW_WASM_IMPORT(preview_take) int bw_host_preview_take(char *out, unsigned cap);
+BW_WASM_IMPORT(preview_say) void bw_host_preview_say(const char *line);
+BW_WASM_IMPORT(preview_picture) void bw_host_preview_picture(const unsigned char *rgb, unsigned w, unsigned h, unsigned frame);
 /* A test script's gamepad, made up by SDL (host/sdl.c, docs/test-switches.md): 0, or -1. */
 BW_WASM_IMPORT(test_pad) int bw_host_test_pad(const char *step);
 /* A controller SDL has no mapping for (host/sdl.c, engine/access/pad_learn.c):

@@ -871,8 +871,10 @@ void eidos_sui_help_line(int i, char *out, int n)
             static char game_help[2][96];
             char both[192];
 
-            l[0] = k_sui_option_help[r->arg][0] != NULL ? k_sui_option_help[r->arg][0] : "";
-            l[1] = k_sui_option_help[r->arg][1] != NULL ? k_sui_option_help[r->arg][1] : "";
+            const char *const *h = sui_option_help(r->arg);
+
+            l[0] = h[0] != NULL ? h[0] : "";
+            l[1] = h[1] != NULL ? h[1] : "";
             if (sui_game_option_text(r->arg, g_sui.level != 0 && g_sui.tab == g_sui_refused_tab && g_sui.cursor == g_sui_refused_row ? 5 : 1,
                                  both, (int)sizeof both)) {
                 /* the game's help message: its own two lines */

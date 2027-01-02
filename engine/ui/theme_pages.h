@@ -40,6 +40,12 @@ enum { UI_DEV_KEYS, UI_DEV_PAD, UI_DEV_TOUCH };
 #define UI_NEVER 0xFFFFFFFFu
 #define UI_NO_VALUE (-1)
 
+/* A bar that shows the pictures a second itself (UiPageIn's fps) says so each time it does: the corner then shows no second
+ * number.  Weak: the styles' own tests draw without the frame (engine/ui/core/frame.c). */
+void ui_fps_seen(void) __attribute__((weak));
+#define UI_FPS_SEEN() do { if (ui_fps_seen != NULL) { ui_fps_seen(); } } while (0)
+
+
 /* What every page is given. */
 typedef struct UiPageIn {
     int w, h;                   /* the canvas, in dots                         */

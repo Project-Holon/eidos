@@ -337,6 +337,14 @@ impl Mon {
     pub fn gender(&self) -> u8 {
         self.data[B + 0x18] >> 1 & 3
     }
+    /// The Ability: its low byte where the game has it, the high byte in the
+    /// spare word at the end of block B (sdk/mon_form.h, bw_mon_ability).
+    fn ability(&self) -> u16 {
+        u16::from_le_bytes([self.data[A + 0xD], self.data[B + 0x1C]])
+    }
+    fn set_ability(&mut self, id: u16) {
+        [self.data[A + 0xD], self.data[B + 0x1C]] = id.to_le_bytes();
+    }
     fn hidden(&self) -> bool {
         self.data[B + 0x1A] & 1 != 0
     }
@@ -449,6 +457,21 @@ const FORM_ROW: usize = 32;
 const FORM_RECORD: usize = 4 + 4 * FORM_ROW;
 const ADDED_TMS: usize = 27;
 const FAR_FORM: u8 = 32;
+
+/// The species, the moves and the name of every Pokemon of a save. Bad Eggs
+/// are left out: their numbers mean nothing. None for a file the game would
+/// not load.
+pub fn contents(raw: Vec<u8>) -> Option<Vec<(u16, [u16; 4], String)>> {
+    let Image { lay, main, .. } = Image::open(raw).ok()?;
+    let party = (get32(&main, PARTY + 4) as usize).min(PARTY_ROOM);
+    let mut at: Vec<usize> = (0..party).map(|i| PARTY + 8 + i * PARTY_MON).collect();
+    at.extend((0..BOX_COUNT).flat_map(|n| (0..BOX_ROOM).map(move |i| BOXES + n * BOX_STEP + i * BOX_MON)));
+    at.extend((0..PARTY_ROOM).map(|i| lay.battle_box + i * BOX_MON));
+    let care = (0..2).map(|i| lay.daycare + i * DAYCARE_STEP);
+    at.extend(care.filter(|&o| get32(&main, o) == 1).map(|o| o + 4));
+    let mons = at.into_iter().map(|o| Mon::read(&main[o..o + BOX_MON])).filter(|m| !m.bad && m.species() != 0);
+    Some(mons.map(|m| (m.species(), std::array::from_fn(|i| m.mv(i).0), text(&m.name(C, NICKNAME_MAX)))).collect())
+}
 
 /// The dex extension's payload (sdk/dex_save.c).
 #[derive(Clone, PartialEq, Eq)]
@@ -640,7 +663,7 @@ pub struct MoveView {
 pub struct AbilityView {
     /// 0 first, 1 second, 2 hidden.
     pub slot: u8,
-    pub id: u8,
+    pub id: u16,
     pub name: String,
 }
 
@@ -672,7 +695,7 @@ pub struct MonView {
     /// Experience of this level and of the next one.
     pub level_exp: [u32; 2],
     pub nature: u8,
-    pub ability: u8,
+    pub ability: u16,
     pub ability_name: String,
     /// Which of the species' Abilities it has, if one.
     pub ability_slot: Option<u8>,
@@ -780,7 +803,7 @@ pub struct MonSet {
     pub level: Option<u8>,
     pub exp: Option<u32>,
     pub nature: Option<u8>,
-    pub ability: Option<u8>,
+    pub ability: Option<u16>,
     pub ability_slot: Option<u8>,
     pub item: Option<u16>,
     pub friendship: Option<u8>,
@@ -1276,7 +1299,7 @@ impl Session {
                 abilities.push(AbilityView { slot: slot as u8, id, name: g.ability_name(id) });
             }
         }
-        let ability = m.data[A + 0xD];
+        let ability = m.ability();
         let ability_slot = if m.hidden() {
             (ability == own[2]).then_some(2)
         } else if ability == own[0] {
@@ -1374,13 +1397,14 @@ impl Session {
     /// (POKE_TOOL_UpdateAbilityForSpecies).
     fn update_ability(&self, m: &mut Mon) {
         let [first, second, hidden] = self.stats_of(m).abilities();
-        m.data[A + 0xD] = if m.hidden() {
+        let id = if m.hidden() {
             hidden
         } else if second != 0 && m.pv >> m.ability_bit() & 1 != 0 {
             second
         } else {
             first
         };
+        m.set_ability(id);
     }
 
     fn update_gender(&self, m: &mut Mon) {
@@ -1550,13 +1574,13 @@ impl Session {
                 let (gender, was) = (m.gender(), m.shiny());
                 self.refit(&mut m, gender, was, Some(slot == 1));
             }
-            m.data[A + 0xD] = id;
+            m.set_ability(id);
         }
         if let Some(id) = set.ability {
             if !g.is_ability(id) {
                 return Err("That Ability is not in this game.".into());
             }
-            m.data[A + 0xD] = id;
+            m.set_ability(id);
         }
         if let Some(level) = set.level {
             if !(1..=100).contains(&level) {

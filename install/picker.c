@@ -165,7 +165,7 @@ static int pick_save_com(HWND parent, int save, const wchar_t *title, const wcha
                          size_t n)
 {
     static const COMDLG_FILTERSPEC open_types[2] = {
-        { L"Pokemon save (*.sav, *.dsv, *.zip)", L"*.sav;*.dsv;*.zip" },
+        { L"Pokemon save (*.sav, *.dsv, *.bak, *.zip)", L"*.sav;*.dsv;*.bak;*.zip" },
         { L"All files (*.*)",                    L"*.*" }
     };
     static const COMDLG_FILTERSPEC sav_type[1] = { { L"Pokemon save (*.sav)", L"*.sav" } };
@@ -238,7 +238,7 @@ static int pick_save_common(HWND parent, int save, const wchar_t *title, const w
     ofn.lStructSize = sizeof(ofn);
     ofn.hwndOwner = parent;
     ofn.lpstrFilter = save ? (zip ? L"Pokemon save with mod data (*.zip)\0*.zip\0" : L"Pokemon save (*.sav)\0*.sav\0")
-                           : L"Pokemon save (*.sav, *.dsv, *.zip)\0*.sav;*.dsv;*.zip\0All files (*.*)\0*.*\0";
+                           : L"Pokemon save (*.sav, *.dsv, *.bak, *.zip)\0*.sav;*.dsv;*.bak;*.zip\0All files (*.*)\0*.*\0";
     ofn.nFilterIndex = 1;
     ofn.lpstrFile = path;
     ofn.nMaxFile = 4096;
@@ -843,7 +843,7 @@ int bw_pick_save(void *parent, int what, const char *title, const char *src, con
                  title, name);
     } else {
         snprintf(cmd, sizeof(cmd), "zenity --file-selection --title='%s' "
-                 "--file-filter='Pokemon save | *.sav *.dsv *.zip' --file-filter='All files | *' 2>/dev/null", title);
+                 "--file-filter='Pokemon save | *.sav *.dsv *.bak *.zip' --file-filter='All files | *' 2>/dev/null", title);
     }
     rc = pick_command(cmd, out, n);
     if (rc != BW_PICK_UNAVAILABLE) {
@@ -854,7 +854,7 @@ int bw_pick_save(void *parent, int what, const char *title, const char *src, con
                  zip ? "*.zip|Pokemon save with mod data" : "*.sav|Pokemon save");
     } else {
         snprintf(cmd, sizeof(cmd), "kdialog --title '%s' --getopenfilename . "
-                 "'*.sav *.dsv *.zip|Pokemon save' 2>/dev/null", title);
+                 "'*.sav *.dsv *.bak *.zip|Pokemon save' 2>/dev/null", title);
     }
     rc = pick_command(cmd, out, n);
     if (rc != BW_PICK_UNAVAILABLE) {

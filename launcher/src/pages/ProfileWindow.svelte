@@ -42,7 +42,7 @@
   } from "../lib/backend";
   import { fullName, shortName, type Game } from "../lib/games";
   import { engineOf, modsPlaying, needs as needsOf } from "../lib/modfit";
-  import { ago, drawSaves, pics, playTime, saveWords } from "../lib/saveart.svelte";
+  import { ago, drawSaves, needsMod, pics, playTime, saveWords } from "../lib/saveart.svelte";
   import Badges from "../lib/Badges.svelte";
   import Icon from "../lib/Icon.svelte";
   import ModIcon from "../lib/ModIcon.svelte";
@@ -243,6 +243,28 @@
     if (adding) change(() => modsAdd(p.name, adding!.path), "Mod added.");
   }
 
+  /// Saves the mod's Pokemon or moves may be in.
+  const NEEDED = "Saves that use its Pokémon or moves may not load without it.";
+  let stopping = $state<ModInfo | null>(null);
+  let stopDialog = $state<HTMLDialogElement>();
+  async function setOn(m: ModInfo, on: boolean) {
+    if (!on && m.adds && list?.length) {
+      stopping = m;
+      await tick();
+      stopDialog?.showModal();
+      return;
+    }
+    await change(() => modsSetEnabled(p.name, m.folder, on));
+    await read(p.name);
+  }
+  async function confirmStop() {
+    const m = stopping;
+    stopDialog?.close();
+    if (!m) return;
+    await change(() => modsSetEnabled(p.name, m.folder, false));
+    await read(p.name);
+  }
+
   let removing = $state<ModInfo | null>(null);
   let removeDialog = $state<HTMLDialogElement>();
   let modsBox = $state<HTMLElement>();
@@ -259,6 +281,7 @@
       await modsRemove(p.name, m.folder);
       announce(`${m.name} removed`);
     });
+    await read(p.name);
     await keepFocus(modsBox);
   }
 
@@ -279,7 +302,7 @@
     }
   }
   async function importFile() {
-    const path = await open({ multiple: false, title: "Import save", filters: [{ name: "Save file", extensions: ["sav", "dsv"] }] });
+    const path = await open({ multiple: false, title: "Import save", filters: [{ name: "Save file", extensions: ["sav", "dsv", "bak"] }] });
     if (typeof path !== "string") return;
     try {
       const slot = await importSave(p.name, path);
@@ -331,6 +354,7 @@
                   <b class:girl={s.female}>{s.trainer || "No name"}</b>
                   <small>{s.place || "Unknown location"}</small>
                   <small>{playTime(s.seconds)} · {ago(s.saved)}</small>
+                  {#if s.needs}<small class="needs">{needsMod(s.needs)}</small>{/if}
                 </span>
                 {#if s.current}<span class="badge accent">Active</span>{:else}<span class="faint small">Save {s.slot}</span>{/if}
               </span>
@@ -365,7 +389,7 @@
               disabled={running || need !== ""}
               title={need || undefined}
               label={need !== "" ? `${m.name}, unavailable: ${need}` : m.name}
-              onset={(on) => change(() => modsSetEnabled(p.name, m.folder, on))}
+              onset={(on) => setOn(m, on)}
             />
           </li>
         {:else}
@@ -457,10 +481,19 @@
 
 <dialog bind:this={removeDialog} class="modal" aria-labelledby="remove-title" aria-describedby="remove-text">
   <h2 id="remove-title">Remove {removing?.name}?</h2>
-  <p class="muted" id="remove-text">Deletes the mod folder from this profile.</p>
+  <p class="muted" id="remove-text">Deletes the mod folder from this profile.{removing?.adds && list?.length ? ` ${NEEDED}` : ""}</p>
   <div class="buttons">
     <button class="quiet" onclick={() => removeDialog?.close()}>Cancel</button>
     <button class="primary danger" onclick={confirmRemove}>Remove</button>
+  </div>
+</dialog>
+
+<dialog bind:this={stopDialog} class="modal" aria-labelledby="stop-title" aria-describedby="stop-text">
+  <h2 id="stop-title">Turn off {stopping?.name}?</h2>
+  <p class="muted" id="stop-text">{NEEDED}</p>
+  <div class="buttons">
+    <button class="quiet" onclick={() => stopDialog?.close()}>Cancel</button>
+    <button class="primary" onclick={confirmStop}>Turn off</button>
   </div>
 </dialog>
 
@@ -616,6 +649,9 @@
   .who small {
     color: var(--muted);
     font-size: 0.85rem;
+  }
+  .who small.needs {
+    color: var(--bad);
   }
   .path {
     overflow-wrap: anywhere;

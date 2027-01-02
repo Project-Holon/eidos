@@ -556,6 +556,10 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         move_page(c, view, in, &b);
         return;
     }
+    if (bt_refusal_now(&b)) {
+        bt_refusal_draw(c, &b);
+        return;
+    }
     bt_shell_layout(c, &b, &sh);
     rot = b.screen == 5;
     if (rot) {

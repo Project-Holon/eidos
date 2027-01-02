@@ -84,6 +84,23 @@ values a handler is expected to change.
 | `status_move_all` | 0xA1 | a status move with no target | ATTACKER |
 | `move_type` | 0xA2 | a move's type | ATTACKER, MOVE; MOVE_TYPE |
 | `leave` | 0xA3 | a Pokemon leaves the field | POKE |
+| `turn_begins` | 0x01 | a Pokemon's turn to act begins | POKE |
+| `flee_block` | 0x0C | a Pokemon wants to leave | POKE |
+| `never_misses` | 0x1C | whether the move hits for sure | ATTACKER, DEFENDER, MOVE; RESULT |
+| `move_fails` | 0x1F | before the move: does it fail | POKE, MOVE (`battle fail`) |
+| `before_move` | 0x22 | just before "X used Y!" | POKE, MOVE |
+| `move_worked`, `move_failed`, `move_over` | 0x25, 0x26, 0x27 | the move worked, failed, is over either way | POKE, MOVE |
+| `target_change` | 0x2A | who the move is drawn to | ATTACKER, MOVE; TARGET |
+| `target_blocks` | 0x2D | does the move do nothing to a target | ATTACKER, DEFENDER, MOVE (`battle fail`) |
+| `pp_cost` | 0x4E | the PP a move costs | ATTACKER, MOVE |
+| `recoil` | 0x50 | the HP a move drains or costs | ATTACKER |
+| `effect_chance` | 0x51 | the chance of the added effect | ATTACKER, DEFENDER; EFFECT_CHANCE |
+| `weather_changed`, `weather_damage` | 0x7D, 0x7F | the weather changed, or hurts a Pokemon | WEATHER; POKE, DAMAGE |
+| `knock_out` | 0x83 | the move knocked Pokemon out | ATTACKER |
+| `ability_changed` | 0x8A | a Pokemon has a new ability | POKE |
+| `force_out_block` | 0x8B | a Pokemon is about to be forced out | POKE |
+| `heal_amount` | 0x8F | how much a healing move heals | RATIO |
+| `item_change_block`, `item_gained`, `item_lost` | 0x9A, 0x9C, 0x9D | the held item is about to change, came, went | POKE |
 | `terrain` | 0x100 | the terrain changed (eidos's own event) | TERRAIN, TERRAIN_OLD |
 
 `terrain` runs once after each change, whoever made it: a start, an end, and
@@ -172,6 +189,86 @@ Effects are queued in call order and shown as the game shows its own.
 A field or side effect fires battle.code with its own `kind` and `id`, for
 the Pokemon whose code added it. The same mod can have one effect per kind,
 side and id; up to 32 effects are on the field at once.
+
+## More actions
+
+Rules have these as well (eidos 0.3.2 or later). They are the game's own battle
+commands, with its checks, lines and animations. `id` is a battle id, or
+`battler[...]`, `battle_attacker` or `battle_defender`. Code mods do not have
+them as services yet.
+
+| Action | What it does |
+|---|---|
+| `battle switch_out <id>` | the Pokemon switches out, as after U-turn |
+| `battle form <id>, <form>` | changes its form, 0 to 31 |
+| `battle ability <id>, <ability>` | gives it an ability; its entry effect runs |
+| `battle stages_reset <id>` | its stat stages back to 0 |
+| `battle stages_copy <id>, <from>` | it gets the other's stages |
+| `battle stages_swap <id>, <id>` | the two swap theirs |
+| `battle asleep <id>, <0 or 1>` | it counts as asleep for moves and abilities, and still acts (Comatose), while the code's ability or item is there |
+| `battle ability_lock <id>, <0 or 1>` | its ability cannot be changed or ignored (Ability Shield), as long |
+| `battle hide <id>, <0 or 1>` | nothing reaches it, as while it dives, and its picture is gone (Commander) |
+| `battle substitute <id>, <hp>` | a substitute of that HP stands in front of it; 0 takes one away (Shed Tail, Tidy Up) |
+| `battle pp_move <id>, <move>, <amount>` | as `pp`, by the move (Eerie Spell, with `last_move`) |
+| `battle weather_for <id>, <weather>, <reach>` | the weather counts as 0 to 4 for it until it leaves: `reach` 0 for its own moves and itself (Mega Sol), 1 for what hits it too (Utility Umbrella), 2 takes it back |
+| `battle terrain_turns <id>, <turns>` | a terrain it starts lasts that long (Terrain Extender), until it leaves |
+| `battle cure_party <id>` | the whole party of its trainer loses its major status (Sparkly Swirl) |
+| `battle bad_poison <id>` | poison that hurts more each turn |
+| `battle sides_swap` | the effects of the two sides change places with the turns they have left (Court Change) |
+| `battle move_class <1 or 2>` | at `before_move`: the move is physical (1) or special (2) (Tera Blast, Shell Side Arm) |
+| `battle fail_quiet` | at `move_fails`: it does not move, and nothing is said |
+| `battle ball_taken` | the failed Ball is taken (Ball Fetch): `failed_ball` is 0 for the rest of the battle |
+| `battle stat_set <id>, <stat>, <value>` | sets a stat itself, without its stages: 1 Attack, 2 Defense, 3 Sp. Atk, 4 Sp. Def, 5 Speed |
+| `battle pp <id>, <slot>, <amount>` | restores PP of move 1 to 4, or takes it with an amount below 0 |
+| `battle use_item <id>` | it uses its held item now |
+| `battle item_effect <id>, <item>` | the effect of an item on it, which it need not hold |
+| `battle swap_items <id>, <id>` | the two swap held items |
+| `battle revive <id>, <hp>` | a fainted Pokemon of the party gets HP |
+| `battle act_next <id>`, `battle act_last <id>` | its move comes next, or last, this turn |
+| `battle side_add <side>, <effect>, <turns>` | starts an effect on side 0 (the player's) or 1, with the game's line; 0 turns: until something ends it |
+| `battle side_end <side>, <effect>` | ends it |
+| `battle room_add <room>, <turns>`, `battle room_end <room>` | 1 Trick Room, 2 Gravity, 6 Wonder Room, 7 Magic Room; 0 turns: 5 |
+| `battle use_move <id>, <move>, <target>` | it hits the target with a move at once |
+| `battle ignore <what>, <id>, <whose>` | the code switches others off while it lives (a move's while it runs, an ability's or item's until it is lost): `what` 0 the abilities Mold Breaker ignores, 1 every ability, 2 held items, 3 a side's effects (screens, hazards) in what happens to or by the code's own Pokemon, 4 what moves do past their own turn (Follow Me). 10 more (10 to 14) is the same in what happens to or by the code's own Pokemon alone. `id`: one ability, item, side effect or move, -1 all. `whose`: a Pokemon, for a side's effect the side, -1 everybody's (never its own ability or item) |
+| `battle forbid <id>, <what>, <move>` | the Pokemon may not pick, until it leaves the field: `what` 1 status moves, 2 every move but this one, 3 this move, 4 this move next turn alone. 0 takes all of it back. The AI goes by it too |
+| `battle forbid_line <id>, <line>` | the line that says so, by its number in the battle's text (`battle_line` set 0), with the Pokemon and the move. Without one the game's line of a sealed move, or of a forced one for 2 |
+| `battle move_flag <flag>, <0 or 1>` | at `before_move`: the move acts as if this flag of its record were so, until the next move: 0 contact, 3 Protect stops it, 13 it hits through a Substitute, the numbers of the move's flags |
+| `battle matchup <n>`, `battle matchup_all <n>` | at `affinity`: how the move meets the type the event is about, or the whole Pokemon: the times its damage doubles, -3 to 3 (0 neutral, -1 half), 99 no effect |
+| `battle status_any <0 or 1>` | at `before_move`: a major status of this move takes hold on any type (Corrosion), until the next move |
+| `battle prize` | the prize money of this battle is doubled |
+| `battle weather_end` | ends the weather that is up, a `strong` one too (`docs/game-tables.md`, weathers.txt) |
+| `battle ignore_end` | the running code's `ignore` is over |
+| `battle fail` | at `move_fails` the move fails with "But it failed!", at `target_blocks` it has no effect on that target |
+
+`battle field_add 6, <id>, <number> <events>` puts an effect on one Pokemon: it
+answers the events, keeps its own four `battle_work` numbers, and goes when the
+Pokemon leaves the field or with `battle field_remove 6, <id>, <number>`. In its
+rules `event.kind` is 6, `event.side` the Pokemon's battle id and `event.owner`
+the one that put it there. Salt Cure, as two rules:
+
+    rule salt on battle.code
+        when event.point == 77 && battle_value[3] == event.owner
+        do battle field_add 6, battle_defender, 1 turn_end
+
+    rule salted on battle.code
+        when event.kind == 6 && event.id == 1 && battle_value[2] == event.side
+        do battle damage event.side, max(max_hp[battler[event.side]] / 8, 1)
+
+The effects of a side: 0 Reflect, 1 Light Screen, 2 Safeguard, 3 Mist, 4
+Tailwind, 5 Lucky Chant, 6 Spikes, 7 Toxic Spikes, 8 Stealth Rock, 9 Wide Guard,
+10 Quick Guard.
+
+### Ways without an action of their own
+
+- To move first or last among equals (Quick Draw, Mycelium Might): the event `0x0F`, set value 17 (`0x11`) to 2 or 0, as
+  Quick Claw and Lagging Tail do.
+- Accuracy for each hit (Population Bomb): `hit_count`, set value 66 to 1. A miss then ends the move.
+- A stance from the start of the turn (Beak Blast, Shell Trap): name the event `0x15` on the move's line. It comes before
+  anybody moves. A `field_add 6` there answers the hits until the move comes.
+- The reach of a move (Tera Starstorm): the event `0x28`, set value 27 to the reach as the move's record writes it.
+
+An action that cannot be done (a heal at full HP, a `side_end` with nothing there) ends its rule. What has to happen in any
+case goes before it, or in a rule of its own.
 
 ## Rules
 

@@ -79,13 +79,19 @@ enum {
     BW_BH_WHILE_SAND,
     BW_BH_WHILE_NO_WEATHER,     /* no_weather                                  */
     BW_BH_WHILE_TRICK_ROOM,     /* trick_room                                  */
-    BW_BH_WHILE_GRAVITY         /* gravity                                     */
+    BW_BH_WHILE_GRAVITY,        /* gravity                                     */
+    BW_BH_WHILE_TERRAIN_OF = 0x40,      /* + a mod's terrain (sdk/terrain_table.h), by its name */
+    BW_BH_WHILE_WEATHER_OF = 0x80       /* + a mod's weather (sdk/battle_weather.h), by its name */
 };
 
 /* The state row `row` of the factor (type, id) waits for: its part's
  * `while`; BW_BH_WHILE_NONE for a part with none, and for a row that undoes
  * what its base set up (battle_handler_always.inc), which always runs. */
 int bw_bh_while(int type, int id, int row);
+
+/* The same for `if=[...]`: the expression (sdk/mod_rule.h's conditions) the
+ * row obeys and the mod whose line it is, NULL for none. */
+void *bw_bh_if(int type, int id, int row, int *root);
 
 /*
  * eidos's own move bases, for moves Black and White have no handlers for.
@@ -201,6 +207,12 @@ int bw_bh_code_breakable(int type, int id);
 int bw_bh_code_root(int type, int id);
 /* A battle event's id by its name in a code part ("entry"), -1 for none. */
 int bw_bh_point_by_name(const char *s, size_t n);
+
+/* A handler of a move, an ability or an item runs now. */
+int bw_bh_running(void);
+
+/* A key's value as the tables write it (`fire`, `1.3`, `sleep`): 0, or -1 when it is none. */
+int bw_bh_key_word(int key, const char *s, size_t n, int *out);
 
 /* The running handler's value for `key` ("ratio", "type", "kind"; index 2
  * for `type.2`) from its id's line, or `fallback`: eidos's own ability

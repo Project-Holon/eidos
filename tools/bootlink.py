@@ -1172,6 +1172,7 @@ def generate(args):
     arm9_slots = {}            # address -> slot dict
     slot_skipped = []          # (declared name, address, why)
     slot_notes = []            # (declared name, address, note)
+    tree_name = {a: n for (_src, a), n in idx.member_by_addr.items()}
     for addr, dname, _region, events in read_declared_set("arm9"):
         oname = func_at.get(addr)
         if oname is None and dname in defined:
@@ -1179,6 +1180,10 @@ def generate(args):
             # SDK table (BEACON_SetFlag in unit_0200C0E8.c): the declared row
             # carries the address, and the unit defines the name.
             oname = dname
+        if oname is None and tree_name.get(addr) in defined:
+            # The same, where the tree has given the function another name
+            # since: the port's replacement goes by the tree's.
+            oname = tree_name[addr]
         if oname is None:
             slot_skipped.append((dname, addr, "nothing in the link defines it"))
             continue

@@ -109,6 +109,15 @@ mean what they look like. `=`, `&` and `|` alone are errors.
 - `table.<name>[key]` reads the mod's own data table (`docs/mod-tables.md`);
   a key the table does not list reads the table's default. A rule that names
   a table its mod does not declare is refused at load.
+- `terrain.<name>`, `weather.<name>` and `battle_text.<name>` are the numbers of
+  the names in the tables of `docs/game-tables.md` (eidos 0.3.2). A name that is
+  not there is refused at load. `do battle terrain volcanic` and
+  `do battle weather snow` take the name alone.
+- A text in quotes can have names in it: `"{mon:event.mon} can't hold {item:event.item}!"`.
+  `mon` (a nickname, else the species), `species`, `move`, `item`, `ability`,
+  `type` and `trainer` show the name of a number or a Pokemon in the game's
+  language, `number` a number and `text` a text. Up to 9 of them; `{{` is one
+  brace (eidos 0.3.2).
 - `@<key>` is a text of the mod's strings files in the game's language
   (`strings.<lang>.txt`, else `strings.txt`, `docs/mod-strings.md`), and
   `@<key>(<value>, ...)` puts the values, texts or numbers, in its `{1}` to
@@ -192,12 +201,12 @@ names:
 | `type1[m]` | a Pokemon's first type | read |
 | `type2[m]` | a Pokemon's second type (the first again for a single type) | read |
 | `shiny[m]` | whether a Pokemon is shiny | read |
-| `held_item[m]` | a Pokemon's held item, 0 for none | read |
+| `held_item[m]` | a Pokemon's held item, 0 for none; written for a party or box Pokemon (version 9) | read, write |
 | `personality[m]` | a Pokemon's personality value (the number its nature, gender and shininess come from) (version 4) | read |
 | `ot_id[m]` | the id of a Pokemon's original trainer (version 4) | read |
 | `exp[m]` | a Pokemon's experience points (version 4) | read |
-| `friendship[m]` | a Pokemon's friendship, 0 to 255 (version 4) | read |
-| `ability[m]` | a Pokemon's ability (version 4) | read |
+| `friendship[m]` | a Pokemon's friendship, 0 to 255 (version 4); written for a party or box Pokemon (version 9) | read, write |
+| `ability[m]` | a Pokemon's ability (version 4); written for a party or box Pokemon (version 9) | read, write |
 | `move1[m]` | a Pokemon's first move, 0 for none (version 4) | read |
 | `move2[m]` | a Pokemon's second move, 0 for none (version 4) | read |
 | `move3[m]` | a Pokemon's third move, 0 for none (version 4) | read |
@@ -205,7 +214,7 @@ names:
 | `is_egg[m]` | whether a Pokemon is an egg (version 4) | read |
 | `gender[m]` | a Pokemon's gender: 0 male, 1 female, 2 none (version 4) | read |
 | `form[m]` | a Pokemon's form, 0 for the first (version 4) | read |
-| `nature[m]` | a Pokemon's nature, 0 to 24 (version 4) | read |
+| `nature[m]` | a Pokemon's nature, 0 to 24 (version 4); written for a party or box Pokemon (version 9) | read, write |
 | `has_nickname[m]` | whether a Pokemon has a nickname (version 4) | read |
 | `met_location[m]` | where a Pokemon was met (the place name) (version 4) | read |
 | `met_level[m]` | the level a Pokemon was met at (version 4) | read |
@@ -214,6 +223,17 @@ names:
 | `ball[m]` | the ball a Pokemon was caught in (version 4) | read |
 | `place[m]` | where a reference points: `BW_MON_PARTY`, `BW_MON_BOX`, `BW_MON_BATTLE` or `BW_MON_WILD` (version 4) | read |
 | `side[m]` | in a battle, the side of a Pokemon: 0 the player's, 1 the opponent's (version 4) | read |
+| `atk[m]`, `def[m]`, `spatk[m]`, `spdef[m]`, `speed[m]` | a Pokemon's stats; in a battle the battle's, its stat stages counted in. A box Pokemon has none (version 9) | read |
+| `stage_atk[m]`, `stage_def[m]`, `stage_spatk[m]`, `stage_spdef[m]`, `stage_speed[m]`, `stage_accuracy[m]`, `stage_evasion[m]` | in a battle, a stat's stage, -6 to 6 (version 9) | read |
+| `status[m]` | in a battle, the major condition: 0 none, 1 paralysis, 2 sleep, 3 freeze, 4 burn, 5 poison (version 9) | read |
+| `battle_ability[m]` | in a battle, the ability in force (Skill Swap and the like change it) (version 9) | read |
+| `pp1[m]` to `pp4[m]`, `max_pp1[m]` to `max_pp4[m]` | the PP left of each move, and the PP when full (version 9) | read |
+| `iv_hp[m]`, `iv_atk[m]`, `iv_def[m]`, `iv_speed[m]`, `iv_spatk[m]`, `iv_spdef[m]` | the individual values, 0 to 31 (version 9) | read |
+| `ev_hp[m]`, `ev_atk[m]`, `ev_def[m]`, `ev_speed[m]`, `ev_spatk[m]`, `ev_spdef[m]` | the effort values, 0 to 255 (version 9) | read |
+| `weight[m]` | in a battle, the weight that counts, in 0.1 kg (version 9) | read |
+| `turns_out[m]` | in a battle, the turns since the Pokemon came in (version 9) | read |
+| `last_move[m]`, `move_streak[m]` | in a battle, the last move it used, 0 for none, and how often it used that one in a row (version 9) | read |
+| `hits_taken[m]` | in a battle, the hits it took this turn (version 9) | read |
 | `species_type1[s]` | a species' first type | read |
 | `species_type2[s]` | a species' second type | read |
 | `species_bst[s]` | a species' base stat total | read |
@@ -247,6 +267,40 @@ names:
 | `tera_type[m]` | the Tera type of a Pokemon in the party or a box, -1 when none is set; a rule writes a type id 0 to 30, or -1 to clear it (`docs/battle-gimmicks.md`) | read, write |
 | `dynamax_level[m]` | its Dynamax level, 0 to 10 | read, write |
 | `gigantamax[m]` | whether it can Gigantamax, 0 or 1 | read, write |
+| `battle_turn` | the battle's turn (version 9) | read |
+| `fainted[n]` | in a battle, how many Pokemon of side `n` (0 the player's, 1 the opponent's) have no HP left (version 9) | read |
+| `spikes[n]`, `toxic_spikes[n]`, `stealth_rock[n]` | the layers of a hazard on side `n`, 0 for none (version 9) | read |
+| `reflect[n]`, `light_screen[n]`, `safeguard[n]`, `mist[n]`, `tailwind[n]`, `lucky_chant[n]` | whether the effect is on side `n` (version 9) | read |
+| `move_contact[v]`, `move_punch[v]`, `move_sound[v]`, `move_bite[v]`, `move_pulse[v]`, `move_ball[v]`, `move_powder[v]`, `move_slicing[v]`, `move_wind[v]`, `move_dance[v]`, `move_heals[v]` | 1 when move `v` is of that kind (`docs/battle-handlers.md`, "Move kinds") (version 9) | read |
+| `base_hp[s]`, `base_atk[s]`, `base_def[s]`, `base_speed[s]`, `base_spatk[s]`, `base_spdef[s]` | a species' base stats (version 9) | read |
+| `species_height[s]`, `species_weight[s]`, `species_color[s]` | in 0.1 m and 0.1 kg, and the Pokedex colour (version 9) | read |
+| `knows[m, v]` | 1 when the Pokemon knows move `v` (version 9) | read |
+| `learns[m, v]` | how it can learn move `v`: 1 by level, 2 by TM or HM, 4 as an egg move, added up; 0 when it cannot (version 9) | read |
+| `party_types[t]`, `party_moves[v]`, `party_species[s]` | how many of the player's party have the type, know the move or are of the species (version 9) | read |
+| `item_kinds` | how many different items the Bag holds (version 9) | read |
+| `dex_seen[s]` | 1 when the Pokedex has the species as seen (version 9) | read |
+| `hour`, `weekday`, `season`, `night` | 0 to 23, 0 (Sunday) to 6, 0 (spring) to 3, and 1 when the game counts it as night (version 9) | read |
+| `chance[n]` | in a `battle.code` rule or an `if`: 1 in `n` of 100 cases, from the battle's random numbers. Asked twice it may answer twice (version 9) | read |
+| `moved[b]` | there: 1 when the Pokemon has had its move this turn (version 9) | read |
+| `stats_rose[b]`, `stats_fell[b]` | there: 1 when a stat stage of it went up, or down, this turn (version 9) | read |
+| `highest_stat[b]` | there: its highest stat with its stages, 1 Attack to 5 Speed as in `battle stat` (version 9) | read |
+| `last_move[b]`, `last_target[b]` | there: the last move it used, and whom that was aimed at, as a subscript, 0 none (Instruct) (version 9) | read |
+| `missed[b]` | there: 1 when a move of it missed this turn (version 9) | read |
+| `fainted_member[b]` | there: the first Pokemon of the same trainer without HP, as a subscript for `battle revive`, 0 none (version 9) | read |
+| `failed_ball` | there: the first Ball that did not hold a Pokemon in this battle, 0 none (version 9) | read |
+| `picked_move[b]`, `picked_priority[b]` | there: the move it picked this turn, 0 for something else, and that move's priority (version 9) | read |
+| `hp_before[b]` | there: the HP it had before the last hit (version 9) | read |
+| `eaten[b]` | there: the item it has used up, a Berry it ate for example, 0 none (version 9) | read |
+| `dynamaxed[b]`, `terastallized[b]` | there: 1 while it is (version 9) | read |
+| `ability_on_field[a]` | there: 1 when a Pokemon on the field has the ability (version 9) | read |
+| `battle_contact` | there: 1 when the running move makes contact (version 9) | read |
+| `battle_priority` | there: the running move's priority, -7 to 6, with what an ability adds (version 9) | read |
+| `ally[b]`, `ally2[b]` | there: the other Pokemon on its side of the field, as a subscript like `battler[b]`; 0 when there is none, so test that it is not 0 (version 9) | read |
+| `on_field[b]` | there: 1 while the Pokemon is on the field (version 9) | read |
+| `battle_weather_id` | there: the number of the weather that is up, a mod's own too (`docs/game-tables.md`, weathers.txt; version 9) | read |
+| `battle_trick_room`, `battle_gravity`, `battle_wonder_room`, `battle_magic_room` | there: 1 while it is up (version 9) | read |
+| `battler[b]` | in a `battle.code` rule: the Pokemon of battle id `b`, as a subscript `m` of the fields above: `def[battler[event.owner]]` (version 9) | read |
+| `battle_attacker`, `battle_defender` | in a `battle.code` rule: the event's attacker and defender, as a subscript `m`: `atk[battle_attacker]` (version 9) | read |
 | `battle_value[k]` | in a `battle.code` rule: the running battle event's value of key `k` (`BW_BVAR_*`, `docs/battle-code.md`) | read, write |
 | `battle_ratio[k]` | the same value; a write multiplies it by N / 4096 | read, write |
 | `battle_work[n]` | one of the four numbers (0 to 3) the code's factor keeps | read, write |

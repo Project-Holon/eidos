@@ -1276,5 +1276,9 @@ void bw2_debug_env(void)
     still = 0;
     snprintf(line, sizeof line, "%s %s", at == 0 ? "party" : at == 1 ? "warp" : "battle", v);
     (void)bw2_debug_line(line);
+    if (at == 0 && (v = getenv("EIDOS_DEBUG_MOVES")) != NULL && strchr(v, ':') == NULL) {
+        snprintf(line, sizeof line, "moves 0 %s", v);      /* (the party was made again just now) */
+        (void)bw2_debug_line(line);
+    }
     at++;
 }

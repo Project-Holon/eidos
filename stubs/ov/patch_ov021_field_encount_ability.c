@@ -162,6 +162,8 @@ extern u32 bw_mon_shiny_personality(u32 ot_id, u32 personality);
 
 #define ENCOUNT_SHINY 3         /* a mod asked for a shiny one (sdk/mod_event_field.c, BW_ENCOUNT_SHINY) */
 
+extern void bw_mon_create_finish(struct PokemonParam *mon);       /* sdk/mod_event_mon.c */
+
 void FIELD_ENCOUNT_InitWildPokemon(struct PokemonParam *pp, const FieldEncountParam *param, EncountMon *encMon)
 {
     struct PersonalData *personal = POKE_PERSONAL_Create(encMon->species, encMon->form, 4);
@@ -186,6 +188,7 @@ void FIELD_ENCOUNT_InitWildPokemon(struct PokemonParam *pp, const FieldEncountPa
     if (param->syncNature)
         POKE_TOOL_SetPartyValue(pp, POKE_TOOL_PARAM_NATURE, param->leadNature);
     POKE_TOOL_RecalcParam(pp);
+    bw_mon_create_finish(pp);       /* (mon.create's ability and nature) */
     POKE_PERSONAL_Delete(personal);
 }
 

@@ -393,6 +393,46 @@ void bt_shell_draw(EidosUiCtx *c, const Bt *b, const Shell *s, const char *promp
     }
 }
 
+/* The preview's plates and words (--preview-serve), in the places of a battle's message. */
+void bt_preview_shell(EidosUiCtx *c, const BwPreviewPlate mon[2][2], int plates, const char *words)
+{
+    const int rot = g_bt_rot;
+    UiBattleLayout l;
+    Shell sh;
+    int p, n, y;
+
+    memset(&sh, 0, sizeof sh);
+    shell_column(c, &sh);
+    for (p = 0; p < 2; p++) {
+        if (mon[0][p].there) {
+            sh.own_vp[sh.n++] = 2 + 2 * p;
+        }
+    }
+    sh.top = shell_top(c, sh.n);
+    g_bt_rot = 0;
+    bt_battle_begin(c, &sh, &l, UI_BATTLE_MESSAGE);
+    for (p = 0, n = 0, y = l.foe_y; plates && p < 4; p++) {
+        /* (in a double the foes stand the other way round: their plates go from the left as they stand) */
+        const int foe = p < 2;
+        const BwPreviewPlate *m = &mon[foe][foe ? 1 - p : p - 2];
+        char name[40];
+        const int x = foe ? l.foe_x : l.own[n].x, w = foe ? l.foe_w : l.own[n].w, at = foe ? y : l.own[n].y;
+
+        if (!m->there) {
+            continue;
+        }
+        species_name(m->species, name, (int)sizeof name);
+        ui_plate(c, x, at, w, name, m->gender, m->level, m->hp, m->maxhp, 0, foe ? 0 : 1);
+        ui_plate_status(c, x, at, w, m->level, -1);
+        y += foe ? l.foe_step : 0;
+        n += !foe;
+    }
+    if (words[0] != '\0') {
+        shell_prompt(c, &l, words, ui_text_w(words, UI_FONT_LARGE) > l.msg.w - 16 && l.msg.h >= 34);
+    }
+    g_bt_rot = rot;
+}
+
 /* A theme counts the frames since the commands came up by the calls of its backdrop, and has the buttons rise in the first
  * ones: `n` calls that draw nothing. */
 static void backdrop_quiet(EidosUiCtx *c, const UiBattleLayout *l, int what, int n)

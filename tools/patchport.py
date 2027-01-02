@@ -31,6 +31,9 @@ number of an overlay or a text that changed is seen as well.
                                             line it adds may name what only the
                                             other game has (any address)
     PATCH  ~~        A => B  REASON         the same, for every place A stands at
+    !      PATCH     REASON                 this patch is not taken over.  Every
+                                            patch of stubs/ov is in the list: a
+                                            new one that is not stops the build
     =      NAME      REGION:ADDRESS  REASON the place of a name that this game's
                                             tree gives to two
 
@@ -370,8 +373,13 @@ def main():
     if not args.list or not args.out_dir:
         raise SystemExit("--list and --out-dir")
     allowed, order, swaps = collections.defaultdict(dict), [], collections.defaultdict(list)
-    left = []
+    left, out_of_it = [], set()
     for row in uibind.rows(args.list, 1):
+        if row[0] == "!":
+            if len(row) < 3:
+                raise SystemExit("%s: %s: want ! PATCH REASON" % (args.list, row[1]))
+            out_of_it.add(row[1])
+            continue
         if row[0] == "=":
             region, addr = row[2].split(":")
             if (region, int(addr, 16)) not in p.o.game.at.get(row[1], ()):
@@ -391,6 +399,10 @@ def main():
                     left.append("%s: %s left out: %s" % (row[0], row[1], row[3]))
     os.makedirs(args.out_dir, exist_ok=True)
     errors, keep, written = [], set(), 0
+    there = {os.path.basename(f) for f in glob.glob(os.path.join(PORT, "stubs", "ov", "patch_*.c"))}
+    errors += ["%s: not in %s: add it, or a row `! PATCH REASON`" % (n, args.list) for n in sorted(there - set(order) - out_of_it)]
+    errors += ["%s: both taken and not taken" % n for n in sorted(out_of_it & set(order))]
+    errors += ["%s: there is no such patch" % n for n in sorted(out_of_it - there)]
     for n in order:
         text, unit, new, got = p.patch(n)
         if unit is None or new is None:

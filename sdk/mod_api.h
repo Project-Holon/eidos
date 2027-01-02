@@ -63,8 +63,13 @@ extern "C" {
  * Version 8: move.known also asks for the party screen's field moves
  * (BW_MOVE_SITE_PARTY_MENU), of mods that state version 8 alone.  Nothing
  * moved, so version 3 to 7 mods still load.
+ *
+ * Version 9 appends mon.create's `ability` and the field ids of a Pokemon's
+ * numbers past BW_MON_FIELD_PP4, and the rules read a Pokemon's numbers and
+ * the battle's counts by name (docs/mod-rules-language.md).  Nothing moved,
+ * so version 3 to 8 mods still load.
  */
-#define BW_MOD_API_VERSION 8
+#define BW_MOD_API_VERSION 9
 /* The oldest interface a mod may state: version 3 mods see the same table
  * without the entries version 4 appended. */
 #define BW_MOD_API_MIN 3
@@ -81,7 +86,7 @@ extern "C" {
  * and the hash follows it; the test carries the other width's number, so a
  * change fails on every width the port is built at.
  */
-#define BW_MOD_API_HASH 0x8C0C2DA7u
+#define BW_MOD_API_HASH 0xC2BE38C7u
 
 /* ------------------------------------------------------------------ */
 /* The event header                                                    */
@@ -711,6 +716,10 @@ typedef struct BwMonCreate {
     /* The game's own roll is 1 in 8192; with N from 1 to 8191 here and the
      * mode BW_SHINY_ROLL, the port adds a draw so the whole is 1 in N. */
     u16 shiny_odds; /* *mod: 1 in N at this roll, 0 for the game's own */
+    /* Version 9: an ability id for the new Pokemon, its hidden one or any
+     * other; 0 leaves the one the game gives it.  For a wild Pokemon and a
+     * script's gift, as `nature`. */
+    u16 ability;    /* *mod */
 } BwMonCreate;
 
 /* mon.create's shiny_mode: the game's own modes of the personality roll
@@ -1660,7 +1669,10 @@ enum {
     BW_BC_FIELD   = 1,
     BW_BC_SIDE    = 2,
     BW_BC_ABILITY = 4,
-    BW_BC_ITEM    = 5
+    BW_BC_ITEM    = 5,
+    BW_BC_MON     = 6,  /* an effect on one Pokemon, `side` its battle id: gone when it leaves the field */
+    BW_BC_WEATHER = 7,  /* a weather of weathers.txt, `id` its number, while it is up */
+    BW_BC_TERRAIN_UP = 8        /* a terrain of terrains.txt, the same way */
 };
 
 /*

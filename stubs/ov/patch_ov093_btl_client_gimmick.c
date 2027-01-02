@@ -41,6 +41,8 @@
  * Every other command runs as the game's.
  *
  * symbols:
+ *   BTLV_EFFECT_GetMcss           0x021F8694  thumb  ov094
+ *   BTLV_MCSS_SetVanishMode       0x021FF374  thumb  ov094
  *   BTL_CLIENT_IsRemoteStepActive 0x021CD9E0  thumb  ov093
  *   BTL_MAIN_CheckSceneOff        0x021B8590  thumb  ov093
  *   BTL_MAIN_GetTrainerSlotOfPoke 0x021B8D8C  thumb  ov093
@@ -125,6 +127,7 @@ typedef struct {
 #define GIMMICK_BACKGROUND  6           /* sdk/battle_gimmick.h BW_GIMMICK_BACKGROUND */
 #define GIMMICK_ANIM_ARM    7           /* BW_GIMMICK_ANIM_ARM */
 #define GIMMICK_ANIM_PLAY   8           /* BW_GIMMICK_ANIM_PLAY */
+#define GIMMICK_HIDE        9           /* BW_GIMMICK_HIDE */
 #define CMD_FORM_CHANGED    0x4F        /* the game's form change command: Pokemon, form */
 #define VIEW_POS_NONE       0xFFu
 #define SLOT_NONE           6u          /* BTLV_CORE_StartSceneEffect: no target */
@@ -134,6 +137,8 @@ typedef struct {
 #define BPP_MAX_HP(pp)      (*(u16 *)((u8 *)(pp) + 0x0E))
 #define BPP_HP(pp)          (*(u16 *)((u8 *)(pp) + 0x10))
 
+extern void *BTLV_EFFECT_GetMcss(void);
+extern void BTLV_MCSS_SetVanishMode(void *work, int pos, int mode);
 extern const CodeEntry gServerCommandHandlers[];
 extern int BTL_ADAPTER_GetRecvData(void *adapter, u8 **out);
 extern int BTL_SERVER_CompareFlowOutput(struct BtlServer *server, u32 id, const u8 *packet, int size);
@@ -550,6 +555,14 @@ again:
             CL_SEQ_FN(cl) = step_background;
             CL_SEQ_STATE(cl) = 0;
             *state = 3;
+            goto again;
+        }
+        if (commandCode == GIMMICK_CMD && CL_SEQ_ARGS(cl)[0] == GIMMICK_HIDE) {
+            const u32 pos = BTL_MAIN_GetViewPosOfPoke(CL_MAIN(cl), CL_SIDE(cl), (u32)CL_SEQ_ARGS(cl)[1]);
+
+            if (CL_VIEW(cl) != 0 && pos != VIEW_POS_NONE)
+                BTLV_MCSS_SetVanishMode(BTLV_EFFECT_GetMcss(), (int)pos, CL_SEQ_ARGS(cl)[2] != 0);
+            *state = 1;
             goto again;
         }
         if (commandCode == GIMMICK_CMD && CL_SEQ_ARGS(cl)[0] == GIMMICK_ANIM_PLAY) {

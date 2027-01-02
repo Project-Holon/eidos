@@ -4,6 +4,7 @@
 
 #include "rule.h"
 #include "../battle_code.h"
+#include "../battle_more.h"
 
 /*
  * The saved-data layer's namespace seam.
@@ -43,7 +44,7 @@ static int target_read(BwRuleVm *vm, const BwRuleTarget *t,
         if (f->readable == 0) {
             return -1;
         }
-        (void)rule_state_read(f, f->kind == BW_RULE_SK_PLAIN ? NULL : sub, &value);
+        (void)rule_state_read(f, f->kind == BW_RULE_SK_PLAIN ? NULL : sub, NULL, &value);
         out->i = value;
         return 0;
     }
@@ -56,10 +57,29 @@ static int target_read(BwRuleVm *vm, const BwRuleTarget *t,
     }
 }
 
+/* EIDOS_RULE_LOG=1 (docs/test-switches.md): each value a rule writes. */
+static void log_write(const BwRuleVm *vm, const BwRuleTarget *t, const BwRuleValue *sub, s32 value)
+{
+    static int on = -1;
+    const char *name = t->kind == BW_RULE_TGT_EVENT && vm->rule->event != NULL
+                           ? vm->rule->event->fields[t->field].name
+                       : t->kind == BW_RULE_TGT_STATE ? g_rule_state_fields[t->state].name : "state";
+
+    if (on < 0) {
+        const char *s = getenv("EIDOS_RULE_LOG");
+
+        on = s != NULL && s[0] == '1';
+    }
+    if (on) {
+        fprintf(stderr, "eidos: rule %s: %s[%ld] = %ld\n", vm->rule->name, name, (long)(sub != NULL ? sub->i : 0), (long)value);
+    }
+}
+
 /* Write a target's value. */
 static int target_write(BwRuleVm *vm, const BwRuleTarget *t,
                         const BwRuleValue *sub, s32 value)
 {
+    log_write(vm, t, sub, value);
     switch (t->kind) {
     case BW_RULE_TGT_EVENT: {
         const BwRuleEvent *event = vm->rule->event;
@@ -218,6 +238,9 @@ static int run_battle(BwRuleVm *vm, const BwRuleAction *a, const BwRuleValue *se
         || battle_value(vm, a->fourth, &w) != 0) {
         return -1;
     }
+    if (a->verb >= BW_RULE_BV_MORE) {
+        return bw_bm_do((u32)(a->verb - BW_RULE_BV_MORE), x, y, z) == 0 ? 0 : -1;
+    }
     if (x < 0 || y < 0 || w < 0 || (z < 0 && a->verb != BW_RULE_BV_STAT)) {
         return -1;      /* (only a stat change goes down) */
     }
@@ -271,6 +294,7 @@ int rule_do_action(BwRuleVm *vm, const BwRuleAction *a)
     switch (a->op) {
     case BW_RULE_ACT_REFUSE:
         vm->refused = 1;
+        g_rule_quiet |= a->tkind != 0;
         return 0;
 
     case BW_RULE_ACT_SET:

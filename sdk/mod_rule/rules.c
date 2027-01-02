@@ -116,6 +116,17 @@ static BwRule *rule_compile(const char *path, const char *base,
     return rule;
 }
 
+int g_rule_look;
+int g_rule_quiet;
+
+int bw_mod_rule_quiet(void)
+{
+    const int was = g_rule_quiet;
+
+    g_rule_quiet = 0;
+    return was;
+}
+
 int bw_mod_rule_check(const char *path, const char *base, const char *event_name,
                       const char *ns, char *why, size_t why_size, int *line)
 {
@@ -129,12 +140,63 @@ int bw_mod_rule_check(const char *path, const char *base, const char *event_name
         return -1;
     }
     /* (a mod with no `state` line runs under its name: sdk/mod_loader.c) */
+    g_rule_look = 1;
     rule = rule_read(path, base, event, ns != NULL && ns[0] != '\0' ? ns : "mod", "", name, sizeof name, why, why_size, line);
+    g_rule_look = 0;
     if (rule == NULL) {
         return -1;
     }
     rule_release(rule);
     return 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* A condition outside a rule                                         */
+/* ------------------------------------------------------------------ */
+
+void *bw_rule_condition_new(const char *text, u32 len, const char *ns, char *why, size_t why_size)
+{
+    BwRule *rule = (BwRule *)calloc(1, sizeof *rule);
+    BwRuleParse p;
+    int node;
+
+    if (rule == NULL || (rule->text = (char *)malloc((size_t)len + 1u)) == NULL) {
+        free(rule);
+        rule_copy_str(why, why_size, "no room for the condition");
+        return NULL;
+    }
+    memcpy(rule->text, text, len);
+    rule->text[len] = '\0';
+    rule->kind = BW_EVENT_BATTLE_CODE;
+    rule->event = rule_event_by_kind(BW_EVENT_BATTLE_CODE);
+    rule_copy_str(rule->ns, sizeof rule->ns, ns != NULL ? ns : "");
+    rule_copy_str(rule->name, sizeof rule->name, "if");
+    rule_copy_str(rule->label, sizeof rule->label, ns != NULL && ns[0] != '\0' ? ns : "a handler table");
+    memset(&p, 0, sizeof p);
+    p.rule = rule;
+    p.event = rule->event;
+    p.scan.p = rule->text;
+    p.scan.end = rule->text + len;
+    node = rule_next_token(&p) == 0 ? rule_parse_expr(&p) : -1;
+    if (node >= 0 && (p.tok.kind != BW_RULE_TK_END || !type_is_number(rule->nodes[node].type))) {
+        snprintf(p.err, sizeof p.err, "%s", p.tok.kind != BW_RULE_TK_END ? "the condition has more than it needs"
+                                                                          : "the condition must be true or false");
+        node = -1;
+    }
+    if (node < 0) {
+        snprintf(why, why_size, "`if=[%.*s]`: %s", (int)(len < 120u ? len : 120u), text,
+                 p.err[0] != '\0' ? p.err : "the condition does not read");
+        rule_release(rule);
+        return NULL;
+    }
+    rule->guards[0] = (u16)node;
+    rule->guard_count = 1;
+    return rule;
+}
+
+void bw_rule_condition_free(void *condition)
+{
+    rule_release((BwRule *)condition);
 }
 
 /* ------------------------------------------------------------------ */

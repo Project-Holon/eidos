@@ -538,10 +538,15 @@ static void world_side(EidosUiView *view, const EidosUiFrame *in)
     }
 }
 
-#ifdef EIDOS_FPS_COUNTER
-int eidos_shown_fps(void);   /* engine/platform/plat_sdlgpu.c, plat_gl.c on the Vita */
+int eidos_shown_fps(void);   /* engine/platform/plat_fps.h */
 
-#endif
+static int g_fps_seen;          /* this frame's screen shows the pictures a second in a bar of its own */
+
+void ui_fps_seen(void)
+{
+    g_fps_seen = 1;
+}
+
 static const char *const k_style_ids[] = { EIDOS_UI_STYLES(EIDOS_UI_STYLE_ID) };
 
 /* EIDOS_UI_THEME's style: one this game offers (ui_styles.h) or a test's own; NULL without the switch, or when there is
@@ -1021,14 +1026,14 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
      * with the frame's steady parts on the second canvas when the canvas
      * has the game's text scale */
     ui_steady_over(in, &g_ui_canvas);
-#ifdef EIDOS_FPS_COUNTER
-    if (eidos_settings_get(EIDOS_OPT_FPS) != 0) {
+    /* in the corner, unless the screen's own bar shows it (ui_fps_seen) */
+    if (eidos_settings_get(EIDOS_OPT_FPS) != 0 && !g_fps_seen) {
         char t[16];
 
         snprintf(t, sizeof t, "%d FPS", eidos_shown_fps());
         ui_fill(&g_ui_ctx, 0, 0, ui_text_w(t, UI_FONT_SMALL) + 6, 13, UI_RAW(0x000000u), 170);
         ui_text(&g_ui_ctx, 3, ui_text_y(13, UI_FONT_SMALL), t, UI_WHITE, UI_EDGE, UI_FONT_SMALL, 1);
     }
-#endif
+    g_fps_seen = 0;
     *canvas = &g_ui_canvas;
 }

@@ -69,6 +69,10 @@
 #include "mod_context.h"
 #include "mod_export.h"
 #include "mod_state.h"
+#include "mon_deeds.h"
+#include "battle_weather.h"
+#include "battle_more.h"
+#include "mod_rule.h"
 #include "mod_slot.h"
 #include "mod_manifest.h"
 #include "trainer_mons.h"
@@ -194,6 +198,7 @@ extern struct PokemonParam *POKEPARTY_GetMember(struct Party *party, u32 pos)
 extern u32 POKE_TOOL_GetPartyValue(struct PokemonParam *mon, u32 paramId,
                                    u32 arg)
     BW_PORT_WEAK;                                        /* 0x02017E1C */
+extern void POKE_TOOL_ChangeSpecies(struct PokemonParam *mon, u32 species) __attribute__((weak));
 extern void POKE_TOOL_SetLevelAndRecalc(struct PokemonParam *mon, u32 level)
     BW_PORT_WEAK;                                        /* 0x02019CA0 */
 extern void POKE_TOOL_SetPartyValue(struct PokemonParam *mon, u32 paramId,
@@ -812,6 +817,14 @@ static void feed_turn_weather(struct BtlServerFlow *flow)
     bw_mod_battle_context.weather = weather_of(flow);
 }
 
+/* The battle's turn, for the rules' battle_turn: of the flow in play (sdk/battle_gimmick.h), or as the last event read it. */
+s32 bw_mod_battle_turn(void)
+{
+    void *flow = bw_gimmick_flow();
+
+    return flow != NULL ? (s32)turn_of((struct BtlServerFlow *)flow) : (s32)bw_mod_battle_context.turn;
+}
+
 /*
  * A reference to a Pokemon of the battle.  The side comes from the
  * Pokemon's own client (the game's own accessor, BTL_MAIN_PokeIdToClientId)
@@ -866,6 +879,14 @@ static void fill_battle_ref(BwMonRef *ref, struct BtlPokeParam *record,
     }
 }
 
+/* The trainer beside the player in the last battle (client 2), for the evolutions. */
+static u32 g_battle_partner;
+
+u32 bw_state_battle_partner(void)
+{
+    return g_battle_partner;
+}
+
 /*
  * The trainer ids out of the battle setup, for the end of the battle
  * (the battle's main module is gone by then, but the setup is not).
@@ -878,6 +899,11 @@ static void fill_setup_trainer_ids(u16 *out, const BwPortSetup *setup)
     out[1] = 0u;
     if (setup == NULL) {
         return;
+    }
+    {
+        const BwPortTrainerData *beside = (const BwPortTrainerData *)setup->trainerData[2];
+
+        g_battle_partner = beside != NULL ? beside->trainerId : 0u;
     }
     /* the opposing trainers are clients 1 and 3 (client 2 is the player's
      * partner: BTL_SETUP_SetupTrainerTag and SetupTrainerMulti) */
@@ -1391,6 +1417,8 @@ static void build_battle_setup(const BwPortSetup *setup, BwEventPayload *out)
     }
     out->battle_start.level_adjust = g_battle_request.level_adjust;
     fill_setup_trainer_ids(out->battle_start.trainer_id, setup);
+    bw_deeds_battle_start();
+    bw_bw_battle_begins();
     bw_mod_state_set_battle_trainers(out->battle_start.trainer_id[0],
                                      out->battle_start.trainer_id[1]);
 
@@ -1471,7 +1499,7 @@ static void fire_trainer_mons(const BwPortSetup *setup)
     if (party == NULL || POKEPARTY_GetCount == NULL ||
         POKEPARTY_GetMember == NULL || POKE_TOOL_GetPartyValue == NULL ||
         POKE_TOOL_SetPartyValue == NULL || POKE_TOOL_SetLevelAndRecalc == NULL ||
-        POKE_TOOL_SetMoveSlot == NULL) {
+        POKE_TOOL_SetMoveSlot == NULL || POKE_TOOL_ChangeSpecies == NULL) {
         return;
     }
     fill_setup_trainer_ids(ids, setup);
@@ -1519,7 +1547,9 @@ static void fire_trainer_mons(const BwPortSetup *setup)
                 }
             }
             if (t->species != 0u && t->species != before.species) {
-                POKE_TOOL_SetPartyValue(mon, BW_PORT_FIELD_SPECIES_ID, t->species);
+                /* (the game's own change: the ability, the gender and the
+                 * name follow the species, a nickname stays) */
+                POKE_TOOL_ChangeSpecies(mon, t->species);
                 POKE_TOOL_SetPartyValue(mon, BW_PORT_FIELD_FORM_ID, t->form);
                 restat = 1;
             } else if (t->form != before.form) {
@@ -1954,15 +1984,14 @@ static void build_battle_damage(const BwEventCall *call, BwEventPayload *out)
  * the caller reads that word after the call, so the hit does the damage
  * the handler asked for.
  *
- * A damage of zero is not written: the game never computes a hit of no
- * damage, so a zero is a handler that wrote nothing, and the game's own
- * damage stands.
+ * The payload starts with the game's own damage, so a zero is a handler's:
+ * the hit lands and takes nothing, as False Swipe on the last HP.
  */
 static void apply_battle_damage(const BwEventPayload *in, BwEventCall *call)
 {
     u16 *damage_word = (u16 *)call->a[8];
 
-    if (damage_word == NULL || in->battle_damage.amount == 0u) {
+    if (damage_word == NULL) {
         return;
     }
     if (in->battle_damage.amount > 0xFFFFu) {
@@ -2135,6 +2164,9 @@ static void build_catch_result(const BwEventCall *call, BwEventPayload *out)
      * the ball.
      */
     out->catch_result.caught = (u8)(call->ret != 0 ? 1u : 0u);
+    if (call->ret == 0) {
+        bw_bm_ball_failed((u32)call->a[3]);
+    }
 
     /*
      * The shakes the game shows are the ones the roll wrote into the word
@@ -2729,7 +2761,8 @@ static void refuse_catch_attempt(BwEventCall *call)
      */
     (void)catch_target_of((struct BtlServerFlow *)flow, thrower, &position);
 
-    if (flow != NULL && flow->cmdQueue != NULL && ov093_BTL_SERVER_CMD_Push != NULL) {
+    /* (quiet: the mod's own message stands in for "The Trainer blocked the Ball!") */
+    if (!bw_mod_rule_quiet() && flow != NULL && flow->cmdQueue != NULL && ov093_BTL_SERVER_CMD_Push != NULL) {
         ov093_BTL_SERVER_CMD_Push(flow->cmdQueue, 0x47u, (u32)position, (u32)ball);
     }
     call->ret = 0;
@@ -3197,6 +3230,23 @@ int bw_mod_battle_gimmick(void *flow, void *poke, u32 kind, u32 *value, int endi
  * slot + 1 (0 for a mod with rules only), `ns` its namespace.  `poke` is
  * the Pokemon whose code runs, `battle_id` its number in the battle.
  */
+/* battle.code's payload alone, for a condition that is read as a rule is. */
+void bw_mod_battle_payload(void *flow, void *poke, u32 battle_id, u32 point, u32 kind, u32 id, BwBattleCode *out)
+{
+    const BwPortFlowHead *head = (const BwPortFlowHead *)flow;
+
+    memset(out, 0, sizeof *out);
+    if (poke != NULL) {
+        fill_battle_ref(&out->mon, (struct BtlPokeParam *)poke, head != NULL ? (struct BtlMain *)head->mainModule : NULL,
+                        head != NULL ? head->pokeCon : NULL);
+    }
+    out->h.kind = BW_EVENT_BATTLE_CODE;
+    out->point = (u16)point;
+    out->id = (u16)id;
+    out->kind = (u8)kind;
+    out->owner = (u8)battle_id;
+}
+
 int bw_mod_battle_code(void *flow, void *poke, u32 battle_id, u32 point, u32 kind, u32 id, u32 side,
                        u32 owner, const char *ns)
 {

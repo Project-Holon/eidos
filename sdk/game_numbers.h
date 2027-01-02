@@ -97,6 +97,9 @@
 #define GAME_ARC_FOLLOWERS       "a/2/1/1"     /* the Pokemon with a walking picture (sdk/follow_table.c) */
 #define GAME_ARC_BATTLE_SPRITES  "a/0/0/4"     /* 20 files a species */
 #define GAME_ARC_PERSONAL        "a/0/1/6"
+#define GAME_ARC_BODY_FORMS      "a/0/9/8"     /* file 2: a species' body form, a byte each (ov212/zukan_search_engine.c) */
+#define GAME_ARC_TRAINERS        "a/0/9/2"
+#define GAME_ARC_FOOTPRINTS      "a/1/6/7"     /* file n + 5 */
 
 /* The player's figures another player is shown with, each in a look of its
  * own (engine/avatar/avatar_field.c): how many forms, their object codes by
@@ -128,14 +131,23 @@
 #define GAME_TEXT_BATTLE_SETS    14u
 #define GAME_TEXT_BATTLE_LINES   15u
 #define GAME_TEXT_ITEMS          54u
+#define GAME_TEXT_SPECIES        70u
 #define GAME_TEXT_ITEM_ARTICLES  279u
 #define GAME_TEXT_ITEM_PLURALS   280u
 #define GAME_TEXT_MOVES          203u
 #define GAME_TEXT_MOVES_CAPS     286u
+#define GAME_TEXT_ABILITIES      182u
+#define GAME_TEXT_TRAINERS       190u
 #define GAME_TEXT_TYPES          199u
 #define GAME_TEXT_DEX_SEARCH     277u
 #define GAME_TEXT_DEX_HEIGHTS    245u
 #define GAME_TEXT_DEX_WEIGHTS    268u
 
 #endif
+
+/* The heaps a game runs in (arm9 gamesystem.c, GAMESYSTEM_ProcInit) and its battle's (btl_main.c). */
+#define GAME_HEAP_SYSTEM   0xA000
+#define GAME_HEAP_FIELD    0x10000
+#define GAME_HEAP_BATTLE   0xAB000
+
 #endif

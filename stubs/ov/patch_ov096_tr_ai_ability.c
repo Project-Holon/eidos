@@ -144,9 +144,11 @@ int TR_AI_GetAbility(TrAiWork *ai, int kind, u8 pos)
     if (BTL_POKEPARAM_HasSick(poke, BTL_SICK_GASTRO_ACID) != 0)
         return 0;
     if (kind == 0 || kind == 2) {
-        ai->abilityCache[pos] = BTLV_EFFECT_GetPokeEffectValue(pos);
-        if (ai->abilityCache[pos] != 0)
-            return script_ability(ai->abilityCache[pos]);
+        /* (the cache is a byte a place, and nothing else reads it) */
+        value = (int)BTLV_EFFECT_GetPokeEffectValue(pos);
+        ai->abilityCache[pos] = (u8)value;
+        if (value != 0)
+            return script_ability(value);
         value = script_ability(BTL_POKEPARAM_GetValue(poke, BPP_VALUE_ABILITY));
         if (value == ABILITY_SHADOW_TAG || value == ABILITY_MAGNET_PULL || value == ABILITY_ARENA_TRAP)
             return value;

@@ -875,6 +875,21 @@ void eidos_shade_battle(uintptr_t setup)
     }
 }
 
+/* One Pokemon that is about to stand there (--preview-serve, sdk/preview.h). */
+void eidos_shade_mon(void *pp, int back)
+{
+    ShadeAddWork a;
+    ShadeWho w;
+
+    if (pp == NULL || MCSS_TOOL_MakeAddWorkFromPPP == NULL) {
+        return;
+    }
+    MCSS_TOOL_MakeAddWorkFromPPP(pp, &a, (u32)back);
+    if (who_of(&a, &w)) {
+        want(&w, 2);
+    }
+}
+
 /* The wild Pokemon of the zone (EncountData, src/game/ov021/field_encount_types.h: 56 slots from +8, the species in the
  * low 11 bits and the form in the 5 above, 31 for a form drawn by lot). */
 static void want_wild(uintptr_t gd)

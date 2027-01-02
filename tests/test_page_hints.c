@@ -40,6 +40,7 @@ void eidos_ui_touchpad_set(int on) { (void)on; }
 const EidosUiFrame *eidos_ui_frame_in(void) { return NULL; }
 void eidos_ui_want_ds_scale_size(int rows, int cols) { (void)rows; (void)cols; }
 int eidos_settings_get(int id) { (void)id; return 0; }
+int eidos_shown_fps(void) { return 0; }
 u32 bw_input_frame_number(void) { return 0; }
 int bw_localtime(long long t, struct tm *out) { (void)t; memset(out, 0, sizeof *out); return 1; }
 const char *ui_getenv(const char *name) { (void)name; return NULL; }

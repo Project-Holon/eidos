@@ -2,6 +2,7 @@
  * engine/boot/main.c -- the program: its arguments, then the run.
  */
 
+#include "serve.h"
 #include "boot.h"
 #include "check_mod.h"
 #include "vfs_borrow.h"
@@ -178,6 +179,7 @@ int main(int argc, char **argv)
             return status;
         }
     }
+    boot_serve_args(argc, argv);    /* (before anything prints: kenon reads this stdout) */
     bw_plat_crash_install();
     VITA_STEP("folders");
     boot_crash_folder(0);           /* (the user folder until the profile is known) */
@@ -208,6 +210,7 @@ int main(int argc, char **argv)
     VITA_STEP("profile");
     boot_profile_first(argc, argv);
     boot_last_layout_find(argc, argv);      /* (the profile's settings, before a preview's copy of them) */
+    boot_serve_setup();
     boot_preview_setup();
     boot_test_saves_setup();
     boot_share_reference("handler_params.json");

@@ -214,6 +214,12 @@ static void bw_vm_count_forget(BwPortScriptVm *vm)
     }
 }
 
+/* Where a machine's script is (the record is not the same in both pairs' games). */
+const u8 *bw_vm_pc(const void *vm)
+{
+    return ((const BwPortScriptVm *)vm)->pc;
+}
+
 /* ------------------------------------------------------------------ */
 /* The port's hook into the dispatch                                   */
 /* ------------------------------------------------------------------ */

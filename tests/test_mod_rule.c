@@ -650,7 +650,7 @@ int main(void)
                write_rule(T_DIR, "code_terrain.rule",
                    "language 1\n"
                    "rule terrain on battle.code\n"
-                   "    do battle terrain 3, 5\n") == 0 &&
+                   "    do battle terrain nowhere, 5\n") == 0 &&
                write_rule(T_DIR, "code_terrain_set.rule",
                    "language 1\n"
                    "rule terrain on battle.code\n"
@@ -684,7 +684,7 @@ int main(void)
                 bw_mod_rule_bind(BW_EVENT_BATTLE_CODE, T_DIR "/code_points.rule", T_NS, T_LABEL), -1);
     BW_CHECK_EQ("a verb's values are counted",
                 bw_mod_rule_bind(BW_EVENT_BATTLE_CODE, T_DIR "/code_count.rule", T_NS, T_LABEL), -1);
-    BW_CHECK_EQ("a terrain takes four values",
+    BW_CHECK_EQ("a terrain that is none",
                 bw_mod_rule_bind(BW_EVENT_BATTLE_CODE, T_DIR "/code_terrain.rule", T_NS, T_LABEL), -1);
     BW_CHECK_EQ("battle_terrain is read only",
                 bw_mod_rule_bind(BW_EVENT_BATTLE_CODE, T_DIR "/code_terrain_set.rule", T_NS, T_LABEL), -1);

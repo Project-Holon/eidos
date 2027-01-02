@@ -78,6 +78,11 @@
  *   BTL_POKEPARAM_SetStat                0x021D5970  thumb  ov093
  *   BTL_POKEPARAM_SubHp                  0x021D5F90  thumb  ov093
  *   BTL_POKEPARAM_ZeroHp                 0x021D5FB8  thumb  ov093
+ *   BTL_POKEPARAM_GetTurnCount           0x021D5BA4  thumb  ov093
+ *   BTL_POKEPARAM_GetMoveStreak          0x021D679C  thumb  ov093
+ *   BTL_POKEPARAM_GetLastUsedMoveId      0x021D67A8  thumb  ov093
+ *   BTL_POKEPARAM_GetHitCount            0x021D6920  thumb  ov093
+ *   BTL_POKEPARAM_GetWeight              0x021D67E8  thumb  ov093
  *   BTL_SIDE_GetPokeAtPos                0x021B98AC  thumb  ov093
  *   FIELD_PLAYER_GetPos                  0x021A3038  thumb  ov021
  */
@@ -244,6 +249,12 @@ extern void BTL_POKEPARAM_SetItem(struct BtlPokeParam *pp, u16 item)
     __attribute__((weak));                                    /* 0x021D5B44 */
 extern u16 BTL_POKEPARAM_GetItem(struct BtlPokeParam *pp)
     __attribute__((weak));                                    /* 0x021D5B40 */
+extern unsigned short BTL_POKEPARAM_GetTurnCount(struct BtlPokeParam *pp) __attribute__((weak));
+extern u16 BTL_POKEPARAM_GetMoveStreak(struct BtlPokeParam *pp) __attribute__((weak));
+extern u16 BTL_POKEPARAM_GetLastUsedMoveId(struct BtlPokeParam *pp) __attribute__((weak));
+extern int BTL_POKEPARAM_GetHitCount(struct BtlPokeParam *pp, u32 turnsAgo) __attribute__((weak));
+extern u16 BTL_POKEPARAM_GetWeight(struct BtlPokeParam *pp) __attribute__((weak));
+extern u32 ov095_HAND_SIDE_GetStackCount(u32 side, u32 effectId) __attribute__((weak));
 extern struct PokemonParam *BTL_POKEPARAM_GetMon(struct BtlPokeParam *pp)
     __attribute__((weak));
 extern int ov093_BTL_POKEPARAM_GetMajorStatusIndex(struct BtlPokeParam *bpp)
@@ -282,6 +293,13 @@ extern struct GameEvent *GAMESYSTEM_GetEvent(const struct GameSystem *gameSystem
     __attribute__((weak));
 extern void *bw_dsref__GameSystemGlobal __attribute__((weak));
 extern void *GAMESYSTEM_GetGameData(struct GameSystem *gameSystem) __attribute__((weak));
+extern u8 GAME_DATA_GetWeatherId(const void *gameData) __attribute__((weak));
+extern u8 GAME_DATA_GetSeason(const void *gameData) __attribute__((weak));
+extern u32 TIMEZONE_IsNight(u32 season) __attribute__((weak));
+extern u32 MYITEM_SAVEDATA_RemoveItem(struct MyItem *bag, u16 itemId, u16 quantity, u16 heapId) __attribute__((weak));
+extern void GF_STANDARD_GetCachedTime(void *time) __attribute__((weak));
+extern void GF_STANDARD_GetCachedDate(void *date) __attribute__((weak));
+extern u32 ZUKAN_SAVE_IsSeen(struct ZukanSave *pZukan, u16 species) __attribute__((weak));
 extern void bw_mod_export_set_game_data(void *game_data) __attribute__((weak));
 extern void bw_mod_avatar_set_game_data(void *game_data) __attribute__((weak));
 extern void *ov021_FIELDMAP_GetFieldPlayer(void *fieldMap) __attribute__((weak));
@@ -753,6 +771,18 @@ static int state_party_get(BwMonRef mon, u32 field, u32 *out)
     return 0;
 }
 
+u32 bw_state_lead_ability(u32 low)
+{
+    struct PokemonParam *lead = live_member(0);
+    u32 whole;
+
+    if (lead == NULL || POKE_TOOL_GetPartyValue == NULL) {
+        return low;
+    }
+    whole = POKE_TOOL_GetPartyValue(lead, BW_MON_FIELD_ABILITY, 0);
+    return (whole & 0xFFu) == low ? whole : low;
+}
+
 static int state_party_set(BwMonRef mon, u32 field, u32 value)
 {
     struct PokemonParam *member;
@@ -913,6 +943,36 @@ static int state_battle_get(BwMonRef mon, u32 field, u32 *out)
         }
         *out = (u32)BTL_POKEPARAM_GetValue(record, 16);
         return 0;
+    case BW_MON_FIELD_WEIGHT:
+        if (BTL_POKEPARAM_GetWeight == NULL) {
+            return -1;
+        }
+        *out = BTL_POKEPARAM_GetWeight(record);
+        return 0;
+    case BW_MON_FIELD_TURNS_OUT:
+        if (BTL_POKEPARAM_GetTurnCount == NULL) {
+            return -1;
+        }
+        *out = BTL_POKEPARAM_GetTurnCount(record);
+        return 0;
+    case BW_MON_FIELD_LAST_MOVE:
+        if (BTL_POKEPARAM_GetLastUsedMoveId == NULL) {
+            return -1;
+        }
+        *out = BTL_POKEPARAM_GetLastUsedMoveId(record);
+        return 0;
+    case BW_MON_FIELD_MOVE_STREAK:
+        if (BTL_POKEPARAM_GetMoveStreak == NULL) {
+            return -1;
+        }
+        *out = BTL_POKEPARAM_GetMoveStreak(record);
+        return 0;
+    case BW_MON_FIELD_HITS_TAKEN:
+        if (BTL_POKEPARAM_GetHitCount == NULL) {
+            return -1;
+        }
+        *out = (u32)BTL_POKEPARAM_GetHitCount(record, 0u);
+        return 0;
     case BW_MON_FIELD_MOVE1:
     case BW_MON_FIELD_MOVE2:
     case BW_MON_FIELD_MOVE3:
@@ -968,6 +1028,73 @@ static int state_battle_get(BwMonRef mon, u32 field, u32 *out)
 }
 
 static int set_battle_record(struct BtlPokeParam *record, u32 field, u32 value);
+
+/* The battle's fainted Pokemon of a side (its one or two trainers'), for the rules (mod_state.h). */
+s32 bw_state_fainted(u32 side)
+{
+    u32 client, slot;
+    s32 n = 0;
+
+    if (side > 1u || g_battle_main == NULL || BTL_POKEPARAM_GetValue == NULL) {
+        return -1;
+    }
+    for (client = side; client < 4u; client += 2u) {
+        for (slot = 0; slot < 6u; slot++) {
+            struct BtlPokeParam *r = live_battle_record(client, slot);
+
+            n += r != NULL && BTL_POKEPARAM_GetValue(r, battle_value_id(BW_MON_FIELD_HP)) == 0;
+        }
+    }
+    return n;
+}
+
+s32 bw_state_side_layers(u32 side, u32 effect)
+{
+    if (side > 1u || g_battle_main == NULL || ov095_HAND_SIDE_GetStackCount == NULL) {
+        return -1;
+    }
+    return (s32)ov095_HAND_SIDE_GetStackCount(side, effect);
+}
+
+/* (a message's {mon:...}) the nickname of a Pokemon in the party or in the battle that has one of its own, as UTF-8 */
+int bw_mon_nickname(BwMonRef mon, char *out, size_t size)
+{
+    u16 unit[24] = { 0 };
+    void *pp = NULL;
+    size_t o = 0;
+    u32 i;
+
+    if (POKE_TOOL_GetPartyValue == NULL || size < 64u) {
+        return 0;
+    }
+    if (mon.place == BW_MON_PARTY) {
+        pp = live_member(mon.slot);
+    } else if (mon.place == BW_MON_BATTLE && BTL_POKEPARAM_GetMon != NULL) {
+        struct BtlPokeParam *record = live_battle_record(client_of(mon), mon.slot);
+
+        pp = record != NULL ? (void *)BTL_POKEPARAM_GetMon(record) : NULL;
+    }
+    if (pp == NULL || POKE_TOOL_GetPartyValue(pp, BW_MON_FIELD_HAS_NICKNAME, 0) == 0u) {
+        return 0;
+    }
+    (void)POKE_TOOL_GetPartyValue(pp, 0x74, (__UINTPTR_TYPE__)unit);
+    for (i = 0; i < 11u && unit[i] != 0u && unit[i] != 0xFFFFu; i++) {
+        const u32 c = unit[i];
+
+        if (c < 0x80u) {
+            out[o++] = (char)c;
+        } else if (c < 0x800u) {
+            out[o++] = (char)(0xC0u | c >> 6);
+            out[o++] = (char)(0x80u | (c & 0x3Fu));
+        } else {
+            out[o++] = (char)(0xE0u | c >> 12);
+            out[o++] = (char)(0x80u | (c >> 6 & 0x3Fu));
+            out[o++] = (char)(0x80u | (c & 0x3Fu));
+        }
+    }
+    out[o] = '\0';
+    return (int)o;
+}
 
 static int state_battle_set(BwMonRef mon, u32 field, u32 value)
 {
@@ -1117,6 +1244,115 @@ static int state_species_shiny(u32 personality, u16 species)
 /* The dex                                                             */
 /* ------------------------------------------------------------------ */
 
+s32 bw_state_dex_seen(u32 species)
+{
+    struct ZukanSave *dex = ZUKAN_SAVE_GetFromGameData != NULL && ZUKAN_SAVE_IsSeen != NULL && g_game_data != NULL
+                                ? ZUKAN_SAVE_GetFromGameData(g_game_data) : NULL;
+
+    return dex != NULL ? ZUKAN_SAVE_IsSeen(dex, (u16)species) != 0u : -1;
+}
+
+void *bw_state_lead(void)
+{
+    struct Party *party = GAME_DATA_GetMyParty != NULL && g_game_data != NULL
+                              ? (struct Party *)GAME_DATA_GetMyParty(live_game_data()) : NULL;
+    u32 i;
+
+    for (i = 0; party != NULL && i < POKEPARTY_GetCount(party); i++) {
+        struct PokemonParam *pp = POKEPARTY_GetMember(party, i);
+
+        if (pp != NULL && POKE_TOOL_GetPartyValue(pp, BW_MON_FIELD_IS_EGG, 0) == 0u) {
+            return pp;
+        }
+    }
+    return NULL;
+}
+
+int bw_state_in_party(const void *mon)
+{
+    struct Party *party = GAME_DATA_GetMyParty != NULL && g_game_data != NULL
+                              ? (struct Party *)GAME_DATA_GetMyParty(live_game_data()) : NULL;
+    u32 i;
+
+    for (i = 0; party != NULL && i < POKEPARTY_GetCount(party); i++) {
+        if ((const void *)POKEPARTY_GetMember(party, i) == mon) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+void bw_state_item_take(u32 item, u32 n)
+{
+    struct MyItem *bag = live_bag();
+
+    if (bag != NULL && MYITEM_SAVEDATA_RemoveItem != NULL) {
+        (void)MYITEM_SAVEDATA_RemoveItem(bag, (u16)item, (u16)n, BW_STATE_BAG_HEAP);
+    }
+}
+
+s32 bw_state_item_kinds(void)
+{
+    const BwModState *st = bw_mod_state_table();
+    const u32 last = bw_limit_get(BW_PORT_LIMIT_ITEM_LAST);
+    s32 n = 0;
+    u32 i;
+
+    if (st == NULL || st->item_count == NULL || st->item_count(1) < 0) {
+        return -1;
+    }
+    for (i = 1; i <= last; i++) {
+        n += st->item_count((u16)i) > 0;
+    }
+    return n;
+}
+
+s32 bw_state_clock(u32 what)
+{
+    struct { u32 hour, minute, second; } now = { 0, 0, 0 };
+    struct { u32 year, month, day, week; } date = { 0, 0, 0, 0 };
+    u32 season;
+
+    if (what == 0u) {
+        if (GF_STANDARD_GetCachedTime == NULL) {
+            return -1;
+        }
+        GF_STANDARD_GetCachedTime(&now);
+        return (s32)now.hour;
+    }
+    if (what == 1u) {
+        if (GF_STANDARD_GetCachedDate == NULL) {
+            return -1;
+        }
+        GF_STANDARD_GetCachedDate(&date);
+        return (s32)date.week;
+    }
+    if (what == 4u) {
+        /* the days since a new moon (2000-01-06, 18 h), on the moon's mean month: full for about a day and a half */
+        static const u16 k_before[12] = { 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334 };
+        double days;
+
+        if (GF_STANDARD_GetCachedDate == NULL || GF_STANDARD_GetCachedTime == NULL) {
+            return -1;
+        }
+        GF_STANDARD_GetCachedDate(&date);
+        GF_STANDARD_GetCachedTime(&now);
+        days = (double)(date.year % 100u) * 365.0 + (double)((date.year % 100u + 3u) / 4u)
+               + (double)k_before[(date.month + 11u) % 12u] + (date.year % 4u == 0u && date.month > 2u ? 1.0 : 0.0)
+               + (double)date.day - 1.0 + (double)now.hour / 24.0 - 5.76;
+        days = days - 29.530589 * (double)(s32)(days / 29.530589);
+        return days > 14.0 && days < 15.5;
+    }
+    if (GAME_DATA_GetSeason == NULL || g_game_data == NULL) {
+        return -1;
+    }
+    season = GAME_DATA_GetSeason(live_game_data()) & 3u;
+    if (what == 2u) {
+        return (s32)season;
+    }
+    return TIMEZONE_IsNight != NULL ? TIMEZONE_IsNight(season) != 0u : -1;
+}
+
 static int state_dex_caught(u16 species)
 {
     struct ZukanSave *dex;
@@ -1238,6 +1474,23 @@ static u16 state_zone(void)
         return 0;
     }
     return GAME_DATA_GetPlayerZoneId(player);
+}
+
+u32 bw_state_zone(void)
+{
+    return state_zone();
+}
+
+/* (the field's weather ids that make a battle rain: FIELD_ENCOUNT_GetBattleWeather) */
+int bw_state_field_rain(void)
+{
+    u32 id;
+
+    if (GAME_DATA_GetWeatherId == NULL || g_game_data == NULL) {
+        return 0;
+    }
+    id = GAME_DATA_GetWeatherId(live_game_data());
+    return id == 2u || id == 6u || id == 7u;
 }
 
 /* The field map now, NULL without one.  It sits at +0x20 of the game system (GAMESYSTEM_SetFieldMap). */

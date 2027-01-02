@@ -8,6 +8,7 @@ use eidos_mod::manifest::{Manifest, MANIFEST};
 use eidos_mod::package;
 use serde::Serialize;
 
+use crate::game::Game;
 use crate::profile::copy_dir;
 
 const ON: &str = "mods";
@@ -45,6 +46,8 @@ pub struct ModInfo {
     pub lacks: Vec<String>,
     /// The mod brings a help page (`help.md`).
     pub help: bool,
+    /// It adds Pokemon or moves: a save that holds them needs it.
+    pub adds: bool,
 }
 
 /// A manifest's `eidos` line, as eidos reads it (sdk/vfs.c): three numbers
@@ -213,6 +216,7 @@ fn read_info(dir: &Path, enabled: bool, lang: &str) -> ModInfo {
         uses: uses_of(text.as_deref().unwrap_or("")),
         lacks: Vec::new(),
         help: dir.join(HELP).is_file(),
+        adds: [Game::Black, Game::Black2].into_iter().any(|g| crate::gamedata::Added::of(dir, g).any()),
     }
 }
 

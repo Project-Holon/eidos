@@ -20,6 +20,7 @@
 
 #include "bw_limits.h"
 #include "follow.h"
+#include "follow_prints.h"
 #include "game_numbers.h"
 #include "ow_sprites.h"
 #include "png.h"
@@ -488,6 +489,268 @@ int bw_follow_flies(u32 species, u32 code)
     return hovers && !swims;
 }
 
+/* ---- its marks on the ground (docs/footprints.md) ---- */
+
+typedef struct Marks {
+    u32 species;                    /* 0: `all` */
+    int form;                       /* -1: every form */
+    u32 mod, line;
+    char text[256];
+} Marks;
+
+static Marks *g_marks;
+static u32 g_marks_n, g_marks_cap;
+static int g_marks_off;
+
+/* Nintendo's LZ77 (type 0x10), as the footprints are packed. */
+static u8 *unpack(const u8 *d, u32 n, u32 *size)
+{
+    u32 want, got = 0, i = 4;
+    u8 *out;
+
+    if (d == NULL || n < 4 || d[0] != 0x10 || (want = d[1] | (u32)d[2] << 8 | (u32)d[3] << 16) == 0 || want > 0x10000u
+        || (out = (u8 *)calloc(1, want)) == NULL) {
+        return NULL;
+    }
+    while (got < want && i < n) {
+        const u32 flags = d[i++];
+        int k;
+
+        for (k = 7; k >= 0 && got < want && i < n; k--) {
+            if ((flags >> k & 1u) == 0) {
+                out[got++] = d[i++];
+            } else if (i + 1u < n) {
+                u32 len = (d[i] >> 4) + 3u;
+                const u32 back = ((d[i] & 15u) << 8 | d[i + 1]) + 1u;
+
+                i += 2;
+                for (; len > 0 && got < want && back <= got; len--, got++) {
+                    out[got] = out[got - back];
+                }
+            } else {
+                i = n;
+            }
+        }
+    }
+    *size = want;
+    return out;
+}
+
+/* A species' footprint: the tiles 4 and 5 over 0 and 1.  1 when any of it is pressed. */
+static int footprint(u32 species, u8 print[256])
+{
+    static const u8 k_tile[4] = { 4, 5, 0, 1 };
+    u32 n = 0, size = 0, i, x, y;
+    u8 *packed = read_member(GAME_ARC_FOOTPRINTS, species + 5u, &n, NULL);
+    u8 *d = packed != NULL && n > 0 && packed[0] == 'R' ? packed : unpack(packed, n, &size);
+    int any = 0;
+
+    size = d == packed ? n : size;
+    memset(print, 0, 256);
+    for (i = 0; d != NULL && i < 4u; i++) {
+        for (y = 0; y < 8u; y++) {
+            for (x = 0; x < 8u; x++) {
+                const u32 at = 0x30u + k_tile[i] * 32u + y * 4u + x / 2u;
+                const int on = at < size && (d[at] >> (4u * (x & 1u)) & 15u) != 0;
+
+                print[((i & 2u) * 4u + y) * 16u + (i & 1u) * 8u + x] = (u8)on;
+                any |= on;
+            }
+        }
+    }
+    if (d != packed) {
+        free(d);
+    }
+    free(packed);
+    return any;
+}
+
+/* One line of footprints.txt: 1 blank, 0 taken, 2 taken but for a setting this eidos does not know, -1 left out. */
+static int marks_line(const char *text, Marks *out, int *off, char *why, int why_size)
+{
+    const BwMarksBody any = { 25, 9, 1, 0, 2.5f, 10, 12 };
+    char left[128], *w, *end;
+    const char *eq = strchr(text, '='), *hash = strchr(text, '#');
+    BwMarks m;
+    size_t n;
+
+    memset(out, 0, sizeof *out);
+    out->form = -1;
+    *off = -1;
+    if (text[strspn(text, " \t\r\n")] == '\0' || text[strspn(text, " \t")] == '#') {
+        return 1;
+    }
+    if (eq == NULL || (hash != NULL && hash < eq) || (n = (size_t)(eq - text)) >= sizeof left) {
+        return fail(why, why_size, "expected `<species> = <style> <setting>=<value> ...`");
+    }
+    memcpy(left, text, n);
+    left[n] = '\0';
+    snprintf(out->text, sizeof out->text, "%s", eq + 1);
+    w = strtok(left, " \t");
+    if (w == NULL) {
+        return fail(why, why_size, "the line starts with a species' number, `all` or `footprints`");
+    }
+    if (strcmp(w, "footprints") == 0) {
+        char v[8] = "", more[8] = "";
+
+        if (sscanf(out->text, "%7s %7s", v, more) < 1 || (more[0] != '\0' && more[0] != '#') || (strcmp(v, "on") != 0 && strcmp(v, "off") != 0)) {
+            return fail(why, why_size, "`footprints` is `on` or `off`");
+        }
+        *off = v[1] == 'f';
+        return 0;
+    }
+    if (strcmp(w, "all") != 0) {
+        out->species = (u32)strtoul(w, &end, 10);
+        if (*end != '\0' || out->species == 0 || out->species > 0xFFFEu) {
+            return fail(why, why_size, "the line starts with a species' number, `all` or `footprints`");
+        }
+        if ((w = strtok(NULL, " \t")) != NULL) {
+            char *number = strtok(NULL, " \t");
+
+            out->form = number != NULL ? (int)strtoul(number, &end, 10) : 0;
+            if (strcmp(w, "form") != 0 || number == NULL || *end != '\0' || out->form > 255 || strtok(NULL, " \t") != NULL) {
+                return fail(why, why_size, "after the species: `form <n>`");
+            }
+        }
+    } else if (strtok(NULL, " \t") != NULL) {
+        return fail(why, why_size, "nothing stands between `all` and the `=`");
+    }
+    bw_marks_default(&m, &any);
+    n = (size_t)bw_marks_apply(&m, &any, out->text, why, why_size);
+    return (int)n < 0 ? -1 : n != 0 ? 2 : 0;
+}
+
+int bw_prints_check_line(const char *line, char *why, int why_size)
+{
+    Marks m;
+    int off;
+
+    return marks_line(line, &m, &off, why, why_size);
+}
+
+void bw_prints_load(void)
+{
+    u32 i;
+
+    g_marks_n = 0;
+    g_marks_off = 0;
+    for (i = 0; i < bw_mod_count(); i++) {
+        const char *root = bw_mod_root_at(i);
+        char path[1200], line[512], why[200];
+        u32 at;
+        FILE *f;
+
+        if (root == NULL || strlen(root) + 40 > sizeof path) {
+            continue;
+        }
+        (void)bw_mod_table_path(path, sizeof path, root, "footprints.txt");
+        if ((f = fopen(path, "rb")) == NULL) {
+            continue;
+        }
+        for (at = 1; fgets(line, sizeof line, f) != NULL; at++) {
+            Marks m;
+            int off;
+            const int rc = marks_line(line, &m, &off, why, sizeof why);
+
+            if (rc < 0) {
+                fprintf(stderr, "eidos: %s:%u: %s; left out\n", path, (unsigned)at, why);
+            } else if (rc == 2) {
+                fprintf(stderr, "eidos: %s:%u: %s\n", path, (unsigned)at, why);
+            }
+            if (rc == 0 && off >= 0) {
+                g_marks_off = off;
+            } else if (rc == 0 || rc == 2) {
+                if (g_marks_n == g_marks_cap) {
+                    const u32 cap = g_marks_cap != 0 ? g_marks_cap * 2u : 64u;
+                    Marks *to = (Marks *)realloc(g_marks, cap * sizeof *to);
+
+                    if (to == NULL) {
+                        break;
+                    }
+                    g_marks = to;
+                    g_marks_cap = cap;
+                }
+                m.mod = i;
+                m.line = at;
+                g_marks[g_marks_n++] = m;
+            }
+        }
+        fclose(f);
+    }
+}
+
+/* A mod's picture of a print: what is not see-through is pressed. */
+static void print_png(u32 mod, const char *png, u8 print[256])
+{
+    const char *root = bw_mod_root_at(mod);
+    char path[1200], why[120];
+    BwPng p;
+    u32 i;
+
+    if (root == NULL || snprintf(path, sizeof path, "%s/%s", root, png) >= (int)sizeof path) {
+        return;
+    }
+    if (bw_png_load(path, &p, why, sizeof why) != 0) {
+        fprintf(stderr, "eidos: %s: %s\n", path, why);
+        return;
+    }
+    if (p.width == 16 && p.height == 16) {
+        for (i = 0; i < 256u; i++) {
+            print[i] = p.indexed ? p.index[i] != 0 && p.palette[p.index[i]][3] != 0 : p.rgba[4u * i + 3u] >= 128;
+        }
+    } else {
+        fprintf(stderr, "eidos: %s: a footprint is 16 x 16\n", path);
+    }
+    bw_png_free(&p);
+}
+
+void bw_prints_of(u32 species, u32 form, u32 code, BwMarks *m, u8 print[256])
+{
+    enum { TYPE_FLYING = 2, LEVITATE = 26 };
+    BwMarksBody b;
+    u32 size = 0, i, png_mod = 0;
+    char why[200];
+    int rank;
+    u8 *d;
+
+    memset(&b, 0, sizeof b);
+    b.species = species;
+    b.form = 9;                     /* (two legs: a mod's species says its own on a line) */
+    if ((d = read_member(GAME_ARC_BODY_FORMS, 2, &size, NULL)) != NULL && species < size && species <= GAME_SPECIES_LAST) {
+        b.form = d[species];
+    }
+    free(d);
+    b.has_print = footprint(species, print);
+    b.in_air = bw_follow_flies(species, code);
+    if ((d = read_member(GAME_ARC_PERSONAL, species, &size, NULL)) != NULL && size > 0x1Au) {
+        b.in_air |= d[6] == TYPE_FLYING || d[7] == TYPE_FLYING || d[0x18] == LEVITATE || d[0x19] == LEVITATE || d[0x1A] == LEVITATE;
+    }
+    free(d);
+    (void)bw_ow_sprite_feet(code, &b.foot, &b.wide, &b.deep);
+    bw_marks_default(m, &b);
+    for (rank = 0; rank < 3; rank++) {          /* every species', the species', the form's */
+        for (i = 0; i < g_marks_n; i++) {
+            const Marks *l = &g_marks[i];
+
+            if ((l->species == 0 ? 0 : l->form < 0 ? 1 : 2) == rank && (l->species == 0 || l->species == species)
+                && (l->form < 0 || (u32)l->form == form)) {
+                (void)bw_marks_apply(m, &b, l->text, why, sizeof why);         /* (what is wrong was said as it was read) */
+                png_mod = strstr(l->text, ".png") != NULL ? l->mod : png_mod;
+            }
+        }
+    }
+    if (g_marks_off) {
+        m->style = BW_MARKS_NONE;
+    }
+    if (m->png[0] != '\0') {
+        print_png(png_mod, m->png, print);
+    } else if (m->print == 0) {
+        memset(print, 0, 256);
+    } else if (m->print != species) {
+        (void)footprint(m->print, print);
+    }
+}
+
 void bw_follow_load(void)
 {
     u32 size;
@@ -498,6 +761,7 @@ void bw_follow_load(void)
         return;
     }
     check_mods();
+    bw_prints_load();
     d = read_member(GAME_ARC_FOLLOWERS, 0, &size, NULL);
     if (d != NULL) {
         take_list(d, size);

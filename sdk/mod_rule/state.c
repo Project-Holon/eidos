@@ -4,6 +4,8 @@
 
 #include "rule.h"
 #include "../battle_code.h"
+#include "../battle_more.h"
+#include "../mod_state.h"
 
 /*
  * A problem the port had while the rule ran.  It is reported once per
@@ -23,7 +25,12 @@ void rule_runtime_problem(BwRuleVm *vm, const char *what)
 /* The state calls                                                     */
 /* ------------------------------------------------------------------ */
 
-/* The mon a subscript names: a mon reference, or a party position. */
+/* battler, battle_attacker and battle_defender answer this much more than the
+ * battle id: no party position. */
+#define BATTLER_BASE 256
+
+/* The mon a subscript names: a mon reference, a party position, or a
+ * Pokemon of the running battle event (BATTLER_BASE). */
 int rule_state_mon(const BwRuleValue *v, BwMonRef *out)
 {
     const BwModState *st = bw_mod_state_table();
@@ -34,6 +41,9 @@ int rule_state_mon(const BwRuleValue *v, BwMonRef *out)
     if (v->type == BW_RULE_T_MON) {
         *out = v->mon;
         return 0;
+    }
+    if (v->i >= BATTLER_BASE) {
+        return bw_bc_mon((u32)(v->i - BATTLER_BASE), out);
     }
     if (st->party_ref == NULL) {
         return -1;
@@ -149,7 +159,9 @@ static const struct {
     { "growth", 23u },
     { "egg_group1", 24u },
     { "egg_group2", 25u },
-    { "species_stage", 36u }
+    { "species_stage", 36u },
+    { "base_hp", 0u }, { "base_atk", 1u }, { "base_def", 2u }, { "base_speed", 3u }, { "base_spatk", 4u },
+    { "base_spdef", 5u }, { "species_color", 33u }, { "species_height", 37u }, { "species_weight", 38u }
 };
 
 /* species_base[s]: the first stage of the line (the state call). */
@@ -380,7 +392,7 @@ static int battle_field_read(const BwRuleStateField *f, const BwRuleValue *sub, 
         *rc = sub != NULL && sub->i >= 0 ? bw_bc_grounded((u32)sub->i, out) : -1;
         return 1;
     }
-    if (!terrain && strncmp(f->name, "battle_weather", 14) != 0) {
+    if (!terrain && strcmp(f->name, "battle_weather") != 0 && strcmp(f->name, "battle_weather_turns") != 0) {
         return 0;
     }
     *rc = terrain ? bw_bc_terrain_get(&now, &turns) : bw_bc_weather_get(&now, &turns);
@@ -388,8 +400,114 @@ static int battle_field_read(const BwRuleStateField *f, const BwRuleValue *sub, 
     return 1;
 }
 
+/* Version 9's fields that name no Pokemon's own number: 1 when `f` is one of
+ * them, with its answer in *rc. */
+static int state_read_v9(const BwRuleStateField *f, const BwRuleValue *sub, s32 *out, int *rc)
+{
+    static const struct { const char *name; u32 effect; } k_hazards[] = {
+        { "spikes", 6u }, { "toxic_spikes", 7u }, { "stealth_rock", 8u }, { "reflect", 0u }, { "light_screen", 1u },
+        { "safeguard", 2u }, { "mist", 3u }, { "tailwind", 4u }, { "lucky_chant", 5u }
+    };
+    enum { K_SIDES = sizeof k_hazards / sizeof k_hazards[0] };
+    BwMonRef mon;
+    s32 v = -1;
+    u32 i;
+
+    if (strcmp(f->name, "battler") == 0 || strcmp(f->name, "battle_attacker") == 0
+        || strcmp(f->name, "battle_defender") == 0) {
+        if (f->name[6] == 'r') {
+            v = sub != NULL ? sub->i : -1;
+        } else if (bw_bc_var(f->name[7] == 'a' ? BW_BVAR_ATTACKER : BW_BVAR_DEFENDER, &v) != 0) {
+            v = -1;
+        }
+        *rc = v >= 0 && bw_bc_mon((u32)v, &mon) == 0 ? 0 : -1;
+        *out = *rc == 0 ? v + BATTLER_BASE : 0;
+        return 1;
+    }
+    if (strcmp(f->name, "battle_turn") == 0) {
+        v = state_in_battle() ? bw_mod_battle_turn() : -1;
+    } else if (strcmp(f->name, "fainted") == 0) {
+        v = sub != NULL && sub->i >= 0 ? bw_state_fainted((u32)sub->i) : -1;
+    } else {
+        for (i = 0; i < K_SIDES && strcmp(f->name, k_hazards[i].name) != 0; i++) {
+        }
+        if (i == K_SIDES) {
+            return 0;
+        }
+        v = sub != NULL && sub->i >= 0 ? bw_state_side_layers((u32)sub->i, k_hazards[i].effect) : -1;
+    }
+    *rc = v >= 0 ? 0 : -1;
+    *out = v >= 0 ? v : 0;
+    return 1;
+}
+
+/* The player's own things and the clock: 1 when `f` is one of them, with its answer in *rc. */
+static int state_read_own(const BwModState *st, const BwRuleStateField *f, const BwRuleValue *sub,
+                          const BwRuleValue *second, s32 *out, int *rc)
+{
+    const u32 want = sub != NULL ? (u32)sub->i : 0u;
+    BwMonRef mon;
+    u32 i, k, n, v, w;
+
+    *rc = 0;
+    if (strcmp(f->name, "hour") == 0) {
+        *out = bw_state_clock(0u);
+    } else if (strcmp(f->name, "weekday") == 0) {
+        *out = bw_state_clock(1u);
+    } else if (strcmp(f->name, "season") == 0) {
+        *out = bw_state_clock(2u);
+    } else if (strcmp(f->name, "night") == 0) {
+        *out = bw_state_clock(3u);
+    } else if (strcmp(f->name, "dex_seen") == 0) {
+        *out = bw_state_dex_seen(want);
+    } else if (strcmp(f->name, "item_kinds") == 0) {
+        *out = bw_state_item_kinds();
+    } else if (strcmp(f->name, "party_types") == 0 || strcmp(f->name, "party_moves") == 0
+               || strcmp(f->name, "party_species") == 0) {
+        n = st->party_count != NULL ? st->party_count() : 0u;
+        for (i = 0; i < n; i++) {
+            if (party_field(st, i, BW_MON_FIELD_IS_EGG, &v) != 0 || v != 0u) {
+                continue;
+            }
+            if (f->name[6] == 's') {
+                *out += party_field(st, i, BW_MON_FIELD_SPECIES, &v) == 0 && v == want;
+            } else if (f->name[6] == 't') {
+                *out += party_field(st, i, BW_MON_FIELD_TYPE1, &v) == 0 && party_field(st, i, BW_MON_FIELD_TYPE2, &w) == 0
+                        && (v == want || w == want);
+            } else {
+                for (k = 0; k < 4u && !(party_field(st, i, BW_MON_FIELD_MOVE1 + k, &v) == 0 && v == want); k++) {
+                }
+                *out += k < 4u;
+            }
+        }
+    } else if (strcmp(f->name, "knows") == 0 || strcmp(f->name, "learns") == 0) {
+        if (sub == NULL || second == NULL || second->i <= 0 || rule_state_mon(sub, &mon) != 0) {
+            *rc = -1;
+            return 1;
+        }
+        if (f->name[0] == 'k') {
+            for (k = 0; k < 4u && !(mon_get(mon, BW_MON_FIELD_MOVE1 + k, &v) == 0 && v == (u32)second->i); k++) {
+            }
+            *out = k < 4u;
+        } else {
+            s32 how;
+
+            if (st->species_learns == NULL || mon_get(mon, BW_MON_FIELD_SPECIES, &v) != 0
+                || mon_get(mon, BW_MON_FIELD_FORM, &w) != 0
+                || (how = st->species_learns((u16)v, (u16)w, (u16)second->i, 0)) < 0) {
+                *rc = -1;
+                return 1;
+            }
+            *out = how;
+        }
+    } else {
+        return 0;
+    }
+    return 1;
+}
+
 int rule_state_read(const BwRuleStateField *f, const BwRuleValue *sub,
-                      s32 *out)
+                      const BwRuleValue *second, s32 *out)
 {
     const BwModState *st = bw_mod_state_table();
     BwMonRef mon;
@@ -397,7 +515,7 @@ int rule_state_read(const BwRuleStateField *f, const BwRuleValue *sub,
     int answer;
 
     *out = 0;
-    if (battle_field_read(f, sub, out, &answer)) {
+    if (battle_field_read(f, sub, out, &answer) || state_read_v9(f, sub, out, &answer)) {
         return answer;
     }
     if (is_battle_code_field(f)) {
@@ -407,8 +525,14 @@ int rule_state_read(const BwRuleStateField *f, const BwRuleValue *sub,
         }
         return f->name[7] == 'w' ? bw_bc_work((u32)sub->i, out) : bw_bc_var((u32)sub->i, out);
     }
+    if (bw_bm_ask(f->name, sub != NULL ? sub->i : 0, out, &answer)) {
+        return answer;
+    }
     if (st == NULL) {
         return -1;
+    }
+    if (state_read_own(st, f, sub, second, out, &answer)) {
+        return answer;
     }
 
     if (strcmp(f->name, "money") == 0) {
@@ -588,10 +712,42 @@ int rule_state_read(const BwRuleStateField *f, const BwRuleValue *sub,
     if (f->mon_field == 0) {
         return -1;
     }
+    if (f->mon_field > 0xFFu && mon.place != BW_MON_BATTLE) {
+        return -1;              /* (the battle's own numbers: the record has none) */
+    }
+    if (mon.place == BW_MON_BOX && f->mon_field >= BW_MON_FIELD_ATK && f->mon_field <= BW_MON_FIELD_SPDEF) {
+        return -1;              /* (a box keeps no stats) */
+    }
     if (mon_get(mon, f->mon_field, &value) != 0) {
         return -1;
     }
     *out = (s32)value;
+    if (f->mon_field >= BW_MON_FIELD_STAGE_ATK && f->mon_field <= BW_MON_FIELD_STAGE_EVASION) {
+        *out -= 6;              /* -6 to 6 */
+    }
+    return 0;
+}
+
+/* The fields of a party or box Pokemon a rule may write, and their highest
+ * value.  In a battle the battle's own actions do it. */
+static int mon_field_write(const BwRuleStateField *f, const BwRuleValue *sub, s32 value)
+{
+    const BwModState *st = bw_mod_state_table();
+    BwMonRef mon;
+    s32 most;
+
+    switch (f->mon_field) {
+    case BW_MON_FIELD_NATURE:     most = 24; break;
+    case BW_MON_FIELD_FRIENDSHIP: most = 255; break;
+    default:                      most = 0xFFFF; break;
+    }
+    if (sub == NULL || value < (f->mon_field == BW_MON_FIELD_ABILITY ? 1 : 0) || value > most
+        || rule_state_mon(sub, &mon) != 0 || mon.place == BW_MON_BATTLE || mon_set(mon, f->mon_field, (u32)value) != 0) {
+        return -1;
+    }
+    if (f->mon_field == BW_MON_FIELD_NATURE && mon.place == BW_MON_PARTY && st->mon_recalc != NULL) {
+        (void)st->mon_recalc(mon);
+    }
     return 0;
 }
 
@@ -633,6 +789,10 @@ int rule_state_write(const BwRuleStateField *f, const BwRuleValue *sub,
             return -1;
         }
         return st->work_set((u16)sub->i, (u16)value);
+    }
+    if (f->mon_field == BW_MON_FIELD_ITEM || f->mon_field == BW_MON_FIELD_FRIENDSHIP
+        || f->mon_field == BW_MON_FIELD_ABILITY || f->mon_field == BW_MON_FIELD_NATURE) {
+        return mon_field_write(f, sub, value);
     }
     if (strcmp(f->name, "hp") == 0) {
         if (sub == NULL) {

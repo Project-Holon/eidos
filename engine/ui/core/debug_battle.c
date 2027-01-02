@@ -4,6 +4,7 @@
  */
 
 #include "core.h"
+#include "game_numbers.h"
 
 extern void *GAME_DATA_GetMyParty(const void *gd) __attribute__((weak));
 extern u32 POKEPARTY_GetCount(const void *party) __attribute__((weak));
@@ -410,8 +411,8 @@ void ui_battle_only(void)
         return;
     }
     /* the game system's own heaps (GAMESYSTEM_ProcInit makes them the same way) */
-    GFL_HEAP_CreateChildHeap(1, 3, 0xa << 12);
-    GFL_HEAP_CreateChildHeap(1, 4, 4 << 14);
+    GFL_HEAP_CreateChildHeap(1, 3, GAME_HEAP_SYSTEM);
+    GFL_HEAP_CreateChildHeap(1, 4, GAME_HEAP_FIELD);
     gd = GAME_DATA_Create(3);
     if (ZONEDATA_Init != NULL) {
         ZONEDATA_Init(3);               /* the zone table (the battle's lights read it) */

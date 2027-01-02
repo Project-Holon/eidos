@@ -349,14 +349,14 @@ set(_bw2_window
     ${_e}/avatar/avatar.c ${_e}/avatar/avatar_color.c ${_e}/avatar/avatar_field.c
     ${_bw2}/avatar/sets.c ${_bw2}/avatar/masks.c ${CMAKE_CURRENT_SOURCE_DIR}/stubs/reimpl_fldmmdl_objcode.c
     ${_bw2}/ui/text_places.c ${_e}/ui/keyboard_parts.c ${_bw2_settings}
-    ${_e}/boot/render.c ${_e}/boot/capture.c ${_e}/boot/refresh.c ${_e}/boot/speed.c
+    ${_e}/boot/render.c ${_e}/boot/beside.c ${_e}/boot/capture.c ${_e}/boot/refresh.c ${_e}/boot/speed.c
     ${_e}/platform/platform.c ${_e}/platform/plat_embed.c ${_e}/platform/geometry.c
-    ${_e}/platform/font.c ${_e}/platform/mod_panel_draw.c ${_e}/platform/plat_gl.c ${_e}/platform/plat_g3d.c
+    ${_e}/platform/font.c ${_e}/platform/mod_panel_draw.c ${_e}/platform/plat_fps.c ${_e}/platform/plat_gl.c ${_e}/platform/plat_g3d.c
     ${_e}/platform/plat_sun.c ${_e}/platform/plat_gl3d.c ${_e}/platform/plat_gl2d.c
     ${_e}/platform/plat_gl_view.c ${_e}/platform/plat_gl_ops.c
     # the player's start: the ROM read, the window that asks for it, the folders
     ${_bw2}/start.c ${_bw2}/title_menu.c ${CMAKE_CURRENT_SOURCE_DIR}/install/family.c ${_e}/boot/user_dir.c
-    ${_e}/boot/profile.c ${_e}/boot/pairs.c ${_e}/boot/launcher.c ${_e}/boot/check_mod.c ${_e}/platform/wizard.c
+    ${_e}/boot/profile.c ${_e}/boot/pairs.c ${_e}/boot/launcher.c ${_e}/boot/serve.c $<$<NOT:$<PLATFORM_ID:WASI>>:${CMAKE_CURRENT_SOURCE_DIR}/host/preview.c> ${_e}/boot/check_mod.c ${_e}/platform/wizard.c
     ${CMAKE_CURRENT_SOURCE_DIR}/install/sha1.c ${CMAKE_CURRENT_SOURCE_DIR}/install/blz.c
     ${CMAKE_CURRENT_SOURCE_DIR}/install/ndsrom.c ${CMAKE_CURRENT_SOURCE_DIR}/install/setup.c
     ${CMAKE_CURRENT_SOURCE_DIR}/install/profiles.c ${CMAKE_CURRENT_SOURCE_DIR}/install/location.c)
@@ -559,12 +559,16 @@ target_link_options(eidos_bw2 PRIVATE
     "-Wl,-u,${_u}bw2_roamer_set"
     "-Wl,--wrap=BTL_SETUP_AdjustPkmLvForChallengeKeys"  # the stats in Easy and Challenge Mode (difficulty.c)
     "-Wl,--wrap=GFL_HEAP_Init"                      # room for the third column of map blocks (heap_room.c)
+    "-Wl,--wrap=GFL_HEAP_AllocMemory"               # which heap was too small (heap_room.c)
+    "-Wl,--wrap=GFL_HEAP_CreateChildHeap"
     "-Wl,-u,${_u}bw_mod_hook_place"                 # asked for by a weak name (sdk/mod_wasm.c)
     "-Wl,--wrap=G3D_SYSTEM_DrawObject"              # the battle on the real map (sdk/battle_view.c)
     "-Wl,--wrap=G3D_SYSTEM_TransVramTextureAndCut"
     "-Wl,--wrap=G3D_SYSTEM_DrawObjectCulling"
     "-Wl,--wrap=G3D_CAMERA_Reset"
     "-Wl,--wrap=MCSS_Draw"
+    "-Wl,--wrap=WAZA_TOOL_GetDamageType"            # a Z-Move's class
+    "-Wl,--wrap=WAZA_TOOL_GetFlag"                  # a move's flag as a mod's rule gives it (sdk/move_flag_wrap.c)
     "-Wl,--wrap=MCSS_Add"                           # the sprites that are shaded (sdk/battle_shade.c)
     "-Wl,--wrap=MCSS_ReloadResource"
     "-Wl,--wrap=ov168_BTLV_MCSS_GetSlotPosition"

@@ -30,6 +30,7 @@
  *   BTL_FIELD_GetCountdownValue          0x021EF884  thumb  ov093
  *   BTL_FIELD_IsStaticSlotInUse          0x021EF948  thumb  ov093
  *   BTL_MAIN_IsPokeSamePair              0x021B9A24  thumb  ov093
+ *   BTL_POKEPARAM_HasType                0x021D5814  thumb  ov093
  *   BTL_POKEPARAM_IsFainted              0x021D5B68  thumb  ov093
  *   BTL_POKEPARAM_IsHpFull               0x021D5B48  thumb  ov093
  *   BTL_SERVER_CMD_WriteCommand          0x021CCC0C  thumb  ov093
@@ -46,10 +47,14 @@
 #include <stdio.h>
 
 #include "battle_terrain.h"
+#include "battle_code.h"
 #include "battle_gimmick.h"
 #include "battle_handlers.h"
+#include "battle_more.h"
 #include "game_numbers.h"
+#include "battle_weather.h"
 #include "mod_api.h"
+#include "terrain_table.h"
 
 /* The game's functions are weak, so that a link without the game (a test)
  * still succeeds (as sdk/battle_code.c's). */
@@ -77,6 +82,7 @@ typedef struct {
 } BtStrParam;
 typedef struct { u32 header; BtStrParam message; } BtMessage;
 typedef struct { u32 header; u16 amount; u8 pokeId; u8 pad07; BtStrParam message; } BtRecoverHp;
+typedef struct { u32 header; u16 amount; u8 pokeId; u8 flags; u32 pad08; BtStrParam message; } BtDamage;
 
 #define BTL_EVENT_TYPE_FIELD  3
 #define FIELD_PRIORITY        3
@@ -85,6 +91,7 @@ typedef struct { u32 header; u16 amount; u8 pokeId; u8 pad07; BtStrParam message
 #define HANDEX_KIND_ABILITY_WINDOW_OUT 3
 #define HANDEX_KIND_MESSAGE    4
 #define HANDEX_KIND_RECOVER_HP 5
+#define HANDEX_KIND_DAMAGE     7
 #define BTL_STRTYPE_STD        1        /* one line of bank 15 */
 #define BTL_STRTYPE_SET        2        /* a set of three in bank 14 */
 #define BTL_STR_HP_RESTORED    387      /* bank 14: "<Pokemon>'s HP was restored." */
@@ -152,6 +159,7 @@ extern int BTL_SERVER_FLOW_IsPokeFloatingById(struct BtlServerFlow *flow, int po
 extern int BTL_SERVER_FLOW_CalcMovePriority(struct BtlServerFlow *flow, u32 moveId,
                                             struct BtlPokeParam *pokeParam) BW_PORT_WEAK;
 extern int BTL_SERVER_FLOW_GetEffectiveWeather(struct BtlServerFlow *flow) BW_PORT_WEAK;
+extern int BTL_POKEPARAM_HasType(struct BtlPokeParam *pp, int type) BW_PORT_WEAK;
 extern int BTL_POKEPARAM_IsFainted(struct BtlPokeParam *pp) BW_PORT_WEAK;
 extern int BTL_POKEPARAM_IsHpFull(struct BtlPokeParam *pp) BW_PORT_WEAK;
 extern int BTL_CALC_HasDefaultSickCont(int kind) BW_PORT_WEAK;
@@ -170,6 +178,7 @@ extern int BTL_FIELD_IsStaticSlotInUse(int slot) BW_PORT_WEAK;
 #define OWNER_TERRAIN        0x40
 
 #define TERRAIN_TURNS        5
+#define TURNS_FOREVER        0xFFFFu   /* (a mod's terrain with turns=0) */
 #define TERRAIN_POWER_RATIO  0x1800     /* 1.5 for the terrain's type (Generation VII; 1.3 for VIII) */
 #define GRASSY_HEAL_HP       16         /* 1/16 of the HP at each turn end */
 
@@ -241,7 +250,7 @@ int bw_bt_turns(void)
 {
     struct BtlEventFactor *f = terrain_factor();
 
-    return f != NULL ? (int)BTL_EVENT_GetFactorWork(f, WORK_TURNS) : 0;
+    return f != NULL && BTL_EVENT_GetFactorWork(f, WORK_TURNS) != TURNS_FOREVER ? (int)BTL_EVENT_GetFactorWork(f, WORK_TURNS) : 0;
 }
 
 int bw_bt_grounded(void *flow, int pokeId)
@@ -260,6 +269,7 @@ int bw_bt_grounded(void *flow, int pokeId)
  * `plain` is the one that names none. */
 static u32 line_to_show(int kind, u32 line, u32 plain, u32 move)
 {
+    /* (a mod's own line of battle_text.txt) */
     u32 bank = kind == BTL_STRTYPE_STD ? BW_BH_LINE_BANK_STD : BW_BH_LINE_BANK_SET;
 
     if (bw_bh_line_ok(bank, line) && (move != 0 || !bw_bh_line_names_move(bank, line))) {
@@ -288,6 +298,22 @@ static void show_line(struct BtlServerFlow *flow, int pokeId, int kind, u32 line
     BTL_SERVER_FLOW_CommitCmdRecord(flow, msg);
 }
 
+/* A line of a mod's terrain (battle_text.txt, or one by its number), about the Pokemon and the move; -1 none. */
+static void show_own(struct BtlServerFlow *flow, int pokeId, int line, u32 move)
+{
+    BtMessage *msg = (BtMessage *)BTL_SERVER_FLOW_AllocCmdRecord(flow, HANDEX_KIND_MESSAGE, pokeId);
+
+    if (msg == NULL) {
+        return;
+    }
+    if (line >= 0) {
+        BTL_SERVER_FLOW_InitMsgRecord(&msg->message, BTL_STRTYPE_STD, line);
+        BTL_SERVER_FLOW_AppendMsgRecordArg(&msg->message, (u32)pokeId);
+        BTL_SERVER_FLOW_AppendMsgRecordArg(&msg->message, move);
+    }
+    BTL_SERVER_FLOW_CommitCmdRecord(flow, msg);
+}
+
 /* ------------------------------------------------------------------ */
 /* The background                                                      */
 /* ------------------------------------------------------------------ */
@@ -296,17 +322,42 @@ static void show_line(struct BtlServerFlow *flow, int pokeId, int kind, u32 line
 
 /* A key of the running line's part, or of the terrain's own move line for an
  * ability with none and for battle code; `fallback` when neither has it. */
-static int view_key(const char *name, int key, int index, int kind, int fallback)
+static int own_key(int key, int index, int kind)
 {
     static const int k_bases[BW_TERRAIN_PSYCHIC + 1] = {
         0, BW_BH_MISTY_TERRAIN, BW_BH_GRASSY_TERRAIN, BW_BH_ELECTRIC_TERRAIN, BW_BH_PSYCHIC_TERRAIN
     };
-    int move, v = bw_bh_arg(name, index, BW_BT_NO_KEY);
+    const BwTerrain *own = bw_tt_get(kind);
+    const int move = own == NULL ? bw_bh_terrain_move(kind) : 0;
+    int v = BW_BT_NO_KEY;
 
-    if (v == BW_BT_NO_KEY && (move = bw_bh_terrain_move(kind)) != 0) {
+    if (own != NULL) {
+        return key != BW_BH_KEY_BACKGROUND ? own->scroll[index == 2] : own->background >= 0 ? own->background : BW_BT_NO_KEY;
+    }
+    if (move != 0) {
         (void)bw_bh_move_named(move, k_bases[kind], key, index, &v);
     }
+    return v;
+}
+
+static int view_key(const char *name, int key, int index, int kind, int fallback)
+{
+    int v = bw_bh_arg(name, index, BW_BT_NO_KEY);
+
+    v = v == BW_BT_NO_KEY ? own_key(key, index, kind) : v;
     return v != BW_BT_NO_KEY ? v : fallback;
+}
+
+int bw_bt_background(int kind, int *scroll_x, int *scroll_y)
+{
+    const int known = (kind >= BW_TERRAIN_MISTY && kind <= BW_TERRAIN_PSYCHIC) || bw_tt_get(kind) != NULL;
+    const int file = known ? own_key(BW_BH_KEY_BACKGROUND, 1, kind) : BW_BT_NO_KEY;
+    const int x = known ? own_key(BW_BH_KEY_SCROLL, 1, kind) : BW_BT_NO_KEY;
+    const int y = known ? own_key(BW_BH_KEY_SCROLL, 2, kind) : BW_BT_NO_KEY;
+
+    *scroll_x = x != BW_BT_NO_KEY ? x : 0;
+    *scroll_y = y != BW_BT_NO_KEY ? y : 0;
+    return file != BW_BT_NO_KEY ? file : -1;
 }
 
 /* The battle's view holds picture `picture` (its first file + 1, 0 for none)
@@ -362,6 +413,12 @@ static void terrain_event(struct BtlServerFlow *flow, int now, int was)
 /* What a terrain does                                                 */
 /* ------------------------------------------------------------------ */
 
+/* A mod's terrain counts for this Pokemon. */
+static int counts_for(const BwTerrain *own, void *flow, int pokeId)
+{
+    return own->all || bw_bt_grounded(flow, pokeId);
+}
+
 /* 0x65: Misty: a grounded Pokemon gets no major status, no confusion and
  * no Yawn, from any source (its own Rest and rampage included).
  * Electric: a grounded Pokemon cannot fall asleep or get drowsy. */
@@ -370,10 +427,17 @@ static void terrain_block_sick(struct BtlEventFactor *factor, void *context, u8 
     u32 *w = (u32 *)work;
     int defenderId = (int)BTL_EVENT_GetVar(BTL_EVAR_DEFENDER_ID);
     int sickId = (int)BTL_EVENT_GetVar(BTL_EVAR_SICK_ID);
+    const BwTerrain *own = bw_tt_get((int)w[WORK_KIND]);
     int blocked;
 
     (void)factor;
     (void)ownerId;
+    if (own != NULL) {
+        if (sickId > 0 && sickId < 31 && (own->block >> sickId & 1u) != 0 && counts_for(own, context, defenderId)) {
+            w[WORK_BLOCKED] = (u32)BTL_EVENT_OverwriteVar(BTL_EVAR_PREVENT_FLAG, 1);
+        }
+        return;
+    }
     switch (w[WORK_KIND]) {
     case BW_TERRAIN_MISTY:
         blocked = BTL_CALC_HasDefaultSickCont(sickId) != 0 || sickId == BTL_SICK_CONFUSION || sickId == BTL_SICK_YAWN;
@@ -393,8 +457,17 @@ static void terrain_block_sick(struct BtlEventFactor *factor, void *context, u8 
 static void terrain_notice(struct BtlEventFactor *factor, void *context, u8 ownerId, void *work)
 {
     u32 *w = (u32 *)work;
+    const BwTerrain *own = bw_tt_get((int)w[WORK_KIND]);
 
     (void)ownerId;
+    if (own != NULL) {
+        if (w[WORK_BLOCKED] != 0 && own->blocked >= 0) {
+            show_own((struct BtlServerFlow *)context, (int)BTL_EVENT_GetVar(BTL_EVAR_DEFENDER_ID), own->blocked,
+                     BTL_EVENT_GetFactorKey(factor));
+        }
+        w[WORK_BLOCKED] = 0;
+        return;
+    }
     if (w[WORK_BLOCKED] != 0 && k_terrains[w[WORK_KIND]].notice != 0) {
         show_line((struct BtlServerFlow *)context, (int)BTL_EVENT_GetVar(BTL_EVAR_DEFENDER_ID), BTL_STRTYPE_SET,
                   k_terrains[w[WORK_KIND]].notice, k_terrains[w[WORK_KIND]].notice_plain,
@@ -408,9 +481,16 @@ static void terrain_notice(struct BtlEventFactor *factor, void *context, u8 owne
 static void terrain_block_rest(struct BtlEventFactor *factor, void *context, u8 ownerId, void *work)
 {
     u32 *w = (u32 *)work;
+    const BwTerrain *own = bw_tt_get((int)w[WORK_KIND]);
 
     (void)factor;
     (void)ownerId;
+    if (own != NULL) {
+        if ((own->block >> BTL_SICK_SLEEP & 1u) != 0 && counts_for(own, context, (int)BTL_EVENT_GetVar(BTL_EVAR_POKE_ID))) {
+            BTL_EVENT_OverwriteVar(BTL_EVAR_PREVENT_FLAG, 1);
+        }
+        return;
+    }
     if ((w[WORK_KIND] == BW_TERRAIN_MISTY || w[WORK_KIND] == BW_TERRAIN_ELECTRIC) &&
         bw_bt_grounded(context, (int)BTL_EVENT_GetVar(BTL_EVAR_POKE_ID))) {
         BTL_EVENT_OverwriteVar(BTL_EVAR_PREVENT_FLAG, 1);
@@ -426,10 +506,17 @@ static const u16 k_grassy_weakened[] = { BTL_MOVE_EARTHQUAKE, BTL_MOVE_MAGNITUDE
 static void terrain_damage_ratio(struct BtlEventFactor *factor, void *context, u8 ownerId, void *work)
 {
     u32 *w = (u32 *)work;
-    int hit;
+    const BwTerrain *own = bw_tt_get((int)w[WORK_KIND]);
+    int hit, i;
 
     (void)factor;
     (void)ownerId;
+    for (i = 0; own != NULL && i < own->n_taken; i++) {
+        if (BTL_EVENT_GetVar(BTL_EVAR_MOVE_TYPE) == own->taken[i].type
+            && counts_for(own, context, (int)BTL_EVENT_GetVar(BTL_EVAR_DEFENDER_ID))) {
+            BTL_EVENT_MultiplyVar(BTL_EVAR_RATIO, own->taken[i].ratio);
+        }
+    }
     switch (w[WORK_KIND]) {
     case BW_TERRAIN_MISTY:
         hit = BTL_EVENT_GetVar(BTL_EVAR_MOVE_TYPE) == k_terrains[BW_TERRAIN_MISTY].type;
@@ -451,9 +538,20 @@ static void terrain_damage_ratio(struct BtlEventFactor *factor, void *context, u
 static void terrain_power(struct BtlEventFactor *factor, void *context, u8 ownerId, void *work)
 {
     u32 *w = (u32 *)work;
+    const BwTerrain *own = bw_tt_get((int)w[WORK_KIND]);
+    int i;
 
     (void)factor;
     (void)ownerId;
+    for (i = 0; own != NULL && i < own->n_power; i++) {
+        if (BTL_EVENT_GetVar(BTL_EVAR_MOVE_TYPE) == own->power[i].type
+            && counts_for(own, context, (int)BTL_EVENT_GetVar(BTL_EVAR_ATTACKER_ID))) {
+            BTL_EVENT_MultiplyVar(BTL_EVAR_POWER_RATIO, own->power[i].ratio);
+        }
+    }
+    if (own != NULL) {
+        return;
+    }
     if (w[WORK_KIND] != BW_TERRAIN_MISTY && BTL_EVENT_GetVar(BTL_EVAR_MOVE_TYPE) == k_terrains[w[WORK_KIND]].type &&
         bw_bt_grounded(context, (int)BTL_EVENT_GetVar(BTL_EVAR_ATTACKER_ID))) {
         BTL_EVENT_MultiplyVar(BTL_EVAR_POWER_RATIO, (s32)w[WORK_RATIO]);
@@ -472,15 +570,25 @@ static void terrain_block_priority(struct BtlEventFactor *factor, void *context,
     u16 move = (u16)BTL_EVENT_GetVar(BTL_EVAR_MOVE_ID);
     u32 line, named;
     BtStrParam *message;
+    const BwTerrain *own = bw_tt_get((int)w[WORK_KIND]);
 
     (void)ownerId;
-    if (w[WORK_KIND] != BW_TERRAIN_PSYCHIC || BTL_MAIN_IsPokeSamePair(attackerId, defenderId) != 0 ||
+    if ((own != NULL ? (own->block & BW_TT_PRIORITY) == 0 : w[WORK_KIND] != BW_TERRAIN_PSYCHIC) || BTL_MAIN_IsPokeSamePair(attackerId, defenderId) != 0 ||
         BTL_SERVER_FLOW_CalcMovePriority(flow, move, BTL_SERVER_FLOW_GetPokeParam(flow, attackerId))
             <= BTL_PRIORITY_ZERO ||
-        !bw_bt_grounded(context, defenderId)) {
+        !(own != NULL ? counts_for(own, context, defenderId) : bw_bt_grounded(context, defenderId))) {
         return;
     }
     named = BTL_EVENT_GetFactorKey(factor);
+    if (own != NULL) {
+        if (BTL_EVENT_OverwriteVar(BTL_EVAR_NO_EFFECT_FLAG, 1) != 0 && own->blocked >= 0) {
+            message = (BtStrParam *)BTL_EVENT_GetVar(BTL_EVAR_MESSAGE);
+            BTL_SERVER_FLOW_InitMsgRecord(message, BTL_STRTYPE_STD, own->blocked);
+            BTL_SERVER_FLOW_AppendMsgRecordArg(message, (u32)defenderId);
+            BTL_SERVER_FLOW_AppendMsgRecordArg(message, move);
+        }
+        return;
+    }
     if (BTL_EVENT_OverwriteVar(BTL_EVAR_NO_EFFECT_FLAG, 1) != 0 &&
         (line = line_to_show(BTL_STRTYPE_SET, k_terrains[BW_TERRAIN_PSYCHIC].notice,
                              k_terrains[BW_TERRAIN_PSYCHIC].notice_plain, named)) != 0) {
@@ -495,9 +603,38 @@ static void terrain_block_priority(struct BtlEventFactor *factor, void *context,
 static void terrain_leave(struct BtlServerFlow *flow, struct BtlEventFactor *factor, int kind)
 {
     send_picture(flow, 0, BTL_EVENT_GetFactorWork(factor, WORK_PICTURE), 0, 0);
-    show_line(flow, 0, BTL_STRTYPE_STD, k_terrains[kind].end, 0, BTL_EVENT_GetFactorKey(factor));
+    if (bw_tt_get(kind) != NULL) {
+        show_own(flow, 0, bw_tt_get(kind)->end, 0);
+    } else {
+        show_line(flow, 0, BTL_STRTYPE_STD, k_terrains[kind].end, 0, BTL_EVENT_GetFactorKey(factor));
+    }
+    bw_bc_state_end(BW_BC_TERRAIN_UP);
     BTL_EVENT_RemoveFactor(factor);
     terrain_event(flow, BW_TERRAIN_NONE, kind);
+}
+
+/* A mod's terrain hurts a Pokemon at the turn's end. */
+static void hurt_by(const BwTerrain *own, struct BtlServerFlow *flow, int pokeId, struct BtlPokeParam *pp)
+{
+    BtDamage *d;
+    int i;
+
+    for (i = 0; i < own->n_spare; i++) {
+        if (BTL_POKEPARAM_HasType != NULL && BTL_POKEPARAM_HasType(pp, own->spare[i])) {
+            return;
+        }
+    }
+    if (BTL_POKEPARAM_IsFainted(pp)
+        || (d = (BtDamage *)BTL_SERVER_FLOW_AllocCmdRecord(flow, HANDEX_KIND_DAMAGE, pokeId)) == NULL) {
+        return;
+    }
+    d->pokeId = (u8)pokeId;
+    d->amount = BTL_CALC_DivideMaxHpMin1(pp, own->hurt);
+    if (own->hurts >= 0) {
+        BTL_SERVER_FLOW_InitMsgRecord(&d->message, BTL_STRTYPE_STD, own->hurts);
+        BTL_SERVER_FLOW_AppendMsgRecordArg(&d->message, (u32)pokeId);
+    }
+    BTL_SERVER_FLOW_CommitCmdRecord(flow, d);
 }
 
 /* 0x77, the turn check: Grassy heals each grounded Pokemon (`hp`: 1/16,
@@ -514,11 +651,18 @@ static void terrain_turn_end(struct BtlEventFactor *factor, void *context, u8 ow
     if (pokeId != BTL_TURN_CHECK_FIELD) {
         struct BtlPokeParam *pp;
         BtRecoverHp *heal;
+        const BwTerrain *own = bw_tt_get((int)w[WORK_KIND]);
 
-        if (w[WORK_KIND] != BW_TERRAIN_GRASSY || !bw_bt_grounded(flow, pokeId)) {
+        if (own != NULL ? !counts_for(own, flow, pokeId) : w[WORK_KIND] != BW_TERRAIN_GRASSY || !bw_bt_grounded(flow, pokeId)) {
             return;
         }
         pp = BTL_SERVER_FLOW_GetPokeParam(flow, pokeId);
+        if (own != NULL && own->hurt != 0) {
+            hurt_by(own, flow, pokeId, pp);
+        }
+        if (own != NULL && own->heal == 0) {
+            return;
+        }
         if (BTL_POKEPARAM_IsFainted(pp) || BTL_POKEPARAM_IsHpFull(pp)) {
             return;
         }
@@ -529,6 +673,9 @@ static void terrain_turn_end(struct BtlEventFactor *factor, void *context, u8 ow
             BTL_SERVER_FLOW_AppendMsgRecordArg(&heal->message, (u32)pokeId);
             BTL_SERVER_FLOW_CommitCmdRecord(flow, heal);
         }
+        return;
+    }
+    if (w[WORK_TURNS] == TURNS_FOREVER) {
         return;
     }
     if (w[WORK_TURNS] > 0) {
@@ -557,22 +704,27 @@ int bw_bt_start(void *context, int pokeId, int kind, u32 turns, u32 ratio, u32 h
 {
     struct BtlServerFlow *flow = (struct BtlServerFlow *)context;
     struct BtlEventFactor *f;
+    const BwTerrain *own = bw_tt_get(kind);
     u32 picture, held = 0;
     int was;
 
-    if (kind < BW_TERRAIN_MISTY || kind > BW_TERRAIN_PSYCHIC || BTL_EVENT_AddFactor == NULL) {
+    if (kind < BW_TERRAIN_MISTY || (kind > BW_TERRAIN_PSYCHIC && own == NULL) || BTL_EVENT_AddFactor == NULL) {
         return 0;
     }
     was = bw_bt_kind();
     if (was == kind) {
         return 0;
     }
+    if (turns == 0 && pokeId >= 0) {
+        turns = bw_bm_terrain_turns((u32)pokeId);      /* (Terrain Extender) */
+    }
     picture = (u32)(view_key("background", BW_BH_KEY_BACKGROUND, 1, kind, -1) + 1);
     if ((f = terrain_factor()) != NULL) {
         held = BTL_EVENT_GetFactorWork(f, WORK_PICTURE);
+        bw_bc_state_end(BW_BC_TERRAIN_UP);
         BTL_EVENT_RemoveFactor(f);      /* (the later games' terrains replace each other) */
     }
-    if (move == 0) {
+    if (move == 0 && own == NULL) {
         move = (u32)bw_bh_terrain_move(kind);
     }
     f = BTL_EVENT_AddFactor(BTL_EVENT_TYPE_FIELD, move, FIELD_PRIORITY, 0, OWNER_TERRAIN, k_terrain_rows,
@@ -584,7 +736,7 @@ int bw_bt_start(void *context, int pokeId, int kind, u32 turns, u32 ratio, u32 h
         }
         return 0;
     }
-    BTL_EVENT_SetFactorWork(f, WORK_TURNS, turns != 0 ? turns : TERRAIN_TURNS);
+    BTL_EVENT_SetFactorWork(f, WORK_TURNS, turns != 0 ? turns : own == NULL ? TERRAIN_TURNS : own->turns != 0 ? own->turns : TURNS_FOREVER);
     BTL_EVENT_SetFactorWork(f, WORK_KIND, (u32)kind);
     BTL_EVENT_SetFactorWork(f, WORK_RATIO, ratio != 0 ? ratio
                             : kind == BW_TERRAIN_MISTY ? BTL_RATIO_HALF : TERRAIN_POWER_RATIO);
@@ -595,9 +747,16 @@ int bw_bt_start(void *context, int pokeId, int kind, u32 turns, u32 ratio, u32 h
     if (popup) {
         BTL_SERVER_FLOW_PushCmdRecord(flow, HANDEX_KIND_ABILITY_WINDOW_IN, pokeId);
     }
-    show_line(flow, pokeId, BTL_STRTYPE_STD, k_terrains[kind].start, 0, move);
+    if (own != NULL) {
+        show_own(flow, pokeId, own->start, move);
+    } else {
+        show_line(flow, pokeId, BTL_STRTYPE_STD, k_terrains[kind].start, 0, move);
+    }
     if (popup) {
         BTL_SERVER_FLOW_PushCmdRecord(flow, HANDEX_KIND_ABILITY_WINDOW_OUT, pokeId);
+    }
+    if (own != NULL && own->n_code != 0) {
+        (void)bw_bc_state_add(flow, BW_BC_TERRAIN_UP, 0, (u32)kind, own->root, own->code, own->n_code);
     }
     terrain_event(flow, kind, was);
     return 1;
@@ -651,6 +810,15 @@ static int weather_for_while(void *flow, int event)
 
 int bw_bt_holds(void *flow, int cond, int event)
 {
+    if (cond >= BW_BH_WHILE_WEATHER_OF) {
+        const u32 id = (u32)(cond - BW_BH_WHILE_WEATHER_OF);
+
+        return BTL_FIELD_GetCountdownValue != NULL && bw_bw_now((u32)BTL_FIELD_GetCountdownValue()) == id
+               && (bw_bw_base(id) == 0u || weather_for_while(flow, event) != 0);
+    }
+    if (cond >= BW_BH_WHILE_TERRAIN_OF) {
+        return bw_bt_kind() == cond - BW_BH_WHILE_TERRAIN_OF;
+    }
     switch (cond) {
     case BW_BH_WHILE_MISTY:      return bw_bt_kind() == BW_TERRAIN_MISTY;
     case BW_BH_WHILE_GRASSY:     return bw_bt_kind() == BW_TERRAIN_GRASSY;

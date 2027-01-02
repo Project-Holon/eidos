@@ -3001,6 +3001,7 @@ static void tell_features(const EidosGl *g, int sun, int battles)
 {
     g3d_hw_gpu_features((g->pedge != 0 ? G3D_SNAP_EDGE : 0u)
                         | (g->pfog != 0 ? G3D_SNAP_FOG : 0u) | G3D_SNAP_WBUF | (sun ? G3D_SNAP_SUN : 0u)
+                        | (g->integer_samples >= 4 || !g->es ? G3D_SNAP_AA : 0u)
                         | (sun && battles ? G3D_SNAP_SUNMAP : 0u) | (g_bd.prog != 0 ? G3D_SNAP_BACKDROP : 0u)
                         | (g_p3[4].prog != 0 && g_fx.prog != 0 && (!sun || g_p3[5].prog != 0) ? G3D_SNAP_SUNK : 0u));
 }
@@ -3732,19 +3733,11 @@ static void fog_pass(EidosGl *g, GlFb *f, const G3dSnapshot *s)
 #define MSAA_SAMPLES 4
 #define MSAA_MAX_PIXELS (2048 * 1536)
 
-/* Whether the frame's edges are anti-aliased: the game's own bit, but for a
- * battle on the real map with EIDOS_BACKDROP_AA=0 (a console whose GPU has no
- * time for it, host/main.c). */
+/* Whether the frame's edges are anti-aliased: the game's own bit, and the
+ * player's choice (Display > 3D anti-aliasing). */
 static int wants_aa(const G3dSnapshot *s)
 {
-    static int backdrop_aa = -1;
-
-    if (backdrop_aa < 0) {
-        const char *v = getenv("EIDOS_BACKDROP_AA");
-
-        backdrop_aa = v == NULL || v[0] != '0';
-    }
-    return (s->disp3dcnt & 0x10u) != 0 && (backdrop_aa || !s->backdrop.valid);
+    return (s->disp3dcnt & 0x10u) != 0 && eidos_settings_aa(s->backdrop.valid);
 }
 
 static int msaa_target(EidosGl *g, GlFb *f, int w, int h)

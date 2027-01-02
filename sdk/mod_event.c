@@ -59,7 +59,7 @@
 #define BW_MOD_EVENT_KINDS_MAX    160
 
 /* How many handlers the table holds over every event kind together. */
-#define BW_MOD_EVENT_HANDLERS_MAX 256
+#define BW_MOD_EVENT_HANDLERS_MAX 1536
 
 /* How many binding rows the port's own tables may hold. */
 #define BW_MOD_EVENT_ROWS_MAX     256

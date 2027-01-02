@@ -21,6 +21,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
     # the wasm32 build: the runtime inside the module (cmake/wamr/wasi)
     set(WAMR_BUILD_PLATFORM "eidos-wasi")
     set(SHARED_PLATFORM_CONFIG ${CMAKE_CURRENT_SOURCE_DIR}/wasi/shared_platform.cmake)
+elseif(VITA)
+    set(WAMR_BUILD_PLATFORM "eidos-vita")
+    set(SHARED_PLATFORM_CONFIG ${CMAKE_CURRENT_SOURCE_DIR}/vita/shared_platform.cmake)
 elseif(WIN32)
     set(WAMR_BUILD_PLATFORM "windows")
 elseif(APPLE)
@@ -30,7 +33,9 @@ else()
 endif()
 
 string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" _eidos_wamr_cpu)
-if(_eidos_wamr_cpu MATCHES "arm64|aarch64")
+if(VITA)
+    set(WAMR_BUILD_TARGET "THUMBV7_VFP")
+elseif(_eidos_wamr_cpu MATCHES "arm64|aarch64")
     set(WAMR_BUILD_TARGET "AARCH64")
 elseif(CMAKE_SIZEOF_VOID_P EQUAL 4)
     set(WAMR_BUILD_TARGET "X86_32")
@@ -53,7 +58,12 @@ set(WAMR_BUILD_MULTI_MODULE 0)
 # expected").  Bulk memory is WAMR's default (on).
 set(WAMR_BUILD_REF_TYPES 1)
 set(WAMR_BUILD_SIMD 0)
-set(WAMR_BUILD_INVOKE_NATIVE_GENERAL 1)
+# (not on the Vita: floats go in registers of their own there and 64-bit
+# arguments on even places, which only WAMR's assembler routine for the
+# processor does)
+if(NOT VITA)
+    set(WAMR_BUILD_INVOKE_NATIVE_GENERAL 1)
+endif()
 # Bounds are checked in software on every target.  The hardware check (64-bit
 # targets only) traps through signals or, on Windows, MSVC's __try, which
 # MinGW does not have, and the port's crash handler owns those signals.
@@ -107,6 +117,8 @@ target_compile_definitions(eidos_wamr PUBLIC WASM_RUNTIME_API_EXTERN=)
 target_compile_options(eidos_wamr PRIVATE -w)
 if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
     # nothing to link: the platform layer is the module's C library
+elseif(VITA)
+    target_link_libraries(eidos_wamr PUBLIC pthread m)
 elseif(WIN32)
     # Winsock and the native API the Windows platform layer calls; the
     # POSIX clock MinGW provides lives in winpthread.

@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "save_lock.h"
 #include "save_species.h"
 
 #define COPY_SIZE   0x23F9Cu
@@ -18,6 +19,7 @@
 static int g_fail;
 static u32 g_seen[64];
 static int g_nseen;
+static u32 g_moves[4] = { 33, 45, 0, 0 };
 
 static void put16(u8 *p, u32 v)
 {
@@ -47,6 +49,12 @@ static void make_record(u8 *r, u32 species, u32 pid, int clear, int bad)
         area[i] = (u16)(i * 37u + 5u);      /* (the other blocks: anything) */
     }
     area[(u32)(strchr(o, 'A') - o) * 16u] = (u16)species;
+    for (i = 0; i < 11u; i++) {
+        area[(u32)(strchr(o, 'C') - o) * 16u + i] = i < 5u ? (u16)("N\xE9on5"[i] & 0xFF) : 0xFFFFu;
+    }
+    for (i = 0; i < 4u; i++) {
+        area[(u32)(strchr(o, 'B') - o) * 16u + i] = (u16)g_moves[i];
+    }
     for (i = 0; i < 0x40u; i++) {
         sum += area[i];
     }
@@ -77,6 +85,11 @@ static void seen(void *ctx, u32 species)
     if (g_nseen < 64) {
         g_seen[g_nseen++] = species;
     }
+}
+
+static int knows_800(u32 number)
+{
+    return number == 800u;
 }
 
 static void check(int cond, const char *what)
@@ -132,6 +145,31 @@ int main(void)
     check(found716, "the Battle Box's species 716");
     check(g_seen[g_nseen - 1] == 649, "the Day Care's second slot");
     check(bw_save_species_each(img, 0x1000, seen, NULL) == -1, "an image too short for a save");
+    {
+        /* the lock: only a Pokemon that reads whole, with a number past the game's and unknown to the mods */
+        BwSaveLock l;
+        u8 *free_slot = c + 0x400 + 0x1000u * 5u;
+
+        memset(c + 0x18E00 + 8, 0, 0xDC);                                         /* (715 and 716 above are added ones) */
+        make_record(c + 0x20A00 + 0x88 * 3, 25, 0x55555555u, 0, 0);
+        check(!bw_save_lock_of(img, IMAGE_SIZE, knows_800, knows_800, &l), "the game's own Pokemon never lock");
+        make_record(free_slot, 800, 0x1234567u, 0, 0);
+        check(!bw_save_lock_of(img, IMAGE_SIZE, knows_800, knows_800, &l), "nor one a mod has");
+        make_record(free_slot, 801, 0x1234567u, 0, 1);
+        check(!bw_save_lock_of(img, IMAGE_SIZE, knows_800, knows_800, &l), "nor a Bad Egg");
+        make_record(free_slot, 801, 0x1234567u, 0, 0);
+        check(bw_save_lock_of(img, IMAGE_SIZE, knows_800, knows_800, &l) && l.mons == 1u && l.species == 801u
+              && l.moves == 0u, "one no mod has");
+        check(l.named == 1u && strcmp(l.name[0], "N\xC3\xA9on5") == 0, "by its name");
+        g_moves[2] = 600;
+        make_record(free_slot, 4, 0x7654321u, 1, 0);
+        check(bw_save_lock_of(img, IMAGE_SIZE, knows_800, knows_800, &l) && l.moves == 1u && l.move == 600u
+              && l.mons == 0u, "a move no mod has");
+        g_moves[2] = 800;
+        make_record(free_slot, 4, 0x7654321u, 1, 0);
+        check(!bw_save_lock_of(img, IMAGE_SIZE, knows_800, knows_800, &l), "a move a mod has");
+        check(!bw_save_lock_of(img, 0x1000, knows_800, knows_800, &l), "a save nobody can read");
+    }
     memset(img, 0, IMAGE_SIZE);
     check(bw_save_species_each(img, IMAGE_SIZE, seen, NULL) == -1, "an image with no save copy");
     free(img);

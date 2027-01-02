@@ -5,7 +5,9 @@
  * an item for a member holding nothing, Natural Cure clears its status.
  * A mod's ability that works like one of them (sdk/battle_handlers.h
  * bw_bh_ability_is, eidos/tables/ability_handlers.txt) counts as that
- * ability.  With no table lines both functions are the game's.
+ * ability.  The items Pickup finds may be a mod's (sdk/found_items.h,
+ * eidos/tables/pickup.txt).  With no table lines both functions are the
+ * game's.
  *
  * symbols:
  *   sPickupRollThresholds  0x021B9D44  data  a1
@@ -46,6 +48,8 @@ extern void POKE_TOOL_SetPartyValue(struct PokemonParam *mon, u32 id, uptr value
 extern void POKE_TOOL_SetStatusCondition(struct PokemonParam *mon, u32 status);
 extern u32 GFL_USE_GetRandom(u32 range);
 
+/* sdk/found_items.h: a mod's eidos/tables/pickup.txt */
+extern int bw_pickup_item(int rare, u32 place, int item);
 /* sdk/battle_handlers.c */
 extern int bw_bh_ability_is(int ability, int builtin);
 
@@ -66,17 +70,19 @@ void EVENT_BATTLE_RETURN_ApplyPickupAndHoneyGather(struct PokeParty *party)
         mon = POKEPARTY_GetMember((struct Party *)party, i);
         species = POKE_TOOL_GetPartyValue(mon, MON_PARAM_SPECIES_OR_EGG, 0);
         item = POKE_TOOL_GetPartyValue(mon, MON_PARAM_HELD_ITEM, 0);
-        ability = (u8)POKE_TOOL_GetPartyValue(mon, MON_PARAM_ABILITY, 0);
+        ability = (int)POKE_TOOL_GetPartyValue(mon, MON_PARAM_ABILITY, 0);
         if (bw_bh_ability_is(ability, ABILITY_PICKUP) && species != 0 && species != SPECIES_EGG && item == 0 && GFL_USE_GetRandom(10) == 0) {
             roll = GFL_USE_GetRandom(100);
             levelTier = (POKE_TOOL_GetPartyValue(mon, MON_PARAM_LEVEL, 0) - 1) / 10u;
             if (levelTier >= 10) levelTier = 9;
             for (j = 0; j < 9; j++) {
                 if (sPickupRollThresholds[j] > roll) {
-                    POKE_TOOL_SetPartyValue(mon, MON_PARAM_HELD_ITEM, sPickupCommonItems[levelTier + j]);
+                    POKE_TOOL_SetPartyValue(mon, MON_PARAM_HELD_ITEM,
+                                            bw_pickup_item(0, (u32)(levelTier + j), sPickupCommonItems[levelTier + j]));
                     break;
                 } else if (roll >= 98 && roll <= 99) {
-                    POKE_TOOL_SetPartyValue(mon, MON_PARAM_HELD_ITEM, sPickupRareItems[levelTier + (99 - roll)]);
+                    POKE_TOOL_SetPartyValue(mon, MON_PARAM_HELD_ITEM,
+                                            bw_pickup_item(1, (u32)(levelTier + (99 - roll)), sPickupRareItems[levelTier + (99 - roll)]));
                     break;
                 }
             }
@@ -102,12 +108,12 @@ void EVENT_BATTLE_RETURN_ApplyNaturalCure(struct PokeParty *party)
     int i;
     struct PokemonParam *mon;
     u16 species;
-    u8 ability;
+    int ability;            /* (the game's is a byte: 284 would be Natural Cure, 30) */
 
     for (i = 0; i < (int)POKEPARTY_GetCount((struct Party *)party); i++) {
         mon = POKEPARTY_GetMember((struct Party *)party, i);
         species = POKE_TOOL_GetPartyValue(mon, MON_PARAM_SPECIES_OR_EGG, 0);
-        ability = POKE_TOOL_GetPartyValue(mon, MON_PARAM_ABILITY, 0);
+        ability = (int)POKE_TOOL_GetPartyValue(mon, MON_PARAM_ABILITY, 0);
         if (bw_bh_ability_is(ability, ABILITY_NATURAL_CURE) && species != 0 && species != SPECIES_EGG) {
             POKE_TOOL_SetStatusCondition(mon, 0);
         }

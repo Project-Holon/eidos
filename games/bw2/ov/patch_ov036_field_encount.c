@@ -203,20 +203,25 @@ static void apply_lead_ability(FieldEncountParam *param, u32 ability, u16 weathe
     }
 }
 
+extern u32 bw_state_lead_ability(u32 low);       /* sdk/mod_state.c */
+
 void FIELD_ENCOUNT_ApplyLeadAbility(FieldEncountParam *param, u16 weather)
 {
-    int k, n = bw_bh_parts(BW_BH_ABILITY, param->leadAbility);
+    const u32 lead = bw_state_lead_ability(param->leadAbility);      /* (the work keeps a byte) */
+    int k, n = bw_bh_parts(BW_BH_ABILITY, (int)lead);
     int base;
 
     for (k = 0; k < n; k++) {
-        base = bw_bh_part_base(BW_BH_ABILITY, param->leadAbility, k);
+        base = bw_bh_part_base(BW_BH_ABILITY, (int)lead, k);
         /* (eidos's own bases have no lead effect; for a game base the test
          * is always so, and says it in the log) */
-        if (base > 0 && base < BW_BH_NAMED_FIRST && bw_bh_ability_is(param->leadAbility, base)) {
+        if (base > 0 && base < BW_BH_NAMED_FIRST && bw_bh_ability_is((int)lead, base)) {
             apply_lead_ability(param, (u32)base, weather);
         }
     }
 }
+
+extern void bw_mon_create_finish(struct PokemonParam *mon);       /* sdk/mod_event_mon.c */
 
 void FIELD_ENCOUNT_InitWildPokemon(struct PokemonParam *pp, const FieldEncountParam *param, EncountMon *encMon)
 {
@@ -254,6 +259,7 @@ void FIELD_ENCOUNT_InitWildPokemon(struct PokemonParam *pp, const FieldEncountPa
         POKE_TOOL_SetPartyValue(pp, POKE_TOOL_PARAM_NATURE, param->leadNature);
     }
     POKE_TOOL_RecalcParam(pp);
+    bw_mon_create_finish(pp);       /* (mon.create's ability and nature) */
     POKE_PERSONAL_Delete(personal);
 }
 

@@ -186,9 +186,10 @@ A module built by an older toolchain needs nothing: these features are
 additions. A toolchain that turns on a feature the table says no to must
 turn it off (Rust: `-C target-feature=-simd128`, or `-C target-cpu=mvp` for
 the 1.0 core only). The wasm32 build of the port compiles the same runtime
-with the same features (checked with wasi-sdk 25). The Switch and Vita
-builds were not checked with reference types on (their toolchains were not
-at hand when it was turned on).
+with the same features (checked with wasi-sdk 25). On the Vita the runtime
+stands on a platform layer of the port's own (`cmake/wamr/vita`): the C
+library's heap and locks, no mapped pages, and WAMR's assembler routine for
+the native calls, since floats travel in registers of their own there.
 
 `tests/test_mod_wasm.c` loads a module that uses reference types and bulk
 memory, so the features cannot be turned off without a test failing.

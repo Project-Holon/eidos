@@ -34,6 +34,10 @@ extern "C" {
 #define BW_MOVE_KIND_BALL    0x04u
 #define BW_MOVE_KIND_POWDER  0x08u
 #define BW_MOVE_KIND_ONE_HIT 0x10u      /* hits once by its nature: Parental Bond does not repeat it */
+#define BW_MOVE_KIND_SLICING 0x20u
+#define BW_MOVE_KIND_WIND    0x40u
+#define BW_MOVE_KIND_DANCE   0x80u
+#define BW_MOVE_KIND_HEAL    0x100u     /* beside the move record's own flag */
 
 /* The kinds of `move` (BW_MOVE_KIND_* bits, 0 for none). */
 u32  bw_move_kinds(u32 move);

@@ -149,9 +149,9 @@ static void mods_question(const TitleModsLook *k, int whole)
 
     acc_line_start(&l);
     if (whole) {
-        acc_part(&l, ui_trf("Remove %s? Its save data is kept."), k->ask_name);
+        acc_part(&l, "%s", title_mods_question());
     }
-    acc_part(&l, "%s", k->ask_cur == 0 ? ui_tr("Remove") : ui_tr("Keep"));
+    acc_part(&l, "%s", k->ask_cur == 0 ? title_mods_answer() : ui_tr("Keep"));
     acc_position(&l, k->ask_cur + 1, 2);
     acc_line_say(&l, ACC_NOW);
 }

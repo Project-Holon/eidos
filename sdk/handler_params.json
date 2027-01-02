@@ -96,7 +96,11 @@
    "physical",
    "special",
    "status",
-   "one_hit"
+   "one_hit",
+   "slicing",
+   "wind",
+   "dance",
+   "heal"
   ],
   "priority": [
    -6,

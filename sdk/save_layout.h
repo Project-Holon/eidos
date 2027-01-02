@@ -30,6 +30,8 @@
 #define SYSTEM_AT    0x19400u
 #define SYSTEM_SIZE  0x68u
 #define SYSTEM_ACTIVE 0x2Cu
+#define BATTLE_BOX_AT 0x20A00u
+#define DAYCARE_AT   0x20E00u
 
 /* The game's version ids (aletheia src/game/version.h, PM_VERSION_ID: the
  * MyStatus rom code a new game writes), the letter of the cartridge's game

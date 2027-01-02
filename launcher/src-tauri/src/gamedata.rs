@@ -228,6 +228,77 @@ fn layer(root: PathBuf) -> Layer {
     Layer { root, name }
 }
 
+/// What a mod folder has for the species and the moves the game does not
+/// have itself.
+pub struct Added {
+    species: BTreeSet<usize>,
+    moves: BTreeSet<usize>,
+    /// It ships an archive whole: what it adds is not known from here.
+    whole: bool,
+}
+
+impl Added {
+    pub fn of(root: &Path, game: Game) -> Added {
+        let num = if game.sequel() { &BLACK2 } else { &BLACK };
+        let past = |rel: &str, first: usize| -> BTreeSet<usize> {
+            let files = fs::read_dir(root.join(rel)).into_iter().flatten().flatten();
+            files.filter_map(|e| member_index(&e.file_name().to_string_lossy())).filter(|&i| i >= first).collect()
+        };
+        Added {
+            species: past(STATS, num.mod_slot as usize),
+            moves: past(MOVES, num.moves as usize + 1),
+            whole: [STATS, MOVES].iter().any(|rel| root.join(rel).is_file()),
+        }
+    }
+
+    pub fn any(&self) -> bool {
+        !self.species.is_empty() || !self.moves.is_empty()
+    }
+}
+
+/// The Pokemon of a save that are of a species, or know a move, that neither
+/// the game nor a mod that is on has (sdk/save_lock.c asks the same before the
+/// game opens it).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Needs {
+    pub count: usize,
+    /// The first three names.
+    pub names: Vec<String>,
+    /// The mod of the profile that has them and is off, "" when there is none.
+    pub from: String,
+}
+
+/// `on`: the mods the game loads; `off`: the profile's others, a name and a
+/// folder each. None when nothing is missing, or when that is not certain.
+pub fn needs(raw: Vec<u8>, on: &[Layer], off: &[(String, PathBuf)], game: Game) -> Option<Needs> {
+    let num = if game.sequel() { &BLACK2 } else { &BLACK };
+    let mut mons = crate::save_edit::contents(raw)?;
+    let added = |m: &(u16, [u16; 4], String)| m.0 >= num.mod_slot || m.1.iter().any(|&v| v > num.moves);
+    mons.retain(added); // (none in a save of the plain game: no mod is read)
+    if mons.is_empty() {
+        return None;
+    }
+    let have: Vec<Added> = on.iter().map(|l| Added::of(&l.root, game)).collect();
+    if have.iter().any(|a| a.whole) {
+        return None;
+    }
+    let species = |id: u16| id >= num.mod_slot && !have.iter().any(|a| a.species.contains(&(id as usize)));
+    let mv = |id: u16| id > num.moves && !have.iter().any(|a| a.moves.contains(&(id as usize)));
+    mons.retain(|m| species(m.0) || m.1.iter().any(|&v| mv(v)));
+    let first = mons.first()?;
+    let has = |a: &Added| {
+        if species(first.0) { a.species.contains(&(first.0 as usize)) } else { first.1.iter().any(|&v| mv(v) && a.moves.contains(&(v as usize))) }
+    };
+    let from = off.iter().find(|(_, root)| has(&Added::of(root, game))).map(|m| m.0.clone()).unwrap_or_default();
+    let mut names: Vec<String> = Vec::new();
+    for m in &mons {
+        if names.len() < 3 && !m.2.is_empty() && !names.contains(&m.2) {
+            names.push(m.2.clone());
+        }
+    }
+    Some(Needs { count: mons.len(), names, from })
+}
+
 /// The lines `key = value` of a text table, comments left out.
 fn rows(text: &str) -> impl Iterator<Item = (&str, &str)> {
     text.lines().filter_map(|l| {
@@ -405,9 +476,10 @@ fn names(lines: &[Vec<u16>]) -> Vec<String> {
     lines.iter().map(|l| plain(l).unwrap_or_default()).collect()
 }
 
-/// A stats record (0x3C bytes).
+/// A stats record (0x3C bytes), and the Abilities a mod gives it past a byte
+/// (species_abilities.txt).
 #[derive(Clone)]
-pub struct Stats(Vec<u8>);
+pub struct Stats(Vec<u8>, Option<[u16; 3]>);
 
 impl Stats {
     fn byte(&self, o: usize) -> u8 {
@@ -430,8 +502,8 @@ impl Stats {
         self.byte(0x15)
     }
     /// The first, the second (0 for none) and the hidden Ability.
-    pub fn abilities(&self) -> [u8; 3] {
-        [self.byte(0x18), self.byte(0x19), self.byte(0x1A)]
+    pub fn abilities(&self) -> [u16; 3] {
+        self.1.unwrap_or([0x18, 0x19, 0x1A].map(|o| self.byte(o) as u16))
     }
     fn form_stats(&self) -> u16 {
         u16_at(&self.0, 0x1C)
@@ -535,6 +607,8 @@ pub struct GameData {
     places: [Vec<String>; 4],
     growth: Vec<Vec<u32>>,
     species: BTreeSet<u16>,
+    /// Abilities by species and form (sdk/species_ability.c).
+    own_abilities: BTreeMap<(u16, u8), [u16; 3]>,
     balls: BTreeMap<u8, u16>,
     /// The TMs mods add: TM number to item.
     added_tms: BTreeMap<u16, u16>,
@@ -581,6 +655,7 @@ impl GameData {
             players: Default::default(),
             growth: Vec::new(),
             species: BTreeSet::new(),
+            own_abilities: BTreeMap::new(),
             balls: BTreeMap::new(),
             added_tms: BTreeMap::new(),
             icon_rows: BTreeMap::new(),
@@ -641,6 +716,18 @@ impl GameData {
                     self.balls.insert(ball as u8, item as u16);
                 }
             }
+            for (k, v) in rows(&table("species_abilities.txt")) {
+                let (species, form) = k.split_once('.').unwrap_or((k, "0"));
+                let own: Option<Vec<u16>> = v
+                    .split(|c: char| c == ',' || c.is_whitespace())
+                    .filter(|w| !w.is_empty())
+                    .map(|w| w.parse().ok().filter(|&n| n != 0xFFFF))
+                    .collect();
+                let own = own.and_then(|o| <[u16; 3]>::try_from(o).ok()).filter(|o| o[0] != 0);
+                if let (Ok(species @ 1..=2047), Ok(form), Some(own)) = (species.parse(), form.parse(), own) {
+                    self.own_abilities.insert((species, form), own);
+                }
+            }
             for (k, v) in rows(&table("icon_palette.txt")) {
                 let mut w = v.split_whitespace().filter_map(number);
                 if let (Some(i), Some(m)) = (number(k), w.next()) {
@@ -696,16 +783,12 @@ impl GameData {
         // unless it is a form of another species
         let stats = self.archive(STATS);
         let mut set: BTreeSet<u16> = (1..=SPECIES_LAST).collect();
-        set.extend(
-            stats
-                .over
-                .keys()
-                .map(|&i| i as u16)
-                .filter(|&i| i >= self.num.mod_slot && i <= self.species_limit),
-        );
+        // (as files of their own, or in an archive a mod ships whole)
+        let added = self.num.mod_slot as usize..stats.len().min(self.species_limit as usize + 1);
+        set.extend(added.filter(|&i| stats.has(i)).map(|i| i as u16));
         let mut slots = BTreeSet::new();
         for &s in &set {
-            let r = Stats(stats.data(s as usize).unwrap_or_default());
+            let r = Stats(stats.data(s as usize).unwrap_or_default(), None);
             if r.form_stats() >= self.num.mod_slot && r.form_count() > 1 {
                 slots.extend((0..r.form_count() as u16 - 1).map(|k| r.form_stats() + k));
             }
@@ -754,7 +837,7 @@ impl GameData {
         Self::or_number(self.moves.get(id as usize), id as u32)
     }
 
-    pub fn ability_name(&self, id: u8) -> String {
+    pub fn ability_name(&self, id: u16) -> String {
         Self::or_number(self.abilities.get(id as usize), id as u32)
     }
 
@@ -803,7 +886,7 @@ impl GameData {
         id != 0 && id <= self.move_limit && self.archive(MOVES).has(id as usize)
     }
 
-    pub fn is_ability(&self, id: u8) -> bool {
+    pub fn is_ability(&self, id: u16) -> bool {
         id != 0 && self.abilities.get(id as usize).is_some_and(|n| !n.is_empty())
     }
 
@@ -819,11 +902,12 @@ impl GameData {
     pub fn stats(&self, species: u16, form: u8) -> Stats {
         let a = self.archive(STATS);
         let id = if matches!(species, 650 | 651) { 0 } else { species };
-        let own = Stats(a.data(id as usize).unwrap_or_default());
+        let line = |form: u8| self.own_abilities.get(&(species, form)).copied();
+        let own = Stats(a.data(id as usize).unwrap_or_default(), line(form));
         if form == 0 || own.form_stats() == 0 || own.form_count() <= form {
             return own;
         }
-        Stats(a.data(own.form_stats() as usize + form as usize - 1).unwrap_or_default())
+        Stats(a.data(own.form_stats() as usize + form as usize - 1).unwrap_or_default(), line(form))
     }
 
     /// Experience for a level, 1 to 100.
@@ -1055,9 +1139,9 @@ impl GameData {
                 .filter(|&id| self.is_move(id))
                 .map(|id| MoveEntry { id, name: self.move_name(id), pp: self.move_pp(id) })
                 .collect(),
-            abilities: (1..=255)
+            abilities: (1..self.abilities.len().min(0xFFFF) as u16)
                 .filter(|&id| self.is_ability(id))
-                .map(|id| Named { id: id as u16, name: self.ability_name(id) })
+                .map(|id| Named { id, name: self.ability_name(id) })
                 .collect(),
             natures: (0..self.natures.len().min(25)).map(nature).collect(),
             balls: self

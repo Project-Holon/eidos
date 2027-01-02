@@ -8,7 +8,11 @@
 #include <string.h>
 
 #include "battle_handlers.h"
+#include "battle_weather.h"
+#include "terrain_table.h"
 #include "mod_api.h"
+#include "mod_loader.h"
+#include "mod_rule.h"
 #include "move_kinds.h"
 #include "vfs.h"
 
@@ -28,6 +32,7 @@ typedef struct Param {
 typedef struct Part {
     int   base;             /* as written; its built-in end: chain_end */
     u8    cond;             /* `while`: BW_BH_WHILE_*, 0 for none */
+    void *expr;             /* `if=[...]`: a rule expression (sdk/mod_rule.h), NULL for none */
     int   nparams;
     Param params[MAX_PARAMS];
     u16   points[MAX_POINTS];   /* a code part: the game's event ids */
@@ -83,11 +88,6 @@ static const Word k_weather[] = {
     { "sun", 1 }, { "rain", 2 }, { "hail", 3 }, { "sand", 4 }, { NULL, 0 }
 };
 
-static const Word k_terrain[] = {
-    { "misty", BW_TERRAIN_MISTY }, { "grassy", BW_TERRAIN_GRASSY }, { "electric", BW_TERRAIN_ELECTRIC },
-    { "psychic", BW_TERRAIN_PSYCHIC }, { NULL, 0 }
-};
-
 /* the states of a part's `while` (tools/handler_params.py WHILE_STATES) */
 static const Word k_while[] = {
     { "electric_terrain", BW_BH_WHILE_ELECTRIC }, { "grassy_terrain", BW_BH_WHILE_GRASSY },
@@ -108,7 +108,8 @@ static const char *const k_keys[BW_BH_KEY_COUNT] = {
  * sdk/move_kinds.c */
 static const Word k_kinds[] = {
     { "contact", 1 }, { "punch", 2 }, { "sound", 3 }, { "bite", 4 }, { "pulse", 5 }, { "ball", 6 },
-    { "powder", 7 }, { "physical", 8 }, { "special", 9 }, { "status", 10 }, { "one_hit", 11 }, { NULL, 0 }
+    { "powder", 7 }, { "physical", 8 }, { "special", 9 }, { "status", 10 }, { "one_hit", 11 },
+    { "slicing", 12 }, { "wind", 13 }, { "dance", 14 }, { "heal", 15 }, { NULL, 0 }
 };
 
 static int word_value(const Word *w, const char *s, size_t n, int *out)
@@ -197,6 +198,13 @@ static int background_value(const char *s, size_t n, int *out)
     return word_value(k_none, s, n, out) == 0 ? 0 : int_value(s, n, 0, 65532, out);
 }
 
+/* A terrain: eidos's own, or a mod's by its name. */
+static int terrain_value(const char *s, size_t n, int *out)
+{
+    *out = bw_tt_named(s, n);
+    return *out > BW_TERRAIN_NONE ? 0 : -1;
+}
+
 static int key_value(int key, const char *s, size_t n, int *out)
 {
     switch (key) {
@@ -215,7 +223,7 @@ static int key_value(int key, const char *s, size_t n, int *out)
     case BW_BH_KEY_KIND:    return word_value(k_kinds, s, n, out);
     case BW_BH_KEY_PRIORITY: return int_value(s, n, -6, 6, out);
     case BW_BH_KEY_FORM:    return int_value(s, n, 0, 31, out);
-    case BW_BH_KEY_TERRAIN: return word_value(k_terrain, s, n, out);
+    case BW_BH_KEY_TERRAIN: return terrain_value(s, n, out);
     case BW_BH_KEY_BACKGROUND: return background_value(s, n, out);
     case BW_BH_KEY_SCROLL:  return int_value(s, n, -120, 120, out); /* (a byte of the server command) */
     }
@@ -250,6 +258,80 @@ static int is_space(char c)
     return c == ' ' || c == '\t' || c == '\r' || c == '\n';
 }
 
+/* The namespace of a mod of the list, "" when it is not known yet. */
+static const char *code_ns(int root)
+{
+    const char *ns = NULL;
+    u32 owner;
+
+    if (root < 0) {
+        return "";
+    }
+    if (bw_mod_loader_owner_at((u32)root, &ns, &owner) == 0 && ns != NULL) {
+        return ns;
+    }
+    /* (the tables are read before the mods are loaded) */
+    {
+        static char name[64];
+        const char *dir = bw_mod_root_at((u32)root);
+
+        return dir != NULL && bw_mod_loader_ns_of(dir, name, sizeof name) == 0 ? name : "";
+    }
+}
+
+static void free_exprs(Entry *e)
+{
+    int k;
+
+    for (k = 0; k < MAX_PARTS; k++) {
+        bw_rule_condition_free(e->parts[k].expr);
+        e->parts[k].expr = NULL;
+    }
+}
+
+/* The expression of `if=[...]`, *p at its `[`: 0 with *p after the `]`, or -1 with `why`. */
+static int parse_if(Part *part, const char **p, char *why, int why_size)
+{
+    const char *s = *p + 1, *e;
+    int open = 1;
+
+    if (part->expr != NULL) {
+        say(why, why_size, "`if` twice for one base: join the two with `&&`");
+        return -1;
+    }
+    for (e = s; *e != '\0' && *e != '\n' && open > 0; e++) {
+        open += *e == '[' ? 1 : *e == ']' ? -1 : 0;
+    }
+    if (open != 0) {
+        say(why, why_size, "the `[` of `if=[...]` is not closed");
+        return -1;
+    }
+    part->expr = bw_rule_condition_new(s, (u32)(e - 1 - s), code_ns(g_loading_root), why, (size_t)(why_size > 0 ? why_size : 0));
+    *p = e;
+    return part->expr != NULL ? 0 : -1;
+}
+
+int bw_bh_key_word(int key, const char *s, size_t n, int *out)
+{
+    return key_value(key, s, n, out);
+}
+
+/* A mod's terrain or weather as a state: that one is up. */
+static int while_named(const char *s, size_t n, int *cond)
+{
+    const int terrain = bw_tt_named(s, n), weather = bw_bw_named(s, n);
+
+    if (terrain >= BW_TT_FIRST) {
+        *cond = BW_BH_WHILE_TERRAIN_OF + terrain;
+        return 0;
+    }
+    if (weather >= BW_WEATHER_FIRST) {
+        *cond = BW_BH_WHILE_WEATHER_OF + weather;
+        return 0;
+    }
+    return -1;
+}
+
 /* The state after `while=`, from s to e, into the part: 0, or -1 with `why`. */
 static int parse_while(Part *part, const char *s, const char *e, char *why, int why_size)
 {
@@ -260,7 +342,7 @@ static int parse_while(Part *part, const char *s, const char *e, char *why, int 
         say(why, why_size, "`while` twice for one base");
         return -1;
     }
-    if (word_value(k_while, s, (size_t)(e - s), &cond) != 0) {
+    if (word_value(k_while, s, (size_t)(e - s), &cond) != 0 && while_named(s, (size_t)(e - s), &cond) != 0) {
         snprintf(msg, sizeof msg, "`%.*s` is not a state of `while` (docs/battle-handlers.md lists them)",
                  (int)(e - s), s);
         say(why, why_size, msg);
@@ -361,7 +443,14 @@ static const struct {
     { "turn_end", BW_BC_TURN_END }, { "turn_end_late", BW_BC_TURN_END_LATE }, { "turn_forms", BW_BC_TURN_FORMS },
     { "move_used", BW_BC_MOVE_USED }, { "move_done", BW_BC_MOVE_DONE }, { "status_move", BW_BC_STATUS_MOVE },
     { "status_move_all", BW_BC_STATUS_MOVE_ALL }, { "move_type", BW_BC_MOVE_TYPE }, { "leave", BW_BC_LEAVE },
-    { "terrain", BW_BC_TERRAIN }
+    { "terrain", BW_BC_TERRAIN },
+    /* (with the game's numbers alone: its handlers answer them too) */
+    { "turn_begins", 0x01 }, { "flee_block", 0x0C }, { "never_misses", 0x1C }, { "move_fails", 0x1F },
+    { "before_move", 0x22 }, { "move_worked", 0x25 }, { "move_failed", 0x26 }, { "move_over", 0x27 },
+    { "target_change", 0x2A }, { "target_blocks", 0x2D }, { "pp_cost", 0x4E }, { "recoil", 0x50 },
+    { "effect_chance", 0x51 }, { "weather_changed", 0x7D }, { "weather_damage", 0x7F }, { "knock_out", 0x83 },
+    { "ability_changed", 0x8A }, { "force_out_block", 0x8B }, { "heal_amount", 0x8F }, { "item_change_block", 0x9A },
+    { "item_gained", 0x9C }, { "item_lost", 0x9D }
 };
 
 int bw_bh_point_by_name(const char *s, size_t n)
@@ -521,6 +610,14 @@ int bw_bh_parse_line(int type, const char *line, char *why, int why_size)
             e.nparts++;
             continue;
         }
+        if (strncmp(p, "if=[", 4) == 0) {                       /* (any part; blanks, # and + may stand in it) */
+            p += 3;
+            if (parse_if(&e.parts[e.nparts - 1], &p, why, why_size) != 0) {
+                free_exprs(&e);
+                return -1;
+            }
+            continue;
+        }
         s = p;
         while (*p != '\0' && !is_space(*p) && *p != '#' && *p != '+') {
             p++;
@@ -541,7 +638,7 @@ int bw_bh_parse_line(int type, const char *line, char *why, int why_size)
         int k, codes = 0;
 
         for (k = 0; k < e.nparts; k++) {
-            g_conds += e.parts[k].cond != 0;
+            g_conds += e.parts[k].cond != 0 || e.parts[k].expr != NULL;
             if (e.parts[k].base == BW_BH_CODE && e.parts[k].npoints == 0) {
                 say(why, why_size, "`code` names no battle event (`code entry turn_end`)");
                 return -1;
@@ -556,6 +653,7 @@ int bw_bh_parse_line(int type, const char *line, char *why, int why_size)
     have = find(type, e.id);
     if (have != NULL) {
         free(have->joined);
+        free_exprs(have);
         *have = e;                  /* a later mod's line wins */
         return 0;
     }
@@ -580,6 +678,7 @@ void bw_bh_clear(void)
 
     for (i = 0; i < g_count; i++) {
         free(g_entries[i].joined);
+        free_exprs(&g_entries[i]);
     }
     g_count = 0;
     g_conds = 0;
@@ -587,7 +686,7 @@ void bw_bh_clear(void)
 
 static void load_file(const char *root, const char *name, int type)
 {
-    char path[1200], line[512], why[200];
+    char path[1200], line[2048], why[320];
     FILE *f;
     int n = 0;
 
@@ -1237,9 +1336,9 @@ static void check_lines(void)
                     break;
                 }
             }
-            if (!bad && e->parts[k].cond != 0 && bases[k] != BW_BH_CODE &&
+            if (!bad && (e->parts[k].cond != 0 || e->parts[k].expr != NULL) && bases[k] != BW_BH_CODE &&
                 (base_flags(e->type, bases[k]) & FLAG_NO_WHILE)) {
-                fprintf(stderr, "eidos: battle tables: %s %d: base %s takes no `while` (handler_params.json, "
+                fprintf(stderr, "eidos: battle tables: %s %d: base %s takes no `while` and no `if` (handler_params.json, "
                         "\"no_while\", says why); the line is left out\n", type_name(e->type), e->id,
                         base_text(e->type, bases[k], base, sizeof base));
                 bad = 1;
@@ -1879,18 +1978,19 @@ static int part_of_row(const Entry *e, int row)
     return k;
 }
 
-int bw_bh_while(int type, int id, int row)
+/* The part of row `row` when it has a `while` or an `if` the row obeys, NULL for none. */
+static const Part *part_asking(int type, int id, int row, int *root)
 {
     const Entry *e;
     size_t i;
     int k, part, base;
 
     if (g_conds == 0 || (e = find(type, id)) == NULL) {
-        return BW_BH_WHILE_NONE;
+        return NULL;
     }
     part = part_of_row(e, row);
-    if (e->parts[part].cond == 0) {
-        return BW_BH_WHILE_NONE;
+    if (e->parts[part].cond == 0 && e->parts[part].expr == NULL) {
+        return NULL;
     }
     for (k = 0; k < part; k++) {
         row -= (int)e->part_rows[k];
@@ -1898,10 +1998,31 @@ int bw_bh_while(int type, int id, int row)
     base = bw_bh_part_base(type, id, part);
     for (i = 0; i < sizeof k_always / sizeof k_always[0]; i++) {
         if (k_always[i].type == type && k_always[i].id == base && k_always[i].row == row) {
-            return BW_BH_WHILE_NONE;
+            return NULL;
         }
     }
-    return e->parts[part].cond;
+    *root = e->root;
+    return &e->parts[part];
+}
+
+int bw_bh_while(int type, int id, int row)
+{
+    int root;
+    const Part *p = part_asking(type, id, row, &root);
+
+    return p != NULL ? p->cond : BW_BH_WHILE_NONE;
+}
+
+void *bw_bh_if(int type, int id, int row, int *root)
+{
+    const Part *p = part_asking(type, id, row, root);
+
+    return p != NULL ? p->expr : NULL;
+}
+
+int bw_bh_running(void)
+{
+    return g_depth > 0;
 }
 
 int bw_bh_running_base(int type, int id)

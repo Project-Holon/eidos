@@ -325,6 +325,7 @@ such a battle, the first time for the payload.
 | `personality` | u32 | the personality value the game rolled |
 | `shiny_mode` | u8, *mod* | version 7: the mode the game asked for at the personality roll: `BW_SHINY_NEVER` (0, a shiny lock), `BW_SHINY_ALWAYS` (1) or `BW_SHINY_ROLL` (2, the game's 1 in 8192). Set it to `BW_SHINY_ROLL` to lift a lock, or to `BW_SHINY_NEVER` to forbid a shiny one. It acts at `POKE_TOOL_CreatePersonalRnd`; the `POKE_TOOL_CreateEx` row reads 2 and ignores a change, as its personality is rolled already. `shiny` 1 still forces a shiny one. |
 | `shiny_odds` | u16, *mod* | version 7: shinies 1 in N at this roll, from 1 to 8191; 0 (or 8192 and up) leaves the game's 1 in 8192. |
+| `ability` | u16, *mod* | version 9: an ability id for the new Pokemon, its hidden one or any other; 0 leaves the one the game gives it. It and `nature` are written into the finished Pokemon: a wild one, and a gift a script makes. Not an egg of the Day Care, and not a trainer's (`battle.trainer.mon` has an `ability`). |
 
 **Shiny odds.** With `shiny_odds` at N and the mode at `BW_SHINY_ROLL`, the
 port draws once from the game's own random source before the game rolls, and
@@ -559,7 +560,7 @@ handler gives the same answer for the same move. The bag is `battle.item`.
 | `attacker` | `BwMonRef` | the attacker |
 | `target` | `BwMonRef` | the target |
 | `move` | u16 | the move |
-| `amount` | u32, *mod* | the damage |
+| `amount` | u32, *mod* | the damage. 0: the hit lands and takes nothing |
 | `target_hp` | u16 | the target's HP before the hit |
 | `target_max_hp` | u16 | the target's maximum HP |
 | `critical` | u8 | a critical hit |

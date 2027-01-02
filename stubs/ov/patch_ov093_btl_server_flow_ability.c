@@ -1,5 +1,5 @@
 /*
- * patches: src/game/ov093/btl_server_flow.c BTL_SERVER_FLOW_CheckNoGuardHit BTL_SERVER_FLOW_CalcMoveDamage BTL_SERVER_FLOW_CheckSickImmunity BTL_SERVER_FLOW_ProcPokeLeaveField BTL_SERVER_FLOW_CanUseHeldItem BTL_SERVER_FLOW_ItemEffectTriggerEntryEvent BTL_SERVER_FLOW_CalcMultiHitCount BTL_SERVER_FLOW_SetHeldItem BTL_SERVER_FLOW_RunBagModeSetup
+ * patches: src/game/ov093/btl_server_flow.c BTL_SERVER_FLOW_CheckNoGuardHit BTL_SERVER_FLOW_CalcMoveDamage BTL_SERVER_FLOW_CheckSickImmunity BTL_SERVER_FLOW_ProcPokeLeaveField BTL_SERVER_FLOW_CanUseHeldItem BTL_SERVER_FLOW_ItemEffectTriggerEntryEvent BTL_SERVER_FLOW_CalcMultiHitCount BTL_SERVER_FLOW_SetHeldItem BTL_SERVER_FLOW_RunBagModeSetup BTL_SERVER_FLOW_ExecCmdChangeAbility
  *
  * The server's own tests of an ability by its id: No Guard's sure hit, a
  * burn that does not halve the damage of a Pokemon with Guts, Multitype
@@ -31,6 +31,7 @@
  *
  * symbols:
  *   BTLV_EFFECT_SetVisibilityMode  0x021F8884  thumb  ov094
+ *   BTL_ID_IsMultitypeAbility  0x0689C974  thumb  ov095
  */
 
 typedef unsigned char u8;
@@ -166,7 +167,7 @@ extern void BTL_SERVER_FLOW_PushBagModePositions(BtlServerFlow *flow);
 /* sdk/battle_handlers.c */
 extern int bw_bh_ability_is(int ability, int builtin);
 /* sdk/battle_gimmick.c */
-extern int bw_gimmick_dynamaxed(int pokeId);
+
 extern int bw_gimmick_dyn_no_sick(u32 sickId);
 extern int bw_bh_test_launcher_item(void);
 extern void BTLV_EFFECT_SetVisibilityMode(int mode);
@@ -195,6 +196,57 @@ int BTL_SERVER_FLOW_CheckNoGuardHit(BtlServerFlow *flow, struct BtlPokeParam *us
             return 1;
     }
     return 0;
+}
+
+/* The command that changes an ability.  One that a mod's code locks (Ability Shield: `do battle ability_lock`,
+ * sdk/battle_more.h) stays.  Else the function is the game's. */
+typedef struct { u32 low:8,index:5,pad:10,flag:1,high:8; u16 value; u8 id,a; u8 pad8[4]; u32 message[1]; } ChangeAbilityCmd;
+
+extern int bw_bm_ability_locked(u32 who);
+extern int bw_gimmick_dynamaxed(int pokeId);
+extern int BTL_POKEPARAM_TestTurnFlag(struct BtlPokeParam *bpp, u32 flag);
+extern int BTL_ID_IsMultitypeAbility(int ability);
+extern void BTL_SERVER_FLOW_PushMsgRecord(BtlServerFlow *flow, void *message);
+extern void BTL_SERVER_FLOW_NotifyAbilityChangeEvent(BtlServerFlow *flow, int pokeId, int before, int after);
+extern void BTL_SERVER_FLOW_NotifyAbilityChangedEvent(BtlServerFlow *flow, int pokeId);
+extern void HAND_TOKUSEI_RemoveAbilityHandlers(struct BtlPokeParam *bpp);
+extern void HAND_TOKUSEI_AddAbilityHandlers(struct BtlPokeParam *bpp);
+extern void BTL_POKEPARAM_SetAbility(struct BtlPokeParam *bpp, int ability);
+extern void BTL_SERVER_FLOW_ProcDamagedItemReaction(BtlServerFlow *flow, struct BtlPokeParam *bpp, int hp);
+extern void BTL_SERVER_FLOW_RecheckOpponentAbilityEffects(BtlServerFlow *flow, struct BtlPokeParam *bpp);
+#define BTL_TURN_FLAG_PROTECTED 7
+
+u8 BTL_SERVER_FLOW_ExecCmdChangeAbility(BtlServerFlow *flow, const void *command)
+{
+    const ChangeAbilityCmd *cmd = (const ChangeAbilityCmd *)command;
+    struct BtlPokeParam *a = BTL_SIDE_GetPokeByIdThunk(flow->pokeCon, cmd->id);
+    u16 x = BTL_POKEPARAM_GetValue(a, BPP_VALUE_ABILITY);
+    u32 s;
+
+    if (BTL_ID_IsMultitypeAbility(x) || BTL_POKEPARAM_IsFainted(a) || bw_bm_ability_locked(cmd->id)) return 0;
+    if (!cmd->a && cmd->value == x) return 0;
+    if (cmd->flag) BTL_SERVER_CMD_Push(flow->cmdQueue, 87, (u8)cmd->index);
+    BTL_SERVER_CMD_Push(flow->cmdQueue, 73, cmd->id, cmd->value);
+    BTL_SERVER_FLOW_PushMsgRecord(flow, (void *)&cmd->message);
+    s = BTL_SERVER_FLOW_BeginHandExScope(&flow->cmdLock, SRC_LINE(15528));
+    BTL_SERVER_FLOW_NotifyAbilityChangeEvent(flow, cmd->id, x, cmd->value);
+    BTL_SERVER_FLOW_EndHandExScope((u32 *)&flow->cmdLock, s, SRC_LINE(15530));
+    HAND_TOKUSEI_RemoveAbilityHandlers(a);
+    BTL_POKEPARAM_SetAbility(a, cmd->value);
+    BTL_SERVER_CMD_Push(flow->cmdQueue, 29, cmd->id, cmd->value);
+    HAND_TOKUSEI_AddAbilityHandlers(a);
+    BTL_SERVER_CMD_Push(flow->cmdQueue, 88, cmd->id);
+    if (x != cmd->value) {
+        s = BTL_SERVER_FLOW_BeginHandExScope(&flow->cmdLock, SRC_LINE(15544));
+        BTL_SERVER_FLOW_NotifyAbilityChangedEvent(flow, cmd->id);
+        BTL_SERVER_FLOW_EndHandExScope((u32 *)&flow->cmdLock, s, SRC_LINE(15546));
+    }
+    if (cmd->flag) BTL_SERVER_CMD_Push(flow->cmdQueue, 88, (u8)cmd->index);
+    if (!BTL_POKEPARAM_HasSick(a, 16)) {
+        if (x == ABILITY_KLUTZ) BTL_SERVER_FLOW_ProcDamagedItemReaction(flow, a, 0);
+        if (x == ABILITY_UNNERVE) BTL_SERVER_FLOW_RecheckOpponentAbilityEffects(flow, a);
+    }
+    return 1;
 }
 
 int BTL_SERVER_FLOW_CalcMoveDamage(BtlServerFlow *flow, struct BtlPokeParam *attacker, struct BtlPokeParam *defender, const struct BtlMoveParam *moveRecord, u32 typeMatchup, u32 rangeModifier, u32 isCritical, int fixedRoll, u16 *out)
@@ -228,6 +280,9 @@ int BTL_SERVER_FLOW_CalcMoveDamage(BtlServerFlow *flow, struct BtlPokeParam *att
         level = BTL_POKEPARAM_GetValue(attacker, 15);
         value = BTL_CALC_CalcBaseDamage(x, y, level, value);
         if (rangeModifier != 0x1000) value = BTL_CALC_MulRatio(value, rangeModifier);
+        /* (a Max Move goes through Protect with a quarter of its damage) */
+        if (bw_gimmick_dynamaxed(BTL_POKEPARAM_GetPokeId(attacker)) && BTL_POKEPARAM_TestTurnFlag(defender, BTL_TURN_FLAG_PROTECTED))
+            value = BTL_CALC_MulRatio(value, 0x400);
         factor = BTL_CALC_GetWeatherMoveRatio(BTL_SERVER_FLOW_GetEffectiveWeather(flow), moveRecord->type);
         if (factor != 0x1000) value = BTL_CALC_MulRatio(value, factor);
         if (isCritical) value *= 2;
@@ -254,6 +309,8 @@ int BTL_SERVER_FLOW_CalcMoveDamage(BtlServerFlow *flow, struct BtlPokeParam *att
     return flag;
 }
 
+extern int bw_bm_status_any(void);      /* sdk/battle_more.c */
+
 int BTL_SERVER_FLOW_CheckSickImmunity(BtlServerFlow *flow, struct BtlPokeParam *target, int sickId, union SickCont sickCont, u8 mode)
 {
     (void)sickCont;
@@ -264,6 +321,7 @@ int BTL_SERVER_FLOW_CheckSickImmunity(BtlServerFlow *flow, struct BtlPokeParam *
     if (BTL_SERVER_FLOW_GetEffectiveWeather(flow) == 1 && sickId == 3) return 3;
     /* (BTL_POKEPARAM_HasType: the pair and a third type a move added,
      * sdk/battle_moves.c; the game tests the pair) */
+    if (bw_bm_status_any() && sickId < 6) return 0;     /* (`battle status_any`: a type keeps nobody from it) */
     if (sickId == 5) {
         if (BTL_POKEPARAM_HasType(target, 8) || BTL_POKEPARAM_HasType(target, 3)) return 2;
     }

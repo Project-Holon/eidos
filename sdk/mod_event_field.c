@@ -152,6 +152,10 @@ extern u32 POKE_TOOL_GetPartyValue(struct PokemonParam *mon, u32 paramId,
 extern void POKE_TOOL_SetPartyValue(struct PokemonParam *mon, u32 paramId,
                                     u32 value)
     BW_PORT_WEAK;                                        /* 0x02017E40 */
+extern void POKE_TOOL_ChangeSpecies(struct PokemonParam *mon, u32 species)
+    BW_PORT_WEAK;                                        /* 0x020178D8 */
+extern void POKE_TOOL_SetLevelAndRecalc(struct PokemonParam *mon, u32 level)
+    BW_PORT_WEAK;                                        /* 0x02019CA0 */
 
 /* The field map and the player on it. */
 extern u16 FIELDMAP_GetZoneId(struct FieldMap *fieldMap)
@@ -1661,10 +1665,8 @@ static void build_encounter_static(const BwEventCall *call, BwEventPayload *out)
 
 /*
  * encounter.static: the species and the level a handler changed are the
- * ones of the Pokemon the battle is set up with.  The port writes the two
- * fields of the record and does not rebuild it: the personal data of the
- * new species is not recalculated, and a mod that wants that uses the
- * state calls.  A song left as it was is the game's own choice, which
+ * ones of the Pokemon the battle is set up with, by the game's own changes:
+ * the name, the ability and the stats follow.  A song left as it was is the game's own choice, which
  * follows a changed species.
  */
 static void apply_encounter_static(const BwEventPayload *in, BwEventCall *call)
@@ -1673,7 +1675,7 @@ static void apply_encounter_static(const BwEventPayload *in, BwEventCall *call)
     struct PokemonParam *lead;
 
     song_choose("encounter.static", setup, in->encounter_static.music);
-    if (setup == NULL || POKE_TOOL_SetPartyValue == NULL) {
+    if (setup == NULL || POKE_TOOL_ChangeSpecies == NULL || POKE_TOOL_SetLevelAndRecalc == NULL || POKE_TOOL_GetPartyValue == NULL) {
         return;
     }
     lead = opponent_lead(setup);
@@ -1681,12 +1683,11 @@ static void apply_encounter_static(const BwEventPayload *in, BwEventCall *call)
         return;
     }
     if (in->encounter_static.species != 0u) {
-        POKE_TOOL_SetPartyValue(lead, BW_MON_FIELD_SPECIES,
-                                in->encounter_static.species);
+        POKE_TOOL_ChangeSpecies(lead, in->encounter_static.species);    /* (nothing when it is the same) */
     }
-    if (in->encounter_static.level != 0u) {
-        POKE_TOOL_SetPartyValue(lead, BW_MON_FIELD_LEVEL,
-                                in->encounter_static.level);
+    if (in->encounter_static.level != 0u
+        && in->encounter_static.level != POKE_TOOL_GetPartyValue(lead, BW_MON_FIELD_LEVEL, 0u)) {
+        POKE_TOOL_SetLevelAndRecalc(lead, in->encounter_static.level);
     }
 }
 

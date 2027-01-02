@@ -905,6 +905,12 @@ static void layer_cache_drop(void)
     }
 }
 
+void bw_vfs_files_changed(const char *rel)
+{
+    layer_cache_drop();
+    bw_vfs_flush_path(rel);
+}
+
 static int file_layer_look(const char *rel);
 
 int bw_vfs_file_layer(const char *rel)

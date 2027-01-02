@@ -371,6 +371,30 @@ static void loader_forget_owner(u32 slot)
 
 /* The namespace and the code slot + 1 (0: none) of the mod folder at
  * `index` of the mod list; -1 when the loader has not read it. */
+int bw_mod_loader_ns_of(const char *root, char *out, size_t cap)
+{
+    const char *dir = root, *s, *ns;
+    void *m;
+
+    for (s = root; *s != '\0'; s++) {
+        if ((*s == '/' || *s == '\\') && s[1] != '\0') {
+            dir = s + 1;
+        }
+    }
+    m = bw_mod_manifest_new(dir);
+    if (m == NULL) {
+        return -1;
+    }
+    if (bw_mod_manifest_parse_dir(m, root, dir) != 0) {
+        bw_mod_manifest_delete(m);
+        return -1;
+    }
+    ns = bw_mod_manifest_state(m);
+    snprintf(out, cap, "%s", ns != NULL ? ns : dir);
+    bw_mod_manifest_delete(m);
+    return 0;
+}
+
 int bw_mod_loader_owner_at(u32 index, const char **ns, u32 *owner)
 {
     if (index >= BW_MOD_LOADER_ROOTS || g_roots[index].ns[0] == '\0') {

@@ -40,8 +40,10 @@
 #include <string.h>
 
 #include "battle_code.h"
+#include "battle_weather.h"
 #include "battle_handlers.h"
 #include "battle_terrain.h"
+#include "terrain_table.h"
 #include "game_numbers.h"
 #include "mod_api.h"
 #include "mod_loader.h"
@@ -210,6 +212,43 @@ static const Frame *top(void)
     return g_depth > 0 && g_depth <= MAX_DEPTH ? &g_frames[g_depth - 1] : NULL;
 }
 
+void *bw_bc_flow(struct BtlEventFactor **factor)
+{
+    const Frame *f = top();
+
+    if (factor != NULL) {
+        *factor = f != NULL ? f->factor : NULL;
+    }
+    return f != NULL ? f->flow : NULL;
+}
+
+int bw_bc_owner(void)
+{
+    return top() != NULL ? top()->owner : -1;
+}
+
+int bw_bc_enter(void *flow, struct BtlEventFactor *factor, int type, int id, int root, u32 owner)
+{
+    Frame *f;
+
+    if (g_depth >= MAX_DEPTH) {
+        return -1;
+    }
+    f = &g_frames[g_depth++];
+    f->flow = (struct BtlServerFlow *)flow;
+    f->factor = factor;
+    f->type = type;
+    f->id = id;
+    f->root = root;
+    f->owner = (u8)owner;
+    return 0;
+}
+
+void bw_bc_leave(void)
+{
+    g_depth -= g_depth > 0;
+}
+
 /* The rows of an id's code part, into out (MAX_ROWS of them): how many. */
 int bw_bc_rows(int type, int id, void *out, u32 *count)
 {
@@ -289,7 +328,7 @@ static void bc_run(struct BtlEventFactor *factor, void *context, u8 ownerId, voi
         root = g_fields[k].root;
         side = g_fields[k].side;
         poke = g_fields[k].poke;
-        kind = type == BTL_EVENT_TYPE_FIELD ? BW_BC_FIELD : BW_BC_SIDE;
+        kind = g_fields[k].kind;
     } else {
         root = bw_bh_code_root(type, id);
     }
@@ -481,6 +520,22 @@ s32 bw_bc_status(u32 battle_id, u32 status, u32 turns)
     return 0;
 }
 
+/* Poison that hurts more each turn (Toxic's: BTL_SICKCONT_MakeKind1Index15). */
+s32 bw_bc_bad_poison(u32 battle_id)
+{
+    const Frame *f;
+    BcAddSick *s;
+
+    if (!poke_ok(top(), battle_id) || (s = (BcAddSick *)record(&f, HANDEX_KIND_ADD_SICK)) == NULL) {
+        return -1;
+    }
+    s->sickKind = 5;
+    s->sickCont = 1u | 15u << 3;
+    s->pokeId = (u8)battle_id;
+    commit(f, s);
+    return 0;
+}
+
 s32 bw_bc_cure(u32 battle_id, u32 status)
 {
     const Frame *f;
@@ -517,7 +572,7 @@ s32 bw_bc_weather(u32 weather, u32 turns)
     const Frame *f;
     BcWeather *w;
 
-    if (weather == 0 || weather > 4 || turns > 0xFE || (w = (BcWeather *)record(&f, HANDEX_KIND_WEATHER)) == NULL) {
+    if (weather == 0 || (weather > 4 && weather != BW_WEATHER_END && bw_bw_get(weather) == NULL) || turns > 0xFE || (w = (BcWeather *)record(&f, HANDEX_KIND_WEATHER)) == NULL) {
         return -1;
     }
     w->weather = (u8)weather;
@@ -604,7 +659,7 @@ static int field_alive(int k)
     if (!e->used) {
         return 0;
     }
-    for (fa = BTL_EVENT_FindFactor(e->kind == BW_BC_FIELD ? BTL_EVENT_TYPE_FIELD : BTL_EVENT_TYPE_SIDE,
+    for (fa = BTL_EVENT_FindFactor(e->kind != BW_BC_SIDE ? BTL_EVENT_TYPE_FIELD : BTL_EVENT_TYPE_SIDE,
                                    FIELD_OWNER_FIRST + k);
          fa != NULL && fa != e->factor; fa = BTL_EVENT_FindNextFactor(fa)) {
     }
@@ -623,7 +678,7 @@ static int field_find(int kind, int side, int id, int root)
     for (k = 0; k < MAX_FIELDS; k++) {
         Field *e = &g_fields[k];
 
-        if (e->used && e->kind == kind && e->id == id && e->root == root && (kind != BW_BC_SIDE || e->side == side)
+        if (e->used && e->kind == kind && e->id == id && e->root == root && (kind == BW_BC_FIELD || e->side == side)
             && field_alive(k)) {
             return k;
         }
@@ -631,19 +686,18 @@ static int field_find(int kind, int side, int id, int root)
     return -1;
 }
 
-s32 bw_bc_field_add(u32 kind, u32 side, u32 id, const u16 *points, u32 count)
+static s32 effect_add(u32 kind, u32 side, u32 id, int root, int owner, const u16 *points, u32 count)
 {
-    const Frame *f = top();
     Field *e;
     int k, type;
     u32 i;
 
-    if (f == NULL || (kind != BW_BC_FIELD && kind != BW_BC_SIDE) || side > 1 || id == 0 || id > 0xFFFF
+    if (id == 0 || id > 0xFFFF
         || points == NULL || count == 0 || count > MAX_ROWS || BTL_EVENT_AddFactor == NULL
         || BTL_EVENT_FindFactor == NULL || BTL_EVENT_FindNextFactor == NULL) {
         return -1;
     }
-    if (field_find((int)kind, (int)side, (int)id, f->root) >= 0) {
+    if (field_find((int)kind, (int)side, (int)id, root) >= 0) {
         return -1;                  /* (already up) */
     }
     for (k = 0; k < MAX_FIELDS && field_alive(k); k++) {
@@ -659,13 +713,13 @@ s32 bw_bc_field_add(u32 kind, u32 side, u32 id, const u16 *points, u32 count)
         e->rows[i].eventId = points[i];
         e->rows[i].handler = bc_run;
     }
-    type = kind == BW_BC_FIELD ? BTL_EVENT_TYPE_FIELD : BTL_EVENT_TYPE_SIDE;
+    type = kind != BW_BC_SIDE ? BTL_EVENT_TYPE_FIELD : BTL_EVENT_TYPE_SIDE;
     e->used = 1;
     e->kind = (int)kind;
     e->side = (int)side;
     e->id = (int)id;
-    e->root = f->root;
-    e->poke = f->owner;
+    e->root = root;
+    e->poke = owner;
     e->factor = BTL_EVENT_AddFactor(type, id, type == BTL_EVENT_TYPE_FIELD ? FIELD_PRIORITY : SIDE_PRIORITY, 0,
                                     (u8)(FIELD_OWNER_FIRST + k), e->rows, (u16)count);
     if (e->factor == NULL) {
@@ -676,11 +730,44 @@ s32 bw_bc_field_add(u32 kind, u32 side, u32 id, const u16 *points, u32 count)
     return 0;
 }
 
+s32 bw_bc_field_add(u32 kind, u32 side, u32 id, const u16 *points, u32 count)
+{
+    const Frame *f = top();
+
+    side = kind == BW_BC_MON && side >= 256u ? side - 256u : side;      /* (`battler[id]` and its like) */
+    if (f == NULL || (kind != BW_BC_FIELD && kind != BW_BC_SIDE && kind != BW_BC_MON)
+        || (kind == BW_BC_MON ? !poke_ok(f, side) : side > 1)) {
+        return -1;
+    }
+    return effect_add(kind, side, id, f->root, f->owner, points, count);
+}
+
+/* A state of the field whose code is a table's line (a weather, sdk/battle_weather.c): one of its kind at a time. */
+s32 bw_bc_state_add(void *flow, u32 kind, u32 side, u32 id, int root, const u16 *points, u32 count)
+{
+    (void)flow;
+    bw_bc_state_end(kind);
+    return effect_add(kind, side, id, root, 0xFF, points, count);
+}
+
+void bw_bc_state_end(u32 kind)
+{
+    int k;
+
+    for (k = 0; k < MAX_FIELDS; k++) {
+        if (g_fields[k].used && g_fields[k].kind == (int)kind && field_alive(k)) {
+            BTL_EVENT_RemoveFactor(g_fields[k].factor);
+            g_fields[k].used = 0;
+        }
+    }
+}
+
 s32 bw_bc_field_remove(u32 kind, u32 side, u32 id)
 {
     const Frame *f = top();
     int k;
 
+    side = kind == BW_BC_MON && side >= 256u ? side - 256u : side;
     if (f == NULL || BTL_EVENT_RemoveFactor == NULL || BTL_EVENT_FindFactor == NULL
         || BTL_EVENT_FindNextFactor == NULL
         || (k = field_find((int)kind, (int)side, (int)id, f->root)) < 0) {
@@ -689,6 +776,19 @@ s32 bw_bc_field_remove(u32 kind, u32 side, u32 id)
     BTL_EVENT_RemoveFactor(g_fields[k].factor);
     g_fields[k].used = 0;
     return 0;
+}
+
+void bw_bc_mon_left(u32 battle_id)
+{
+    int k;
+
+    for (k = 0; k < MAX_FIELDS; k++) {
+        if (g_fields[k].used && g_fields[k].kind == BW_BC_MON && g_fields[k].side == (int)battle_id && field_alive(k)
+            && BTL_EVENT_RemoveFactor != NULL) {
+            BTL_EVENT_RemoveFactor(g_fields[k].factor);
+            g_fields[k].used = 0;
+        }
+    }
 }
 
 /* The states of the field and the terrain (sdk/battle_terrain.c). */
@@ -731,7 +831,7 @@ s32 bw_bc_terrain_start(u32 terrain, u32 turns, u32 ratio, u32 hp)
     const Frame *f = top();
 
     /* (the bounds of the `turns`, `ratio` and `hp` keys) */
-    if (f == NULL || terrain < BW_TERRAIN_MISTY || terrain > BW_TERRAIN_PSYCHIC || turns > 63 || ratio > 4 * 4096
+    if (f == NULL || terrain < BW_TERRAIN_MISTY || (terrain > BW_TERRAIN_PSYCHIC && bw_tt_get((int)terrain) == NULL) || turns > 63 || ratio > 4 * 4096
         || hp > 16) {
         return -1;
     }

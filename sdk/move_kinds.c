@@ -1,5 +1,6 @@
 /*
- * sdk/move_kinds.c -- bite, pulse, ball, powder and one_hit moves
+ * sdk/move_kinds.c -- bite, pulse, ball, powder, slicing, wind, dance, heal
+ * and one_hit moves
  * (move_kinds.h).
  */
 
@@ -18,10 +19,44 @@
  * Black and White's own. */
 typedef struct BuiltIn {
     u16 move;
-    u8  kinds;
+    u16 kinds;
 } BuiltIn;
 
 static const BuiltIn k_builtin[] = {
+    /* slicing (Sharpness), wind (Wind Rider, Wind Power) and dance (Dancer) */
+    { 14, BW_MOVE_KIND_DANCE },     /* Swords Dance */
+    { 15, BW_MOVE_KIND_SLICING },   /* Cut */
+    { 16, BW_MOVE_KIND_WIND },      /* Gust */
+    { 18, BW_MOVE_KIND_WIND },      /* Whirlwind */
+    { 59, BW_MOVE_KIND_WIND },      /* Blizzard */
+    { 75, BW_MOVE_KIND_SLICING },   /* Razor Leaf */
+    { 80, BW_MOVE_KIND_DANCE },     /* Petal Dance */
+    { 163, BW_MOVE_KIND_SLICING },  /* Slash */
+    { 177, BW_MOVE_KIND_WIND },     /* Aeroblast */
+    { 196, BW_MOVE_KIND_WIND },     /* Icy Wind */
+    { 201, BW_MOVE_KIND_WIND },     /* Sandstorm */
+    { 210, BW_MOVE_KIND_SLICING },  /* Fury Cutter */
+    { 239, BW_MOVE_KIND_WIND },     /* Twister */
+    { 257, BW_MOVE_KIND_WIND },     /* Heat Wave */
+    { 297, BW_MOVE_KIND_DANCE },    /* Feather Dance */
+    { 298, BW_MOVE_KIND_DANCE },    /* Teeter Dance */
+    { 314, BW_MOVE_KIND_SLICING | BW_MOVE_KIND_WIND },  /* Air Cutter */
+    { 332, BW_MOVE_KIND_SLICING },  /* Aerial Ace */
+    { 348, BW_MOVE_KIND_SLICING },  /* Leaf Blade */
+    { 349, BW_MOVE_KIND_DANCE },    /* Dragon Dance */
+    { 366, BW_MOVE_KIND_WIND },     /* Tailwind */
+    { 400, BW_MOVE_KIND_SLICING },  /* Night Slash */
+    { 403, BW_MOVE_KIND_SLICING },  /* Air Slash */
+    { 404, BW_MOVE_KIND_SLICING },  /* X-Scissor */
+    { 427, BW_MOVE_KIND_SLICING },  /* Psycho Cut */
+    { 440, BW_MOVE_KIND_SLICING },  /* Cross Poison */
+    { 461, BW_MOVE_KIND_DANCE },    /* Lunar Dance */
+    { 483, BW_MOVE_KIND_DANCE },    /* Quiver Dance */
+    { 533, BW_MOVE_KIND_SLICING },  /* Sacred Sword */
+    { 534, BW_MOVE_KIND_SLICING },  /* Razor Shell */
+    { 542, BW_MOVE_KIND_WIND },     /* Hurricane */
+    { 548, BW_MOVE_KIND_SLICING },  /* Secret Sword */
+    { 552, BW_MOVE_KIND_DANCE },    /* Fiery Dance */
     { 44, BW_MOVE_KIND_BITE },      /* Bite */
     { 77, BW_MOVE_KIND_POWDER },    /* PoisonPowder */
     { 78, BW_MOVE_KIND_POWDER },    /* Stun Spore */
@@ -71,7 +106,7 @@ static const BuiltIn k_builtin[] = {
 
 typedef struct Line {
     u16 move;
-    u8  kinds;
+    u16 kinds;
 } Line;
 
 static Line *g_lines;
@@ -84,7 +119,9 @@ typedef struct Word {
 
 static const Word k_words[] = {
     { "bite", BW_MOVE_KIND_BITE }, { "pulse", BW_MOVE_KIND_PULSE }, { "ball", BW_MOVE_KIND_BALL },
-    { "powder", BW_MOVE_KIND_POWDER }, { "one_hit", BW_MOVE_KIND_ONE_HIT }, { NULL, 0 }
+    { "powder", BW_MOVE_KIND_POWDER }, { "one_hit", BW_MOVE_KIND_ONE_HIT },
+    { "slicing", BW_MOVE_KIND_SLICING }, { "wind", BW_MOVE_KIND_WIND }, { "dance", BW_MOVE_KIND_DANCE },
+    { "heal", BW_MOVE_KIND_HEAL }, { NULL, 0 }
 };
 
 u32 bw_move_kind_by_name(const char *s, size_t n)
@@ -195,7 +232,7 @@ int bw_move_kinds_parse_line(const char *line, char *why, int why_size)
         g_cap = cap;
     }
     g_lines[g_count].move = (u16)v;
-    g_lines[g_count].kinds = (u8)kinds;
+    g_lines[g_count].kinds = (u16)kinds;
     g_count++;
     return 0;
 }

@@ -420,6 +420,7 @@ static float draw_fps(EidosUiCtx *c, const UiFieldBar *m, const PlSet *s, float 
     float w, x;
 
     snprintf(t, sizeof t, "%d FPS", m->in.fps);
+    UI_FPS_SEEN();
     w = fx_text_w(c, t, UI_FONT_SMALL, 3);
     x = lamps - w - 4.0f;
     if (!m->bare && last->shown && x < (float)(last->spot.r.x + last->spot.r.w) + 4.0f) {

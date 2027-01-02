@@ -17,7 +17,7 @@
 #
 
 cmake_minimum_required(VERSION 3.16)
-project(eidos VERSION 0.3.1 LANGUAGES C)
+project(eidos VERSION 0.3.2 LANGUAGES C)
 
 # The version players and the lobby see (docs/distribution.md).  A release
 # build (EIDOS_RELEASE=ON, the release workflow) is the plain number; any
@@ -472,8 +472,6 @@ set(BW_MATCHED_SOURCES
     ${ALETHEIA_ROOT}/src/matched/arm9/func_02045E3C.c   # the message-bank string cipher
 
     # --- personal data and the stat formula ------------------------------
-    ${ALETHEIA_ROOT}/src/matched/arm9/unit_0201AFD4.c   # species + form -> member index
-    ${ALETHEIA_ROOT}/src/matched/arm9/unit_0201ADA4.c   # read the 0x3C-byte record
     ${ALETHEIA_ROOT}/src/matched/arm9/unit_02019C54.c   # one-entry memo over that read
     ${ALETHEIA_ROOT}/src/matched/arm9/unit_02019B04.c   # nature multiplier
     ${ALETHEIA_ROOT}/src/matched/arm9/sub_02018A7C.c    # the six-stat recalculation
@@ -600,6 +598,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/bw_limits.c     # content limits mods raise (bw_limit_get)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_handlers.c  # mod moves, abilities, items that work like a built-in one
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_code.c  # a mod's own battle code (docs/battle-code.md)
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_more.c  # more values and actions of battle code, the `if=[...]` of a line
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_terrain.c  # the terrains, and the states a handler line's `while` names
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/move_kinds.c  # bite, pulse, ball and powder moves (move_kinds.txt)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_gimmick.c  # Mega Evolution and the other battle gimmicks (docs/battle-gimmicks.md)
@@ -612,6 +611,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/dex_data.c  # the regional table, shapes and letters of mod species
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/learnsets.c  # level-up lists and evolutions a mod left out
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mon_form.c  # a Pokemon's form past the box record's 5 bits
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/marks.c        # the marks it leaves on the ground (footprints.txt)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/follow_table.c # the pictures of the Pokemon behind the player (followers.txt)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/wild_forms.c  # a wild slot's form past the slot's 5 bits (wild_forms.txt)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/form_gfx.c  # the pictures of a form a mod adds
@@ -622,8 +622,17 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/tm_pocket.c  # a TM pocket with room for them
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/type_items.c  # the added types' plates and drives
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/poke_value.c  # the record getters, with a mod's Multitype
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/species_ability.c  # a species' abilities past 255 (species_abilities.txt)
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/long_name.c        # species names of more than ten letters
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_weather.c   # the weathers mods make
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/terrain_table.c    # and their terrains
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_text.c      # and their lines in a battle
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mon_deeds.c        # what a Pokemon has done, for the evolutions
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/evolutions.c       # evolutions a mod adds (evolutions.txt)
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/found_items.c  # Pickup, special spots, Hidden Grottoes (pickup.txt ...)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/item_heal.c  # how much HP items heal (item_heal.txt)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/balls.c  # the Poke Balls mods add or tune (balls.txt)
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/preview.c     # what the battle view asks of --preview-serve
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/field_time.c  # the field at any frame rate (docs/frame-rate.md)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/rate_log.c  # tests: the record of a field run (EIDOS_RATE_LOG)
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/text_from.c  # a mod's move and item lines in the game's language
@@ -676,6 +685,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/save_tidy.c        # a saves folder put in order
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/save_move.c        # a save imported from a file, exported to one
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/save_species.c     # the species a save holds
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/save_lock.c        # a save that needs a mod that is off
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/egg_repair.c       # the Bad Eggs of 0.2.8 and 0.2.9 made Pokemon again
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/party_moves.c      # a mod's field moves in the party's menu
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/egg_menu.c         # Restore in the party's menu: the pages that name such an egg's Pokemon
@@ -684,6 +694,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_frame.c        # the mod layer's frame tick
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_avatar.c       # the field avatars
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/follow.c           # the Pokemon behind the player
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/follow_prints.c    # and its marks on the ground
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_restart.c      # the run restart
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_handoff.c      # the save handoff
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_menu.c        # the mod menu's model
@@ -728,6 +739,7 @@ set(BW_SDK_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/plat_dir.c      # path kind and directory listing, Win32 and POSIX
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/plat_save.c     # save folder, mkdir, sync, replace: Win32 and POSIX
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/save.c          # the save folder and the atomic whole-file write
+    ${CMAKE_CURRENT_SOURCE_DIR}/sdk/save_backup.c   # the save before the one being written is kept
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/firmware.c      # user settings: firmware.ini, 0x02FFFC80, flash blocks
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/narc.c          # NARC framing, ARM9 rodata
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk/game_globals.c  # the ARM9 globals the matched code names
@@ -1244,6 +1256,7 @@ if(EIDOS_SDL_FOUND)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/mod_options_proc.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/mod_panel_draw.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/plat_replace.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/plat_fps.c         # the pictures shown a second
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/plat_gl.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/plat_g3d.c         # what the two GPU 3D renderers share
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/platform/plat_sun.c         # ... the sun's and the moon's shadows of a frame
@@ -1496,8 +1509,6 @@ foreach(_eidos_data_alias
     "arm9/func_02049578.c|arc_tool_file=func_02049578_File,arc_tool_msg_member_bounds=func_02049578_Msg"
     "arm9/func_0204944C.c|arc_tool_file=func_0204944C_File,arc_tool_msg_member_bounds=func_0204944C_Msg"
     "arm9/unit_02048DDC.c|ARC_TOOL_gArchiveTable=g_02146A68,arc_tool_msg_member_range=func_02048DDC_Msg,arc_tool_file=func_02048DDC_File,FS_OpenFile=CRYPTOi__BN_lshift1"
-    "arm9/unit_0201AFD4.c|_pPersonalArc=g_0214652C"
-    "arm9/unit_0201ADA4.c|_pPersonalArc=g_0214652C"
     "arm9/unit_02019C54.c|gPersonalCache=g_02146270"
     "arm9/func_02045E3C.c|STRBUF_GetEosChar=func_02045A98")
     string(REPLACE "|" ";" _eidos_kv "${_eidos_data_alias}")
@@ -2198,7 +2209,7 @@ target_compile_definitions(test_mod_lib PRIVATE BW_MOD_TEST_LIBRARY=1)
 target_include_directories(test_mod_lib PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests)
 
-foreach(t test_mod_loader test_mod_manifest test_mod_savedata test_mod_check test_vfs_borrow)
+foreach(t test_mod_loader test_mod_manifest test_mod_savedata test_mod_check test_vfs_borrow test_found_items)
     add_executable(${t} ${CMAKE_CURRENT_SOURCE_DIR}/tests/${t}.c)
     target_include_directories(${t} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests)
@@ -2212,6 +2223,7 @@ add_test(NAME test_mod_manifest COMMAND test_mod_manifest)
 add_test(NAME test_mod_savedata COMMAND test_mod_savedata)
 add_test(NAME test_mod_check COMMAND test_mod_check)
 add_test(NAME test_vfs_borrow COMMAND test_vfs_borrow)
+add_test(NAME test_found_items COMMAND test_found_items)
 
 # test_mod_endtoend walks the whole mod path at once: a real library, a real
 # manifest, the port's own loader and a real event reaching a handler through
@@ -2374,7 +2386,26 @@ add_executable(test_new_version ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_new_versi
 target_include_directories(test_new_version PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sdk ${CMAKE_CURRENT_SOURCE_DIR}/tests)
 target_link_libraries(test_new_version PRIVATE eidos)
 add_test(NAME test_new_version COMMAND test_new_version)
-# The language-neutral API description (sdk/api/v8, tools/apigen.py): its
+add_executable(test_save_backup ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_save_backup.c)
+target_link_libraries(test_save_backup PRIVATE eidos)
+add_test(NAME test_save_backup COMMAND test_save_backup)
+add_executable(test_species_ability ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_species_ability.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/species_ability.c)
+target_compile_definitions(test_species_ability PRIVATE TEST_RECORD=test_record)
+target_link_libraries(test_species_ability PRIVATE eidos)
+add_test(NAME test_species_ability COMMAND test_species_ability)
+add_executable(test_evolutions ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_evolutions.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/evolutions.c)
+target_link_libraries(test_evolutions PRIVATE eidos)
+add_test(NAME test_evolutions COMMAND test_evolutions)
+add_executable(test_marks ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_marks.c)
+target_link_libraries(test_marks PRIVATE eidos)
+add_test(NAME test_marks COMMAND test_marks)
+add_executable(test_battle_weather ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_battle_weather.c ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_weather.c)
+target_link_libraries(test_battle_weather PRIVATE eidos)
+add_test(NAME test_battle_weather COMMAND test_battle_weather)
+add_executable(test_terrain_table ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_terrain_table.c)
+target_link_libraries(test_terrain_table PRIVATE eidos)
+add_test(NAME test_terrain_table COMMAND test_terrain_table)
+# The language-neutral API description (sdk/api/v9, tools/apigen.py): its
 # payload offsets compile against the headers, and the committed files are
 # the generator's current output.
 add_executable(test_api_layout ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_api_layout.c)
@@ -3311,6 +3342,8 @@ if(EIDOS_BOOT)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/render.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/run.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/shots.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/serve.c
+        $<$<NOT:$<PLATFORM_ID:WASI>>:${CMAKE_CURRENT_SOURCE_DIR}/host/preview.c>    # (the wasm32 build asks the host for it)
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/test_saves.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/boot/vita.c
         # speech for players who cannot see the screen (docs/accessibility.md):
@@ -3495,6 +3528,9 @@ endif()
 if(NOT MSVC AND NOT APPLE AND EIDOS_BOOT AND TARGET eidos_platform)
     target_link_options(eidos_boot PRIVATE "-Wl,--wrap=PM_VOICE_StopFinished")
     target_compile_definitions(eidos_platform PRIVATE EIDOS_WRAP_PMVOICE=1)
+    # a move's flag as a mod's rule gives it (sdk/move_flag_wrap.c)
+    target_sources(eidos_boot PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sdk/move_flag_wrap.c)
+    target_link_options(eidos_boot PRIVATE "-Wl,--wrap=WAZA_TOOL_GetFlag" "-Wl,--wrap=WAZA_TOOL_GetDamageType")
 endif()
 
 # The game's waits that never sleep, the error screens' (sdk/busy_wait.c): a

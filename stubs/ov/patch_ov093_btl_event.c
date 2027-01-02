@@ -114,6 +114,10 @@ extern int bw_bt_holds(void *flow, int cond, int event);
 /* sdk/battle_code.c: the row a mod's code runs from */
 extern void bw_bc_dispatch(int type, int event);
 
+/* sdk/battle_more.c: what the values remember, and the `if=[...]` of a row */
+extern void bw_bm_watch(struct BtlServerFlow *flow, int event);
+extern int bw_bm_row_holds(void *flow, struct BtlEventFactor *factor, int type, int id, int row, u32 owner, int event);
+
 /* the type each used-up factor had */
 static u8 s_type_before[BTL_EVENT_FACTOR_MAX];
 
@@ -143,6 +147,7 @@ void BTL_EVENT_DispatchToFactors(struct BtlServerFlow *context, int eventId, int
     int typeMismatch;
     u32 ownerId;
     int end;
+    bw_bm_watch(context, eventId);
     for (factor = gBtlEventFactorList.head; factor != 0; ) {
         next = factor->next;
         if (factor->running && !factor->keepRunning) goto advance;
@@ -160,7 +165,8 @@ void BTL_EVENT_DispatchToFactors(struct BtlServerFlow *context, int eventId, int
             if (eventId != handler->eventId) continue;
             /* (first: finding the weather out runs an event of its own) */
             end = bw_bh_while(line_type(factor), factor->key, (int)i);
-            if (end != 0 && !bw_bt_holds(context, end, eventId)) {
+            if ((end != 0 && !bw_bt_holds(context, end, eventId))
+                || !bw_bm_row_holds(context, factor, line_type(factor), factor->key, (int)i, factor->ownerId, eventId)) {
                 end = bw_bh_row_end(line_type(factor), factor->key, (int)i);
                 if (end <= (int)i) break;
                 i = (u32)end - 1;

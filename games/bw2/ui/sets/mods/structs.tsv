@@ -15,7 +15,29 @@ sdk/battle_terrain.c	BtRow	ov167/btl_event_types.h	BtlEventHandler	eventId handl
 sdk/battle_terrain.c	BtStrParam	ov167/hand_common_types.h	BtlStrParam	strId args	a message, with nine arguments
 sdk/battle_terrain.c	BtMessage	ov167/hand_common_types.h	HandExMessage	header message	its record
 sdk/battle_terrain.c	BtRecoverHp	ov167/hand_common_types.h	HandExRecoverHp	header amount pokeId message	its record
+sdk/battle_terrain.c	BtDamage	ov167/hand_common_types.h	HandExDamage	header amount pokeId message	its record
+sdk/battle_more.c	Text	own	the port's: the same in both games' btl_server_flow.c
+sdk/battle_more.c	FormCmd	own	the port's: the same in both games' btl_server_flow.c
+sdk/battle_more.c	AbilityCmd	own	the port's: the same in both games' btl_server_flow.c
+sdk/battle_more.c	ResetStagesCmd	own	the port's: the same in both games' btl_server_flow.c
+sdk/battle_more.c	SetStagesCmd	own	the port's: the same in both games' btl_server_flow.c
+sdk/battle_more.c	SideSlot	own	the port's: the same in both games' hand_field_types.h
+sdk/battle_more.c	ContFlagCmd	own	the port's: the same in both games' btl_server_flow.c
+sdk/battle_more.c	SetStatsCmd	own	the port's: the same in both games' btl_server_flow.c
+sdk/battle_more.c	PpCmd	own	the port's: the same in both games' btl_server_flow.c
+sdk/battle_more.c	ItemEffectCmd	own	the port's: the same in both games' btl_server_flow.c
+sdk/battle_more.c	SwapItemsCmd	own	the port's: the same in both games' btl_server_flow.c
+sdk/battle_more.c	ReviveCmd	own	the port's: the same in both games' btl_server_flow.c
+sdk/battle_more.c	PokeTextCmd	own	the port's: the same in both games' btl_server_flow.c
+sdk/battle_more.c	SwitchOutCmd	own	the port's: the same in both games' btl_server_flow.c
+sdk/battle_more.c	SideAddCmd	own	the port's: the same in both games' btl_server_flow.c
+sdk/battle_more.c	SideEndCmd	own	the port's: the same in both games' btl_server_flow.c
+sdk/battle_more.c	RoomAddCmd	own	the port's: the same in both games' btl_server_flow.c
+sdk/battle_more.c	RoomEndCmd	own	the port's: the same in both games' btl_server_flow.c
+sdk/battle_more.c	UseMoveCmd	own	the port's: the same in both games' btl_server_flow.c
 sdk/battle_code.c	BcWeather	own	the port's
+sdk/mon_deeds.c	struct BtlPokeParam	own	its first word, the same in both games
+sdk/mon_deeds.c	Head	own	the port's
 sdk/battle_code.c	Field	own	the port's
 sdk/battle_code.c	Frame	own	the port's
 sdk/battle_code.c	Work	own	the port's
